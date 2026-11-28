@@ -157,6 +157,42 @@ Deno.test("an overflow names what does not fit, along which axis and by how much
       },
       "the longest word of footer needs width, and the footer has none",
     ],
+    [
+      {
+        where: "figure",
+        item: "g7h",
+        primitive: { key: "annotation-rect-last", type: "annotation-rect" },
+        part: "body",
+        axis: "width",
+        need: 613.92,
+        available: 600,
+      },
+      "the figure in block g7h draws an annotation 3% past its width",
+    ],
+    [
+      {
+        where: "figure",
+        item: "g7h",
+        primitive: { key: "y-axis", type: "chart-axis" },
+        part: "tick-labels",
+        axis: "height",
+        need: 210,
+        available: 200,
+      },
+      "the figure in block g7h draws an axis's tick labels 5% past its height",
+    ],
+    [
+      {
+        where: "figure",
+        item: "g7h",
+        primitive: { key: "legend", type: "figure-legend" },
+        part: "body",
+        axis: "height",
+        need: 30,
+        available: 0,
+      },
+      "the figure in block g7h draws the legend past its height, and the figure has none",
+    ],
   ];
   for (const [cause, clause] of cases) {
     assertEquals(said(cause), `Its content does not fit: ${clause}${TAIL}`);

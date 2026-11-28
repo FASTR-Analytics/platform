@@ -10,7 +10,7 @@ import {
   getPieDataTransformed,
   getTableDataTransformed,
   getTimeseriesDataTransformed,
-  type JsonArrayItem,
+  type JsonArrayRow,
   PeriodType,
 } from "panther";
 import {
@@ -403,7 +403,7 @@ function buildInputs(
     );
     // panther expects numeric values for the color scale; items are string-typed
     // in the bundle, so parse numeric strings to numbers here.
-    const mapItems: JsonArrayItem[] = items.map((row) => {
+    const mapItems: JsonArrayRow[] = items.map((row) => {
       const raw = row[mapDataConfig.valueProp];
       if (raw !== undefined && raw !== null) {
         const num = Number(raw);

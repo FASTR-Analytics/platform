@@ -1,5 +1,5 @@
 import { formatPeriod } from "panther";
-import type { CalendarType, JsonArrayItem } from "panther";
+import type { CalendarType, JsonArrayRow } from "panther";
 
 type DatePropType = "month" | "quarter_id" | "period_id";
 
@@ -45,7 +45,7 @@ function getMonthName(monthNum: number, calendar: CalendarType): string {
 }
 
 export function getDateLabelReplacements(
-  jsonArray: JsonArrayItem[],
+  jsonArray: JsonArrayRow[],
   props: (string | undefined | null)[],
   calendar: CalendarType,
 ): Record<string, string> {
