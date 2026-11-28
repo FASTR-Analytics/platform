@@ -6,6 +6,7 @@
 import type { SubChart } from "../sub_charts.ts";
 import type { MeasuredXAxis } from "./measure_x_axis.ts";
 import type { MeasuredYAxis } from "./measure_y_axis.ts";
+import { slotCoord, type SlotLayout } from "./slot_layout.ts";
 import { calculateVerticalGridLinesForLaneXPeriod } from "./x_period/grid_lines.ts";
 import { calculateVerticalGridLinesForLaneXValue } from "./x_value/grid_lines.ts";
 import { calculateHorizontalGridLinesForTier as calculateHorizontalGridLinesForTierYValue } from "./y_value/grid_lines.ts";
@@ -39,26 +40,19 @@ export function calculateValueAndValueGridLines(
 export function calculateXAxisGridLines(
   subChart: Extract<SubChart, { kind: "category-and-value" }>,
   xAxis: MeasuredXAxis,
-  gridLineStrokeWidth: number,
 ): { x: number; tickValue?: number }[] {
   switch (xAxis.type) {
     case "text":
-      return categoryGridLines(
-        subChart.rcd.x(),
-        subChart.rcd.w(),
-        subChart.nSlots,
-        subChart.slotExtent,
-        subChart.isCentered,
-        gridLineStrokeWidth,
-      ).map((x) => ({ x }));
+      return categoryGridLines(subChart.slots, subChart.nSlots).map((x) => ({
+        x,
+      }));
     case "period":
       return calculateVerticalGridLinesForLaneXPeriod(
-        subChart.rcd,
+        subChart.slots,
         xAxis.info,
         xAxis.config.periodType,
         xAxis.config.timeMin,
         xAxis.config.nTimePoints,
-        gridLineStrokeWidth,
         xAxis.config.axisStyle.showEveryNthTick,
         xAxis.config.axisStyle.calendar,
       );
@@ -76,7 +70,6 @@ export function calculateXAxisGridLines(
 export function calculateYAxisGridLines(
   subChart: Extract<SubChart, { kind: "category-and-value" }>,
   yAxis: MeasuredYAxis,
-  gridLineStrokeWidth: number,
 ): { y: number; tickValue?: number }[] {
   switch (yAxis.type) {
     case "value":
@@ -88,33 +81,15 @@ export function calculateYAxisGridLines(
         subChart.valueClearance,
       );
     case "text":
-      return categoryGridLines(
-        subChart.rcd.y(),
-        subChart.rcd.h(),
-        subChart.nSlots,
-        subChart.slotExtent,
-        subChart.isCentered,
-        gridLineStrokeWidth,
-      ).map((y) => ({ y }));
+      return categoryGridLines(subChart.slots, subChart.nSlots).map((y) => ({
+        y,
+      }));
   }
 }
 
-function categoryGridLines(
-  origin: number,
-  extent: number,
-  nSlots: number,
-  slotExtent: number,
-  centered: boolean,
-  gsw: number,
-): number[] {
-  const lines: number[] = [];
-  let current = centered ? origin : origin + gsw / 2;
-  for (let ordinal = 0; ordinal < nSlots; ordinal++) {
-    lines.push(centered ? current + slotExtent / 2 : current);
-    current += centered ? slotExtent : slotExtent + gsw;
-  }
-  if (!centered) {
-    lines.push(origin + extent - gsw / 2);
-  }
-  return lines;
+// At the slots' centres where the ticks stand there, else at every slot edge.
+function categoryGridLines(slots: SlotLayout, nSlots: number): number[] {
+  return slots.centered
+    ? Array.from({ length: nSlots }, (_, k) => slotCoord(slots, k + 0.5))
+    : Array.from({ length: nSlots + 1 }, (_, k) => slotCoord(slots, k));
 }

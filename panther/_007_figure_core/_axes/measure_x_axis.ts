@@ -9,7 +9,11 @@ import type {
   RectCoordsDims,
   RenderContext,
 } from "../deps.ts";
-import type { ValueRange, YAxisWidthInfoBase } from "../types.ts";
+import type {
+  OverhangClearance,
+  ValueRange,
+  YAxisWidthInfoBase,
+} from "../types.ts";
 import type {
   XAxisConfig,
   XCategoryAxisConfig,
@@ -43,11 +47,13 @@ export type MeasuredXAxis =
     info: XValueAxisMeasuredInfo;
   };
 
+// The axis is measured at the slots its category clearance leaves.
 export function measureXCategoryAxis(
   rc: RenderContext,
   innerRcd: RectCoordsDims,
   yAxisWidthInfo: YAxisWidthInfoBase,
   uniformSubChartWidth: number,
+  clearance: OverhangClearance,
   config: XCategoryAxisConfig,
   gridStyle: MergedGridStyle,
   // This pane's indicator order (a subset under unbalanced membership, a
@@ -67,6 +73,7 @@ export function measureXCategoryAxis(
           innerRcd,
           yAxisWidthInfo,
           uniformSubChartWidth,
+          clearance,
           config.indicatorMembers,
           config.axisStyle,
           gridStyle,
@@ -83,6 +90,7 @@ export function measureXCategoryAxis(
           innerRcd,
           yAxisWidthInfo,
           uniformSubChartWidth,
+          clearance,
           config.periodType,
           config.nTimePoints,
           config.axisStyle,
@@ -100,6 +108,7 @@ export function measureXValueAxis(
   gridStyle: MergedGridStyle,
   i_pane: number,
   nLanes: number,
+  subChartWidth: number,
 ): Extract<MeasuredXAxis, { type: "value" }> {
   const xValueAxisHeightInfo = measureXValueAxisHeightInfo(
     rc,
@@ -110,6 +119,7 @@ export function measureXValueAxis(
     innerRcd,
     i_pane,
     nLanes,
+    subChartWidth,
   );
   return {
     type: "value",
@@ -134,6 +144,7 @@ export function measureSecondXValueAxis(
   firstAxis: Extract<MeasuredXAxis, { type: "value" }>,
   i_pane: number,
   topY: number,
+  subChartWidth: number,
 ): Extract<MeasuredXAxis, { type: "value" }> {
   return {
     type: "value",
@@ -150,6 +161,7 @@ export function measureSecondXValueAxis(
         gridStyle,
         i_pane,
         firstAxis.info.xValueAxisHeightInfo.xAxisTickValues,
+        subChartWidth,
       ),
     ),
   };

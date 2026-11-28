@@ -6,8 +6,7 @@
 export {
   getExportDevicePxPerDu,
   REFERENCE_WIDTH_DU,
-} from "../_000_consts/mod.ts";
-export type { SlideExportSizeOptions } from "../_000_consts/mod.ts";
+} from "../_000_sizing/mod.ts";
 export { getFontInfoId } from "../_001_font/mod.ts";
 export type { FontInfo } from "../_001_font/mod.ts";
 export { RectCoordsDims } from "../_001_geometry/mod.ts";
@@ -28,7 +27,7 @@ export {
 } from "../_012_sequence/mod.ts";
 export type { SequenceInputs } from "../_012_sequence/mod.ts";
 export { getFontsForPage, PageRenderer } from "../_121_page/mod.ts";
-export type { PageInputs } from "../_121_page/mod.ts";
+export type { PageInputs, SlideExportSizeOptions } from "../_121_page/mod.ts";
 export {
   drawFigureAsToolImage,
   drawPageAsToolImage,

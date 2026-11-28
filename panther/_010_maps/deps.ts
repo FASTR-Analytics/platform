@@ -7,13 +7,13 @@ export {
   BLANK_SENTINEL,
   getValidNumberOrUndefined,
 } from "../_000_utils/mod.ts";
+export type { JsonArray, JsonArrayRow } from "../_000_utils/mod.ts";
 export type { TextInfoUnkeyed } from "../_001_font/mod.ts";
 export { Coordinates, RectCoordsDims } from "../_001_geometry/mod.ts";
 export {
   buildItem,
-  computeBoundsForPath,
   getDimensionMembers,
-  pathSegmentPoints,
+  withPaintedHitBounds,
   Z_INDEX,
 } from "../_001_render_system/mod.ts";
 export type {
@@ -43,6 +43,7 @@ export {
   buildDataLabelTextStyle,
   buildDistanceField,
   calculateMinLabelSubChartExtent,
+  calculateSubChartOuterInsets,
   estimateMinSurroundsWidth,
   estimateTierHeaderAndLabelGapWidth,
   fieldTrack,
@@ -78,6 +79,7 @@ export {
   SIZING_SAMPLE,
   solveContentScale,
   subChartItemCoordinates,
+  subChartPlotArea,
 } from "../_007_figure_core/mod.ts";
 export type {
   ChartComponentSizes,
@@ -88,8 +90,6 @@ export type {
   DirectionalExtents,
   DistanceField,
   FigureInputsBase,
-  JsonArray,
-  JsonArrayItem,
   LabelCandidate,
   LabelGeometry,
   LabelMode,

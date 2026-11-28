@@ -11,7 +11,7 @@ import {
   FigureRenderer,
   type PageInputs,
   PageRenderer,
-  type RectCoordsDims,
+  RectCoordsDims,
   REFERENCE_WIDTH_DU,
   type RenderContext,
   runWithDarkKeyColors,
@@ -87,8 +87,7 @@ export function drawFigureAsToolImage(
   const scoped = scheme === "dark" ? runWithDarkKeyColors : runUnscoped;
   const { rc } = buildCanvasRenderContext(
     surface.createCanvas,
-    REFERENCE_WIDTH_DU,
-    1,
+    new RectCoordsDims([0, 0, REFERENCE_WIDTH_DU, 1]),
     1,
   );
   const { idealH } = scoped(() =>
@@ -120,10 +119,10 @@ function drawToolImage(
   render: (rc: RenderContext, rcd: RectCoordsDims) => void,
 ): DrawnToolImage {
   const devicePxPerDu = getToolImageDevicePxPerDu(widthDu, heightDu);
-  const { canvas, rc, rcd } = buildCanvasRenderContext(
+  const rcd = new RectCoordsDims([0, 0, widthDu, heightDu]);
+  const { canvas, rc } = buildCanvasRenderContext(
     surface.createCanvas,
-    widthDu,
-    heightDu,
+    rcd,
     devicePxPerDu,
   );
   // The canvas's sides are rounded to whole pixels, so the ground fills the

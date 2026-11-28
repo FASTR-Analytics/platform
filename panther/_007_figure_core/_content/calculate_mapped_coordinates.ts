@@ -9,6 +9,7 @@ import {
   Coordinates,
   type RectCoordsDims,
 } from "../deps.ts";
+import { slotCoord } from "../_axes/slot_layout.ts";
 import type { SubChart } from "../sub_charts.ts";
 import type { OverhangClearance, ValueRange } from "../types.ts";
 import type { Orientation } from "./orientation_helpers.ts";
@@ -90,15 +91,9 @@ export function zeroLineCoord(m: ValueAxisMapping): number {
 export function calculateMappedCoordinates(
   seriesValues: (number | undefined)[][],
   subChart: Omit<Extract<SubChart, { kind: "category-and-value" }>, "content">,
-  gridLineStrokeWidth: number,
   orientation: Orientation,
 ): MappedValueCoordinate[][] {
-  const { rcd: subChartRcd, slotExtent, isCentered, positionOrdinals } =
-    subChart;
-  const extraForStroke = isCentered ? 0 : gridLineStrokeWidth;
-  const catStart = orientation === "horizontal"
-    ? subChartRcd.y()
-    : subChartRcd.x();
+  const { rcd: subChartRcd, slots, positionOrdinals } = subChart;
   return seriesValues.map((singleSeries, i_series) => {
     const m: ValueAxisMapping = {
       subChartRcd,
@@ -117,10 +112,7 @@ export function calculateMappedCoordinates(
       if (i_pos === undefined) {
         return undefined;
       }
-      const cat = catStart +
-        extraForStroke +
-        slotExtent / 2 +
-        i_pos * (extraForStroke + slotExtent);
+      const cat = slotCoord(slots, i_pos + 0.5);
       const v = valueAxisCoord(value, m);
       return {
         coords: new Coordinates(

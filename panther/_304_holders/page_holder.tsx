@@ -32,7 +32,7 @@ import {
   getDevicePixelRatio,
   getFontsForPage,
   getMinimumSpan,
-  getStage2Sizing,
+  getScreenCanvasBacking,
   loadFontsWithTimeout,
   PageRenderer,
   RectCoordsDims,
@@ -144,15 +144,14 @@ export function PageHolder(p: Props) {
   const dims = createMemo(() => {
     const dw = displayedW();
     const dpr = getDevicePixelRatio();
-    const frameH = p.pageHeightDu; // DU height in the pageWidthDu frame
-    const { frameWidthDu: frameW, backingWidthPx: backingW, devicePxPerDu } =
-      getStage2Sizing({
-        sizing: "zoom",
-        displayedWidthPx: dw,
-        devicePixelRatio: dpr,
-        resolution: p.resolution ?? 1,
-        referenceWidthDu: p.pageWidthDu,
-      });
+    const frameW = p.pageWidthDu;
+    const frameH = p.pageHeightDu;
+    const { backingWidthPx: backingW, devicePxPerDu } = getScreenCanvasBacking({
+      displayedWidthPx: dw,
+      devicePixelRatio: dpr,
+      resolution: p.resolution ?? 1,
+      frameWidthDu: frameW,
+    });
     const backingH = Math.round(frameH * devicePxPerDu);
     return { dw, frameW, frameH, backingW, backingH, devicePxPerDu };
   });

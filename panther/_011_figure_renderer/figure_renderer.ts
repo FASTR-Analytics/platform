@@ -10,6 +10,8 @@ import {
   ChartOVRenderer,
   type DiagramInputs,
   DiagramRenderer,
+  figureOverflow,
+  type FigureOverflowCause,
   generateAnnotationPrimitives,
   type MapInputs,
   MapRenderer,
@@ -53,7 +55,7 @@ export type FigureInputs =
   | SceneInputs
   | DiagramInputs;
 
-export type MeasuredFigure =
+type MeasuredByRenderer =
   | MeasuredTable
   | MeasuredChartOV
   | MeasuredChartOH
@@ -63,6 +65,15 @@ export type MeasuredFigure =
   | MeasuredScatter
   | MeasuredScene
   | MeasuredDiagram;
+
+// A figure overflows where a part of a primitive is drawn past the figure's
+// rect, a mark's as it is cut at its plot area, and names each such part, as a
+// measured page names its overflow causes; a scene names its custom elements'
+// causes beside its own.
+export type MeasuredFigure = MeasuredByRenderer & {
+  overflow: boolean;
+  overflowCauses: FigureOverflowCause[];
+};
 
 export type FigureType = FigureInputs["figureType"];
 
@@ -141,17 +152,29 @@ function measureFigure(
 ): MeasuredFigure {
   const renderer = getFigureRenderer(inputs);
   const measured = renderer.measure(rc, bounds, inputs);
-  if (inputs.annotations?.length) {
-    const sf = measured.customFigureStyle.sf;
-    const annotationPrimitives = generateAnnotationPrimitives(
-      rc,
-      inputs.annotations,
-      measured.primitives,
-      sf,
-    );
-    measured.primitives = [...measured.primitives, ...annotationPrimitives];
-  }
-  return measured;
+  const primitives = inputs.annotations?.length
+    ? [
+      ...measured.primitives,
+      ...generateAnnotationPrimitives(
+        rc,
+        inputs.annotations,
+        measured.primitives,
+        measured.customFigureStyle.sf,
+      ),
+    ]
+    : measured.primitives;
+  const overflowCauses = [
+    ...figureOverflow(primitives, measured.bounds),
+    ...("customOverflowCauses" in measured
+      ? measured.customOverflowCauses
+      : []),
+  ];
+  return {
+    ...measured,
+    primitives,
+    overflow: overflowCauses.length > 0,
+    overflowCauses,
+  };
 }
 
 function renderFigure(rc: RenderContext, measured: MeasuredFigure): void {
@@ -165,7 +188,7 @@ function renderFigure(rc: RenderContext, measured: MeasuredFigure): void {
 
 function getFigureRenderer(
   inputs: FigureInputs,
-): Renderer<FigureInputs, MeasuredFigure> {
+): Renderer<FigureInputs, MeasuredByRenderer> {
   const renderer = pickRenderer(inputs);
   // The single variance point of the dispatch: the tag pairs the inputs with its
   // renderer, but TS cannot carry that pairing through a union of
@@ -173,7 +196,7 @@ function getFigureRenderer(
   // matched renderer to the union-typed Renderer once, here — callers then
   // need no casts, and only ever pass the inputs/measured the renderer was
   // selected for.
-  return renderer as unknown as Renderer<FigureInputs, MeasuredFigure>;
+  return renderer as unknown as Renderer<FigureInputs, MeasuredByRenderer>;
 }
 
 function pickRenderer(inputs: FigureInputs) {

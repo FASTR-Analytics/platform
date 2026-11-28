@@ -8,7 +8,9 @@ import {
   assertNoDataConfigIssues,
   buildDataDimension,
   calculateChartValueAxes,
-  createEmptyValuesArray,
+  type ChartUncertaintyValues,
+  type ChartValues,
+  createEmptyChartValues,
   type DataDimensions,
   getDimensionMembers,
   getMemberIndex,
@@ -17,7 +19,7 @@ import {
   getValidNumberOrUndefined,
   isRowBasedUncertainty,
   type JsonArray,
-  type JsonArrayItem,
+  type JsonArrayRow,
   type MemberSortConfig,
   type PeriodType,
   trimReferenceLineLabels,
@@ -59,7 +61,7 @@ export function getTimeseriesDataTransformed(
 // columns[i] is read into the place of valueProps[i], so a bound column fills
 // its value column's member and, under periodProp "--v", its period.
 function fillTimeseriesValues(
-  target: (number | undefined)[][][][][],
+  target: ChartValues,
   rows: JsonArray,
   valueProps: string[],
   columns: string[],
@@ -121,7 +123,7 @@ export function getTimeseriesDataJsonTransformed(
     !hasBlankPeriod(obj, periodProp)
   );
 
-  const isPointEstimate = (obj: JsonArrayItem) =>
+  const isPointEstimate = (obj: JsonArrayRow) =>
     !uncertainty || !isRowBasedUncertainty(uncertainty) ||
     getUncertaintyMemberId(obj, uncertainty.uncertaintyProp) ===
       uncertainty.peMemberId;
@@ -182,7 +184,7 @@ export function getTimeseriesDataJsonTransformed(
   const nSerieses = getDimensionMembers(series).length;
   const dimensions: DataDimensions = { series, lane, tier, pane };
 
-  const values = createEmptyValuesArray(
+  const values = createEmptyChartValues(
     nPanes,
     nTiers,
     nLanes,
@@ -201,20 +203,17 @@ export function getTimeseriesDataJsonTransformed(
     dimensions,
   );
 
-  let uncertaintyValues: {
-    ub: (number | undefined)[][][][][];
-    lb: (number | undefined)[][][][][];
-  } | undefined;
+  let uncertaintyValues: ChartUncertaintyValues | undefined;
 
   if (uncertainty) {
-    const ubValues = createEmptyValuesArray(
+    const ubValues = createEmptyChartValues(
       nPanes,
       nTiers,
       nLanes,
       nSerieses,
       nTimePoints,
     );
-    const lbValues = createEmptyValuesArray(
+    const lbValues = createEmptyChartValues(
       nPanes,
       nTiers,
       nLanes,

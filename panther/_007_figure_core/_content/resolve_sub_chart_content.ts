@@ -4,41 +4,74 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import type {
+  AlignH,
+  AlignV,
   CascadeArrowInfo,
   ChartConnectorInfo,
   ChartSeriesInfo,
   ChartValueInfo,
   DataLabelStyle,
   LabelHalo,
+  MeasuredText,
   MergedContentStyle,
   RenderContext,
   TextInfoUnkeyed,
 } from "../deps.ts";
-import { getDimensionMembers } from "../deps.ts";
+import {
+  assertNotUndefined,
+  Coordinates,
+  getDimensionMembers,
+} from "../deps.ts";
+import type { CategoryAxisReach } from "../_axes/slot_layout.ts";
 import type { ChartItemDataDimensions } from "../chart_items.ts";
 import { buildLabelHalo } from "../label_halo.ts";
-import type { SubChart } from "../sub_charts.ts";
+import type { UnplacedSubChart } from "../sub_charts.ts";
 import type { ValueRange } from "../types.ts";
-import { computeBarThicknesses } from "./bar_thickness.ts";
+import {
+  barCenterOffsetInSlotExtents,
+  computeBarThicknesses,
+} from "./bar_thickness.ts";
 import {
   valueRangeOfAxis,
   zeroLineValue,
 } from "./calculate_mapped_coordinates.ts";
 import {
+  type AnchoredValueAxisReach,
   type BarSpan,
   buildDataLabelTextStyle,
+  categoryAxisReachOfBox,
+  dataLabelBox,
   groupSeriesByValueAxis,
   placeSeriesOnValueAxes,
+  pointMarkerReach,
   type ResolvedBarDataLabelPosition,
   type ResolvedCascadeArrow,
   type ResolvedChartConnector,
   type ResolvedDataLabel,
   type ResolvedSeries,
   type ResolvedValue,
+  type SeriesOnValueAxis,
+  strokeReach,
   type SubChartContent,
+  type ValueAxisReach,
+  valueAxisReachOfBox,
 } from "./content_generation_types.ts";
+import {
+  type ContentStyleMemo,
+  infoKey,
+  memoized,
+} from "./content_style_memo.ts";
 import { cascadeArrowLabelStandoff } from "./generate_cascade_arrow_primitives.ts";
-import type { Orientation, ValueAxisSide } from "./orientation_helpers.ts";
+import { lineSegments } from "./generate_line_primitives.ts";
+import {
+  pointLabelPlace,
+  pointLabelPlaceOnEndSide,
+} from "./generate_point_primitives.ts";
+import {
+  makeValueEndDataLabel,
+  type Orientation,
+  type ValueAxisSide,
+} from "./orientation_helpers.ts";
 
 type TextFormatter = MergedContentStyle["points"]["textFormatter"];
 
@@ -60,7 +93,11 @@ type DrawnBar = {
   info: ChartValueInfo;
   value: number;
   endSideEdgeValue: number;
+  position: number;
 };
+
+// Where a label's mark stands along the category axis.
+type MarkOnCategoryAxis = Pick<CategoryAxisReach, "position" | "offset">;
 
 type BarEnds = {
   span: BarSpan;
@@ -84,25 +121,39 @@ type DataLabelClaim =
   }
   & (
     | { owner: Exclude<ResolvedDataLabel["owner"], "bars"> }
-    | ({ owner: "bars" } & ResolvedBarDataLabelPosition)
+    | (
+      & { owner: "bars"; endSideEdgeValue: number }
+      & ResolvedBarDataLabelPosition
+    )
   );
 
+// A sub-chart's reference lines are resolved with its value clearance, since
+// a label beside a vertical line wraps at the room its line's place leaves.
+// `slotExtent` is the slot extent its category clearance leaves, at which a
+// vertical bar's label wraps.
 export function resolveSubChartContent(
   rc: RenderContext,
-  subChart: Omit<
-    Extract<SubChart, { kind: "category-and-value" }>,
-    "rcd" | "valueClearance" | "content"
-  >,
+  subChart: UnplacedSubChart,
   p: {
     seriesValues: (number | undefined)[][];
     uncertaintyUbSeriesValues?: (number | undefined)[][];
     uncertaintyLbSeriesValues?: (number | undefined)[][];
     orientation: Orientation;
+    slotExtent: number;
     itemDataDimensions: ChartItemDataDimensions;
     contentStyle: MergedContentStyle;
     dataLabelsTextStyle: TextInfoUnkeyed;
+    gridLineStrokeWidth: number;
+    contentStyleMemo: ContentStyleMemo;
   },
-): SubChartContent {
+): Omit<SubChartContent, "resolvedReferenceLines"> {
+  const memo = p.contentStyleMemo;
+  const subChartKey = [subChart.i_pane, subChart.i_tier, subChart.i_lane];
+  const valueInfoKey = (
+    i_series: number,
+    i_value: number,
+    { valueMin, valueMax }: ValueRange,
+  ) => infoKey(...subChartKey, i_series, i_value, valueMin, valueMax);
   const s = p.contentStyle;
   const stacking = s.bars.stacking;
   const dims = p.itemDataDimensions;
@@ -126,36 +177,37 @@ export function resolveSubChartContent(
   const seriesPlaces = placeSeriesOnValueAxes(subChart.seriesValueAxes);
 
   const resolvedSeries = p.seriesValues.map(
-    (_, i_series): ResolvedSeries => {
-      const info: ChartSeriesInfo = {
-        nSerieses,
-        seriesValueArrays: p.seriesValues,
-        i_pane: subChart.i_pane,
-        nPanes: paneMembers.length,
-        paneMember: paneMembers[subChart.i_pane],
-        i_tier: subChart.i_tier,
-        nTiers: tierMembers.length,
-        tierMember: tierMembers[subChart.i_tier],
-        i_lane: subChart.i_lane,
-        nLanes: laneMembers.length,
-        laneMember: laneMembers[subChart.i_lane],
-        i_series,
-        isFirstSeries: i_series === 0,
-        isLastSeries: i_series === nSerieses - 1,
-        seriesMember: dims.series?.members[i_series],
-        valueAxis: subChart.seriesValueAxes[i_series],
-        nValues: subChart.nValues,
-      };
-      const line = s.lines.getStyle(info);
-      return {
-        info,
-        line,
-        area: s.areas.getStyle(info),
-        errorBand: line.show && hasBounds
-          ? s.errorBands.getStyle(info)
-          : undefined,
-      };
-    },
+    (_, i_series): ResolvedSeries =>
+      memoized(memo.series, infoKey(...subChartKey, i_series), () => {
+        const info: ChartSeriesInfo = {
+          nSerieses,
+          seriesValueArrays: p.seriesValues,
+          i_pane: subChart.i_pane,
+          nPanes: paneMembers.length,
+          paneMember: paneMembers[subChart.i_pane],
+          i_tier: subChart.i_tier,
+          nTiers: tierMembers.length,
+          tierMember: tierMembers[subChart.i_tier],
+          i_lane: subChart.i_lane,
+          nLanes: laneMembers.length,
+          laneMember: laneMembers[subChart.i_lane],
+          i_series,
+          isFirstSeries: i_series === 0,
+          isLastSeries: i_series === nSerieses - 1,
+          seriesMember: dims.series?.members[i_series],
+          valueAxis: subChart.seriesValueAxes[i_series],
+          nValues: subChart.nValues,
+        };
+        const line = s.lines.getStyle(info);
+        return {
+          info,
+          line,
+          area: s.areas.getStyle(info),
+          errorBand: line.show && hasBounds
+            ? s.errorBands.getStyle(info)
+            : undefined,
+        };
+      }),
   );
 
   const valueStyles = resolvedSeries.map((series, i_series) => {
@@ -170,25 +222,37 @@ export function resolveSubChartContent(
         if (value === undefined) {
           return undefined;
         }
-        const info: ChartValueInfo = {
-          ...series.info,
-          value,
-          i_value,
-          isFirstValue: i_value === subChart.slotOrder[0],
-          isLastValue:
-            i_value === subChart.slotOrder[subChart.slotOrder.length - 1],
-          valueMin: valueRange.valueMin,
-          valueMax: valueRange.valueMax,
-          indicatorMember: dims.indicator?.members[i_value],
-        };
-        const point = s.points.getStyle(info);
-        const bar = s.bars.getStyle(info);
+        const styles = memoized(
+          memo.values,
+          valueInfoKey(i_series, i_value, valueRange),
+          () => {
+            const info: ChartValueInfo = {
+              ...series.info,
+              value,
+              i_value,
+              isFirstValue: i_value === subChart.slotOrder[0],
+              isLastValue: i_value ===
+                subChart.slotOrder[subChart.slotOrder.length - 1],
+              valueMin: valueRange.valueMin,
+              valueMax: valueRange.valueMax,
+              indicatorMember: dims.indicator?.members[i_value],
+            };
+            return {
+              info,
+              point: s.points.getStyle(info),
+              bar: s.bars.getStyle(info),
+            };
+          },
+        );
         return {
-          info,
+          ...styles,
           value,
-          point,
-          bar,
-          barDrawn: isBarDrawn(bar, stacking, atValueIndex, place.previous),
+          barDrawn: isBarDrawn(
+            styles.bar,
+            stacking,
+            atValueIndex,
+            place.previous,
+          ),
         };
       },
     );
@@ -200,10 +264,21 @@ export function resolveSubChartContent(
     atSeries.some((styles) => styles?.barDrawn === true) ? [i_series] : []
   );
   const { barThickness } = computeBarThicknesses(
-    subChart.slotExtent,
+    p.slotExtent,
     barSeriesIndices.length,
     s.bars,
   );
+  const barCenterOffsetOf = (i_series: number) =>
+    barCenterOffsetInSlotExtents(
+      barSeriesIndices.indexOf(i_series),
+      barSeriesIndices.length,
+      s.bars,
+    );
+  const slotCenterOf = (i_value: number) => {
+    const ordinal = subChart.positionOrdinals[i_value];
+    assertNotUndefined(ordinal, "A drawn value stands in no slot");
+    return ordinal + 0.5;
+  };
 
   const seriesStacking = drawnValues.map((atValueIndex, i_value) =>
     valueAxisGroups.reduce<SeriesStacking[]>((bySeries, group) => {
@@ -232,21 +307,35 @@ export function resolveSubChartContent(
   const resolvedValues = valueStyles.map((atSeries, i_series) => {
     const series = resolvedSeries[i_series];
     const place = seriesPlaces[i_series];
+    const lineReach = series.line.show
+      ? strokeReach(series.line.strokeWidth, p.gridLineStrokeWidth)
+      : undefined;
+    const strokedByLine = lineReach === undefined
+      ? new Set<number>()
+      : lineStrokedValueIndices(
+        subChart.slotOrder,
+        (i_value) => drawnValues[i_value][i_series],
+        s.lines.joinAcrossGaps,
+      );
     return atSeries.map(
       (styles, i_value): ResolvedValue | undefined => {
         if (styles === undefined) {
           return undefined;
         }
         const { info, value, point, bar, barDrawn } = styles;
+        const key = valueInfoKey(i_series, i_value, info);
         const { stack, barEnds } = seriesStacking[i_value][i_series];
         const stackInfo = stack === undefined ? undefined : {
           isTopOfStack: stack.topPositions.includes(place.position),
           stackTotal: stack.stackTotal,
           positionInStack: place.position,
         };
-        const hasBothBounds =
-          p.uncertaintyUbSeriesValues?.[i_series]?.[i_value] !== undefined &&
-          p.uncertaintyLbSeriesValues?.[i_series]?.[i_value] !== undefined;
+        const ub = p.uncertaintyUbSeriesValues?.[i_series]?.[i_value];
+        const lb = p.uncertaintyLbSeriesValues?.[i_series]?.[i_value];
+        const errorBar = ub !== undefined && lb !== undefined &&
+            (barDrawn || point.show)
+          ? memoized(memo.errorBars, key, () => s.errorBars.getStyle(info))
+          : undefined;
 
         const claim: DataLabelClaim | undefined =
           point.show && point.dataLabel.show
@@ -279,24 +368,50 @@ export function resolveSubChartContent(
             }
             : undefined;
 
+        const markerReach = point.show
+          ? pointMarkerReach(point, p.orientation)
+          : undefined;
+        const capReach = errorBar?.show && errorBar.capWidthFractionOfMark > 0
+          ? strokeReach(errorBar.strokeWidth, p.gridLineStrokeWidth)
+          : undefined;
         return {
           info,
           point,
           bar,
           barSpan: barDrawn ? barEnds.span : undefined,
           stackInfo,
-          errorBar: hasBothBounds && (barDrawn || point.show)
-            ? s.errorBars.getStyle(info)
-            : undefined,
+          errorBar,
           label: claim === undefined ? undefined : measureDataLabel(
             rc,
             claim,
-            claim.textFormatter !== "none"
-              ? claim.textFormatter(info)
-              : String(value),
+            memoized(
+              memo.labelTexts,
+              key,
+              () =>
+                claim.textFormatter !== "none"
+                  ? claim.textFormatter(info)
+                  : String(value),
+            ),
             point.dataLabelPosition,
+            {
+              position: slotCenterOf(i_value),
+              offset: claim.owner === "bars" ? barCenterOffsetOf(i_series) : 0,
+            },
             p,
           ),
+          markerReach: markerReach === undefined
+            ? undefined
+            : { ...markerReach, anchorValue: value },
+          strokeReaches: [
+            ...anchoredAt(
+              strokedByLine.has(i_value) ? lineReach : undefined,
+              [value],
+            ),
+            ...anchoredAt(
+              capReach,
+              ub === undefined || lb === undefined ? [] : [ub, lb],
+            ),
+          ],
         };
       },
     );
@@ -317,33 +432,45 @@ export function resolveSubChartContent(
       if (first === undefined) {
         return [];
       }
-      const info: ChartConnectorInfo = {
-        valueAxis: group.valueAxis,
-        i_value: first.i_value,
-        isFirstValue: first.isFirstValue,
-        isLastValue: first.isLastValue,
-        valueMin: first.valueMin,
-        valueMax: first.valueMax,
-        nValues: first.nValues,
-        nSerieses: first.nSerieses,
-        seriesValueArrays: first.seriesValueArrays,
-        i_pane: first.i_pane,
-        nPanes: first.nPanes,
-        paneMember: first.paneMember,
-        i_tier: first.i_tier,
-        nTiers: first.nTiers,
-        tierMember: first.tierMember,
-        i_lane: first.i_lane,
-        nLanes: first.nLanes,
-        laneMember: first.laneMember,
-        seriesIndices: endpoints.map((endpoint) => endpoint.i_series),
-        seriesMembers: endpoints.map((endpoint) =>
-          resolvedSeries[endpoint.i_series].info.seriesMember
+      const connector = memoized(
+        memo.connectors,
+        infoKey(
+          ...subChartKey,
+          group.valueAxis,
+          i_value,
+          first.valueMin,
+          first.valueMax,
         ),
-        values: endpoints.map((endpoint) => endpoint.value),
-      };
-      const style = s.connectors.getStyle(info);
-      return style.show ? [{ info, style }] : [];
+        (): ResolvedChartConnector => {
+          const info: ChartConnectorInfo = {
+            valueAxis: group.valueAxis,
+            i_value: first.i_value,
+            isFirstValue: first.isFirstValue,
+            isLastValue: first.isLastValue,
+            valueMin: first.valueMin,
+            valueMax: first.valueMax,
+            nValues: first.nValues,
+            nSerieses: first.nSerieses,
+            seriesValueArrays: first.seriesValueArrays,
+            i_pane: first.i_pane,
+            nPanes: first.nPanes,
+            paneMember: first.paneMember,
+            i_tier: first.i_tier,
+            nTiers: first.nTiers,
+            tierMember: first.tierMember,
+            i_lane: first.i_lane,
+            nLanes: first.nLanes,
+            laneMember: first.laneMember,
+            seriesIndices: endpoints.map((endpoint) => endpoint.i_series),
+            seriesMembers: endpoints.map((endpoint) =>
+              resolvedSeries[endpoint.i_series].info.seriesMember
+            ),
+            values: endpoints.map((endpoint) => endpoint.value),
+          };
+          return { info, style: s.connectors.getStyle(info) };
+        },
+      );
+      return connector.style.show ? [connector] : [];
     })
   );
 
@@ -362,9 +489,14 @@ export function resolveSubChartContent(
               info: resolvedValue.info,
               value,
               endSideEdgeValue: Math.max(span.from, span.to),
+              position: slotCenterOf(i_value),
             }];
         }),
         s.cascadeArrows,
+        barCenterOffsetOf(i_series),
+        (i_arrow, { valueMin, valueMax }) =>
+          infoKey(...subChartKey, i_series, i_arrow, valueMin, valueMax),
+        memo,
       )
     )
     : [];
@@ -375,7 +507,37 @@ export function resolveSubChartContent(
     barSeriesIndices,
     resolvedConnectors,
     resolvedCascadeArrows,
+    restsOnValueAxisStart: valueAxisGroups.some((group) => {
+      const valueRange = valueRangeOfAxis(subChart, group.valueAxis);
+      const zeroLine = zeroLineValue(valueRange);
+      return valueRange.valueMin >= 0 &&
+        group.seriesIndices.some((i_series) => {
+          const drawn = resolvedValues[i_series].filter((resolvedValue) =>
+            resolvedValue !== undefined
+          );
+          return drawn.some(({ barSpan }) =>
+            barSpan?.from === zeroLine || barSpan?.to === zeroLine
+          ) ||
+            (drawn.length > 0 && !s.areas.diff.enabled &&
+              closesToZeroLine(
+                resolvedSeries[i_series].area,
+                seriesPlaces[i_series],
+              ));
+        });
+    }),
   };
+}
+
+// An area closes to the zero line under `"zero-line"`, and under
+// `"previous-series-or-zero"` where no series comes before it on its value
+// axis.
+function closesToZeroLine(
+  area: ResolvedSeries["area"],
+  place: SeriesOnValueAxis,
+): boolean {
+  return area.show === true &&
+    (area.to === "zero-line" ||
+      (area.to === "previous-series-or-zero" && place.previous === undefined));
 }
 
 // Under diff bars, a bar after its value axis's first series needs the
@@ -420,6 +582,7 @@ function barLabelClaim(
     dataLabel,
     textFormatter,
     offset: dataLabel.offset,
+    endSideEdgeValue: Math.max(barEnds.span.from, barEnds.span.to),
   };
   if (bar.dataLabelPosition === "center") {
     const halo = buildLabelHalo(dataLabel);
@@ -447,10 +610,15 @@ function barLabelClaim(
   };
 }
 
+// An arrow's label stands midway between its two bars, each off its slot's
+// centre by its series' place in the bar group.
 function resolveCascadeArrows(
   rc: RenderContext,
   bars: DrawnBar[],
   cascadeArrows: MergedContentStyle["cascadeArrows"],
+  barCenterOffset: number,
+  keyOf: (i_arrow: number, drawnRange: ValueRange) => string,
+  memo: ContentStyleMemo,
 ): ResolvedCascadeArrow[] {
   const pairs = bars.slice(1).map((to, i) => ({ from: bars[i], to }));
   const nArrows = pairs.length;
@@ -467,29 +635,39 @@ function resolveCascadeArrows(
     if (from.value === 0) {
       return [];
     }
-    const absDropoff = from.value - to.value;
-    const info: CascadeArrowInfo = {
-      ...from.info,
-      i_arrow,
-      nArrows,
-      isFirstArrow: i_arrow === 0,
-      isLastArrow: i_arrow === nArrows - 1,
-      fromValue: from.value,
-      toValue: to.value,
-      absDropoff,
-      relDropoff: absDropoff / from.value,
-      relRetention: to.value / from.value,
-      isBiggestDropoff: i_arrow === i_biggestDropoff,
-    };
-    const style = cascadeArrows.getStyle(info);
+    const { info, style, text } = memoized(
+      memo.cascadeArrows,
+      keyOf(i_arrow, from.info),
+      () => {
+        const absDropoff = from.value - to.value;
+        const info: CascadeArrowInfo = {
+          ...from.info,
+          i_arrow,
+          nArrows,
+          isFirstArrow: i_arrow === 0,
+          isLastArrow: i_arrow === nArrows - 1,
+          fromValue: from.value,
+          toValue: to.value,
+          absDropoff,
+          relDropoff: absDropoff / from.value,
+          relRetention: to.value / from.value,
+          isBiggestDropoff: i_arrow === i_biggestDropoff,
+        };
+        const style = cascadeArrows.getStyle(info);
+        return {
+          info,
+          style,
+          text: !style.show || !style.dataLabel.show
+            ? ""
+            : cascadeArrows.textFormatter !== "none"
+            ? cascadeArrows.textFormatter(info)
+            : String(info.relRetention),
+        };
+      },
+    );
     if (!style.show) {
       return [];
     }
-    const text = !style.dataLabel.show
-      ? ""
-      : cascadeArrows.textFormatter !== "none"
-      ? cascadeArrows.textFormatter(info)
-      : String(info.relRetention);
     return [{
       info,
       style,
@@ -501,6 +679,10 @@ function resolveCascadeArrows(
         style,
         cascadeArrows.text.labels,
         Math.max(from.endSideEdgeValue, to.endSideEdgeValue),
+        {
+          position: (from.position + to.position) / 2,
+          offset: barCenterOffset,
+        },
       ),
     }];
   });
@@ -512,6 +694,7 @@ function measureCascadeArrowLabel(
   style: ResolvedCascadeArrow["style"],
   labelsTextStyle: TextInfoUnkeyed,
   anchorValue: number,
+  mark: MarkOnCategoryAxis,
 ): NonNullable<ResolvedCascadeArrow["label"]> {
   const dl = style.dataLabel;
   const mText = rc.mText(
@@ -520,12 +703,24 @@ function measureCascadeArrowLabel(
     Number.POSITIVE_INFINITY,
   );
   const halo = buildLabelHalo(dl);
+  const box = dataLabelBox({ mText, halo }, {
+    position: ANCHOR,
+    alignH: "center",
+    alignV: "top",
+  });
   return {
     mText,
     halo,
     anchorValue,
+    categoryAxisReach: {
+      ...mark,
+      ...categoryAxisReachOfBox(box, ANCHOR, "vertical"),
+    },
+    startExtent: 0,
     endExtent: cascadeArrowLabelStandoff(mText, style) +
-      endSideOutset(halo, "vertical"),
+      (halo === undefined
+        ? 0
+        : halo.padding.pt() + (halo.borderWidth ?? 0) / 2),
   };
 }
 
@@ -620,83 +815,139 @@ function measureDataLabel(
   claim: DataLabelClaim,
   text: string,
   pointLabelPosition: PointLabelPosition,
+  mark: MarkOnCategoryAxis,
   p: { orientation: Orientation; dataLabelsTextStyle: TextInfoUnkeyed },
 ): ResolvedDataLabel | undefined {
   const halo = buildLabelHalo(claim.dataLabel);
   if (!text.trim() && halo === undefined) {
     return undefined;
   }
-  const mText = rc.mText(
-    text,
-    buildDataLabelTextStyle(p.dataLabelsTextStyle, claim.dataLabel),
-    claim.maxWidth,
-  );
-  const extent = p.orientation === "horizontal"
-    ? mText.dims.w()
-    : mText.dims.h();
-  const outset = endSideOutset(halo, p.orientation);
   const measured = {
-    mText,
+    mText: rc.mText(
+      text,
+      buildDataLabelTextStyle(p.dataLabelsTextStyle, claim.dataLabel),
+      claim.maxWidth,
+    ),
     halo,
     offset: claim.offset,
     anchorValue: claim.anchorValue,
   };
+  const endSideReach = (
+    anchorValue: number,
+    place: { position: Coordinates; alignH: AlignH; alignV: AlignV },
+  ): AnchoredValueAxisReach => ({
+    anchorValue,
+    ...valueAxisReachOfBox(
+      dataLabelBox(measured, place),
+      ANCHOR,
+      p.orientation,
+    ),
+  });
   if (claim.owner === "bars") {
     return claim.position === "center"
-      ? { ...measured, owner: "bars", position: "center", endExtent: 0 }
+      ? {
+        ...measured,
+        owner: "bars",
+        position: "center",
+        startExtent: 0,
+        endExtent: 0,
+        categoryAxisReach: { ...mark, startExtent: 0, endExtent: 0 },
+      }
       : {
         ...measured,
         owner: "bars",
         position: "outside-end",
         side: claim.side,
-        endExtent: claim.side === "end" ? claim.offset + extent + outset : 0,
+        endSide: claim.side === "start"
+          ? endSideReach(
+            claim.endSideEdgeValue,
+            makeValueEndDataLabel(measured, ANCHOR, "end", p.orientation),
+          )
+          : undefined,
+        ...labelReach(
+          measured,
+          makeValueEndDataLabel(measured, ANCHOR, claim.side, p.orientation),
+          mark,
+          p.orientation,
+        ),
       };
   }
+  if (claim.owner === "lines") {
+    return {
+      ...measured,
+      owner: "lines",
+      ...labelReach(
+        measured,
+        makeValueEndDataLabel(measured, ANCHOR, "end", p.orientation),
+        mark,
+        p.orientation,
+      ),
+    };
+  }
+  const reach = labelReach(
+    measured,
+    pointLabelPlace(ANCHOR, pointLabelPosition, claim.offset),
+    mark,
+    p.orientation,
+  );
   return {
     ...measured,
-    owner: claim.owner,
-    endExtent: claim.owner === "points"
-      ? pointLabelEndExtent(
-        pointLabelPosition,
-        p.orientation,
-        claim.offset,
-        extent,
-        outset,
+    owner: "points",
+    onEndSide: false,
+    endSide: reach.startExtent > 0
+      ? endSideReach(
+        claim.anchorValue,
+        pointLabelPlaceOnEndSide(
+          ANCHOR,
+          pointLabelPosition,
+          claim.offset,
+          p.orientation,
+        ),
       )
-      : claim.offset + extent + outset,
+      : undefined,
+    ...reach,
   };
 }
 
-function endSideOutset(
-  halo: LabelHalo | undefined,
+const ANCHOR = new Coordinates([0, 0]);
+
+// A label's box as the draw places it about its anchor.
+function labelReach(
+  label: { mText: MeasuredText; halo?: LabelHalo },
+  place: { position: Coordinates; alignH: AlignH; alignV: AlignV },
+  mark: MarkOnCategoryAxis,
   orientation: Orientation,
-): number {
-  if (halo === undefined) {
-    return 0;
-  }
-  const padding = orientation === "horizontal"
-    ? halo.padding.pr()
-    : halo.padding.pt();
-  return padding + (halo.borderWidth !== undefined ? halo.borderWidth / 2 : 0);
+): ValueAxisReach & { categoryAxisReach: CategoryAxisReach } {
+  const box = dataLabelBox(label, place);
+  return {
+    ...valueAxisReachOfBox(box, ANCHOR, orientation),
+    categoryAxisReach: {
+      ...mark,
+      ...categoryAxisReachOfBox(box, ANCHOR, orientation),
+    },
+  };
 }
 
-function pointLabelEndExtent(
-  position: PointLabelPosition,
-  orientation: Orientation,
-  offset: number,
-  extent: number,
-  outset: number,
-): number {
-  const [endSide, startSide] = orientation === "horizontal"
-    ? ["right", "left"]
-    : ["top", "bottom"];
-  if (position === endSide) {
-    return offset + extent + outset;
-  }
-  if (position === startSide) {
-    return 0;
-  }
-  return extent / 2 + outset;
+// A line strokes nothing through a segment of one value.
+function lineStrokedValueIndices(
+  slotOrder: number[],
+  drawnAt: (i_value: number) => number | undefined,
+  joinAcrossGaps: boolean,
+): Set<number> {
+  return new Set(
+    lineSegments(slotOrder, drawnAt, joinAcrossGaps)
+      .filter((segment) => segment.length > 1)
+      .flatMap((segment) => segment.map(({ i_value }) => i_value)),
+  );
+}
+
+function anchoredAt(
+  reach: ValueAxisReach | undefined,
+  anchorValues: number[],
+): AnchoredValueAxisReach[] {
+  return reach === undefined
+    ? []
+    : anchorValues.map((anchorValue) => ({ ...reach, anchorValue }));
 }
 
 // The endpoints of one value axis's connector, each at its position among

@@ -9,6 +9,7 @@ export type {
   ConnectorElement,
   ConnectorHeads,
   CustomDraw,
+  CustomDrawing,
   CustomElement,
   DiagramBand,
   DiagramConnector,
@@ -51,6 +52,7 @@ export type {
   SceneTextOptions,
 } from "./builder.ts";
 export { lowerScene } from "./lower.ts";
+export type { LoweredScene } from "./lower.ts";
 export {
   isMeasuredSceneFigure,
   lowerTransitionFrame,

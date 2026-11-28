@@ -3,10 +3,11 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import { _GLOBAL_LAYOUT_COLUMNS, type RectCoordsDims, sum } from "./deps.ts";
+import { type RectCoordsDims, sum } from "./deps.ts";
 import { createColsNode, createRowsNode } from "./id.ts";
 import { measureLayout } from "./measure.ts";
 import {
+  _GLOBAL_LAYOUT_COLUMNS,
   isMeasuredColsLayoutNode,
   isMeasuredItemLayoutNode,
   isMeasuredRowsLayoutNode,
@@ -356,7 +357,7 @@ function scoreOneMeasured<U>(
   let scalePenalty = 0;
 
   walkMeasuredItems(measured, (node) => {
-    const actualH = node.rpd.h();
+    const actualH = node.rcd.h();
     const idealH = node.idealH;
     const maxH = node.maxH;
     if (actualH < idealH) {
@@ -390,7 +391,7 @@ function scoreOneMeasured<U>(
 
   // The room below the layout as drawn, where items side by side take the
   // height of the tallest, never the sum of theirs.
-  const wastedSpace = Math.max(0, bounds.h() - measured.rpd.h());
+  const wastedSpace = Math.max(0, bounds.h() - measured.rcd.h());
 
   return {
     overflow: overflow ? 1 : 0,
@@ -412,7 +413,7 @@ function calculateHeightImbalance<U>(node: MeasuredLayoutNode<U>): number {
 
   if (isMeasuredColsLayoutNode(node)) {
     const children = node.children as MeasuredLayoutNode<U>[];
-    const heights = children.map((child) => child.rpd.h());
+    const heights = children.map((child) => child.rcd.h());
     if (heights.length >= 2) {
       const maxH = Math.max(...heights);
       const minH = Math.min(...heights);

@@ -95,6 +95,7 @@ export type BasePrimitive = {
   key: string;
   // What the primitive stands for, absent when it stands for no data member.
   item?: PrimitiveItem;
+  // What the primitive draws, the union of its drawn parts (getDrawnParts).
   bounds: RectCoordsDims;
   zIndex?: number;
   // A group alpha: the primitive composites over what is beneath it at this
@@ -112,6 +113,12 @@ export type BasePrimitive = {
 export type Hittable<P extends PrimitivePart> = {
   part: P;
   hitBounds: RectCoordsDims;
+};
+
+// A mark is drawn at a chart's data values, which a fixed bound can push past
+// its plot area, so it is drawn clipped to its plot area, always.
+export type Mark = {
+  plotAreaRcd: RectCoordsDims;
 };
 
 // A decoration has no part, so it is never hit.
@@ -164,6 +171,7 @@ export type BarStackingMode = "stacked" | "imposed" | "diff" | "grouped";
 export type ChartDataPointPrimitive =
   & BasePrimitive
   & Hittable<"marker">
+  & Mark
   & {
     type: "chart-data-point";
     meta: {
@@ -178,6 +186,7 @@ export type ChartDataPointPrimitive =
 export type ChartLineSeriesPrimitive =
   & BasePrimitive
   & Hittable<"body">
+  & Mark
   & {
     type: "chart-line-series";
     meta: {
@@ -196,6 +205,7 @@ export type ChartLineSeriesPrimitive =
 export type ChartAreaSeriesPrimitive =
   & BasePrimitive
   & Hittable<"body">
+  & Mark
   & {
     type: "chart-area-series";
     meta: {
@@ -210,6 +220,7 @@ export type ChartAreaSeriesPrimitive =
 export type ChartConnectorPrimitive =
   & BasePrimitive
   & Hittable<"link">
+  & Mark
   & {
     type: "chart-connector";
     meta: {
@@ -227,6 +238,7 @@ export type ChartConnectorPrimitive =
 export type ChartBarPrimitive =
   & BasePrimitive
   & Hittable<"body">
+  & Mark
   & {
     type: "chart-bar";
     meta: {
@@ -240,6 +252,7 @@ export type ChartBarPrimitive =
     };
     // Visual
     orientation: "vertical" | "horizontal";
+    rcd: RectCoordsDims;
     style: RectStyle;
     dataLabel?: DataLabel;
   };
@@ -247,6 +260,7 @@ export type ChartBarPrimitive =
 export type ChartErrorBarPrimitive =
   & BasePrimitive
   & Hittable<"marker">
+  & Mark
   & {
     type: "chart-error-bar";
     meta: {
@@ -264,6 +278,7 @@ export type ChartErrorBarPrimitive =
 export type ChartErrorBandPrimitive =
   & BasePrimitive
   & Hittable<"body">
+  & Mark
   & {
     type: "chart-error-band";
     meta: {
@@ -279,6 +294,7 @@ export type ChartErrorBandPrimitive =
 export type ChartCascadeArrowPrimitive =
   & BasePrimitive
   & Hittable<"link">
+  & Mark
   & {
     type: "chart-cascade-arrow";
     meta: {
@@ -292,11 +308,12 @@ export type ChartCascadeArrowPrimitive =
     dataLabel?: DataLabel;
   };
 
-// The line and its label are painted together; bounds and hitBounds unite
-// the line's stroke box and the label's box.
+// The line and its label are painted together; hitBounds unites the line's
+// stroke box and the label's box.
 export type ChartReferenceLinePrimitive =
   & BasePrimitive
   & Hittable<"body">
+  & Mark
   & {
     type: "chart-reference-line";
     meta: {
@@ -307,8 +324,8 @@ export type ChartReferenceLinePrimitive =
     label?: DataLabel;
   };
 
-// The align rect is the sub-chart's rect less its padding; bounds and
-// hitBounds are the painted text box.
+// The align rect is the sub-chart's rect less its padding; hitBounds is the
+// painted text box.
 export type ChartSubChartTextPrimitive =
   & BasePrimitive
   & Hittable<"label">
@@ -392,6 +409,8 @@ export type ChartGridPrimitive =
       tierMember?: DimensionMember;
       laneMember?: DimensionMember;
     };
+    // The grid's lines span its sub-chart, and its background fills it.
+    subChartRcd: RectCoordsDims;
     horizontalLines: { y: number; tickValue?: number }[];
     verticalLines: { x: number; tickValue?: number }[];
     style: {
@@ -419,7 +438,6 @@ export type ChartHeaderPrimitive =
       indicatorMember?: DimensionMember;
     };
     mText: MeasuredText;
-    // The align rect; bounds is the painted text box.
     alignRcd: RectCoordsDims;
     alignH: AlignH;
     alignV: AlignV;
@@ -475,6 +493,7 @@ export type SankeyLinkPrimitive =
 export type MapAreaPrimitive =
   & BasePrimitive
   & Hittable<"body">
+  & Mark
   & {
     type: "map-area";
     meta: {
@@ -539,6 +558,7 @@ export type PieSlicePrimitive =
 export type ScatterPointPrimitive =
   & BasePrimitive
   & Hittable<"marker">
+  & Mark
   & {
     type: "scatter-point";
     meta: {
@@ -564,7 +584,6 @@ export type FigureTextPrimitive =
       i_pane?: number; // A figure text can be figure-level (no pane) or pane-level
     };
     mText: MeasuredText;
-    // The align rect; bounds is the painted text box.
     alignRcd: RectCoordsDims;
     alignH: AlignH;
     alignV: AlignV;
@@ -606,9 +625,11 @@ export type FigureLegendPrimitive =
     >;
   };
 
+// A scatter's and a map's labels are marks; a pie's are not.
 export type FigureLabelPrimitive =
   & BasePrimitive
   & Hittable<"label" | "value">
+  & Partial<Mark>
   & {
     type: "figure-label";
     meta: {
@@ -625,9 +646,6 @@ export type FigureLabelPrimitive =
       indicatorMember?: DimensionMember;
       placement: "inside" | "outside";
     };
-    // The rect the label was placed within; bounds is the label box, with its
-    // halo's padding, united with its leader line.
-    hostRcd: RectCoordsDims;
     mText: MeasuredText;
     position: Coordinates;
     alignH: AlignH;
@@ -644,6 +662,12 @@ export type FigureLabelPrimitive =
       gap: number;
     };
   };
+
+// The painter draws the gradient as slices, each this much wider than its
+// share of the bar so no seam shows between neighbours, the last reaching this
+// far past the bar's end; and the ticks under it at this stroke width.
+export const SCALE_LEGEND_GRADIENT_SLICE_OVERLAP = 0.5;
+export const SCALE_LEGEND_TICK_STROKE_WIDTH = 1;
 
 export type FigureScaleLegendGradientPrimitive =
   & BasePrimitive
@@ -702,6 +726,8 @@ export type TableCellPrimitive =
       rowGroupMember: DimensionMember | undefined;
       colGroupMember: DimensionMember | undefined;
     };
+    // The cell, which its background fills.
+    rcd: RectCoordsDims;
     backgroundColor: ColorKeyOrString | "none";
     mText: MeasuredText;
     // The align rect is the padding-adjusted content box.
@@ -721,6 +747,7 @@ export type TableRowHeaderPrimitive =
       isGroupHeader: boolean;
       member: DimensionMember | undefined;
     };
+    rcd: RectCoordsDims;
     backgroundColor: ColorKeyOrString | "none";
     mText: MeasuredText;
     alignRcd: RectCoordsDims;
@@ -740,6 +767,7 @@ export type TableColHeaderPrimitive =
       i_colGroup?: number;
       member: DimensionMember | undefined;
     };
+    rcd: RectCoordsDims;
     backgroundColor: ColorKeyOrString | "none";
     alignH: AlignH;
     alignV: AlignV;
@@ -807,6 +835,7 @@ export type AnnotationRectPrimitive =
   & {
     type: "annotation-rect";
     meta: { group: string };
+    rcd: RectCoordsDims;
     style: RectStyle;
     text?: {
       mText: MeasuredText;

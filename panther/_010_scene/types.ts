@@ -11,6 +11,7 @@ import type {
   CustomFigureStyle,
   DiagramNodeInfo,
   FigureInputsBase,
+  FigureOverflowCause,
   LayoutOptions,
   Measured,
   MeasuredSurrounds,
@@ -88,7 +89,15 @@ export type CustomDraw = (
   rc: RenderContext,
   rect: RectCoordsDims,
   sf: number,
-) => Primitive[];
+) => CustomDrawing;
+
+// What a custom draw paints, and the overflow causes of what it measured to
+// paint it, as a figure it embeds names its own against the rect it is given.
+// The scene reports each cause as its own, by the element's key.
+export type CustomDrawing = {
+  primitives: Primitive[];
+  overflowCauses: FigureOverflowCause[];
+};
 
 // `opacity` is a group alpha: the element's shapes composite over what is
 // beneath them as one layer where the surface can (DOC_SCENE.md "Opacity").
@@ -154,15 +163,19 @@ export type SceneElement =
   | RegionElement
   | TextElement;
 
+// The frame is the rect of the scene's DU that is drawn, its corner where
+// content reaches left of or above the origin.
 export type Scene = {
-  frame: { w: number; h: number };
+  frame: Rect;
   elements: SceneElement[];
 };
 
-// `frame.w` fixes the width the scene is built at; without it the scene is
-// built at the content width. `frame.h` fixes the height, so an element left
-// out moves nothing; without it the height is the drawn extent. A declared
-// frame never clips what is drawn past it.
+// A declared `frame` is the scene's canvas, from the origin: `frame.w` fixes
+// the width the scene is built at, and `frame.h` the height, so an element
+// left out moves nothing; without `h` the height reaches the content's
+// bottom. A shape drawn past it is drawn whole, and overflows where it reaches
+// past the figure's rect. Without `frame` the scene is built at the content
+// width and its frame spans its content on every side.
 export type SceneInputs = FigureInputsBase & {
   figureType: "scene";
   frame?: { w: number; h?: number };
@@ -170,13 +183,15 @@ export type SceneInputs = FigureInputsBase & {
 };
 
 // A measured figure whose content is a scene: the scene figure and the
-// diagram. The shrink factor and the content-rect point the frame's origin
-// maps to are what lowering used.
+// diagram. The shrink factor and the content-rect point the scene's origin
+// maps to are what lowering used. `customOverflowCauses` are the causes its
+// custom elements' draws return, keyed under their elements.
 export type MeasuredSceneFigure<I> = Measured<I> & {
   measuredSurrounds: MeasuredSurrounds;
   extraHeightDueToSurrounds: number;
   customFigureStyle: CustomFigureStyle;
   primitives: Primitive[];
+  customOverflowCauses: FigureOverflowCause[];
   scene: Scene;
   sf: number;
   origin: Pt;
@@ -275,7 +290,8 @@ export type DiagramData = {
 // is the engine's measurer for the node verbatim (pure, tight, probed at 0
 // and Infinity), and whether it claims a node must not depend on
 // `maxWidth`. `draw` paints the claimed node into its lowered rect at the
-// figure's shrink factor, chrome included.
+// figure's shrink factor, chrome included, and returns what a custom
+// element's draw does: a node can embed a figure, whose causes it returns.
 export type DiagramCustomNode = {
   measure: (
     rc: RenderContext,
@@ -288,7 +304,7 @@ export type DiagramCustomNode = {
     info: DiagramNodeInfo,
     rect: RectCoordsDims,
     sf: number,
-  ) => Primitive[];
+  ) => CustomDrawing;
 };
 
 export type DiagramInputs = FigureInputsBase & {

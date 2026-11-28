@@ -3,7 +3,12 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import { getAdjustedText, Padding, RectCoordsDims } from "./deps.ts";
+import {
+  getAdjustedText,
+  Padding,
+  RectCoordsDims,
+  withPaintedBounds,
+} from "./deps.ts";
 import type {
   AlignH,
   AlignV,
@@ -28,6 +33,7 @@ import type {
   SceneElement,
   Side,
 } from "./types.ts";
+import { elementExtent } from "./lower.ts";
 import { translateElement } from "./_internal/adapter.ts";
 import { diagramSource } from "./_internal/diagram.ts";
 import {
@@ -136,37 +142,38 @@ export type SceneDiagramOptions = {
 
 const DEFAULT_LABEL_T = 0.5;
 
-// Builds a scene in the DU of a frame `w` wide at scale 1. Every call that
-// makes an element takes an optional key (else `auto:<n>`) and returns the
-// element's rect; `scene()` closes the frame at the declared height `h`, or
-// without one at the drawn extent.
+// Builds a scene in the DU of a frame `w` wide at scale 1: the declared
+// frame's width, else the content width it is given. Every call that makes an
+// element takes an optional key (else `auto:<n>`) and returns the element's
+// rect, and records what the element paints. `scene()` closes the frame: a
+// declared frame from the origin, at its height or else to the content's
+// bottom; without one, the frame spans the content on every side, from the
+// lesser of 0 and its left and top edges to the greater of `w` and its right
+// edge, and its bottom.
 export class SceneBuilder {
   readonly w: number;
-  private readonly _h: number | undefined;
+  private readonly _declared: { w: number; h?: number } | undefined;
   private readonly _rc: RenderContext;
   private readonly _s: MergedSceneStyle;
   private readonly _elements: SceneElement[] = [];
   private readonly _keys = new Set<string>();
-  private _maxY = 0;
+  private _extent: Rect | undefined;
   private _nextAuto = 0;
 
   constructor(
     rc: RenderContext,
     style: MergedSceneStyle,
-    w: number,
-    h?: number,
+    contentW: number,
+    declared?: { w: number; h?: number },
   ) {
     this._rc = rc;
     this._s = style;
-    this.w = w;
-    this._h = h;
+    this.w = declared?.w ?? contentW;
+    this._declared = declared;
   }
 
   scene(): Scene {
-    return {
-      frame: { w: this.w, h: this._h ?? this._maxY },
-      elements: [...this._elements],
-    };
+    return { frame: this.frame(), elements: [...this._elements] };
   }
 
   //////////////////////////////////////////////////////////////////////////////
@@ -198,7 +205,7 @@ export class SceneBuilder {
       style: o.style,
       alignH: o.alignH ?? "left",
       alignV: o.alignV ?? "top",
-    }, rect.y + rect.h);
+    });
     return new RectCoordsDims(rect);
   }
 
@@ -219,7 +226,7 @@ export class SceneBuilder {
       alignH: o.alignH ?? "center",
       alignV: o.alignV ?? "bottom",
       rotation: "anticlockwise",
-    }, pos.y + pos.h);
+    });
     return new RectCoordsDims(pos);
   }
 
@@ -246,7 +253,7 @@ export class SceneBuilder {
         rectRadius: o.rectRadius ?? chrome.rectRadius,
         dashed: o.dashed,
       },
-    }, rect.y + rect.h);
+    });
     return new RectCoordsDims(rect);
   }
 
@@ -272,11 +279,12 @@ export class SceneBuilder {
         rectRadius: o.rectRadius ?? panel.rectRadius,
         dashed: o.dashed,
       },
-    }, rect.y + rect.h);
+    });
     return new RectCoordsDims(rect);
   }
 
-  // A thin bracket standing off one side of a rect, grouping what is inside.
+  // A thin bracket standing off one side of a rect, grouping what is inside;
+  // the rect it returns spans the bracket and its label.
   bracket(
     r: RectLike,
     side: Side,
@@ -285,7 +293,7 @@ export class SceneBuilder {
     const inner = toRect(r);
     const bracket = this._s.regions.bracket;
     const depth = o.depth ?? bracket.depth;
-    this.add({
+    return this.add({
       kind: "region",
       key: this.key(o.key),
       z: o.z,
@@ -304,25 +312,7 @@ export class SceneBuilder {
         dashed: o.dashed,
         depth,
       },
-    }, inner.y + inner.h + (side === "bottom" ? depth : 0));
-    switch (side) {
-      case "right":
-        return new RectCoordsDims({ ...inner, w: inner.w + depth });
-      case "left":
-        return new RectCoordsDims({
-          ...inner,
-          x: inner.x - depth,
-          w: inner.w + depth,
-        });
-      case "bottom":
-        return new RectCoordsDims({ ...inner, h: inner.h + depth });
-      case "top":
-        return new RectCoordsDims({
-          ...inner,
-          y: inner.y - depth,
-          h: inner.h + depth,
-        });
-    }
+    });
   }
 
   //////////////////////////////////////////////////////////////////////////////
@@ -357,7 +347,7 @@ export class SceneBuilder {
       rect,
       content,
       style,
-    }, rect.y + rect.h);
+    });
     return new RectCoordsDims(rect);
   }
 
@@ -427,7 +417,7 @@ export class SceneBuilder {
         padding,
         title,
       },
-    }, rect.y + rect.h);
+    });
     return new RectCoordsDims(rect);
   }
 
@@ -467,7 +457,7 @@ export class SceneBuilder {
         t: o.label.t ?? DEFAULT_LABEL_T,
         style: o.label.style,
       },
-    }, bounds.bottomY());
+    });
     return bounds;
   }
 
@@ -543,7 +533,7 @@ export class SceneBuilder {
       rect,
       draw,
       transition: o.transition,
-    }, rect.y + rect.h);
+    });
     return new RectCoordsDims(rect);
   }
 
@@ -577,15 +567,14 @@ export class SceneBuilder {
         w,
         h,
       });
-      const shape: ShapeImagePrimitive = {
+      const shape: ShapeImagePrimitive = withPaintedBounds({
         type: "shape-image",
         key: "image",
-        bounds: fitted,
         meta: { element: "image" },
         image,
         rcd: fitted,
-      };
-      return [shape];
+      });
+      return { primitives: [shape], overflowCauses: [] };
     };
     return this.embed(r, draw, o);
   }
@@ -605,10 +594,11 @@ export class SceneBuilder {
   ): Record<string, RectCoordsDims> {
     const prefix = this.key(o.key);
     const fit = diagramSource(data, o.customNode)(this._rc, this._s)(at.w);
-    const bottom = at.y + fit.scene.frame.h;
+    const frame = fit.scene.frame;
+    this.include({ ...frame, x: frame.x + at.x, y: frame.y + at.y });
     for (const el of fit.scene.elements) {
       const moved = translateElement(el, at.x, at.y);
-      this.add({ ...moved, key: this.key(`${prefix}/${el.key}`) }, bottom);
+      this.add({ ...moved, key: this.key(`${prefix}/${el.key}`) });
     }
     const rects: Record<string, RectCoordsDims> = {};
     for (const [id, r] of Object.entries(fit.geometry.nodes)) {
@@ -621,9 +611,36 @@ export class SceneBuilder {
   //    Internals
   //////////////////////////////////////////////////////////////////////////////
 
-  private add(element: SceneElement, bottom: number): void {
+  private add(element: SceneElement): RectCoordsDims {
     this._elements.push(element);
-    this._maxY = Math.max(this._maxY, bottom);
+    const extent = elementExtent(this._rc, this._s, element);
+    this.include(extent);
+    return new RectCoordsDims(extent);
+  }
+
+  private include(extent: Rect): void {
+    this._extent = this._extent === undefined
+      ? extent
+      : unionRects([this._extent, extent]);
+  }
+
+  private frame(): Rect {
+    const e = this._extent;
+    const bottom = e === undefined ? 0 : e.y + e.h;
+    if (this._declared !== undefined) {
+      return {
+        x: 0,
+        y: 0,
+        w: this.w,
+        h: this._declared.h ?? Math.max(0, bottom),
+      };
+    }
+    if (e === undefined) {
+      return { x: 0, y: 0, w: this.w, h: 0 };
+    }
+    const x = Math.min(0, e.x);
+    const y = Math.min(0, e.y);
+    return { x, y, w: Math.max(this.w, e.x + e.w) - x, h: bottom - y };
   }
 
   private key(key: string | undefined): string {

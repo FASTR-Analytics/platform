@@ -19,7 +19,7 @@ import {
   getDimensionId,
   isBlankValue,
   type JsonArray,
-  type JsonArrayItem,
+  type JsonArrayRow,
   type MemberSortConfig,
   sortDimensionMembers,
 } from "./deps.ts";
@@ -266,7 +266,7 @@ function toOptionalMember(
 function resolveId(
   prop: string | undefined,
   valueProp: string,
-  obj: JsonArrayItem,
+  obj: JsonArrayRow,
 ): string | undefined {
   if (prop === "--v") return valueProp;
   if (prop === undefined) return undefined;

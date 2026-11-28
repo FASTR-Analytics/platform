@@ -7,37 +7,32 @@ import {
   FigureRenderer,
   ImageRenderer,
   MarkdownRenderer,
-  type MeasuredLayoutNode,
+  type RectCoordsDims,
   type RenderContext,
 } from "../../deps.ts";
-import { isSpacerItem, type PageContentItem } from "../../types.ts";
+import type { MeasuredPageContentItem } from "../../types.ts";
 
-export function renderItem(
+// Clipped always, not where a measure says the item reaches past its rect, so
+// that nothing an item paints, a word wider than its column or a figure's ink
+// past its rect, ever draws over the item beside it.
+export function renderContentItem(
   rc: RenderContext,
-  node: MeasuredLayoutNode<PageContentItem> & { type: "item" },
+  mItem: MeasuredPageContentItem,
+  contentRcd: RectCoordsDims,
 ): void {
-  const item = node.data;
-  const rcd = node.contentRpd;
+  rc.withClip(contentRcd, () => renderItem(rc, mItem));
+}
 
-  if (MarkdownRenderer.isType(item)) {
-    MarkdownRenderer.measureAndRender(rc, rcd, item);
-    return;
+function renderItem(rc: RenderContext, mItem: MeasuredPageContentItem): void {
+  switch (mItem.type) {
+    case "markdown":
+      MarkdownRenderer.render(rc, mItem.mMarkdown);
+      return;
+    case "figure":
+      FigureRenderer.render(rc, mItem.mFigure);
+      return;
+    case "image":
+      ImageRenderer.render(rc, mItem.mImage);
+      return;
   }
-
-  if (FigureRenderer.isType(item)) {
-    // Autofit is handled inside the renderer based on bounds
-    FigureRenderer.measureAndRender(rc, rcd, item);
-    return;
-  }
-
-  if (ImageRenderer.isType(item)) {
-    ImageRenderer.measureAndRender(rc, rcd, item);
-    return;
-  }
-
-  if (isSpacerItem(item)) {
-    return;
-  }
-
-  throw new Error("No renderer for item type");
 }

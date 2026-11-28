@@ -9,17 +9,12 @@ import type {
   ChartValueAxis,
   ColorKeyOrString,
   CustomFigureStyleOptions,
+  MeasuredText,
   PaddingOptions,
   TextInfoUnkeyed,
 } from "./deps.ts";
 import type { LegendEntry } from "./_legend/types.ts";
 import type { LegendInput } from "./_legend/scale_legend_types.ts";
-
-export type JsonArrayItem = {
-  [key: string]: string | number | undefined | null;
-};
-
-export type JsonArray = JsonArrayItem[];
 
 export type FigureAutofitOptions = {
   minScale?: number;
@@ -134,20 +129,27 @@ export type YValueAxisWidthInfo = YAxisWidthInfoBase & {
   yAxisTickValues: number[][];
   tierHeaderAndLabelGapWidth: number;
   tickLabelFormatter: (v: number) => string;
+  // Drawn as measured, so the label has the lines the axis's width counts.
+  mAxisLabel: MeasuredText | undefined;
 };
 
 export type ValueRange = { valueMin: number; valueMax: number };
 
 // Inset applied to a value axis's value range WITHIN the sub-chart, so
-// elements centered on the extreme ticks (tick labels, data labels) stay
-// inside the sub-chart rect. The sub-chart rect itself never changes — only the
-// value-to-coordinate mapping. start = 0% end (x: left, y: bottom),
-// end = 100% end (x: right, y: top).
+// everything drawn at its ends (tick labels, data labels, markers, line
+// strokes, error bar caps, reference lines and their labels) stays inside the
+// sub-chart rect, a stroke over an end's grid line inside the rect that grid
+// line paints. The sub-chart rect itself never changes — only the
+// value-to-coordinate mapping.
+// start = 0% end (x: left, y: bottom), end = 100% end (x: right, y: top).
 export type OverhangClearance = {
   start: number;
   end: number;
 };
 
+// Keeps room for the marks in a sub-chart too small for its clearance. The
+// floor holds every clearance within its clamp, so it cuts only in a cramped
+// figure.
 export function clampOverhangClearance(
   clearance: OverhangClearance,
   valueAxisExtent: number,

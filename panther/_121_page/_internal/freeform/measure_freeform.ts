@@ -14,7 +14,7 @@ import { measureContent } from "./content.ts";
 import { measureContentBox } from "./content_box.ts";
 import { buildFooterPrimitives, type MeasuredFooter } from "./footer.ts";
 import { buildHeaderPrimitives, type MeasuredHeader } from "./header.ts";
-import { pageOverflow } from "../page_overflow.ts";
+import { figureItemsOverflow, pageOverflow } from "../page_overflow.ts";
 import type {
   FreeformPageInputs,
   MeasuredFreeformPage,
@@ -51,6 +51,7 @@ export function measureFreeform(
         where: "layout",
         ...cause,
       })),
+      ...figureItemsOverflow(content.mItems),
     ]),
     fullPageBounds,
     measuredSplitImage,
@@ -61,6 +62,7 @@ export function measureFreeform(
     rcdContentOuter: box.rcdContentOuter,
     rcdContentInner: box.rcdContentInner,
     mLayout: content.mLayout,
+    mItems: content.mItems,
     gaps: content.gaps,
   };
 }

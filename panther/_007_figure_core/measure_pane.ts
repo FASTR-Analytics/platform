@@ -14,7 +14,15 @@ import {
   measureXCategoryAxis,
   measureXValueAxis,
 } from "./_axes/measure_x_axis.ts";
-import { computeTotalGridLineStrokeWidth } from "./_axes/slot_layout.ts";
+import {
+  categoryAxisExtent,
+  categoryClearanceAt,
+  computeSlotExtent,
+  computeTotalGridLineStrokeWidth,
+  measureCategoryClearance,
+  NO_CATEGORY_CLEARANCE,
+  type PaneCategoryAxisSlots,
+} from "./_axes/slot_layout.ts";
 import type {
   ChartHeaderPrimitive,
   DataDimension,
@@ -30,7 +38,7 @@ import {
   itemCoordinate,
   Padding,
   RectCoordsDims,
-  textBoxInAlignRcd,
+  withPaintedBounds,
   Z_INDEX,
 } from "./deps.ts";
 import type {
@@ -40,8 +48,19 @@ import type {
   PaneTierOrLaneLayout,
 } from "./measure_types.ts";
 import type { ChartItemDataDimensions } from "./chart_items.ts";
+import { calculateSubChartOuterInsets } from "./dimension_helpers.ts";
 import { generatePaneContentPrimitives } from "./generate_pane_content_primitives.ts";
-import { buildSubCharts } from "./sub_charts.ts";
+import {
+  buildSubCharts,
+  categoryAxisSlotsOf,
+  categoryAxisTicksCentered,
+  type ProportionalTiersOrLanes,
+  resolvePaneContent,
+  type UnplacedSubChartWithContent,
+  xValueAxisReading,
+  yValueAxisReading,
+} from "./sub_charts.ts";
+import type { OverhangClearance } from "./types.ts";
 
 // The "-if-no-lanes" variants self-resolve at measure time (this is the only
 // point where both the style choice and the data dimensions are in scope): the
@@ -67,54 +86,65 @@ function resolveTierHeaderPosition(
     : "above-sub-chart";
 }
 
+function proportionalTiersOrLanes(
+  tierOrLaneDimension: "tier" | "lane",
+  tierOrLaneIndices: number[],
+  tierOrLaneMasks: number[][],
+): ProportionalTiersOrLanes {
+  return {
+    tierOrLaneDimension,
+    tierOrLaneIndices,
+    visibleIndicators: tierOrLaneIndices.map((b) => tierOrLaneMasks[b] ?? []),
+  };
+}
+
 // Proportional tier-or-lane layout: solve the pane-local slot thickness from the
 // pane's free category-axis extent (unless a chart-global slotExtent is threaded in) and
 // size each tier or lane as nInd_b × slotExtent (+ inter-slot strokes in sides mode —
 // mirrors ohSubChartHeight / calculate_mapped_coordinates; omit the stroke
-// term and every slot is ≈stroke/n too short). Σ_b (nInd_b + 1) strokes =
-// nSlots + nTiersOrLanes.
+// term and every slot is ≈stroke/n too short), and its category clearance at
+// both ends. Σ_b (nInd_b + 1) strokes = nSlots + nTiersOrLanes.
 function solveTierOrLaneLayout(
-  tierOrLaneDimension: "tier" | "lane",
-  tierOrLaneIndices: number[],
-  tierOrLaneMasks: number[][],
+  tiersOrLanes: ProportionalTiersOrLanes,
   freeCategoryAxisExtent: number,
   centered: boolean,
   gridLineStrokeWidth: number,
   slotExtentOverride: number | undefined,
+  clearance: OverhangClearance,
 ): PaneTierOrLaneLayout {
-  const visibleIndicators = tierOrLaneIndices.map((b) =>
-    tierOrLaneMasks[b] ?? []
-  );
-  const counts = visibleIndicators.map((v) => v.length);
+  const counts = tiersOrLanes.visibleIndicators.map((v) => v.length);
   const nSlots = counts.reduce((a, b) => a + b, 0);
   const strokeTerms = computeTotalGridLineStrokeWidth(
     nSlots,
-    tierOrLaneIndices.length,
+    counts.length,
     centered,
     gridLineStrokeWidth,
   );
+  const clearances = counts.length * (clearance.start + clearance.end);
   const slotExtent = slotExtentOverride ??
     Math.max(
       0,
-      (freeCategoryAxisExtent - strokeTerms) / Math.max(1, nSlots),
+      (freeCategoryAxisExtent - clearances - strokeTerms) /
+        Math.max(1, nSlots),
     );
   const tierOrLaneExtents = counts.map((n) =>
-    n * slotExtent +
-    computeTotalGridLineStrokeWidth(n, 1, centered, gridLineStrokeWidth)
+    categoryAxisExtent(n, slotExtent, centered, gridLineStrokeWidth) +
+    clearance.start + clearance.end
   );
-  return {
-    tierOrLaneDimension,
-    tierOrLaneIndices,
-    visibleIndicators,
-    slotExtent,
-    tierOrLaneExtents,
-  };
+  return { ...tiersOrLanes, slotExtent, tierOrLaneExtents };
 }
 
-// layoutOnly skips content-primitive generation (bars/points/lines/labels) —
-// the expensive part of a measure. Used by getIdealHeight/fitReport probes,
-// which only consume the returned layout geometry. Header/axis text is still
-// measured (it determines the layout); only the sub-chart contents are skipped.
+// A pane's sub-charts' content, the category clearance its labels need, and
+// its category axis's slots, which the floor and the panes' shared slot
+// extent read.
+type PaneCategoryAxis = {
+  subCharts: UnplacedSubChartWithContent[];
+  clearance: OverhangClearance;
+  slots: PaneCategoryAxisSlots;
+};
+
+// layoutOnly skips primitive generation. Used by getIdealHeight/fitReport
+// probes, which only consume the returned layout geometry.
 export function measurePane<TData>(
   rc: RenderContext,
   config: MeasurePaneConfig<TData>,
@@ -206,11 +236,13 @@ export function measurePane<TData>(
     ? Math.max(1, visibleLanes.length)
     : nLanes;
   const lanes = mergedStyle.lanes;
+  const subChartOuterInsets = calculateSubChartOuterInsets(mergedStyle, axes);
   const uniformSubChartWidthFor = (yAxesWidth: number) => {
     const xAxisW = config.geometry.innerRcd.w() - yAxesWidth;
     return (xAxisW -
-      (lanes.paddingLeft + Math.max(0, nLaidOutLanes - 1) * lanes.gapX +
-        lanes.paddingRight)) /
+      (subChartOuterInsets.left +
+        Math.max(0, nLaidOutLanes - 1) * lanes.gapX +
+        subChartOuterInsets.right)) /
       Math.max(1, nLaidOutLanes);
   };
 
@@ -222,12 +254,124 @@ export function measurePane<TData>(
     ? visibleIndicators.map((i) => xTextAxisConfig.indicatorMembers[i])
     : undefined;
 
-  const measureAxes = (): {
+  const itemDataDimensions: ChartItemDataDimensions = {
+    pane,
+    tier,
+    lane,
+    series: config.chart.dataDimensions.series,
+    indicator: config.chart.dataDimensions.indicator,
+    period: axes.kind === "category-and-value" &&
+        axes.orientation === "vertical" && axes.x.type === "period"
+      ? {
+        name: axes.x.dimension,
+        periodType: axes.x.periodType,
+        timeMin: axes.x.timeMin,
+      }
+      : undefined,
+  };
+
+  const gsw = mergedStyle.grid.gridLineStrokeWidth;
+  const proportionalLanes = proportionalLaneIndices && tierOrLaneMasks
+    ? proportionalTiersOrLanes("lane", proportionalLaneIndices, tierOrLaneMasks)
+    : undefined;
+  const proportionalTiers = proportionalTierIndices && tierOrLaneMasks
+    ? proportionalTiersOrLanes("tier", proportionalTierIndices, tierOrLaneMasks)
+    : undefined;
+  // The free category-axis extent of tiers or lanes laid out by their own
+  // slot counts is the equal split's numerator: the uniform extent × their
+  // count.
+  const tierOrLaneLayoutWith = (
+    tiersOrLanes: ProportionalTiersOrLanes,
+    uniformExtent: number,
+    clearance: OverhangClearance,
+  ) =>
+    solveTierOrLaneLayout(
+      tiersOrLanes,
+      uniformExtent * tiersOrLanes.tierOrLaneIndices.length,
+      axes.kind === "category-and-value" && categoryAxisTicksCentered(axes),
+      gsw,
+      config.slotExtent,
+      clearance,
+    );
+
+  // The pane's sub-charts' content and its category clearance, known before
+  // its category axis is measured, since the clearance decides the slot
+  // extent the axis is measured at. The content is resolved at the slots no
+  // clearance narrows and the clearance solved over its labels; where the
+  // clearance narrows the slots the content is resolved again at the slots
+  // it leaves, where a vertical bar's label wraps no wider, so the clearance
+  // still holds it. Under a slot extent the chart shares across its panes the
+  // clearance is the one its labels need at that slot extent.
+  const resolveCategoryAxis = (
+    axesConfig: Extract<typeof axes, { kind: "category-and-value" }>,
+    valueAxes: Parameters<typeof resolvePaneContent>[2],
+    uniformExtent: number,
+    proportional: ProportionalTiersOrLanes | undefined,
+  ): PaneCategoryAxis => {
+    const centered = categoryAxisTicksCentered(axesConfig);
+    const nUniformSlots = visibleIndicators?.length ??
+      (axesConfig.orientation === "horizontal"
+        ? axesConfig.y.indicatorMembers.length
+        : axesConfig.x.type === "text"
+        ? axesConfig.x.indicatorMembers.length
+        : axesConfig.x.nTimePoints);
+    const slotExtentWith = (clearance: OverhangClearance) =>
+      proportional === undefined
+        ? computeSlotExtent(
+          uniformExtent - clearance.start - clearance.end,
+          nUniformSlots,
+          centered,
+          gsw,
+        )
+        : tierOrLaneLayoutWith(proportional, uniformExtent, clearance)
+          .slotExtent;
+    const resolveAt = (slotExtent: number) =>
+      resolvePaneContent(
+        rc,
+        config,
+        valueAxes,
+        proportional,
+        slotExtent,
+        itemDataDimensions,
+      );
+    const slotsOf = (
+      subCharts: UnplacedSubChartWithContent[],
+    ): PaneCategoryAxisSlots => ({
+      tiersOrLanes: categoryAxisSlotsOf(subCharts, axesConfig.orientation),
+      centered,
+      along: axesConfig.orientation === "vertical" ? "width" : "height",
+    });
+    const unclearedSlotExtent = slotExtentWith(NO_CATEGORY_CLEARANCE);
+    const uncleared = resolveAt(unclearedSlotExtent);
+    const unclearedSlots = slotsOf(uncleared);
+    const clearance = proportional !== undefined &&
+        config.slotExtent !== undefined
+      ? categoryClearanceAt(
+        unclearedSlots.tiersOrLanes,
+        config.slotExtent,
+        centered,
+        gsw,
+      )
+      : measureCategoryClearance(
+        unclearedSlots,
+        uniformExtent * unclearedSlots.tiersOrLanes.length,
+        gsw,
+      );
+    const slotExtent = slotExtentWith(clearance);
+    if (slotExtent === unclearedSlotExtent) {
+      return { subCharts: uncleared, clearance, slots: unclearedSlots };
+    }
+    const subCharts = resolveAt(slotExtent);
+    return { subCharts, clearance, slots: slotsOf(subCharts) };
+  };
+
+  const measureAxes = (yValueAxisLabelSubChartHeight: number): {
     measuredAxes: MeasuredAxes;
     yAxisWidth: number;
     secondYAxisWidth: number;
     uniformSubChartWidth: number;
     laneLayout?: PaneTierOrLaneLayout;
+    categoryAxis?: PaneCategoryAxis;
   } => {
     if (axes.kind === "none") {
       const yAxisWidth = tierHeaderAndLabelGapWidth;
@@ -255,8 +399,10 @@ export function measurePane<TData>(
         i_pane,
         tierHeaderAndLabelGapWidth,
         nTiers,
+        yValueAxisLabelSubChartHeight,
       );
       const yAxisWidth = y.info.widthIncludingYAxisStrokeWidth;
+      const uniformSubChartWidth = uniformSubChartWidthFor(yAxisWidth);
       const x = measureXValueAxis(
         rc,
         config.geometry.innerRcd,
@@ -265,12 +411,13 @@ export function measurePane<TData>(
         mergedStyle.grid,
         i_pane,
         nLanes,
+        uniformSubChartWidth,
       );
       return {
         measuredAxes: { kind: "value-and-value", x, y },
         yAxisWidth,
         secondYAxisWidth: 0,
-        uniformSubChartWidth: uniformSubChartWidthFor(yAxisWidth),
+        uniformSubChartWidth,
       };
     }
     switch (axes.orientation) {
@@ -283,6 +430,7 @@ export function measurePane<TData>(
           i_pane,
           tierHeaderAndLabelGapWidth,
           nTiers,
+          yValueAxisLabelSubChartHeight,
         );
         const secondY = axes.secondY === undefined
           ? undefined
@@ -292,6 +440,7 @@ export function measurePane<TData>(
             mergedStyle.grid,
             y,
             i_pane,
+            yValueAxisLabelSubChartHeight,
           );
         const yAxisWidth = y.info.widthIncludingYAxisStrokeWidth;
         const secondYAxisWidth = secondY?.info.widthIncludingYAxisStrokeWidth ??
@@ -299,20 +448,22 @@ export function measurePane<TData>(
         const uniformSubChartWidth = uniformSubChartWidthFor(
           yAxisWidth + secondYAxisWidth,
         );
-        // Proportional lanes (OV): solve slotExtent from the free width — exactly
-        // the equal-split numerator, reconstructed as uniformSubChartWidth × nTiersOrLanes.
-        const laneLayout = proportionalLaneIndices && tierOrLaneMasks &&
-            xTextAxisConfig
-          ? solveTierOrLaneLayout(
-            "lane",
-            proportionalLaneIndices,
-            tierOrLaneMasks,
-            uniformSubChartWidth * proportionalLaneIndices.length,
-            xTextAxisConfig.axisStyle.tickPosition === "center",
-            mergedStyle.grid.gridLineStrokeWidth,
-            config.slotExtent,
-          )
-          : undefined;
+        const categoryAxis = resolveCategoryAxis(
+          axes,
+          {
+            orientation: "vertical",
+            first: yValueAxisReading(y),
+            second: secondY && yValueAxisReading(secondY),
+          },
+          uniformSubChartWidth,
+          proportionalLanes,
+        );
+        const laneLayout = proportionalLanes &&
+          tierOrLaneLayoutWith(
+            proportionalLanes,
+            uniformSubChartWidth,
+            categoryAxis.clearance,
+          );
         const innerRcdLeftOfSecondYAxis = config.geometry.innerRcd.getAdjusted(
           (prev) => ({ w: prev.w() - secondYAxisWidth }),
         );
@@ -321,6 +472,7 @@ export function measurePane<TData>(
           innerRcdLeftOfSecondYAxis,
           y.info,
           uniformSubChartWidth,
+          categoryAxis.clearance,
           axes.x,
           mergedStyle.grid,
           visibleXTextMembers,
@@ -338,6 +490,7 @@ export function measurePane<TData>(
           secondYAxisWidth,
           uniformSubChartWidth,
           laneLayout,
+          categoryAxis,
         };
       }
       case "horizontal": {
@@ -358,6 +511,7 @@ export function measurePane<TData>(
           mergedStyle.grid,
           i_pane,
           nLanes,
+          uniformSubChartWidth,
         );
         return {
           measuredAxes: {
@@ -373,81 +527,139 @@ export function measurePane<TData>(
       }
     }
   };
+  const measureAxesAndLaneHeaders = (yValueAxisLabelSubChartHeight: number) => {
+    const {
+      measuredAxes: measuredAxesBeforeLaneHeaders,
+      yAxisWidth,
+      secondYAxisWidth,
+      uniformSubChartWidth,
+      laneLayout,
+      categoryAxis,
+    } = measureAxes(yValueAxisLabelSubChartHeight);
+    const xAxisRcd = measuredAxesBeforeLaneHeaders.kind === "none"
+      ? measuredAxesBeforeLaneHeaders.xAxisRcd
+      : measuredAxesBeforeLaneHeaders.x.info.xAxisRcd;
+
+    const {
+      value: laneHeaderTextHeight,
+      measuredTexts: measuredLaneHeaders,
+    } = mergedStyle.lanes.hideHeaders
+      ? { value: 0, measuredTexts: [] }
+      : laneLayout
+      ? measureLaneHeadersProportional(rc, laneLayout, lane, mergedStyle)
+      : measureLaneHeaders(rc, uniformSubChartWidth, lane, mergedStyle);
+    const topHeightForLaneHeaders = laneHeaderTextHeight > 0
+      ? laneHeaderTextHeight + mergedStyle.lanes.headerGap
+      : 0;
+
+    // The second x value axis stands below the lane headers, so its strip is
+    // placed once their height is known.
+    const measuredAxes: MeasuredAxes =
+      measuredAxesBeforeLaneHeaders.kind === "category-and-value" &&
+        measuredAxesBeforeLaneHeaders.orientation === "horizontal" &&
+        axes.kind === "category-and-value" &&
+        axes.orientation === "horizontal" && axes.secondX !== undefined
+        ? {
+          ...measuredAxesBeforeLaneHeaders,
+          secondX: measureSecondXValueAxis(
+            rc,
+            config.geometry.innerRcd,
+            measuredAxesBeforeLaneHeaders.y.info,
+            axes.secondX,
+            mergedStyle.grid,
+            measuredAxesBeforeLaneHeaders.x,
+            i_pane,
+            config.geometry.innerRcd.y() + topHeightForLaneHeaders,
+            uniformSubChartWidth,
+          ),
+        }
+        : measuredAxesBeforeLaneHeaders;
+    const secondXAxisHeight = measuredAxes.kind === "category-and-value" &&
+        measuredAxes.orientation === "horizontal" &&
+        measuredAxes.secondX !== undefined
+      ? measuredAxes.secondX.info.xAxisRcd.h()
+      : 0;
+
+    const { yAxisRcd, uniformSubChartHeight } = measureYAxisLayout(
+      topHeightForLaneHeaders,
+      secondXAxisHeight,
+      xAxisRcd.h(),
+      yAxisWidth,
+      subChartOuterInsets,
+      mergedStyle.tiers.gapY,
+      config.geometry.innerRcd,
+      nLaidOutTiers,
+      tierHeaderAndLabelGapHeight,
+    );
+    return {
+      measuredAxes,
+      yAxisWidth,
+      secondYAxisWidth,
+      uniformSubChartWidth,
+      laneLayout,
+      categoryAxis,
+      xAxisRcd,
+      laneHeaderTextHeight,
+      measuredLaneHeaders,
+      topHeightForLaneHeaders,
+      yAxisRcd,
+      uniformSubChartHeight,
+    };
+  };
+
+  // A y value axis's label wraps at its tier's sub-chart height, which the
+  // axes' widths decide, so the axes are measured again at the height each
+  // pass leaves until every label fits it or holds a word longer than it. The
+  // height a label wraps at only falls, so no pass takes a line away, and a
+  // pass that adds none leaves the axes' widths and the height as they were,
+  // which ends the passes: they end within the labels' word count.
+  let yValueAxisLabelSubChartHeight = Number.POSITIVE_INFINITY;
+  let pass = measureAxesAndLaneHeaders(yValueAxisLabelSubChartHeight);
+  while (
+    pass.uniformSubChartHeight < yValueAxisLabelSubChartHeight &&
+    yValueAxisLabelsOf(pass.measuredAxes).some((mAxisLabel) =>
+      mAxisLabel.dims.h() > pass.uniformSubChartHeight
+    )
+  ) {
+    yValueAxisLabelSubChartHeight = pass.uniformSubChartHeight;
+    pass = measureAxesAndLaneHeaders(yValueAxisLabelSubChartHeight);
+  }
   const {
-    measuredAxes: measuredAxesBeforeLaneHeaders,
+    measuredAxes,
     yAxisWidth,
     secondYAxisWidth,
     uniformSubChartWidth,
     laneLayout,
-  } = measureAxes();
-  const xAxisRcd = measuredAxesBeforeLaneHeaders.kind === "none"
-    ? measuredAxesBeforeLaneHeaders.xAxisRcd
-    : measuredAxesBeforeLaneHeaders.x.info.xAxisRcd;
-
-  const {
-    value: laneHeaderTextHeight,
-    measuredTexts: measuredLaneHeaders,
-  } = mergedStyle.lanes.hideHeaders
-    ? { value: 0, measuredTexts: [] }
-    : laneLayout
-    ? measureLaneHeadersProportional(rc, laneLayout, lane, mergedStyle)
-    : measureLaneHeaders(rc, uniformSubChartWidth, lane, mergedStyle);
-  const topHeightForLaneHeaders = laneHeaderTextHeight > 0
-    ? laneHeaderTextHeight + mergedStyle.lanes.headerGap
-    : 0;
-
-  // The second x value axis stands below the lane headers, so its strip is
-  // placed once their height is known.
-  const measuredAxes: MeasuredAxes =
-    measuredAxesBeforeLaneHeaders.kind === "category-and-value" &&
-      measuredAxesBeforeLaneHeaders.orientation === "horizontal" &&
-      axes.kind === "category-and-value" &&
-      axes.orientation === "horizontal" && axes.secondX !== undefined
-      ? {
-        ...measuredAxesBeforeLaneHeaders,
-        secondX: measureSecondXValueAxis(
-          rc,
-          config.geometry.innerRcd,
-          measuredAxesBeforeLaneHeaders.y.info,
-          axes.secondX,
-          mergedStyle.grid,
-          measuredAxesBeforeLaneHeaders.x,
-          i_pane,
-          config.geometry.innerRcd.y() + topHeightForLaneHeaders,
-        ),
-      }
-      : measuredAxesBeforeLaneHeaders;
-  const secondXAxisHeight = measuredAxes.kind === "category-and-value" &&
-      measuredAxes.orientation === "horizontal" &&
-      measuredAxes.secondX !== undefined
-    ? measuredAxes.secondX.info.xAxisRcd.h()
-    : 0;
-
-  const { yAxisRcd, uniformSubChartHeight } = measureYAxisLayout(
+    xAxisRcd,
+    laneHeaderTextHeight,
+    measuredLaneHeaders,
     topHeightForLaneHeaders,
-    secondXAxisHeight,
-    xAxisRcd.h(),
-    yAxisWidth,
-    mergedStyle.tiers,
-    config.geometry.innerRcd,
-    nLaidOutTiers,
-    tierHeaderAndLabelGapHeight,
-  );
+    yAxisRcd,
+    uniformSubChartHeight,
+  } = pass;
 
-  // Proportional tiers (OH): solve slotExtent from the free height — exactly
-  // the equal-split numerator, reconstructed as uniformSubChartHeight × nTiersOrLanes.
-  const tierLayout = proportionalTierIndices && tierOrLaneMasks &&
-      yTextAxisConfig
-    ? solveTierOrLaneLayout(
-      "tier",
-      proportionalTierIndices,
-      tierOrLaneMasks,
-      uniformSubChartHeight * proportionalTierIndices.length,
-      yTextAxisConfig.axisStyle.tickPosition === "center",
-      mergedStyle.grid.gridLineStrokeWidth,
-      config.slotExtent,
+  // A horizontal chart's category axis runs along its tiers, whose height
+  // the passes leave.
+  const categoryAxis = axes.kind === "category-and-value" &&
+      measuredAxes.kind === "category-and-value" &&
+      measuredAxes.orientation === "horizontal"
+    ? resolveCategoryAxis(
+      axes,
+      {
+        orientation: "horizontal",
+        first: xValueAxisReading(measuredAxes.x),
+        second: measuredAxes.secondX && xValueAxisReading(measuredAxes.secondX),
+      },
+      uniformSubChartHeight,
+      proportionalTiers,
     )
-    : undefined;
+    : pass.categoryAxis;
+  const tierLayout = proportionalTiers && categoryAxis &&
+    tierOrLaneLayoutWith(
+      proportionalTiers,
+      uniformSubChartHeight,
+      categoryAxis.clearance,
+    );
   const tierOrLaneLayout = laneLayout ?? tierLayout;
 
   const secondYAxisRcd = measuredAxes.kind === "category-and-value" &&
@@ -465,11 +677,13 @@ export function measurePane<TData>(
     axes: measuredAxes,
     yAxisRcd,
     secondYAxisRcd,
+    subChartOuterInsets,
     uniformSubChartHeight,
     uniformSubChartWidth,
     topHeightForLaneHeaders,
     tierHeaderAndLabelGapHeight,
     tierOrLaneLayout,
+    categoryAxis,
   };
 
   const labelPrimitives: Primitive[] = [];
@@ -486,25 +700,19 @@ export function measurePane<TData>(
       w: config.geometry.outerRcd.w() - panePadding.pl() - panePadding.pr(),
       h: config.paneHeader.dims.h(),
     });
-    labelPrimitives.push({
+    labelPrimitives.push(withPaintedBounds({
       type: "chart-header",
       key: `pane-header-${i_pane}`,
       item: buildItem([itemCoordinate(pane?.name, paneMember)]),
       part: "header",
       hitBounds: paneHeaderRcd,
-      bounds: textBoxInAlignRcd(
-        config.paneHeader,
-        paneHeaderRcd,
-        mergedStyle.panes.headerAlignH,
-        "top",
-      ),
       alignRcd: paneHeaderRcd,
       zIndex: Z_INDEX.LABEL,
       meta: { headerType: "pane", i_pane, paneMember },
       mText: config.paneHeader,
       alignH: mergedStyle.panes.headerAlignH,
       alignV: "top",
-    });
+    }));
   }
 
   // How far the y-axis's topmost tick label pokes above each tier's sub-chart
@@ -530,6 +738,7 @@ export function measurePane<TData>(
       tierLayout?.tierOrLaneIndices ?? visibleTiers ?? allTiers,
       tierHeaderTopNudge,
       yAxisRcd,
+      yAxisRcd.y() + subChartOuterInsets.top,
       uniformSubChartHeight,
       tierHeaderAndLabelGapWidth,
       tierHeaderAndLabelGapHeight,
@@ -555,7 +764,7 @@ export function measurePane<TData>(
       laneLayout?.tierOrLaneIndices ?? visibleLanes ?? allLanes,
       laneHeaderStripRcd,
       uniformSubChartWidth,
-      lanes.paddingLeft,
+      subChartOuterInsets.left,
       lanes.gapX,
       lanes.headerAlignH,
       i_pane,
@@ -565,6 +774,13 @@ export function measurePane<TData>(
     ),
   );
 
+  // A layout-only probe builds the sub-charts too: the floor holds each value
+  // axis's clearance, which the sub-charts' content decides.
+  const {
+    subCharts,
+    minValueClearanceSubChartHeight,
+    minValueClearanceSubChartWidth,
+  } = buildSubCharts(rc, config, measured, itemDataDimensions);
   const layout: PaneLayout = {
     uniformSubChartHeight: measured.uniformSubChartHeight,
     uniformSubChartWidth: measured.uniformSubChartWidth,
@@ -572,6 +788,9 @@ export function measurePane<TData>(
     tierHeaderAndLabelGapHeight: measured.tierHeaderAndLabelGapHeight,
     yAxesWidth: yAxisWidth + secondYAxisWidth,
     paneInnerWidth: config.geometry.innerRcd.w(),
+    minValueClearanceSubChartHeight,
+    minValueClearanceSubChartWidth,
+    categoryAxis: categoryAxis?.slots,
     nProportionalSlots: tierOrLaneLayout
       ? tierOrLaneLayout.visibleIndicators.reduce((a, v) => a + v.length, 0)
       : undefined,
@@ -582,22 +801,6 @@ export function measurePane<TData>(
   if (layoutOnly) {
     return { primitives: [], layout };
   }
-
-  const itemDataDimensions: ChartItemDataDimensions = {
-    pane,
-    tier,
-    lane,
-    series: config.chart.dataDimensions.series,
-    indicator: config.chart.dataDimensions.indicator,
-    period: axes.kind === "category-and-value" &&
-        axes.orientation === "vertical" && axes.x.type === "period"
-      ? {
-        name: axes.x.dimension,
-        periodType: axes.x.periodType,
-        timeMin: axes.x.timeMin,
-      }
-      : undefined,
-  };
   return {
     primitives: [
       ...labelPrimitives,
@@ -605,12 +808,22 @@ export function measurePane<TData>(
         rc,
         config,
         measured,
-        buildSubCharts(rc, config, measured, itemDataDimensions),
+        subCharts,
         itemDataDimensions,
       ),
     ],
     layout,
   };
+}
+
+function yValueAxisLabelsOf(measuredAxes: MeasuredAxes): MeasuredText[] {
+  const yValueAxes = measuredAxes.kind === "value-and-value"
+    ? [measuredAxes.y]
+    : measuredAxes.kind === "category-and-value" &&
+        measuredAxes.orientation === "vertical"
+    ? [measuredAxes.y, measuredAxes.secondY]
+    : [];
+  return yValueAxes.flatMap((yAxis) => yAxis?.info.mAxisLabel ?? []);
 }
 
 export function estimateTierHeaderAndLabelGapWidth(
@@ -721,11 +934,12 @@ function tierHeaderLabelPrimitives(
   tierIndices: number[],
   tierHeaderTopNudge: number,
   yAxisRcd: RectCoordsDims,
+  // Where the first tier starts: below the sub-charts' top inset.
+  firstTierY: number,
   uniformSubChartHeight: number,
   tierHeaderAndLabelGapWidth: number,
   tierHeaderAndLabelGapHeight: number,
   tiers: {
-    paddingTop: number;
     gapY: number;
     headerGap: number;
     headerAlignH: "left" | "center" | "right";
@@ -761,7 +975,7 @@ function tierHeaderLabelPrimitives(
       ? [yAxisRcd.x(), innerRcd.rightX()]
       : [yAxisRcd.rightX(), innerRcd.rightX() - secondYAxisWidth];
     const boundsW = boundsRightX - boundsX;
-    let currentY = yAxisRcd.y() + tiers.paddingTop;
+    let currentY = firstTierY;
 
     for (
       let tierOrLaneOrdinal = 0;
@@ -777,16 +991,10 @@ function tierHeaderLabelPrimitives(
         w: boundsW,
         h: tierHeaderAndLabelGapHeight,
       });
-      primitives.push({
+      primitives.push(withPaintedBounds({
         type: "chart-header",
         key: `tier-header-${i_pane}-${i_tier}`,
         ...tierIdentity(i_tier, tierHeaderRcd),
-        bounds: textBoxInAlignRcd(
-          measuredTexts[i_tier],
-          tierHeaderRcd,
-          tiers.headerAlignH,
-          "top",
-        ),
         alignRcd: tierHeaderRcd,
         zIndex: Z_INDEX.LABEL,
         meta: {
@@ -799,11 +1007,11 @@ function tierHeaderLabelPrimitives(
         mText: measuredTexts[i_tier],
         alignH: tiers.headerAlignH,
         alignV: "top",
-      });
+      }));
       currentY += tierHeaderAndLabelGapHeight + tierOrLaneExtent + tiers.gapY;
     }
   } else {
-    let currentY = yAxisRcd.y() + tiers.paddingTop;
+    let currentY = firstTierY;
 
     for (
       let tierOrLaneOrdinal = 0;
@@ -822,16 +1030,10 @@ function tierHeaderLabelPrimitives(
         w: tierHeaderAndLabelGapWidth - tiers.headerGap,
         h: tierOrLaneExtent,
       });
-      primitives.push({
+      primitives.push(withPaintedBounds({
         type: "chart-header",
         key: `tier-header-${i_pane}-${i_tier}`,
         ...tierIdentity(i_tier, tierHeaderRcd),
-        bounds: textBoxInAlignRcd(
-          measuredTexts[i_tier],
-          tierHeaderRcd,
-          tiers.headerAlignH,
-          tiers.headerAlignV,
-        ),
         alignRcd: tierHeaderRcd,
         zIndex: Z_INDEX.LABEL,
         meta: {
@@ -844,7 +1046,7 @@ function tierHeaderLabelPrimitives(
         mText: measuredTexts[i_tier],
         alignH: tiers.headerAlignH,
         alignV: tiers.headerAlignV,
-      });
+      }));
       currentY += tierOrLaneExtent + tiers.gapY;
     }
   }
@@ -860,7 +1062,7 @@ function laneHeaderLabelPrimitives(
   laneIndices: number[],
   laneHeaderStripRcd: RectCoordsDims,
   uniformSubChartWidth: number,
-  lanePaddingLeft: number,
+  subChartsLeftInset: number,
   laneGapX: number,
   headerAlignH: "left" | "center" | "right",
   i_pane: number,
@@ -874,7 +1076,7 @@ function laneHeaderLabelPrimitives(
 
   const paneMember = pane?.members[i_pane];
   const primitives: ChartHeaderPrimitive[] = [];
-  let currentX = laneHeaderStripRcd.x() + lanePaddingLeft;
+  let currentX = laneHeaderStripRcd.x() + subChartsLeftInset;
 
   for (
     let tierOrLaneOrdinal = 0;
@@ -891,7 +1093,7 @@ function laneHeaderLabelPrimitives(
       h: laneHeaderStripRcd.h(),
     });
     const laneMember = lane?.members[i_lane];
-    primitives.push({
+    primitives.push(withPaintedBounds({
       type: "chart-header",
       key: `lane-header-${i_pane}-${i_lane}`,
       item: buildItem([
@@ -900,12 +1102,6 @@ function laneHeaderLabelPrimitives(
       ]),
       part: "header",
       hitBounds: laneHeaderRcd,
-      bounds: textBoxInAlignRcd(
-        measuredTexts[i_lane],
-        laneHeaderRcd,
-        headerAlignH,
-        "bottom",
-      ),
       alignRcd: laneHeaderRcd,
       zIndex: Z_INDEX.LABEL,
       meta: {
@@ -918,7 +1114,7 @@ function laneHeaderLabelPrimitives(
       mText: measuredTexts[i_lane],
       alignH: headerAlignH,
       alignV: "bottom",
-    });
+    }));
     currentX += tierOrLaneExtent + laneGapX;
   }
 

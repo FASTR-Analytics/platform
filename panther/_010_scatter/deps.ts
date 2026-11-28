@@ -4,6 +4,7 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 export { createArray, getValidNumberOrUndefined } from "../_000_utils/mod.ts";
+export type { JsonArray } from "../_000_utils/mod.ts";
 export { RectCoordsDims } from "../_001_geometry/mod.ts";
 export { getDimensionMembers } from "../_001_render_system/mod.ts";
 export type {
@@ -22,7 +23,8 @@ export {
   calculateChartValueAxisLimits,
   calculateMinSubChartHeight,
   calculateMinSubChartWidth,
-  createEmptyValuesArray,
+  calculateSubChartOuterInsets,
+  createEmptyChartValues,
   estimateMinSurroundsWidth,
   estimateMinYValueAxisWidth,
   estimateTierHeaderAndLabelGapWidth,
@@ -54,10 +56,11 @@ export type {
   ChartComponentSizes,
   ChartProbeSizing,
   ChartValueAxisLimits,
+  ChartValues,
+  ContentStyleMemo,
   DataConfigField,
   DataConfigIssue,
   FigureInputsBase,
-  JsonArray,
   MeasuredChartBase,
   PaneGrid,
   ReferenceLine,

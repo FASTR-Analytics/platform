@@ -120,7 +120,7 @@ export const zTableDataTransformed = z.object({
   aoa: z.array(z.array(z.union([z.string(), z.number()]))),
   liveDomainExcludeIds: z.array(z.string()).optional(),
   // zValueCell accepts null: JSON round-trips turn in-array undefined into
-  // null (same pattern as zValues5D).
+  // null (same pattern as zChartValues).
   nMatrix: z.array(z.array(zValueCell)).optional(),
 });
 const _zTableDataTransformedConforms: Conforms<

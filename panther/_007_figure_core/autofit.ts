@@ -3,7 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import { type FigureFitReport, MIN_FONT_SIZE_DU } from "./deps.ts";
+import { DEFAULT_MIN_FONT_SIZE_DU, type FigureFitReport } from "./deps.ts";
 import type { FigureAutofitOptions } from "./types.ts";
 
 const DEFAULT_FIGURE_MIN_SCALE = 0.5;
@@ -26,13 +26,13 @@ export function resolveFigureAutofitOptions(
     return {
       minScale: DEFAULT_FIGURE_MIN_SCALE,
       maxScale: 1.0,
-      minFontSizeDu: MIN_FONT_SIZE_DU,
+      minFontSizeDu: DEFAULT_MIN_FONT_SIZE_DU,
     };
   }
   return {
     minScale: autofit.minScale ?? DEFAULT_FIGURE_MIN_SCALE,
     maxScale: Math.min(autofit.maxScale ?? 1.0, 1.0),
-    minFontSizeDu: autofit.minFontSizeDu ?? MIN_FONT_SIZE_DU,
+    minFontSizeDu: autofit.minFontSizeDu ?? DEFAULT_MIN_FONT_SIZE_DU,
   };
 }
 

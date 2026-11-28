@@ -2,16 +2,18 @@
 
 **Scope:** All
 
-How to write a `PLAN_*.md` that an agent can execute over many steps without supervision, and how the agent behaves. Each app binds it to its own branch and floor (§0 below); each plan adds only the rules peculiar to itself. Small work needs no plan file: a work list and a verification line are enough.
+How to write a `PLAN_*.md` that an agent can execute over many steps without supervision, how plans are run, and how each agent behaves. Each app binds it to its own places, ports and floor (§0 below, and the app's CLAUDE.md); each plan adds only the rules peculiar to itself. Small work needs no plan file: a work list and a verification line are enough.
 
 ## The idea
 
-A plan is a contract between contexts that share no memory. The whole instruction to an agent is one sentence: **"Do the next step of PLAN_NAME.md."** Everything the agent needs is in the file. What the plan says is decided before work starts; git records what happened. A plan is transient: it mutates the app's durable docs, and it is deleted when its work lands.
+A plan is a contract between contexts that share no memory. The whole instruction to the agent that works it is one sentence: **"Do the next step of PLAN_NAME.md."** Everything that agent needs is in the file. What the plan says is decided before work starts; git records what happened. A plan is transient: it mutates the app's durable docs, and it is deleted when its work lands.
+
+Plans are run by an orchestrator: one session that holds the queue and Tim's priorities and works through plan agents, each given one step of one plan in one place ("Running plans"). A session that works one plan alone holds both roles.
 
 ## The shape of a plan file
 
-- **Header.** One paragraph, the **Next step** line, the branch, the repos touched, what to read first, and `Start when:` naming a fact an agent can check if the plan follows another.
-- **§0 How to work this plan.** The bindings: the plan file's own name, for the one-sentence instruction; the branch; the repo of each step; the floor, named as the app's own docs name it (for panther, CLAUDE.md "Commands"); the log's section and the reading order for a step; the last step number; the vocabulary the plan uses, defined once; and any rule peculiar to this plan.
+- **Header.** One paragraph, the **Next step** line, the repos touched, what to read first, and `Start when:` naming a fact an agent can check if the plan follows another.
+- **§0 How to work this plan.** The bindings: the plan file's own name, for the one-sentence instruction; the repo of each step; the floor, named as the app's own docs name it (for panther, CLAUDE.md "Commands"); the log's section and the reading order for a step; the last step number; the vocabulary the plan uses, defined once; and any rule peculiar to this plan.
 - **§1 The problem.** Why, grounded in the code, with file and line.
 - **§2 The model.** The end state in the plan's own vocabulary.
 - **§3 Rulings.** Numbered, decided. A ruling the author derived rather than heard is marked _(proposed)_ and stands unless overruled before `Do 1`. A plan that ships something states what and when as a ruling.
@@ -20,25 +22,90 @@ A plan is a contract between contexts that share no memory. The whole instructio
 - **§5 Out of scope.** Named, so it is not reopened.
 - **§6 Log.** Departures. Numbering is a convention; §0 names the log's section.
 
-## Start
+## Running plans
 
-Confirm the branch the plan names and that the tree is clean: a dirty tree means another agent did not finish, so stop and say so. Never create a branch. Confirm that the last commit naming the plan agrees with the **Next step** line: it closed step N-1, or it is a partial of step N whose message says what is not done. Then read, in the order the plan gives, only what the step requires.
+### Roles
 
-## The cadence
+- **The orchestrator** is the session given the plans to run: "Do PLAN_NAME.md", or a list. It holds the queue and Tim's priorities, starts each piece of work as soon as nothing orders it after another, and never builds a plan's step itself. Its own work is integration: creating each panther worktree and its branch, merging a branch into panther's `main` and running the floor there, removing a merged branch and its worktree, syncing consumers and making good what a sync breaks in one, filing plans, and recording where each plan stands. It checks every report against git and the gates before the next piece of work, and it carries Tim's directions to the agents.
+- **A plan agent** is given one step of one plan, in one place, with the brief. It builds the step itself, never through an agent of its own, and reports at the step's commit; the orchestrator starts a fresh plan agent for the next step. The agent of a plan's last step goes on through the plan's one review, the fix, the re-review and the close. It never creates a branch or a worktree, never merges and never syncs.
+- **A review agent** is spawned by the plan agent, in a fresh context, as "The cadence" says.
 
-Unless Tim says otherwise, a plan is done from start to finish by one agent, which launches independent agents for the review steps. It works one step at a time, named by the **Next step** line, and a step ends with the line moved, so an agent whose context runs out mid-plan is resumed by the next with the same instruction. Every commit of step N, its fix and its close included, has the subject `PLAN_NAME step N: why`.
+Work runs at once wherever no `Start when:` orders one plan after another and no two plans share a place.
 
-**Build.** Build step N as its section says, inside its Surface, until the step's gates and the floor are green, and commit; where a step says "several commits", each is green on its own. The commit body records each gate's command and its result. An agent that cannot finish commits what it has, says in the message what is not done, and leaves the line unchanged.
+### Places
 
-**Review.** Spawn an independent review agent in a fresh context. It reads and runs, and writes only in a scratch copy, never the repo. Its instruction, and nothing else:
+- **Panther.** Each plan runs in a worktree of its own beside the main checkout, on a branch the orchestrator creates from `main` when the plan starts, named after the plan's title in lowercase with hyphens (`PLAN_32_FIGURE_OVERFLOW` gives `figure-overflow`, which survives a renumbering), the worktree `<main checkout>-<branch>`, both given to the agent in its brief. A plan names no branch: plans that edit the same code are ordered by `Start when:`. The main checkout is for merges, the floor on `main`, syncs and Tim.
+- **A consumer app.** Its plans run in its main checkout, on its main branch: its data, raw inputs and keys are gitignored, and a worktree would have none of them. One plan agent works there at a time. Other sessions may be editing the same checkout, so an agent commits only its own paths, and reports, never fixes, a failure in a file it did not touch.
+- **Ports.** Each place has its own range for throwaway servers, set by the orchestrator. A consumer's dev ports are never used.
 
-> Read PLAN_NAME.md from disk and the commits of step N (`git log --grep "PLAN_NAME step N"`). Check four things: nothing outside the step's Surface changed (every file outside it is a finding, and so is a file the step added to its Surface that the step's change does not reach); every item of the step's Deliverable is in the code, read in the code and never in a commit message; every gate in the step's Gates and in the floor passed: the build commit records each gate's command and result, so check each claim against the commit (a baseline diff matches the declared patterns, and each new test covers the Deliverable), and run a gate only if the commit does not record its result (a gate you cannot run is itself a finding); each fix is held by a test: mutate the fix in a scratch copy and confirm a test fails. Read the whole surface once and report every defect in that one pass, each as a stated edit: file, line, the edit. Change nothing.
+### The brief
 
-**Fix.** The orchestrating agent judges each finding against the code and the step: it applies each one that is correct, inside the step, and makes the work better, and it rejects the rest, the fix commit's body naming each rejected finding and why. A correct finding that belongs to other work goes where "Findings not fixed" says. A finding that contradicts a ruling stops the plan with the question for Tim, and one whose edit fails a gate is reported with the gate's output. Run the gates that read a file the fix changed (a fix to docs or the plan runs none), and commit.
+What each plan agent is told, in this order:
 
-**Re-review.** Spawn an independent re-review agent in a fresh context, with this instruction: read the review's findings and the fix commit; check that each applied edit landed and that the gates that read a file the fix changed pass; report, and change nothing. It never widens the review: a defect it sees outside the findings is reported, not fixed, and does not hold the line. A review with no findings, or with none applied, has no re-review.
+1. Its place, and that it never touches another.
+2. Its instruction, "Do the next step of PLAN_NAME.md", built by the agent itself and ending at that step's commit; for the plan's last step, then on through its one review, the fix, the re-review and the close.
+3. What it reads first, and that a consumer's code is evidence only.
+4. Tim's priority for the work.
+5. Its rules:
+   - never create a branch or a worktree, never merge, never sync;
+   - commit only its own paths (`git commit -- <paths>`), never `git add -A`, `git stash`, `git reset` or `git checkout` of a file, each commit ending with the attribution line the session gives;
+   - no script for a text edit;
+   - a scene rebaseline takes only the `--allow` patterns the step's Gates name, and a new case exactly `'<case>@<size> * * new'` after the rig shows no other delta;
+   - a gate whose inputs have not changed is not run again.
+6. Its ports, and that a throwaway server runs on fresh temp data directories, is bounded in time and is killed by its port.
+7. Which checks that call a model it may run, if any.
+8. That a question for Tim stops it: it commits what is green and reports the question in full with its recommendation.
+9. Its report: each commit's hash and subject, each gate's result with counts, the plan's state, what changes for a consumer, and any question.
 
-**Close.** Move the **Next step** line to `Do N+1` and commit. After the last step, delete the plan file in that commit instead, its residue moved to the standing docs. When the steps after the last code step are not code, such as deploys, that commit cuts the file to those steps and what they need, because the standing docs now describe the code.
+### Checking a report
+
+A report is the agent's word; git and the gates are the evidence. Before the next piece of work the orchestrator confirms that each commit named is on the branch, that the agent's place is clean, that a closed plan's file is gone, and that the floor's counts are given.
+
+### Directions in flight
+
+The orchestrator changes an agent's scope only on Tim's word: hold, drop a piece, stop at the next commit, change the order. A message reaches the agent at its next tool call, so it says what to do with work in progress. A command the permission check refuses is never retried in another form, nor handed to another agent: the work that needed it is left for Tim. A refusal never leaves the queue waiting unseen: the orchestrator sends Tim a push notification naming the command and the allow rule that admits it, then goes on with every piece of work that does not need it.
+
+### Merging into panther's main
+
+From the main checkout while it is clean: `git merge --no-ff <branch>`, with a message that says what the plan gave. A branch is merged when its plan closes, or earlier on Tim's word.
+
+A conflict keeps both sides: a plan file the branch deleted stays deleted, TERMINOLOGY.md and PLAN_DEFECTS.md keep every line of both, and each `deps.ts` is regenerated by `deno run -A clean.ts`. A scene baseline in conflict takes either side, so that it parses; the rig then shows the merge's own deltas, which are rebaselined with `--allow` patterns naming exactly them, and only where both branches declared a change to that snapshot. Then the floor on `main`.
+
+After the merge and the floor, the plan's branch is removed with its worktree: `git worktree remove <worktree>`, then `git branch -d <branch>`. So `main` is panther's only branch, and the main checkout its only worktree, whenever no plan is running. A plan merged before its close, on Tim's word, keeps its branch and worktree until its close is merged.
+
+### Syncing a consumer
+
+`./sync <consumer>` runs from panther's `main` after the floor, and commits itself in the consumer. It refuses a consumer whose tree is not clean. `--force` skips that check and the package check, and its commit takes whatever is staged, so it runs only on Tim's word and with nothing staged. After a sync: the consumer's typecheck, its lint and its checks that read the synced code. What the sync breaks in the consumer, such as a field its own types must now describe or a test the new behaviour makes stale, is made good at once, by the orchestrator or by the plan it belongs to.
+
+### Shared resources
+
+A check that calls a model spends on its key: one runs at a time across all agents, and only as the consumer's CLAUDE.md allows. Ports are as "Places" says.
+
+### Stopping and resuming
+
+Every piece of work ends at a commit, so stopping anywhere leaves a clean state, and a stopped plan says in its last commit what is not done. An agent stopped by a usage limit or by its session's end keeps its work and its context, and is resumed with a message, never started again. Before a session ends, the orchestrator writes where each plan stands into the plan or its list, and commits.
+
+## The plan agent
+
+### Start
+
+Confirm the place and the branch its brief names, and that the plan's files are clean. In a place of its own, a dirty tree means another agent did not finish, so stop and say so; in a shared checkout, files that are not the plan's are another session's, left as they are. Never create a branch. Confirm that the last commit naming the plan agrees with the **Next step** line: it closed step N-1, or it is a partial of step N whose message says what is not done. Then read, in the order the plan gives, only what the step requires.
+
+### The cadence
+
+A plan agent works the one step the **Next step** line names, and the step's build commit moves the line, so the fresh agent the orchestrator starts next is given the same instruction. Each step ends green and closes without a review. The plan has one review, after its last step's build. Every commit of step N has the subject `PLAN_NAME step N: why`; the review's fix and the close are commits of the last step.
+
+**Build.** Build step N as its section says, inside its Surface, until the step's gates and the floor are green, and commit, moving the **Next step** line to `Do N+1`; the last step's build commit leaves the line where it is. Where a step says "several commits", each is green on its own. The commit body records each gate's command and its result. An agent that cannot finish commits what it has, says in the message what is not done, and leaves the line unchanged.
+
+**Review.** After the last step's build, spawn an independent review agent in a fresh context. It reads and runs, and writes only in a scratch copy, never the repo. Its instruction, and nothing else:
+
+> Read PLAN_NAME.md from disk and every commit of the plan (`git log --grep "PLAN_NAME"`). For each step, check four things: nothing outside the step's Surface changed (every file outside it is a finding, and so is a file the step added to its Surface that the step's change does not reach); every item of the step's Deliverable is in the code, read in the code and never in a commit message; every gate in the step's Gates and in the floor passed: each build commit records each gate's command and result, so check each claim against the commit (a baseline diff matches the declared patterns, and each new test covers the Deliverable), and run a gate only if the commit does not record its result (a gate you cannot run is itself a finding); each fix is held by a test: mutate the fix in a scratch copy and confirm a test fails. A scratch copy made with `git worktree add` is removed with `git worktree remove` before you report. Read the whole surface once and report every defect in that one pass, each as a stated edit: file, line, the edit. Change nothing.
+
+**Fix.** The plan agent judges each finding against the code and the plan: it applies each one that is correct, inside the plan's Surfaces, and makes the work better, and it rejects the rest, the fix commit's body naming each rejected finding and why. A correct finding that belongs to other work goes where "Findings not fixed" says. A finding that contradicts a ruling stops the plan with the question for Tim, and one whose edit fails a gate is reported with the gate's output. Run the gates that read a file the fix changed (a fix to docs or the plan runs none), and commit.
+
+**Re-review.** Spawn an independent re-review agent in a fresh context, with this instruction: read the review's findings and the fix commit; check that each applied edit landed and that the gates that read a file the fix changed pass; report, and change nothing. It never widens the review: a defect it sees outside the findings is reported, not fixed, and does not hold the close. A review with no findings, or with none applied, has no re-review.
+
+**Close.** Delete the plan file in one commit, its residue moved to the standing docs. When the steps after the last code step are not code, such as deploys, that commit cuts the file to those steps and what they need instead, because the standing docs now describe the code.
 
 ## What an agent may change in the plan
 
@@ -63,4 +130,4 @@ A defect found and not fixed goes, in the commit that finds it, to the plan that
 
 ## Plans in several repos
 
-A plan whose steps run in several repos is one file. Each step names its repo. A step in another repo is worked in that repo's directory: the agent reads that repo's CLAUDE.md, runs its floor there, and commits there; the **Next step** line moves in a commit where the plan lives. A sync step of a panther plan is one commit per consumer, the hashes in the panther commit's body.
+A plan whose steps run in several repos is one file. Each step names its repo. A step in another repo is worked in that repo's place for the plan: the agent reads that repo's CLAUDE.md, runs its floor there, and commits there; the **Next step** line moves in a commit where the plan lives. A sync step of a panther plan is the orchestrator's, one commit per consumer, the hashes in the panther commit's body.

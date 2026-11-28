@@ -9,14 +9,53 @@ import {
   type ItemLayoutNode,
   type ItemSizeMeasurer,
   MarkdownRenderer,
+  type MeasuredItemLayoutNode,
   type SizeConstraints,
 } from "../../deps.ts";
 import {
   isSpacerItem,
+  type MeasuredPageContentItem,
   type PageContentItem,
   type PageRenderContext,
 } from "../../types.ts";
 import { withFontFloor } from "./font_floor.ts";
+
+// With the page's font floor, as itemMeasurer measures, so an item is
+// measured as the page draws it whether or not its layout carries the floor.
+export function measureContentItem(
+  src: PageRenderContext,
+  node: MeasuredItemLayoutNode<PageContentItem>,
+): MeasuredPageContentItem | undefined {
+  const item = withFontFloor(node.data, src.s.content.minFontSize);
+  const contentRcd = node.contentRcd;
+
+  if (MarkdownRenderer.isType(item)) {
+    return {
+      type: "markdown",
+      mMarkdown: MarkdownRenderer.measure(src.rc, contentRcd, item),
+    };
+  }
+
+  if (FigureRenderer.isType(item)) {
+    return {
+      type: "figure",
+      mFigure: FigureRenderer.measure(src.rc, contentRcd, item),
+    };
+  }
+
+  if (ImageRenderer.isType(item)) {
+    return {
+      type: "image",
+      mImage: ImageRenderer.measure(src.rc, contentRcd, item),
+    };
+  }
+
+  if (isSpacerItem(item)) {
+    return undefined;
+  }
+
+  throw new Error("No measurer for item type");
+}
 
 // Measures with the page's font floor, so a layout the optimizer scores from
 // the caller's items is measured as the page draws them.

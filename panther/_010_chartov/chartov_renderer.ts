@@ -34,7 +34,7 @@ function buildOVProbeSizing(
   data: ChartOVDataTransformed,
 ): ChartProbeSizing {
   return {
-    probeMeasure: (probeH, paneGrid, scale) =>
+    probeMeasure: (probeH, paneGrid, scale, contentStyleMemo) =>
       measureChartOV(
         rc,
         new RectCoordsDims([0, 0, width, probeH]),
@@ -43,6 +43,7 @@ function buildOVProbeSizing(
         scale,
         data,
         true,
+        contentStyleMemo,
       ).paneLayouts,
     resolveTarget: resolveValueAxisSubChartHeight,
   };
@@ -60,8 +61,17 @@ function measureOV(
     bounds,
     inputs,
     (scale) => getChartOVComponentSizes(rc, inputs, data, scale),
-    (rc2, b, inp, paneGrid, fitScale) =>
-      measureChartOV(rc2, b, inp, paneGrid, fitScale, data),
+    (rc2, b, inp, paneGrid, fitScale, contentStyleMemo) =>
+      measureChartOV(
+        rc2,
+        b,
+        inp,
+        paneGrid,
+        fitScale,
+        data,
+        false,
+        contentStyleMemo,
+      ),
     buildOVProbeSizing(rc, w, inputs, data),
   );
 }

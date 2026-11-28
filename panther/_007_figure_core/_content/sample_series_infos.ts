@@ -11,11 +11,12 @@ import type {
 } from "../deps.ts";
 import { getDimensionMembers } from "../deps.ts";
 import { getValueAxisOfSeries } from "../_axes/axis_configs.ts";
+import type { ChartValues } from "../common_data_transform.ts";
 
 // The figure core cannot import a chart module's transformed data type, so
 // the sample names the fields it reads.
 export type SeriesSampleData = {
-  values: (number | undefined)[][][][][];
+  values: ChartValues;
   series?: DataDimension;
   pane?: DataDimension;
   tier?: DataDimension;
@@ -71,8 +72,8 @@ export function sampleSeriesInfos(data: SeriesSampleData): SeriesSample[] {
 }
 
 export type ScatterSampleData = {
-  xValues: (number | undefined)[][][][][];
-  yValues: (number | undefined)[][][][][];
+  xValues: ChartValues;
+  yValues: ChartValues;
   series?: DataDimension;
   pane?: DataDimension;
   tier?: DataDimension;

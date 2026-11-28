@@ -3,8 +3,8 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-export { getStage2Sizing } from "../_000_consts/mod.ts";
-export type { SizingMode } from "../_000_consts/mod.ts";
+export { getFrameWidthDu, getScreenCanvasBacking } from "../_000_sizing/mod.ts";
+export type { SizingMode } from "../_000_sizing/mod.ts";
 export { runWithDarkKeyColors } from "../_001_color/mod.ts";
 export { loadFontsWithTimeout } from "../_001_font/mod.ts";
 export { RectCoordsDims } from "../_001_geometry/mod.ts";
@@ -15,7 +15,7 @@ export {
   transitionTotalMs,
 } from "../_001_motion/mod.ts";
 export type { Transition } from "../_001_motion/mod.ts";
-export { isShapePrimitive } from "../_001_render_system/mod.ts";
+export { shapeAt } from "../_001_render_system/mod.ts";
 export type { Primitive } from "../_001_render_system/mod.ts";
 export { CanvasRenderContext } from "../_002_canvas/mod.ts";
 export { CustomFigureStyle } from "../_003_figure_style/mod.ts";

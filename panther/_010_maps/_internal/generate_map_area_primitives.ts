@@ -9,14 +9,14 @@ import type {
   MapAreaStyle,
   Primitive,
   PrimitiveItem,
+  RectCoordsDims,
   SubChartMembers,
   ValueRange,
 } from "../deps.ts";
 import {
   buildItem,
-  computeBoundsForPath,
-  pathSegmentPoints,
   subChartItemCoordinates,
+  withPaintedHitBounds,
   Z_INDEX,
 } from "../deps.ts";
 import type { MapDataTransformed } from "../types.ts";
@@ -86,6 +86,7 @@ export function generateMapAreaPrimitives(
   fitted: FittedProjection,
   indices: { i_pane: number; i_tier: number; i_lane: number },
   members: SubChartMembers,
+  plotAreaRcd: RectCoordsDims,
 ): Primitive[] {
   const { i_pane, i_tier, i_lane } = indices;
   const regionPrimitives: Primitive[] = [];
@@ -95,17 +96,12 @@ export function generateMapAreaPrimitives(
     if (pathSegments.length === 0) continue;
 
     const hasStroke = style.strokeColor !== "none" && style.strokeWidth > 0;
-    const bounds = computeBoundsForPath(
-      pathSegmentPoints(pathSegments),
-      hasStroke ? style.strokeWidth : 0,
-    );
-    const prim: MapAreaPrimitive = {
+    const prim: MapAreaPrimitive = withPaintedHitBounds({
       type: "map-area",
       key: `map-area-${i_pane}-${i_tier}-${i_lane}-${featureId}`,
       item,
       part: "body",
-      bounds,
-      hitBounds: bounds,
+      plotAreaRcd,
       zIndex: Z_INDEX.MAP_REGION,
       meta: {
         featureId,
@@ -126,7 +122,7 @@ export function generateMapAreaPrimitives(
           width: style.strokeWidth,
         },
       },
-    };
+    });
     regionPrimitives.push(prim);
   }
 

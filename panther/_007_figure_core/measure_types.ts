@@ -18,6 +18,8 @@ import type { MeasuredSurrounds } from "./_surrounds/measure_surrounds.ts";
 import type { ChartAxesConfig } from "./_axes/axis_configs.ts";
 import type { MeasuredXAxis } from "./_axes/measure_x_axis.ts";
 import type { MeasuredYAxis } from "./_axes/measure_y_axis.ts";
+import type { PaneCategoryAxisSlots } from "./_axes/slot_layout.ts";
+import type { ContentStyleMemo } from "./_content/content_style_memo.ts";
 import type { PaneGrid } from "./dimension_helpers.ts";
 import type { SubChartTextDataConfig } from "./types.ts";
 
@@ -32,6 +34,15 @@ export type PaneLayout = {
   tierHeaderAndLabelGapHeight: number;
   yAxesWidth: number; // both y axes, strokes included — real value for min-width calc
   paneInnerWidth: number; // pane inner width — the y-text axis label wrap basis
+  // The least sub-chart height and width at which the pane's value axes'
+  // clearances hold everything drawn at their ends within their clamp, which
+  // the floor holds: 0 along a direction no value axis runs.
+  minValueClearanceSubChartHeight: number;
+  minValueClearanceSubChartWidth: number;
+  // A category-and-value pane's category axis, whose clearance the floor
+  // holds at the floor's slot extent and the panes' shared slot extent holds
+  // too.
+  categoryAxis?: PaneCategoryAxisSlots;
   // Proportional tier-or-lane layout (when active): this pane's visible slot total
   // (Σ over tiers or lanes of visible indicator counts) and visible tier-or-lane count. The
   // pane's free category-axis extent is reconstructible as uniformSubChart* × nTiersOrLanes;
@@ -99,6 +110,10 @@ export type SimplifiedChartConfig<
   // frame width), never here: the measured content width would not match
   // the fit decision's estimate.
   paneGrid: PaneGrid;
+  // Shared by a measure's probes and its draw at one scale, so each content
+  // style function is asked once for each info; a chart measured without one
+  // asks its functions afresh.
+  contentStyleMemo?: ContentStyleMemo;
 };
 
 export type MeasurePaneConfig<TData> = {

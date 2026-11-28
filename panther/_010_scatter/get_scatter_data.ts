@@ -8,7 +8,7 @@ import {
   buildDataDimension,
   calculateChartValueAxisLimits,
   createArray,
-  createEmptyValuesArray,
+  createEmptyChartValues,
   type DataDimension,
   getDimensionMembers,
   getMemberIndex,
@@ -59,7 +59,7 @@ function transformScatterData(d: ScatterDataJson): ScatterDataTransformed {
   };
   const nSerieses = getDimensionMembers(series).length;
   const emptyValues = () =>
-    createEmptyValuesArray(
+    createEmptyChartValues(
       counts.nPanes,
       counts.nTiers,
       counts.nLanes,

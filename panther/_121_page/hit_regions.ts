@@ -136,15 +136,15 @@ function collectItemHitRegions(
   regions: PageHitTarget[],
 ): void {
   if (node.type === "item") {
-    regions.push({ type: "layoutItem", rcd: node.rpd, node });
+    regions.push({ type: "layoutItem", rcd: node.rcd, node });
   } else if (node.type === "cols") {
     for (const child of node.children) {
       if (child.type === "item") {
         const rcd = new RCD([
-          child.rpd.x(),
-          child.rpd.y(),
-          child.rpd.w(),
-          node.rpd.h(),
+          child.rcd.x(),
+          child.rcd.y(),
+          child.rcd.w(),
+          node.rcd.h(),
         ]);
         regions.push({ type: "layoutItem", rcd, node: child });
       } else {

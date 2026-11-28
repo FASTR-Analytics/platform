@@ -351,10 +351,12 @@ const MAP_UNTANGLES_LEADERS = true;
 
 // Map's driver-geometry hooks, with the nearest-point track attached when that
 // is the policy for this sub-chart. outsideEdgeAtY stays wired either way — it is
-// the FLANK path's coastline ray-cast, and flank is the fallback.
+// the FLANK path's coastline ray-cast, and flank is the fallback. A map's
+// labels are marks, drawn within its plot area.
 export function buildMapLabelGeometry(
   geom: MapUnitGeometry,
   subChartRcd: RectCoordsDims,
+  plotAreaRcd: RectCoordsDims,
   s: number,
   cx: number,
   cy: number,
@@ -368,6 +370,7 @@ export function buildMapLabelGeometry(
     : undefined;
   return {
     hostRcd: subChartRcd,
+    plotAreaRcd,
     ...labelGeometryPartsAt(geom, s, cx, cy, calloutMargin),
     untangleLeaders: MAP_UNTANGLES_LEADERS,
     outsideTrack: track
@@ -525,6 +528,7 @@ export function generateResolvedMapLabelPrimitives(
   outsideIds: Set<string>,
   geom: MapUnitGeometry,
   subChartRcd: RectCoordsDims,
+  plotAreaRcd: RectCoordsDims,
   s: number,
   cx: number,
   cy: number,
@@ -559,6 +563,7 @@ export function generateResolvedMapLabelPrimitives(
     buildMapLabelGeometry(
       geom,
       subChartRcd,
+      plotAreaRcd,
       s,
       cx,
       cy,

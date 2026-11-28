@@ -10,7 +10,7 @@ import type {
   RectCoordsDims,
   RenderContext,
 } from "../../deps.ts";
-import type { YAxisWidthInfoBase } from "../../types.ts";
+import type { OverhangClearance, YAxisWidthInfoBase } from "../../types.ts";
 import { computeSlotExtent } from "../slot_layout.ts";
 import {
   calculateYearSkipInterval,
@@ -22,11 +22,14 @@ import {
 } from "./helpers.ts";
 import type { XPeriodAxisMeasuredInfo } from "./types.ts";
 
+// The axis's type is chosen from the slot extent its category clearance
+// leaves.
 export function measureXPeriodAxis(
   rc: RenderContext,
   innerRcd: RectCoordsDims,
   yAxisWidthInfo: YAxisWidthInfoBase,
   uniformSubChartWidth: number,
+  clearance: OverhangClearance,
   periodType: "year-month" | "year-quarter" | "year",
   nTimePoints: number,
   axisStyle: MergedXPeriodAxisStyle,
@@ -40,7 +43,7 @@ export function measureXPeriodAxis(
   const xAxisW = innerRcd.w() - yAxisWidthIncludingStroke;
 
   const slotExtent = computeSlotExtent(
-    uniformSubChartWidth,
+    uniformSubChartWidth - clearance.start - clearance.end,
     nTimePoints,
     periodType === "year" && !sx.forceSideTicksWhenYear,
     gridStyle.gridLineStrokeWidth,

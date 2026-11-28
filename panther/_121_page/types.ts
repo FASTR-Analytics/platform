@@ -7,15 +7,19 @@ import type {
   ColorKeyOrString,
   CustomPageStyleOptions,
   FigureInputs,
+  FigureOverflowCause,
   ImageInputs,
   LayoutGap,
   LayoutNode,
+  LayoutNodeId,
   LayoutOverflowCause,
   LineStyle,
   MarkdownRendererInput,
   Measured,
+  MeasuredFigure,
   MeasuredImage,
   MeasuredLayoutNode,
+  MeasuredMarkdown,
   MeasuredText,
   MergedCoverStyle,
   MergedFreeformStyle,
@@ -87,6 +91,13 @@ export type PageContentItem =
   | FigureInputs
   | PageImageInputs
   | PageSpacerInputs;
+
+// A content item measured into its content rect. A spacer draws nothing, so
+// it has none.
+export type MeasuredPageContentItem =
+  | { type: "markdown"; mMarkdown: MeasuredMarkdown }
+  | { type: "figure"; mFigure: MeasuredFigure }
+  | { type: "image"; mImage: MeasuredImage };
 
 // =============================================================================
 // Page Annotations
@@ -167,6 +178,16 @@ export type PageInputs =
   | SectionPageInputs
   | FreeformPageInputs;
 
+// A page export's size: the page's DU frame, the pair the on-screen
+// PageHolder takes, and the output pixel width a slide is drawn for, which
+// sets the density of its rasters and never its layout. A raster's pixel
+// height follows the frame's aspect.
+export type SlideExportSizeOptions = {
+  outputWidthPx: number;
+  pageWidthDu: number;
+  pageHeightDu: number;
+};
+
 export type PageRenderContext = { rc: RenderContext; s: MergedFreeformStyle };
 
 // =============================================================================
@@ -223,7 +244,10 @@ export type PageOverflowCause =
     // The texts whose widest word is the widest (every one of them where they
     // tie), and the logo row with the gap it keeps from them.
     neededBy: PageHeaderFooterPartNeed[];
-  };
+  }
+  // A figure's own cause, as it is measured into its content rect, by its
+  // content item's layout node id.
+  | ({ where: "figure"; item: LayoutNodeId } & FigureOverflowCause);
 
 // Base type for all measured pages (shared fields, no style - each page type has its own)
 type MeasuredPageBase = Measured<PageInputs> & {
@@ -281,9 +305,12 @@ export type MeasuredFreeformPage = MeasuredPageBase & {
     rcdFooterOuter: RectCoordsDims;
     logosMaxWidth: number;
   };
-  // Each item as it is measured and drawn: its autofit floor is the page's
+  // Each item as it is measured: its autofit floor is the page's
   // content.minFontSize, unless its own autofit names one or is off.
   mLayout: MeasuredLayoutNode<PageContentItem>;
+  // Each item of mLayout measured into its content rect, by layout node id,
+  // which every drawing of the page draws. A spacer has none.
+  mItems: Map<LayoutNodeId, MeasuredPageContentItem>;
   rcdContentOuter: RectCoordsDims;
   rcdContentInner: RectCoordsDims;
   gaps: LayoutGap[];

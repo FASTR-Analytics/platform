@@ -16,8 +16,9 @@ import {
   type Conforms,
   SECOND_VALUE_AXIS_SERIES_MESSAGE,
   secondValueAxisAssignsSomeSeries,
-  zChartUncertainty,
+  zChartUncertaintyValues,
   zChartValueAxisLimits,
+  zChartValues,
   zDataDimension,
   zJsonArray,
   zMemberSortConfig,
@@ -27,7 +28,6 @@ import {
   zSecondValueAxisDataTransformed,
   zSubChartTextDataConfig,
   zUncertaintyConfig,
-  zValues5D,
 } from "./shared.ts";
 
 export const zTimeseriesJsonDataConfig = z.object({
@@ -80,8 +80,8 @@ const zTimeseriesDataTransformedObject = z.object({
   lane: zDataDimension.optional(),
   tier: zDataDimension.optional(),
   pane: zDataDimension.optional(),
-  values: zValues5D,
-  uncertaintyValues: zChartUncertainty.optional(),
+  values: zChartValues,
+  uncertaintyValues: zChartUncertaintyValues.optional(),
   valueAxisLimits: zChartValueAxisLimits,
   yValueAxisLabel: z.string().optional(),
   secondValueAxis: zSecondValueAxisDataTransformed.optional(),

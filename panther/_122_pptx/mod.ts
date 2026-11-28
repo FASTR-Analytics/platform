@@ -3,7 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-export { pagesToPptx } from "./pages_to_pptx.ts";
+export { canvasRenderContextFactory, pagesToPptx } from "./pages_to_pptx.ts";
 export { mapFontForPptx } from "./font_mapping.ts";
 export type { CreateCanvasRenderContext } from "./types.ts";
 export {

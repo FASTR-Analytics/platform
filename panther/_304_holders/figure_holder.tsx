@@ -35,14 +35,15 @@ import {
   createCanvasBrowser,
   CustomFigureStyle,
   FigureRenderer,
-  getStage2Sizing,
+  getFrameWidthDu,
+  getScreenCanvasBacking,
   isMeasuredSceneFigure,
-  isShapePrimitive,
   lerp,
   phaseProgress,
   RectCoordsDims,
   renderSceneTransitionFrame,
   resolveTransition,
+  shapeAt,
   transitionTotalMs,
 } from "./deps.ts";
 
@@ -54,7 +55,7 @@ type Props = {
   sizing?: SizingMode;
   // The zoom frame's width in DU, REFERENCE_WIDTH_DU when absent: a sequence
   // lays every entry out at its own frame.
-  frameWidthDu?: number;
+  zoomFrameWidthDu?: number;
   canvasElementId?: string;
   // Sharpness only (Stage 2). 1 = native-crisp on screen. Never changes layout.
   resolution?: number;
@@ -184,13 +185,13 @@ export function FigureHolder(p: Props) {
       const resolution = p.resolution ?? 1;
       const dpr = getDevicePixelRatio();
 
-      const { frameWidthDu: frameW, backingWidthPx: backingW, devicePxPerDu } =
-        getStage2Sizing({
-          sizing,
+      const frameW = getFrameWidthDu(sizing, parentDomW, p.zoomFrameWidthDu);
+      const { backingWidthPx: backingW, devicePxPerDu } =
+        getScreenCanvasBacking({
           displayedWidthPx: parentDomW,
           devicePixelRatio: dpr,
           resolution,
-          referenceWidthDu: p.frameWidthDu,
+          frameWidthDu: frameW,
         });
 
       const ctx = canvas.getContext("2d", { willReadFrequently: false })!;
@@ -418,8 +419,6 @@ export function FigureHolder(p: Props) {
     };
   }
 
-  // The topmost shape under a click, by z then by paint order, names its
-  // element.
   function handleClick(e: MouseEvent) {
     const onElementClick = p.onElementClick;
     if (onElementClick === undefined || shown === undefined) {
@@ -427,20 +426,13 @@ export function FigureHolder(p: Props) {
     }
     const rect = canvas.getBoundingClientRect();
     const scale = shown.frameW / rect.width;
-    const x = (e.clientX - rect.left) * scale;
-    const y = (e.clientY - rect.top) * scale;
-    let hit: { key: string; z: number } | undefined;
-    for (const shape of shown.primitives) {
-      if (!isShapePrimitive(shape) || !shape.bounds.contains(x, y)) {
-        continue;
-      }
-      const z = shape.zIndex ?? 0;
-      if (hit === undefined || z >= hit.z) {
-        hit = { key: shape.meta.element, z };
-      }
-    }
+    const hit = shapeAt(
+      shown.primitives,
+      (e.clientX - rect.left) * scale,
+      (e.clientY - rect.top) * scale,
+    );
     if (hit !== undefined) {
-      onElementClick(hit.key);
+      onElementClick(hit.meta.element);
     }
   }
 
@@ -451,7 +443,7 @@ export function FigureHolder(p: Props) {
     const inputs = p.figureInputs;
     const _height = p.height;
     const _sizing = p.sizing;
-    const _frameWidthDu = p.frameWidthDu;
+    const _zoomFrameWidthDu = p.zoomFrameWidthDu;
     const _resolution = p.resolution;
     const _dpr = getDevicePixelRatio();
     const _schemeProp = p.scheme;

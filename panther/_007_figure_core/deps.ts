@@ -3,7 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-export { MIN_FONT_SIZE_DU } from "../_000_consts/mod.ts";
+export { DEFAULT_MIN_FONT_SIZE_DU } from "../_000_sizing/mod.ts";
 export {
   _GLOBAL_MAX_YEAR_FOR_PERIODS,
   _GLOBAL_MIN_YEAR_FOR_PERIODS,
@@ -27,6 +27,8 @@ export {
 export type {
   CalendarType,
   FiscalYearRule,
+  JsonArray,
+  JsonArrayRow,
   Language,
   PeriodType,
   TickLabelFormatterOption,
@@ -44,19 +46,30 @@ export {
 export type { AlignH, AlignV, PaddingOptions } from "../_001_geometry/mod.ts";
 export {
   ALL_CHART_VALUE_AXES,
+  arrowheadCoords,
   buildItem,
   compareBlankLast,
-  computeBoundsForPath,
   createDimensionMembers,
   FIGURE_TEXT_ITEM_KEY,
+  figureLabelLeaderCoords,
   getDimensionMembers,
+  growRcd,
+  haloRectStyle,
   itemCoordinate,
   labelBoxRcd,
+  lineExtent,
+  lineWithArrowheadsCoords,
+  plotAreaOf,
+  pointExtent,
   REFERENCE_LINE_ITEM_KEY,
+  SCALE_LEGEND_GRADIENT_SLICE_OVERLAP,
+  SCALE_LEGEND_TICK_STROKE_WIDTH,
   sortDimensionMembers,
   SUB_CHART_TEXT_ITEM_KEY,
   textBoxInAlignRcd,
   unionRectCoordsDims,
+  withPaintedBounds,
+  withPaintedHitBounds,
   Z_INDEX,
 } from "../_001_render_system/mod.ts";
 export type {
@@ -94,6 +107,7 @@ export type {
   NestedIdentity,
   PathSegment,
   PieSlicePrimitive,
+  PointStyle,
   PointType,
   Primitive,
   PrimitiveItem,

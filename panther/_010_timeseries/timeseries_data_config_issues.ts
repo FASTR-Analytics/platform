@@ -16,13 +16,13 @@ import {
   indexRows,
   isBlankValue,
   isPeriodCell,
-  type JsonArrayItem,
+  type JsonArrayRow,
 } from "./deps.ts";
 import type { TimeseriesDataJson } from "./types.ts";
 
 // A row with a blank period has no position on the time axis.
 export function hasBlankPeriod(
-  row: JsonArrayItem,
+  row: JsonArrayRow,
   periodProp: string | "--v",
 ): boolean {
   return periodProp !== "--v" && isBlankValue(row[periodProp]);

@@ -3,13 +3,8 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import { FIGURE_TEXT_ITEM_KEY, textBoxInAlignRcd, Z_INDEX } from "../deps.ts";
-import type {
-  AlignH,
-  FigureTextPrimitive,
-  MeasuredText,
-  RectCoordsDims,
-} from "../deps.ts";
+import { FIGURE_TEXT_ITEM_KEY, withPaintedBounds, Z_INDEX } from "../deps.ts";
+import type { FigureTextPrimitive, RectCoordsDims } from "../deps.ts";
 import type { MeasuredSurrounds } from "./measure_surrounds.ts";
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -25,15 +20,10 @@ export function generateFigureTextPrimitives(
 
   // Title
   if (mSurrounds.title) {
-    primitives.push({
+    primitives.push(withPaintedBounds({
       type: "figure-text",
       key: "title",
-      ...alignedText(
-        "title",
-        mSurrounds.title.mTitle,
-        mSurrounds.title.rcd,
-        mSurrounds.s.titleAlignH,
-      ),
+      ...alignedText("title", mSurrounds.title.rcd),
       meta: {
         textType: "title",
         // Figure-level - no i_pane
@@ -42,20 +32,15 @@ export function generateFigureTextPrimitives(
       alignH: mSurrounds.s.titleAlignH,
       alignV: "top",
       zIndex: Z_INDEX.FIGURE_TEXT,
-    });
+    }));
   }
 
   // Subtitle
   if (mSurrounds.subtitle) {
-    primitives.push({
+    primitives.push(withPaintedBounds({
       type: "figure-text",
       key: "subtitle",
-      ...alignedText(
-        "subtitle",
-        mSurrounds.subtitle.mSubtitle,
-        mSurrounds.subtitle.rcd,
-        mSurrounds.s.subtitleAlignH,
-      ),
+      ...alignedText("subtitle", mSurrounds.subtitle.rcd),
       meta: {
         textType: "subtitle",
         // Figure-level - no i_pane
@@ -64,7 +49,7 @@ export function generateFigureTextPrimitives(
       alignH: mSurrounds.s.subtitleAlignH,
       alignV: "top",
       zIndex: Z_INDEX.FIGURE_TEXT,
-    });
+    }));
   }
 
   // Footnotes (can be multiple lines)
@@ -72,17 +57,15 @@ export function generateFigureTextPrimitives(
     let currentY = mSurrounds.footnote.rcd.y();
     for (let i = 0; i < mSurrounds.footnote.mFootnotes.length; i++) {
       const mText = mSurrounds.footnote.mFootnotes[i];
-      primitives.push({
+      primitives.push(withPaintedBounds({
         type: "figure-text",
         key: `footnote-${i}`,
         ...alignedText(
           "footnote",
-          mText,
           mSurrounds.footnote.rcd.getAdjusted({
             y: currentY,
             h: mText.dims.h(),
           }),
-          mSurrounds.s.footnoteAlignH,
         ),
         meta: {
           textType: "footnote",
@@ -92,7 +75,7 @@ export function generateFigureTextPrimitives(
         alignH: mSurrounds.s.footnoteAlignH,
         alignV: "top",
         zIndex: Z_INDEX.FIGURE_TEXT,
-      });
+      }));
       currentY += mText.dims.h();
     }
   }
@@ -100,21 +83,15 @@ export function generateFigureTextPrimitives(
   return primitives;
 }
 
-// A figure text is aligned top in its align rect; bounds is the text it paints
-// there, and the whole align rect reports it.
+// A figure text is aligned top in its align rect, and the whole align rect
+// reports it.
 function alignedText(
   textType: FigureTextPrimitive["meta"]["textType"],
-  mText: MeasuredText,
   alignRcd: RectCoordsDims,
-  alignH: AlignH,
-): Pick<
-  FigureTextPrimitive,
-  "item" | "part" | "bounds" | "hitBounds" | "alignRcd"
-> {
+): Pick<FigureTextPrimitive, "item" | "part" | "hitBounds" | "alignRcd"> {
   return {
     item: { [FIGURE_TEXT_ITEM_KEY]: textType },
     part: "label",
-    bounds: textBoxInAlignRcd(mText, alignRcd, alignH, "top"),
     hitBounds: alignRcd,
     alignRcd,
   };

@@ -3,8 +3,8 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-// A driver cell as a JSON cell. Structural, because this module cannot name
-// the driver's classes: a bigint within the safe range converts, DECIMAL
+// A driver cell as a JSON array cell. Structural, because this module cannot
+// name the driver's classes: a bigint within the safe range converts, DECIMAL
 // arrives as an object with toDouble, and a non-finite double is null.
 export function toLongTableCell(
   value: unknown,
@@ -34,8 +34,8 @@ export function toLongTableCell(
   throw new Error(`Column "${column}" holds an unsupported ${describe(value)}`);
 }
 
-// A value a JSON cell cannot carry exactly. The engine checks the bounds of
-// a declared-integer column when it resolves the table, reads a declared-
+// A value a JSON array cell cannot carry exactly. The engine checks the bounds
+// of a declared-integer column when it resolves the table, reads a declared-
 // number column over a wide integer as a double, describes an integer column
 // past the bounds as text, and refuses such a cell of caller SQL itself, so a
 // read never reaches the throw above.

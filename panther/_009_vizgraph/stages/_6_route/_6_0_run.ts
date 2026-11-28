@@ -36,16 +36,16 @@ export function routeSteps(options: LayoutOptions | undefined): PipelineStep[] {
   ];
 }
 
-// Total horizontal space all gutters consume (interior pads + reserved track
-// bundles) at the CURRENT y state — a composition of the 6.1–6.3 math over a
-// spacing variant. Step 4.3 calls this to know how much of fit.width remains
-// for node columns; the stage-6 steps recompute the same quantities for the
-// final geometry.
-export function computeGutterTotal(
+// The horizontal space each gutter consumes (interior pads + reserved track
+// bundles), by gutter, at the CURRENT y state — a composition of the 6.1–6.3
+// math over a spacing variant. Step 4.3 calls this to know how much of
+// fit.width remains for node columns; the stage-6 steps recompute the same
+// quantities for the final geometry.
+export function computeGutterReserves(
   proper: ProperGraph,
   options: LayoutOptions | undefined,
   spacing: ResolvedSpacing,
-): number {
+): number[] {
   const redges = classifyEdges(proper);
   const fans = assignPorts(redges, spacing);
   const gutterCount = proper.layers.length + 1;
@@ -53,16 +53,13 @@ export function computeGutterTotal(
     ? new Array(gutterCount).fill(0)
     : packTracks(redges, gutterCount, fans);
   const gutterThickness = maxThicknessPerGutter(redges, gutterCount);
-  let total = 0;
-  for (let g = 0; g < gutterCount; g++) {
-    total += gutterReserve(
+  return Array.from({ length: gutterCount }, (_, g) =>
+    gutterReserve(
       g,
       gutterCount - 1,
       trackCounts,
       gutterThickness,
       spacing,
       proper.bandBoundaries,
-    );
-  }
-  return total;
+    ));
 }

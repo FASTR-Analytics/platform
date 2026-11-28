@@ -14,6 +14,8 @@ import type {
 
 export type { SizeConstraints };
 
+export const _GLOBAL_LAYOUT_COLUMNS = 12;
+
 export type LayoutNodeId = string;
 
 export type IdGenerator = () => LayoutNodeId;
@@ -89,7 +91,7 @@ export type LayoutNode<U> =
 export type ContainerLayoutNode<U> = RowsLayoutNode<U> | ColsLayoutNode<U>;
 
 export type MeasuredRowsLayoutNode<U> = RowsLayoutNode<U> & {
-  rpd: RectCoordsDims;
+  rcd: RectCoordsDims;
   children: MeasuredLayoutNode<U>[];
   absoluteStartColumn: number;
   absoluteEndColumn: number;
@@ -97,7 +99,7 @@ export type MeasuredRowsLayoutNode<U> = RowsLayoutNode<U> & {
 };
 
 export type MeasuredColsLayoutNode<U> = ColsLayoutNode<U> & {
-  rpd: RectCoordsDims;
+  rcd: RectCoordsDims;
   children: MeasuredLayoutNode<U>[];
   absoluteStartColumn: number;
   absoluteEndColumn: number;
@@ -107,9 +109,9 @@ export type MeasuredColsLayoutNode<U> = ColsLayoutNode<U> & {
 export type MeasuredItemLayoutNode<U> = Omit<ItemLayoutNode<U>, "style"> & {
   type: "item";
   resolvedStyle: ResolvedContainerStyle;
-  rpd: RectCoordsDims;
-  contentRpd: RectCoordsDims;
-  styleRpd: RectCoordsDims;
+  rcd: RectCoordsDims;
+  contentRcd: RectCoordsDims;
+  styleRcd: RectCoordsDims;
   idealH: number;
   maxH: number;
   neededScalingToFitWidth?: "none" | number;

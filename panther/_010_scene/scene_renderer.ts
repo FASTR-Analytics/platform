@@ -19,16 +19,17 @@ import {
 import type { SceneSourceFactory } from "./_internal/measure.ts";
 
 // The scene is built once, at scale 1, in the declared frame or at the content
-// width at scale 1; shrinking never rebuilds it.
+// width at scale 1, and its frame is its narrowest width; shrinking never
+// rebuilds it.
 function sceneSource(inputs: SceneInputs): SceneSourceFactory {
   return (rc, style, contentW) => {
     let built: { scene: Scene; minW: number } | undefined;
     return () => {
       if (built === undefined) {
-        const fw = inputs.frame?.w ?? contentW;
-        const builder = new SceneBuilder(rc, style, fw, inputs.frame?.h);
+        const builder = new SceneBuilder(rc, style, contentW, inputs.frame);
         inputs.build(builder);
-        built = { scene: builder.scene(), minW: fw };
+        const scene = builder.scene();
+        built = { scene, minW: scene.frame.w };
       }
       return built;
     };

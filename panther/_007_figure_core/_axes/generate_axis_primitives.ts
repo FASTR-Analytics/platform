@@ -17,12 +17,11 @@ import type {
 } from "../deps.ts";
 import {
   buildItem,
-  computeBoundsForPath,
   Coordinates,
   getPeriodIdFromTime,
   itemCoordinate,
   labelBoxRcd,
-  unionRectCoordsDims,
+  withPaintedBounds,
   Z_INDEX,
 } from "../deps.ts";
 import {
@@ -33,8 +32,8 @@ import type { SubChart } from "../sub_charts.ts";
 import type { OverhangClearance } from "../types.ts";
 import type { MeasuredXAxis } from "./measure_x_axis.ts";
 import type { MeasuredYAxis } from "./measure_y_axis.ts";
+import { slotCoord } from "./slot_layout.ts";
 import { getValueAxisTickPositions } from "./value_axis_tick_positions.ts";
-import { yValueAxisLabelRotation } from "./y_value/measure.ts";
 import {
   getLargePeriodLabel,
   getSmallPeriodLabelIfAny,
@@ -93,7 +92,7 @@ export function generateXTextAxisPrimitive(
   const mx = xAxis.info;
   const sx = xAxis.config.axisStyle;
   const sg = gridStyle;
-  const { rcd, slotExtent, isCentered } = subChart;
+  const { rcd, slots } = subChart;
   const identity = xAxisIdentity(
     itemDataDimensions,
     subChart.i_pane,
@@ -103,33 +102,27 @@ export function generateXTextAxisPrimitive(
   const axisY = mx.xAxisRcd.y() + sg.axisStrokeWidth / 2;
   const ticks: ChartAxisPrimitive["ticks"] = [];
 
-  let currentX = isCentered ? rcd.x() : rcd.x() + sg.gridLineStrokeWidth / 2;
   const tickY = mx.xAxisRcd.y() + sg.axisStrokeWidth;
 
-  for (const i_value of subChart.slotOrder) {
+  for (const [ordinal, i_value] of subChart.slotOrder.entries()) {
     const indicatorMember = xAxis.config.indicatorMembers[i_value];
-    const tickX = isCentered ? currentX + slotExtent / 2 : currentX;
+    const tickX = slotCoord(slots, slots.centered ? ordinal + 0.5 : ordinal);
 
     const mText = rc.mText(
       indicatorMember.label,
       sx.text.xTextAxisTickLabels,
-      sx.verticalTickLabels ? mx.verticalTickLabelMaxHeight : slotExtent,
+      sx.verticalTickLabels ? mx.verticalTickLabelMaxHeight : slots.slotExtent,
       { rotation: sx.verticalTickLabels ? "anticlockwise" : undefined },
     );
 
-    const labelPosition = isCentered
-      ? new Coordinates([
-        currentX + slotExtent / 2,
-        tickY + sx.tickLength + sx.tickLabelGap,
-      ])
-      : new Coordinates([
-        currentX + (sg.gridLineStrokeWidth + slotExtent) / 2,
-        tickY + sx.tickLabelGap,
-      ]);
-
     const label: TickLabel = {
       mText,
-      position: labelPosition,
+      position: new Coordinates([
+        slotCoord(slots, ordinal + 0.5),
+        slots.centered
+          ? tickY + sx.tickLength + sx.tickLabelGap
+          : tickY + sx.tickLabelGap,
+      ]),
       alignH: "center",
       alignV: "top",
     };
@@ -147,16 +140,15 @@ export function generateXTextAxisPrimitive(
         label,
       ),
     });
-
-    currentX += isCentered ? slotExtent : sg.gridLineStrokeWidth + slotExtent;
   }
 
-  if (!isCentered) {
+  if (!slots.centered) {
+    const endX = slotCoord(slots, subChart.nSlots);
     ticks.push({
-      position: new Coordinates([currentX, tickY]),
+      position: new Coordinates([endX, tickY]),
       tickLine: {
-        start: new Coordinates([currentX, tickY]),
-        end: new Coordinates([currentX, tickY + sx.tickLength]),
+        start: new Coordinates([endX, tickY]),
+        end: new Coordinates([endX, tickY + sx.tickLength]),
       },
       value: "",
     });
@@ -201,7 +193,7 @@ export function generateXPeriodAxisPrimitive(
   const sx = xAxis.config.axisStyle;
   const sg = gridStyle;
   const { periodType, timeMin, nTimePoints } = xAxis.config;
-  const { rcd, slotExtent } = subChart;
+  const { rcd, slots } = subChart;
   const identity = xAxisIdentity(
     itemDataDimensions,
     subChart.i_pane,
@@ -228,9 +220,6 @@ export function generateXPeriodAxisPrimitive(
   // Full-height ticks bound the year-label spans. With boundaryTicksEveryYear
   // every year start gets one and spans are single years (labelled every Nth);
   // otherwise only labelled starts get one and each span covers N years.
-  let currentX = mx.periodAxisType === "year-centered"
-    ? rcd.x()
-    : rcd.x() + sg.gridLineStrokeWidth / 2;
   let prevLargeTickX: number | undefined = undefined;
   let prevLargeTickPeriodId: number | undefined = undefined;
   let prevLargeTickIValue = 0;
@@ -245,6 +234,8 @@ export function generateXPeriodAxisPrimitive(
   for (let i_value = 0; i_value < nTimePoints; i_value++) {
     const time = timeMin + i_value;
     const periodId = getPeriodIdFromTime(time, periodType);
+    const edgeX = slotCoord(slots, i_value);
+    const centerX = slotCoord(slots, i_value + 0.5);
     const isYearStart = mx.periodAxisType !== "year-centered" &&
       (i_value === 0 || isLargePeriod(periodId, periodType, sx.calendar));
     const isLargeTick = isYearStart &&
@@ -259,10 +250,10 @@ export function generateXPeriodAxisPrimitive(
     if (isLargeTick) {
       // Large tick (year boundary) - full height
       ticks.push({
-        position: new Coordinates([currentX, tickY]),
+        position: new Coordinates([edgeX, tickY]),
         tickLine: {
-          start: new Coordinates([currentX, tickY]),
-          end: new Coordinates([currentX, mx.xAxisRcd.bottomY()]),
+          start: new Coordinates([edgeX, tickY]),
+          end: new Coordinates([edgeX, mx.xAxisRcd.bottomY()]),
         },
         value: periodId,
       });
@@ -270,35 +261,37 @@ export function generateXPeriodAxisPrimitive(
       if (prevLargeTickX !== undefined && prevLargeTickPeriodId !== undefined) {
         yearSpans.push({
           leftX: prevLargeTickX,
-          rightX: currentX,
+          rightX: edgeX,
           periodId: prevLargeTickPeriodId,
           nPoints: i_value - prevLargeTickIValue,
         });
       }
       prevLargeTickPeriodId = periodId;
-      prevLargeTickX = currentX;
+      prevLargeTickX = edgeX;
       prevLargeTickIValue = i_value;
     } else {
       // Small tick (month/quarter)
       if (mx.periodAxisSmallTickH !== "none") {
         if (mx.periodAxisType !== "year-centered") {
           ticks.push({
-            position: new Coordinates([currentX, tickY]),
+            position: new Coordinates([edgeX, tickY]),
             tickLine: {
-              start: new Coordinates([currentX, tickY]),
-              end: new Coordinates([currentX, tickY + mx.periodAxisSmallTickH]),
+              start: new Coordinates([edgeX, tickY]),
+              end: new Coordinates([edgeX, tickY + mx.periodAxisSmallTickH]),
             },
             value: periodId,
           });
         } else {
           // Year-centered: centered ticks
           if (i_value % mx.yearSkipInterval === 0) {
-            const tickX = currentX + slotExtent / 2;
             ticks.push({
-              position: new Coordinates([tickX, tickY]),
+              position: new Coordinates([centerX, tickY]),
               tickLine: {
-                start: new Coordinates([tickX, tickY]),
-                end: new Coordinates([tickX, tickY + mx.periodAxisSmallTickH]),
+                start: new Coordinates([centerX, tickY]),
+                end: new Coordinates([
+                  centerX,
+                  tickY + mx.periodAxisSmallTickH,
+                ]),
               },
               value: periodId,
             });
@@ -318,10 +311,10 @@ export function generateXPeriodAxisPrimitive(
         const mText = rc.mText(
           smallLabel,
           sx.text.xPeriodAxisTickLabels,
-          slotExtent,
+          slots.slotExtent,
         );
         const labelPos = new Coordinates([
-          currentX + (sg.gridLineStrokeWidth + slotExtent) / 2,
+          centerX,
           tickY + sx.periodLabelSmallTopPadding,
         ]);
         labelLastTick({
@@ -343,10 +336,10 @@ export function generateXPeriodAxisPrimitive(
           const mText = rc.mText(
             yearLabel,
             sx.text.xPeriodAxisTickLabels,
-            slotExtent * mx.yearSkipInterval,
+            slots.slotExtent * mx.yearSkipInterval,
           );
           const labelPos = new Coordinates([
-            currentX + slotExtent / 2,
+            centerX,
             tickY + mx.periodAxisSmallTickH + sx.periodLabelSmallTopPadding,
           ]);
           labelLastTick({
@@ -358,16 +351,12 @@ export function generateXPeriodAxisPrimitive(
         }
       }
     }
-
-    currentX += mx.periodAxisType === "year-centered"
-      ? slotExtent
-      : sg.gridLineStrokeWidth + slotExtent;
   }
 
   if (prevLargeTickX !== undefined && prevLargeTickPeriodId !== undefined) {
     yearSpans.push({
       leftX: prevLargeTickX,
-      rightX: currentX,
+      rightX: slotCoord(slots, nTimePoints),
       periodId: prevLargeTickPeriodId,
       nPoints: nTimePoints - prevLargeTickIValue,
     });
@@ -558,31 +547,25 @@ export function generateYValueAxisPrimitive(
     },
   };
 
-  let axisLabel: ChartAxisPrimitive["axisLabel"];
-  if (yAxis.config.axisLabel) {
-    const mLabel = rc.mText(
-      yAxis.config.axisLabel,
-      sy.text.yValueAxisLabel,
-      Number.POSITIVE_INFINITY,
-      { rotation: yValueAxisLabelRotation(valueAxis) },
-    );
-    axisLabel = valueAxis === "first"
-      ? {
-        mText: mLabel,
-        position: new Coordinates([
-          yAxisRcd.x() + my.tierHeaderAndLabelGapWidth,
-          rcd.centerY(),
-        ]),
-        alignH: "left",
-        alignV: "middle",
-      }
-      : {
-        mText: mLabel,
-        position: new Coordinates([yAxisRcd.rightX(), rcd.centerY()]),
-        alignH: "right",
-        alignV: "middle",
-      };
-  }
+  const mLabel = my.mAxisLabel;
+  const axisLabel: ChartAxisPrimitive["axisLabel"] = mLabel === undefined
+    ? undefined
+    : valueAxis === "first"
+    ? {
+      mText: mLabel,
+      position: new Coordinates([
+        yAxisRcd.x() + my.tierHeaderAndLabelGapWidth,
+        rcd.centerY(),
+      ]),
+      alignH: "left",
+      alignV: "middle",
+    }
+    : {
+      mText: mLabel,
+      position: new Coordinates([yAxisRcd.rightX(), rcd.centerY()]),
+      alignH: "right",
+      alignV: "middle",
+    };
 
   return withPaintedBounds({
     type: "chart-axis",
@@ -688,14 +671,10 @@ export function generateXValueAxisPrimitive(
     },
   };
 
-  let axisLabel: ChartAxisPrimitive["axisLabel"];
-  if (xAxis.config.axisLabel) {
-    const mLabel = rc.mText(
-      xAxis.config.axisLabel,
-      sx.text.xValueAxisLabel,
-      Number.POSITIVE_INFINITY,
-    );
-    axisLabel = {
+  const mLabel = xValueAxisHeightInfo.mAxisLabel;
+  const axisLabel: ChartAxisPrimitive["axisLabel"] = mLabel === undefined
+    ? undefined
+    : {
       mText: mLabel,
       position: new Coordinates([
         rcd.centerX(),
@@ -706,7 +685,6 @@ export function generateXValueAxisPrimitive(
       alignH: "center",
       alignV: "top",
     };
-  }
 
   return withPaintedBounds({
     type: "chart-axis",
@@ -737,7 +715,7 @@ export function generateYTextAxisPrimitive(
 ): ChartAxisPrimitive {
   const sy = yAxis.config.axisStyle;
   const sg = gridStyle;
-  const { rcd, slotExtent, isCentered } = subChart;
+  const { rcd, slots } = subChart;
   const identity = yAxisIdentity(
     itemDataDimensions,
     subChart.i_pane,
@@ -746,13 +724,11 @@ export function generateYTextAxisPrimitive(
   const axisX = yAxisRcd.rightX() - sg.axisStrokeWidth / 2;
   const ticks: ChartAxisPrimitive["ticks"] = [];
 
-  let currentY = isCentered ? rcd.y() : rcd.y() + sg.gridLineStrokeWidth / 2;
-
   const tickX = yAxisRcd.rightX() - sg.axisStrokeWidth;
 
-  for (const i_value of subChart.slotOrder) {
+  for (const [ordinal, i_value] of subChart.slotOrder.entries()) {
     const indicatorMember = yAxis.config.indicatorMembers[i_value];
-    const tickY = isCentered ? currentY + slotExtent / 2 : currentY;
+    const tickY = slotCoord(slots, slots.centered ? ordinal + 0.5 : ordinal);
 
     const mText = rc.mText(
       indicatorMember.label,
@@ -760,19 +736,12 @@ export function generateYTextAxisPrimitive(
       yAxis.info.maxTickLabelW,
     );
 
-    const labelPosition = isCentered
-      ? new Coordinates([
-        tickX - sy.tickLength - sy.tickLabelGap,
-        currentY + slotExtent / 2,
-      ])
-      : new Coordinates([
-        tickX - sy.tickLength - sy.tickLabelGap,
-        currentY + (sg.gridLineStrokeWidth + slotExtent) / 2,
-      ]);
-
     const label: TickLabel = {
       mText,
-      position: labelPosition,
+      position: new Coordinates([
+        tickX - sy.tickLength - sy.tickLabelGap,
+        slotCoord(slots, ordinal + 0.5),
+      ]),
       alignH: "right",
       alignV: "middle",
     };
@@ -790,16 +759,15 @@ export function generateYTextAxisPrimitive(
         label,
       ),
     });
-
-    currentY += isCentered ? slotExtent : slotExtent + sg.gridLineStrokeWidth;
   }
 
-  if (!isCentered) {
+  if (!slots.centered) {
+    const endY = slotCoord(slots, subChart.nSlots);
     ticks.push({
-      position: new Coordinates([axisX, currentY]),
+      position: new Coordinates([axisX, endY]),
       tickLine: {
-        start: new Coordinates([tickX - sy.tickLength, currentY]),
-        end: new Coordinates([tickX, currentY]),
+        start: new Coordinates([tickX - sy.tickLength, endY]),
+        end: new Coordinates([tickX, endY]),
       },
       value: "",
     });
@@ -871,7 +839,7 @@ function yAxisIdentity(
 }
 
 // A tick whose label names one member (an indicator, a period) stands for
-// that member within its axis, and is hit on its label.
+// that member within its axis, and is hit on its label, which is drawn whole.
 function tickIdentity(
   axisCoordinates: ItemCoordinate[],
   member: ItemCoordinate,
@@ -893,29 +861,4 @@ function tickIdentity(
       label.alignV,
     ),
   };
-}
-
-// An axis's bounds are what it paints: its line, tick lines, tick labels and
-// axis label.
-function withPaintedBounds(
-  axis: Omit<ChartAxisPrimitive, "bounds">,
-): ChartAxisPrimitive {
-  const lineRects = [
-    computeBoundsForPath(axis.axisLine.coords, axis.axisLine.style.strokeWidth),
-    ...axis.ticks.flatMap((tick) =>
-      tick.tickLine
-        ? [
-          computeBoundsForPath(
-            [tick.tickLine.start, tick.tickLine.end],
-            axis.tickStyle.strokeWidth,
-          ),
-        ]
-        : []
-    ),
-  ];
-  const textRects = [
-    ...axis.ticks.flatMap((tick) => tick.label ? [tick.label] : []),
-    ...(axis.axisLabel ? [axis.axisLabel] : []),
-  ].map((l) => labelBoxRcd(l.mText, l.position, l.alignH, l.alignV));
-  return { ...axis, bounds: unionRectCoordsDims([...lineRects, ...textRects]) };
 }

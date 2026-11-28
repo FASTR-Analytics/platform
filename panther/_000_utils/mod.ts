@@ -10,6 +10,7 @@ export { debugLog, PANTHER_DEBUG } from "./debug.ts";
 export * from "./boolean_reducers.ts";
 export * from "./create_array.ts";
 export * from "./duplicates.ts";
+export * from "./json_array.ts";
 export * from "./merge.ts";
 export * from "./normalize.ts";
 export * from "./number_formatters.ts";

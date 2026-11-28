@@ -33,22 +33,22 @@ export function translatePrimitive(
     n === undefined
       ? undefined
       : { ...n, rect: rect(n.rect), labelPosition: pt(n.labelPosition) };
-  const bounds = rect(p.bounds);
-  const annotationBounds = p.annotationBounds && rect(p.annotationBounds);
+  const moved = {
+    bounds: rect(p.bounds),
+    annotationBounds: p.annotationBounds && rect(p.annotationBounds),
+  };
   switch (p.type) {
     case "figure-text":
       return {
         ...p,
-        bounds,
-        annotationBounds,
+        ...moved,
         alignRcd: rect(p.alignRcd),
         hitBounds: rect(p.hitBounds),
       };
     case "figure-legend":
       return {
         ...p,
-        bounds,
-        annotationBounds,
+        ...moved,
         entries: p.entries.map((entry) => {
           const placed = {
             labelPosition: pt(entry.labelPosition),
@@ -66,8 +66,7 @@ export function translatePrimitive(
     case "figure-scale-legend-gradient":
       return {
         ...p,
-        bounds,
-        annotationBounds,
+        ...moved,
         barRect: rect(p.barRect),
         ticks: p.ticks.map((t) => ({
           ...t,
@@ -78,8 +77,7 @@ export function translatePrimitive(
     case "figure-scale-legend-stepped":
       return {
         ...p,
-        bounds,
-        annotationBounds,
+        ...moved,
         steps: p.steps.map((s) => ({ ...s, rect: rect(s.rect) })),
         labels: p.labels.map((l) => ({ ...l, position: pt(l.position) })),
         noData: noData(p.noData),

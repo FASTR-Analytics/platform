@@ -11,16 +11,17 @@ import {
   measureNode,
 } from "./_internal/measure_internal.ts";
 import { normalizeLayout, validateLayout } from "./_internal/normalize.ts";
-import { _GLOBAL_LAYOUT_COLUMNS, type RectCoordsDims } from "./deps.ts";
+import { isOverflow, type RectCoordsDims } from "./deps.ts";
 import type { LayoutStyleConfig } from "./optimizer.ts";
-import { isOverflow, layoutOverflowCause } from "./overflow.ts";
-import type {
-  ItemLayoutNode,
-  ItemSizeMeasurer,
-  LayoutNode,
-  LayoutOverflowCause,
-  MeasureLayoutResult,
-  SizeConstraints,
+import { layoutOverflowCause } from "./overflow.ts";
+import {
+  _GLOBAL_LAYOUT_COLUMNS,
+  type ItemLayoutNode,
+  type ItemSizeMeasurer,
+  type LayoutNode,
+  type LayoutOverflowCause,
+  type MeasureLayoutResult,
+  type SizeConstraints,
 } from "./types.ts";
 
 export type MeasureLayoutOptions = {

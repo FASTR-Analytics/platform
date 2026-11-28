@@ -6,8 +6,9 @@
 import {
   buildCategoryAndValueLegendSeries,
   calculateMinSubChartWidth,
+  calculateSubChartOuterInsets,
+  categoryAxisExtent,
   type ChartComponentSizes,
-  computeTotalGridLineStrokeWidth,
   CustomFigureStyle,
   estimateMinSurroundsWidth,
   estimateMinYTextAxisWidth,
@@ -46,17 +47,27 @@ export function getChartOHComponentSizes(
   );
   const ms = cs.getMergedChartOHStyle();
 
+  const minSubChartWidth = calculateMinSubChartWidth(rc, ms.xValueAxis, [
+    { axisLabel: data.xValueAxisLabel, axisStyle: ms.xValueAxis },
+    {
+      axisLabel: data.secondValueAxis?.axisLabel,
+      axisStyle: ms.secondValueAxis,
+    },
+  ]);
+
   const xAxesHeight = measureXValueAxisHeight(
     rc,
     data.xValueAxisLabel,
     ms.xValueAxis,
     ms.grid,
+    minSubChartWidth,
   ) +
     (data.secondValueAxis === undefined ? 0 : measureXValueAxisHeight(
       rc,
       data.secondValueAxis.axisLabel,
       ms.secondValueAxis,
       ms.grid,
+      minSubChartWidth,
     ));
 
   // Y-text axis width (sample). Actual width depends on indicator labels;
@@ -75,10 +86,6 @@ export function getChartOHComponentSizes(
       PANE_HEADER_SAMPLE_MAX_W,
     )
     .dims.h();
-
-  // minSubChartWidth — from X value axis tick labels (fixed, mirror of ChartOV's
-  // calculateMinSubChartHeight).
-  const minSubChartWidth = calculateMinSubChartWidth(rc, ms.xValueAxis);
 
   // minSubChartHeight — nIndicators × tick-label height (+ strokes).
   // Mirror of ChartOV's minSubChartWidth formula.
@@ -116,13 +123,12 @@ export function getChartOHComponentSizes(
       ms.yTextAxis.tickPosition === "center",
       gridLineStrokeWidth,
     ) / Math.max(1, nTiers)
-    : nSlots * maxTickLabelH +
-      computeTotalGridLineStrokeWidth(
-        nSlots,
-        1,
-        ms.yTextAxis.tickPosition === "center",
-        gridLineStrokeWidth,
-      );
+    : categoryAxisExtent(
+      nSlots,
+      maxTickLabelH,
+      ms.yTextAxis.tickPosition === "center",
+      gridLineStrokeWidth,
+    );
 
   const resolvedLegendLabels = resolveDefaultLegend(
     inputs.legend,
@@ -147,6 +153,11 @@ export function getChartOHComponentSizes(
       resolvedLegendLabels,
       legendSeries,
     ),
+    subChartOuterInsets: calculateSubChartOuterInsets(ms, {
+      kind: "category-and-value",
+      orientation: "horizontal",
+      secondX: data.secondValueAxis,
+    }),
     resolvedLegendLabels,
     legendSeries,
     // Proportional layout: the tick mode drives the inter-slot stroke term

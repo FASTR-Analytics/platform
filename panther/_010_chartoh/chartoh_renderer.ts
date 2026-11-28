@@ -10,9 +10,10 @@ import {
   getChartOHSizingData,
 } from "./_internal/get_size_info.ts";
 import {
+  categoryAxisExtent,
+  categoryAxisSubChartExtentAt,
   type ChartComponentSizes,
   type ChartProbeSizing,
-  computeTotalGridLineStrokeWidth,
   countProportionalSlots,
   getChartSizeConstraintsByMeasure,
   maxNVisible,
@@ -58,26 +59,34 @@ function maxWrappedCategoryLabelH(
   return maxWrappedH;
 }
 
-// Per-sub-chart height for a given per-indicator row height. Mirrors
-// minSubChartHeight (get_size_info.ts): the sub-chart height must include the
-// inter-row grid strokes (sides mode) so each row's slot is >= its (wrapped)
-// label height — without the stroke term, rows are ~stroke/n too short and the
-// labels overlap. Floor and natural target share this so they differ only by
-// the bar-comfort term.
+// The sub-chart height whose slots are each `slotExtent`, a (wrapped) label's
+// height or more, as minSubChartHeight (get_size_info.ts) has it, and whose
+// category clearance holds the labels at its first and last slots there.
+// Proportional tier-or-lane layout: the fullest pane's TOTAL at this slot
+// thickness, expressed per-tier so the uniform decomposition (× nTiers)
+// recovers the pane total. Floor and natural target share this so they differ
+// only by the bar-comfort term.
 function ohSubChartHeight(
   info: ChartComponentSizes,
+  data: ChartOHDataTransformed,
+  probeLayouts: PaneLayout[],
   nIndicators: number,
-  targetSlotExtent: number,
+  slotExtent: number,
 ): number {
   const ohStyle = info.mergedStyle as MergedChartOHStyle;
-  const gridLineStrokeWidth = info.mergedStyle.grid.gridLineStrokeWidth;
-  return nIndicators * targetSlotExtent +
-    computeTotalGridLineStrokeWidth(
-      nIndicators,
-      1,
-      ohStyle.yTextAxis.tickPosition === "center",
-      gridLineStrokeWidth,
-    );
+  const centered = ohStyle.yTextAxis.tickPosition === "center";
+  const gsw = info.mergedStyle.grid.gridLineStrokeWidth;
+  return Math.max(
+    data.visibleIndicatorsByPaneTier
+      ? maxProportionalPaneCategoryAxisExtent(
+        data.visibleIndicatorsByPaneTier,
+        slotExtent,
+        centered,
+        gsw,
+      ) / Math.max(1, info.nTiers)
+      : categoryAxisExtent(nIndicators, slotExtent, centered, gsw),
+    categoryAxisSubChartExtentAt(probeLayouts, slotExtent, info.nTiers, gsw),
+  );
 }
 
 // As the draw divides a slot's bar group among the series that draw a bar.
@@ -137,18 +146,13 @@ function buildOHResolveTarget(
       maxWrappedH,
       nBarsPerIndicator * rowThickness,
     );
-    // Proportional tier-or-lane layout: the target is the fullest pane's TOTAL at
-    // this slot thickness, expressed per-tier so the uniform decomposition
-    // (× nTiers) recovers the pane total.
-    if (data.visibleIndicatorsByPaneTier) {
-      return maxProportionalPaneCategoryAxisExtent(
-        data.visibleIndicatorsByPaneTier,
-        targetSlotExtent,
-        ohStyle.yTextAxis.tickPosition === "center",
-        info.mergedStyle.grid.gridLineStrokeWidth,
-      ) / Math.max(1, info.nTiers);
-    }
-    return ohSubChartHeight(info, nIndicators, targetSlotExtent);
+    return ohSubChartHeight(
+      info,
+      data,
+      probeLayouts,
+      nIndicators,
+      targetSlotExtent,
+    );
   };
 }
 
@@ -174,17 +178,13 @@ function buildOHResolveFloor(
       data,
       probeLayouts,
     );
-    // Proportional tier-or-lane layout: same per-tier expression as the target (see
-    // buildOHResolveTarget), floor = wrapped label height only.
-    if (data.visibleIndicatorsByPaneTier) {
-      return maxProportionalPaneCategoryAxisExtent(
-        data.visibleIndicatorsByPaneTier,
-        maxWrappedH,
-        ohStyle.yTextAxis.tickPosition === "center",
-        info.mergedStyle.grid.gridLineStrokeWidth,
-      ) / Math.max(1, info.nTiers);
-    }
-    return ohSubChartHeight(info, nIndicators, maxWrappedH);
+    return ohSubChartHeight(
+      info,
+      data,
+      probeLayouts,
+      nIndicators,
+      maxWrappedH,
+    );
   };
 }
 
@@ -239,7 +239,7 @@ function buildOHProbeSizing(
   data: ChartOHDataTransformed,
 ): ChartProbeSizing {
   return {
-    probeMeasure: (probeH, paneGrid, scale) =>
+    probeMeasure: (probeH, paneGrid, scale, contentStyleMemo) =>
       measureChartOH(
         rc,
         new RectCoordsDims([0, 0, width, probeH]),
@@ -248,6 +248,7 @@ function buildOHProbeSizing(
         scale,
         data,
         true,
+        contentStyleMemo,
       ).paneLayouts,
     resolveTarget: buildOHResolveTarget(rc, data),
     resolveFloor: buildOHResolveFloor(rc, data),
@@ -268,8 +269,17 @@ function measureOH(
     bounds,
     inputs,
     (scale) => getChartOHComponentSizes(rc, inputs, data, scale),
-    (rc2, b, inp, paneGrid, fitScale) =>
-      measureChartOH(rc2, b, inp, paneGrid, fitScale, data),
+    (rc2, b, inp, paneGrid, fitScale, contentStyleMemo) =>
+      measureChartOH(
+        rc2,
+        b,
+        inp,
+        paneGrid,
+        fitScale,
+        data,
+        false,
+        contentStyleMemo,
+      ),
     buildOHProbeSizing(rc, w, inputs, data),
   );
 }

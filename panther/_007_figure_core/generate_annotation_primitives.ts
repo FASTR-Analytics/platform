@@ -14,6 +14,7 @@ import {
   type RenderContext,
   type TextInfoUnkeyed,
   unionRectCoordsDims,
+  withPaintedBounds,
   Z_INDEX,
 } from "./deps.ts";
 import type {
@@ -56,16 +57,16 @@ export function generateAnnotationPrimitives(
       )
       : undefined;
 
-    result.push({
+    result.push(withPaintedBounds({
       type: "annotation-rect",
       key: `annotation-rect-${ann.group}`,
       item: sharedItem(targets.map((t) => t.item)),
-      bounds: paddedBounds,
       zIndex: Z_INDEX.ANNOTATION_RECT,
       meta: { group: ann.group },
+      rcd: paddedBounds,
       style: resolveAnnotationRectStyle(ann.rect, sf),
       text,
-    });
+    }));
   }
 
   return result;
@@ -127,6 +128,10 @@ type AnnotationTarget = {
   item: PrimitiveItem | undefined;
 };
 
+// An annotation encloses its targets' marks: a mark's annotation bounds, else
+// the rect it is hit at, else what it paints, so a data label stays outside
+// it: a bar's and a line's annotation bounds leave theirs out, as a point's
+// hit rect does.
 function collectAnnotationGroups(
   primitives: Primitive[],
 ): Map<string, AnnotationTarget[]> {
@@ -134,7 +139,10 @@ function collectAnnotationGroups(
   for (const p of primitives) {
     if (p.annotationGroup) {
       const arr = groups.get(p.annotationGroup) ?? [];
-      arr.push({ bounds: p.annotationBounds ?? p.bounds, item: p.item });
+      arr.push({
+        bounds: p.annotationBounds ?? p.hitBounds ?? p.bounds,
+        item: p.item,
+      });
       groups.set(p.annotationGroup, arr);
     }
   }

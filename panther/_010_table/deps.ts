@@ -9,6 +9,7 @@ export {
   isBlankValue,
   sum,
 } from "../_000_utils/mod.ts";
+export type { JsonArray, JsonArrayRow } from "../_000_utils/mod.ts";
 export { Coordinates, RectCoordsDims } from "../_001_geometry/mod.ts";
 export {
   buildItem,
@@ -16,6 +17,7 @@ export {
   itemCoordinate,
   sortDimensionMembers,
   toDimensionMember,
+  withPaintedBounds,
   Z_INDEX,
 } from "../_001_render_system/mod.ts";
 export type {
@@ -66,6 +68,7 @@ export {
   indexRows,
   measureSurrounds,
   memoizeByScale,
+  minWidthWithSurrounds,
   renderFigureBackground,
   renderFigurePrimitives,
   resolveFigureAutofitOptions,
@@ -74,8 +77,6 @@ export type {
   DataConfigField,
   DataConfigIssue,
   FigureInputsBase,
-  JsonArray,
-  JsonArrayItem,
   LegendInput,
   MeasuredSurrounds,
   ValueRange,

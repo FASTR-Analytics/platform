@@ -15,6 +15,7 @@ import {
 import {
   type MeasuredLegend,
   measureLegend,
+  measureNarrowestLegendWidth,
 } from "../_legend/measure_legend.ts";
 import {
   type MeasuredScaleLegend,
@@ -27,30 +28,59 @@ import {
 } from "../_legend/scale_legend_types.ts";
 import type { LegendEntry } from "../types.ts";
 
+// The surrounds' terms of a figure's minimum width: `besideBody`, the width
+// they add beside the body, their padding and a right legend with its gap;
+// `bottomLegend`, the narrowest figure whose bottom legend of entries lays
+// out without its last-resort shrink, its padding included, and 0 without
+// one.
+export type SurroundsMinWidth = { besideBody: number; bottomLegend: number };
+
+export function minWidthWithSurrounds(
+  bodyMinWidth: number,
+  surroundsMinWidth: SurroundsMinWidth,
+): number {
+  return Math.max(
+    bodyMinWidth + surroundsMinWidth.besideBody,
+    surroundsMinWidth.bottomLegend,
+  );
+}
+
+function isBottomLegend(s: MergedSurroundsStyle): boolean {
+  return ["bottom-left", "bottom-center", "bottom-right"].includes(
+    s.legendPosition,
+  );
+}
+
+function isRightLegend(s: MergedSurroundsStyle): boolean {
+  return ["right-top", "right-center", "right-bottom"].includes(
+    s.legendPosition,
+  );
+}
+
 export function estimateMinSurroundsWidth(
   rc: RenderContext,
   cs: CustomFigureStyle,
   legendLabels: LegendInput | undefined,
   legendSeries?: LegendSeries,
-): number {
+): SurroundsMinWidth {
   const sSurrounds = cs.getMergedSurroundsStyle();
-
-  const isRightLegend = ["right-top", "right-center", "right-bottom"].includes(
-    sSurrounds.legendPosition,
-  );
-  if (!isRightLegend) {
-    return sSurrounds.padding.totalPx();
-  }
-
-  if (!legendLabels || sSurrounds.legendPosition === "none") {
-    return sSurrounds.padding.totalPx();
+  const padding = sSurrounds.padding.totalPx();
+  const noLegend = { besideBody: padding, bottomLegend: 0 };
+  const isRight = isRightLegend(sSurrounds);
+  if (!legendLabels || !(isRight || isBottomLegend(sSurrounds))) {
+    return noLegend;
   }
 
   if (isConcreteScaleLegendConfig(legendLabels)) {
+    if (!isRight) {
+      return noLegend;
+    }
     const sScaleLegend = cs.getMergedScaleLegendStyle();
     const mScaleLegend = measureScaleLegend(rc, legendLabels, sScaleLegend);
-    return sSurrounds.padding.totalPx() + mScaleLegend.dimensions.w() +
-      sSurrounds.legendGap;
+    return {
+      besideBody: padding + mScaleLegend.dimensions.w() + sSurrounds.legendGap,
+      bottomLegend: 0,
+    };
   }
 
   const legendEntries = getLegendEntries(
@@ -59,25 +89,38 @@ export function estimateMinSurroundsWidth(
     legendSeries,
   );
   if (!legendEntries) {
-    return sSurrounds.padding.totalPx();
+    return noLegend;
+  }
+
+  if (!isRight) {
+    return {
+      besideBody: padding,
+      bottomLegend: padding +
+        measureNarrowestLegendWidth(rc, legendEntries, sSurrounds.legend),
+    };
   }
 
   // Laid out as measureSurrounds lays out a right legend: no available
   // width, so the legend wraps into columns at maxLegendEntriesInOneColumn.
   const mLegend = measureLegend(rc, legendEntries, sSurrounds.legend);
-  return sSurrounds.padding.totalPx() + mLegend.dimensions.w() +
-    sSurrounds.legendGap;
+  return {
+    besideBody: padding + mLegend.dimensions.w() + sSurrounds.legendGap,
+    bottomLegend: 0,
+  };
 }
 
+// `rcd` is the legend's measured box, placed.
 export type MeasuredSurroundsLegend =
-  | {
-    type: "entries";
-    rcd: RectCoordsDims;
-    mLegend: MeasuredLegend;
-    // The dimension of the series its entries' ids name.
-    seriesDimension: string | undefined;
-  }
-  | { type: "scale"; rcd: RectCoordsDims; mScaleLegend: MeasuredScaleLegend };
+  & { rcd: RectCoordsDims }
+  & (
+    | {
+      type: "entries";
+      mLegend: MeasuredLegend;
+      // The dimension of the series its entries' ids name.
+      seriesDimension: string | undefined;
+    }
+    | { type: "scale"; mScaleLegend: MeasuredScaleLegend }
+  );
 
 export type MeasuredSurrounds = {
   title?: {
@@ -186,12 +229,8 @@ export function measureSurrounds(
   let legend: MeasuredSurroundsLegend | undefined = undefined;
 
   if (legendLabels && sSurrounds.legendPosition !== "none") {
-    const isBottom = ["bottom-left", "bottom-center", "bottom-right"].includes(
-      sSurrounds.legendPosition,
-    );
-    const isRight = ["right-top", "right-center", "right-bottom"].includes(
-      sSurrounds.legendPosition,
-    );
+    const isBottom = isBottomLegend(sSurrounds);
+    const isRight = isRightLegend(sSurrounds);
     const legendEntries = getLegendEntries(
       legendLabels,
       sSurrounds.legend,
@@ -224,7 +263,11 @@ export function measureSurrounds(
       const legendRcd = mScaleLegend.dimensions.asRectCoordsDims(
         new Coordinates({ x, y }),
       );
-      legend = { type: "scale", rcd: legendRcd, mScaleLegend };
+      legend = {
+        type: "scale",
+        rcd: legendRcd,
+        mScaleLegend,
+      };
     } else if (legendEntries) {
       const mLegend = measureLegend(
         rc,

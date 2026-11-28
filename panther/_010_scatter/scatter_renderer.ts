@@ -76,8 +76,17 @@ function measureScatterWithAutofit(
     bounds,
     inputs,
     (scale) => getScatterComponentSizes(rc, inputs, data, scale),
-    (rc2, b, inp, paneGrid, fitScale) =>
-      measureScatter(rc2, b, inp, paneGrid, fitScale, data),
+    (rc2, b, inp, paneGrid, fitScale, contentStyleMemo) =>
+      measureScatter(
+        rc2,
+        b,
+        inp,
+        paneGrid,
+        fitScale,
+        data,
+        false,
+        contentStyleMemo,
+      ),
     buildScatterProbeSizing(rc, bounds.w(), inputs, data),
   );
 }
@@ -91,7 +100,7 @@ function buildScatterProbeSizing(
   data: ScatterDataTransformed,
 ): ChartProbeSizing {
   return {
-    probeMeasure: (probeH, paneGrid, scale) =>
+    probeMeasure: (probeH, paneGrid, scale, contentStyleMemo) =>
       measureScatter(
         rc,
         new RectCoordsDims([0, 0, width, probeH]),
@@ -100,6 +109,7 @@ function buildScatterProbeSizing(
         scale,
         data,
         true,
+        contentStyleMemo,
       ).paneLayouts,
     resolveTarget: resolveValueAxisSubChartHeight,
   };

@@ -53,8 +53,8 @@ export function generateErrorBarPrimitives(
       anchors.set(valueKey(p.meta.value), {
         value: p.meta.value,
         item: p.item,
-        categoryCenter: catCenterOfRect(p.bounds, orientation),
-        markExtent: catExtentOfRect(p.bounds, orientation),
+        categoryCenter: catCenterOfRect(p.rcd, orientation),
+        markExtent: catExtentOfRect(p.rcd, orientation),
         zIndex: Z_INDEX.CONTENT_BAR + 1,
       });
     } else if (
@@ -95,6 +95,7 @@ export function generateErrorBarPrimitives(
       strokeWidth: ebStyle.strokeWidth,
       zIndex: a.zIndex,
       orientation,
+      plotAreaRcd: ctx.subChart.plotAreaRcd,
     }));
   }
   return primitives;

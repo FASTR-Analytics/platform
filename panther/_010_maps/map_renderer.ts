@@ -5,6 +5,7 @@
 
 import {
   calculateMinLabelSubChartExtent,
+  calculateSubChartOuterInsets,
   type ChartComponentSizes,
   type ChartProbeSizing,
   CustomFigureStyle,
@@ -163,6 +164,9 @@ export function getMapComponentSizes(
       customFigureStyle,
       resolvedLegendLabels,
     ),
+    subChartOuterInsets: calculateSubChartOuterInsets(mergedStyle, {
+      kind: "none",
+    }),
     resolvedLegendLabels,
   };
 }

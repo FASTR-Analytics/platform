@@ -7,15 +7,16 @@ import type {
   DataLabelStyle,
   FigureLabelPrimitive,
   LabelCollisionConfig,
+  LabelHalo,
   MeasuredText,
   RectCoordsDims,
 } from "../deps.ts";
 import {
-  computeBoundsForPath,
   Coordinates,
   Dimensions,
   labelBoxRcd,
-  unionRectCoordsDims,
+  Padding,
+  withPaintedBounds,
   Z_INDEX,
 } from "../deps.ts";
 import {
@@ -90,32 +91,20 @@ export function generateResolvedFigureLabelPrimitives(
   return primitives;
 }
 
-// A figure label's bounds are its label box, with its halo's padding, united
-// with its leader line; it is hit on its label box alone.
+// A figure label is hit on its label box, with its halo's padding, alone.
 export function withFigureLabelBounds(
   label: Omit<FigureLabelPrimitive, "bounds" | "hitBounds">,
 ): FigureLabelPrimitive {
-  const box = labelBoxRcd(
-    label.mText,
-    label.position,
-    label.alignH,
-    label.alignV,
-    label.halo?.padding,
-  );
-  const leader = label.leaderLine;
-  return {
+  return withPaintedBounds({
     ...label,
-    hitBounds: box,
-    bounds: leader
-      ? unionRectCoordsDims([
-        box,
-        computeBoundsForPath(
-          [leader.from, ...(leader.via ? [leader.via] : []), leader.to],
-          leader.strokeWidth,
-        ),
-      ])
-      : box,
-  };
+    hitBounds: labelBoxRcd(
+      label.mText,
+      label.position,
+      label.alignH,
+      label.alignV,
+      label.halo?.padding,
+    ),
+  });
 }
 
 // The geometric inputs of one outside label, stripped of primitive concerns so
@@ -343,15 +332,28 @@ export function placeOutsideBoxes(
   return out;
 }
 
-// The box an inside label draws: its text and its halo's padding.
+// How far an inside label paints past its text on each side: its halo's
+// padding, and half its halo's border, which is stroked on the padding's edge.
+function insideLabelReach(halo: LabelHalo | undefined): Padding {
+  if (halo === undefined) return new Padding(0);
+  const halfBorder = (halo.borderWidth ?? 0) / 2;
+  return new Padding({
+    top: halo.padding.pt() + halfBorder,
+    right: halo.padding.pr() + halfBorder,
+    bottom: halo.padding.pb() + halfBorder,
+    left: halo.padding.pl() + halfBorder,
+  });
+}
+
+// The box an inside label paints: its text and its reach.
 export function insideLabelBoxDims(
   mText: MeasuredText,
   dataLabel: DataLabelStyle,
 ): Dimensions {
-  const pad = buildLabelHalo(dataLabel)?.padding;
+  const reach = insideLabelReach(buildLabelHalo(dataLabel));
   return new Dimensions({
-    w: mText.dims.w() + (pad?.totalPx() ?? 0),
-    h: mText.dims.h() + (pad?.totalPy() ?? 0),
+    w: mText.dims.w() + reach.totalPx(),
+    h: mText.dims.h() + reach.totalPy(),
   });
 }
 
@@ -375,7 +377,7 @@ function placeInside(
   const host = geometry.hostRcd;
   const placed = candidates.map((candidate) => {
     const halo = buildLabelHalo(candidate.dataLabel);
-    const pad = halo?.padding;
+    const reach = insideLabelReach(halo);
     const halfW = candidate.mText.dims.w() / 2;
     const halfH = candidate.mText.dims.h() / 2;
     const x = candidate.anchor.x();
@@ -388,10 +390,10 @@ function placeInside(
       width: candidate.mText.dims.w(),
       height: candidate.mText.dims.h(),
       centerRange: {
-        minX: host.x() + (pad?.pl() ?? 0) + halfW,
-        maxX: host.rightX() - (pad?.pr() ?? 0) - halfW,
-        minY: host.y() + (pad?.pt() ?? 0) + halfH,
-        maxY: host.bottomY() - (pad?.pb() ?? 0) - halfH,
+        minX: host.x() + reach.pl() + halfW,
+        maxX: host.rightX() - reach.pr() - halfW,
+        minY: host.y() + reach.pt() + halfH,
+        maxY: host.bottomY() - reach.pb() - halfH,
       },
     };
     return { candidate, halo, label };
@@ -574,7 +576,9 @@ function baseLabelPrimitive(
       `${meta.keyPrefix}-${meta.i_pane}-${meta.i_tier}-${meta.i_lane}${indicatorPart}-${candidate.id}`,
     item: candidate.item,
     part: "label",
-    hostRcd: geometry.hostRcd,
+    ...(geometry.plotAreaRcd === undefined
+      ? {}
+      : { plotAreaRcd: geometry.plotAreaRcd }),
     zIndex: Z_INDEX.FIGURE_LABEL,
     meta: {
       id: candidate.id,

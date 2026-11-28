@@ -4,7 +4,9 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import type {
+  ChartUncertaintyValues,
   ChartValueAxisLimits,
+  ChartValues,
   CustomFigureStyle,
   DataDimension,
   DimensionMembership,
@@ -86,11 +88,8 @@ export type ChartOHDataTransformed = {
   lane?: DataDimension;
   tier?: DataDimension;
   pane?: DataDimension;
-  values: (number | undefined)[][][][][]; // [pane][tier][lane][series][indicator]
-  uncertaintyValues?: {
-    ub: (number | undefined)[][][][][];
-    lb: (number | undefined)[][][][][];
-  };
+  values: ChartValues; // [pane][tier][lane][series][indicator]
+  uncertaintyValues?: ChartUncertaintyValues;
   valueAxisLimits: ChartValueAxisLimits;
   xValueAxisLabel?: string;
   secondValueAxis?: SecondValueAxisDataTransformed;

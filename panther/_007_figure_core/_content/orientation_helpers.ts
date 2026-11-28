@@ -15,7 +15,12 @@ import type {
   DataLabel,
   PrimitiveItem,
 } from "../deps.ts";
-import { Coordinates, Padding, RectCoordsDims } from "../deps.ts";
+import {
+  Coordinates,
+  Padding,
+  RectCoordsDims,
+  withPaintedBounds,
+} from "../deps.ts";
 import {
   dataLabelBox,
   type ResolvedDataLabel,
@@ -84,6 +89,28 @@ export function valueAxisExtentOfRect(
   orientation: Orientation,
 ): number {
   return orientation === "horizontal" ? rect.w() : rect.h();
+}
+
+// A rect grown past its edge on the value axis's start side: its left in
+// horizontal, its bottom in vertical.
+export function growOnValueAxisStartSide(
+  rect: RectCoordsDims,
+  by: number,
+  orientation: Orientation,
+): RectCoordsDims {
+  return orientation === "horizontal"
+    ? new RectCoordsDims({
+      x: rect.x() - by,
+      y: rect.y(),
+      w: rect.w() + by,
+      h: rect.h(),
+    })
+    : new RectCoordsDims({
+      x: rect.x(),
+      y: rect.y(),
+      w: rect.w(),
+      h: rect.h() + by,
+    });
 }
 
 // Center of a rect along the category axis.
@@ -157,10 +184,11 @@ export function makeErrorBarPrimitive(params: {
   strokeWidth: number;
   zIndex: number;
   orientation: Orientation;
+  plotAreaRcd: RectCoordsDims;
 }): ChartErrorBarPrimitive {
   const valueMin = Math.min(params.valueUb, params.valueLb);
   const valueSpan = Math.abs(params.valueUb - params.valueLb);
-  const bounds = params.orientation === "horizontal"
+  const hitBounds = params.orientation === "horizontal"
     ? new RectCoordsDims({
       x: valueMin,
       y: params.categoryCenter - params.capExtent / 2,
@@ -178,8 +206,8 @@ export function makeErrorBarPrimitive(params: {
     key: params.key,
     item: params.item,
     part: "marker" as const,
-    bounds,
-    hitBounds: bounds,
+    hitBounds,
+    plotAreaRcd: params.plotAreaRcd,
     zIndex: params.zIndex,
     meta: params.meta,
     strokeColor: params.strokeColor,
@@ -187,21 +215,21 @@ export function makeErrorBarPrimitive(params: {
     capWidth: params.capExtent,
   };
   if (params.orientation === "horizontal") {
-    return {
+    return withPaintedBounds({
       ...common,
-      orientation: "horizontal",
+      orientation: "horizontal" as const,
       centerY: params.categoryCenter,
       ubX: params.valueUb,
       lbX: params.valueLb,
-    };
+    });
   }
-  return {
+  return withPaintedBounds({
     ...common,
-    orientation: "vertical",
+    orientation: "vertical" as const,
     centerX: params.categoryCenter,
     ubY: params.valueUb,
     lbY: params.valueLb,
-  };
+  });
 }
 
 // A centre label is drawn only where its box fits its bar with its offset
@@ -231,7 +259,7 @@ export function makeBarCenterDataLabel(
 // `anchor` is the mark's value end: the middle of a bar's edge at its value
 // end, or a line's point. The label stands past it on `side`.
 export function makeValueEndDataLabel(
-  label: ResolvedDataLabel,
+  label: Pick<ResolvedDataLabel, "mText" | "halo" | "offset">,
   anchor: Coordinates,
   side: ValueAxisSide,
   orientation: Orientation,

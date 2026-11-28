@@ -3,7 +3,12 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-export type { PeriodType } from "../_000_utils/mod.ts";
+export type {
+  JsonArray,
+  JsonArrayCell,
+  JsonArrayRow,
+  PeriodType,
+} from "../_000_utils/mod.ts";
 export type {
   ColorKeyOrString,
   ContinuousPaletteName,
@@ -28,13 +33,13 @@ export type {
 } from "../_003_figure_style/mod.ts";
 export type {
   AnnotationRectStyle,
+  ChartUncertaintyValues,
   ChartValueAxisLimits,
   ChartValueAxisLimitsEntry,
   ChartValueAxisPaneLimits,
+  ChartValues,
   FigureAnnotation,
   FigureAutofitOptions,
-  JsonArray,
-  JsonArrayItem,
   LegendEntry,
   LegendInput,
   ReferenceLineDataConfig,

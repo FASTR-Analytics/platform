@@ -4,7 +4,12 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 export { RectCoordsDims } from "../_001_geometry/mod.ts";
+export {
+  figureOverflow,
+  withPaintedBounds,
+} from "../_001_render_system/mod.ts";
 export type {
+  FigureOverflowCause,
   RenderContext,
   Renderer,
   ShapeRectPrimitive,

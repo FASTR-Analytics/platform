@@ -27,5 +27,5 @@ export function renderFreeform(
 
   renderPagePrimitives(rc, measured.primitives);
 
-  renderContent(rc, measured.mLayout);
+  renderContent(rc, measured.mLayout, measured.mItems);
 }

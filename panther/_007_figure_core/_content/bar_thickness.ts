@@ -30,3 +30,20 @@ export function computeBarThicknesses(
   );
   return { barGroupThickness, seriesOuterThickness, barThickness };
 }
+
+// A bar's centre along the category axis from its slot's centre, in slot
+// extents: the centre of its series' part of the bar group
+// computeBarThicknesses divides, whatever the bar's own thickness.
+export function barCenterOffsetInSlotExtents(
+  positionInBarGroup: number,
+  nBarSerieses: number,
+  bars: Pick<
+    MergedContentStyle["bars"],
+    "stacking" | "barGroupThicknessFractionOfSlot"
+  >,
+): number {
+  return bars.stacking === "none"
+    ? bars.barGroupThicknessFractionOfSlot *
+      ((positionInBarGroup + 0.5) / nBarSerieses - 0.5)
+    : 0;
+}

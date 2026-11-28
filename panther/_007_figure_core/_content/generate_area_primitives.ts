@@ -6,9 +6,9 @@
 import {
   type AreaDiffPair,
   type ChartValueAxis,
-  computeBoundsForPath,
   Coordinates,
   type Primitive,
+  withPaintedHitBounds,
   Z_INDEX,
 } from "../deps.ts";
 import { chartSeriesItem } from "../chart_items.ts";
@@ -130,28 +130,21 @@ export function generateAreaPrimitives(
       for (let i_area = 0; i_area < areas.length; i_area++) {
         if (areas[i_area].coords.length === 0) continue;
 
-        const lineCoordArray = [
-          ...areas[i_area].coords,
-          areas[i_area].coords[0],
-        ];
-        const bounds = computeBoundsForPath(lineCoordArray);
-
-        primitives.push({
+        primitives.push(withPaintedHitBounds({
           type: "chart-area-series",
           key: `area-${i_pane}-${i_tier}-${i_lane}-${i_series}-${i_area}`,
           item: chartSeriesItem(ctx.itemDataDimensions, seriesInfo),
           part: "body",
-          bounds,
-          hitBounds: bounds,
+          plotAreaRcd: ctx.subChart.plotAreaRcd,
           zIndex: Z_INDEX.CONTENT_AREA,
           meta: {
             series: seriesInfo,
             valueIndices,
           },
           annotationGroup: areaStyle.annotationGroup,
-          coords: lineCoordArray,
+          coords: [...areas[i_area].coords, areas[i_area].coords[0]],
           style: areaStyle,
-        });
+        }));
       }
     }
   } else {
@@ -306,26 +299,22 @@ function generateDiffPairPrimitives(
     const i_series = order === "over" ? pair.series[0] : pair.series[1];
     const { info: seriesInfo, area: areaStyle } =
       content.resolvedSeries[i_series];
-    const lineCoordArray = [...areas[i_area].coords, areas[i_area].coords[0]];
-    const bounds = computeBoundsForPath(lineCoordArray);
-
-    primitives.push({
+    primitives.push(withPaintedHitBounds({
       type: "chart-area-series",
       key:
         `area-diff-${i_pane}-${i_tier}-${i_lane}-${i_pair}-${order}-${i_area}`,
       item: chartSeriesItem(ctx.itemDataDimensions, seriesInfo),
       part: "body",
-      bounds,
-      hitBounds: bounds,
+      plotAreaRcd: ctx.subChart.plotAreaRcd,
       zIndex: Z_INDEX.CONTENT_AREA,
       meta: {
         series: seriesInfo,
         valueIndices: [],
       },
       annotationGroup: areaStyle.annotationGroup,
-      coords: lineCoordArray,
+      coords: [...areas[i_area].coords, areas[i_area].coords[0]],
       style: areaStyle,
-    });
+    }));
   }
   return primitives;
 }

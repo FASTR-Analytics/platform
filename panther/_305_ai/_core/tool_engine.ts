@@ -38,8 +38,11 @@ type ToolUseBlock = ContentBlock & { type: "tool_use" };
 
 // The card a call that did not fail adds, and its result's content: the
 // structured output's JSON form is kept when it is within the bound, and
-// past it the card keeps none and the result ends with the line saying so.
-// The handler's path and the approval's commit both build a card here.
+// past it the card keeps none and the result ends with the line saying so,
+// in the content and in the card's result alike, since the result is the
+// text the model reads and the line tells the user why the card shows
+// nothing. The handler's path and the approval's commit both build a card
+// here.
 export function buildToolDisplay(
   toolName: string,
   input: unknown,
@@ -51,6 +54,7 @@ export function buildToolDisplay(
     toolName,
     input,
     view,
+    result: run.output.text,
   };
   const content = buildToolResultContent(run.output);
   if (run.structured === undefined) {
@@ -58,7 +62,13 @@ export function buildToolDisplay(
   }
   const limited = limitToolDisplayStructured(run.structured);
   return "notice" in limited
-    ? { item, content: appendToolResultNotice(content, limited.notice) }
+    ? {
+      item: {
+        ...item,
+        result: appendToolResultNotice(run.output.text, limited.notice),
+      },
+      content: appendToolResultNotice(content, limited.notice),
+    }
     : { item: { ...item, structured: limited.structured }, content };
 }
 
@@ -266,12 +276,12 @@ export function checkViewGate(
 // Consumer label callbacks run in the turn's extent — a throw must degrade
 // to the fallback, never reject the loop (a rejection there escapes with no
 // tool_result appended and the finally-only save persists a dangling
-// tool_use).
-function safeLabel(
+// tool_use) — and in the transcript's render, which a throw would break.
+function safeLabel<TFallback extends string | undefined>(
   source: string | ((input: unknown) => string) | undefined,
   input: unknown,
-  fallback: string | undefined,
-): string | undefined {
+  fallback: TFallback,
+): string | TFallback {
   if (source === undefined) return fallback;
   if (typeof source === "string") return source;
   try {
@@ -283,6 +293,29 @@ function safeLabel(
     );
     return fallback;
   }
+}
+
+// One label rule for every call's details: a tool_success item stores its
+// label when it is built, and a tool display, which stores none, is
+// labelled when it is drawn.
+export function resolveSuccessMessage(
+  metadata: ToolUIMetadata | undefined,
+  toolName: string,
+  input: unknown,
+): string {
+  return safeLabel(
+    metadata?.successMessage ?? metadata?.completionMessage,
+    input,
+    `Tool success: ${toolName}`,
+  );
+}
+
+export function resolveErrorMessage(
+  metadata: ToolUIMetadata | undefined,
+  toolName: string,
+  input: unknown,
+): string {
+  return safeLabel(metadata?.errorMessage, input, `Tool feedback: ${toolName}`);
 }
 
 // One block's in-progress item. Used by getInProgressItems for the upfront
@@ -415,18 +448,14 @@ export async function processToolUses(
       return [];
     }
     const { block, error } = outcome;
-    const metadata = toolRegistry.getMetadata(block.name);
-
-    const errorLabel = safeLabel(
-      metadata?.errorMessage,
-      block.input,
-      `Tool feedback: ${block.name}`,
-    )!;
-
     return [{
       type: "tool_error" as const,
       toolName: block.name,
-      errorMessage: errorLabel,
+      errorMessage: resolveErrorMessage(
+        toolRegistry.getMetadata(block.name),
+        block.name,
+        block.input,
+      ),
       errorDetails: error.content,
       errorStack: error.fullError !== error.content
         ? error.fullError
@@ -445,19 +474,11 @@ export async function processToolUses(
     if (metadata?.displayComponent) {
       return [];
     }
-
-    // Use successMessage if provided, fall back to completionMessage (backwards compat), then default
-    const message = safeLabel(
-      metadata?.successMessage ?? metadata?.completionMessage,
-      block.input,
-      `Tool success: ${block.name}`,
-    )!;
-
     return [{
       type: "tool_success" as const,
       toolName: block.name,
       toolInput: block.input,
-      message,
+      message: resolveSuccessMessage(metadata, block.name, block.input),
       result: run.output.text,
     }];
   });

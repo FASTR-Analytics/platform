@@ -11,9 +11,14 @@ import {
   RectCoordsDims,
   sum,
   toDimensionMember,
+  withPaintedBounds,
   Z_INDEX,
 } from "../deps.ts";
-import type { MeasuredTable } from "../types.ts";
+import type {
+  MeasuredRowInfo,
+  MeasuredTable,
+  TableMeasuredInfo,
+} from "../types.ts";
 import { tableColGroups, tableRowGroups } from "../types.ts";
 import {
   buildColGroupMembersByColIndex,
@@ -28,9 +33,6 @@ export function generateTablePrimitives(mTable: MeasuredTable): Primitive[] {
   const colGroups = tableColGroups(d);
   const { rowGroupMembers } = buildRowMemberLookups(tableRowGroups(d));
   const colGroupMembers = buildColGroupMembersByColIndex(colGroups);
-
-  const extraTop = m.extraTopPaddingForRows;
-  const extraBottom = m.extraBottomPaddingForRows;
 
   //////////////////////////////////////////
   //                                      //
@@ -62,19 +64,19 @@ export function generateTablePrimitives(mTable: MeasuredTable): Primitive[] {
         colGroups[i_colGroup].id,
         colGroups[i_colGroup].label,
       );
-      const bounds = new RectCoordsDims({
+      const rcd = new RectCoordsDims({
         x: currentX,
         y: m.colGroupHeadersInnerY,
         w: cghi.colGroupInnerWidth,
         h: bgH,
       });
-      primitives.push({
+      primitives.push(withPaintedBounds({
         type: "table-col-header",
         key: `table-col-group-header-${i_colGroup}`,
         item: buildItem([itemCoordinate(d.cols?.groupDimension, member)]),
         part: "header",
-        bounds,
-        hitBounds: bounds,
+        hitBounds: rcd,
+        rcd,
         zIndex: Z_INDEX.TABLE_HEADER_BG,
         meta: {
           i_col: undefined,
@@ -87,7 +89,7 @@ export function generateTablePrimitives(mTable: MeasuredTable): Primitive[] {
         ...text,
         alignH: "center",
         alignV: "top",
-      });
+      }));
 
       currentX += cghi.colGroupInnerWidth + s.gridLineWidth;
     });
@@ -139,13 +141,13 @@ export function generateTablePrimitives(mTable: MeasuredTable): Primitive[] {
         };
 
       const member = toDimensionMember(chi.id, chi.label);
-      const bounds = new RectCoordsDims({
+      const rcd = new RectCoordsDims({
         x: currentX,
         y: m.colHeadersInnerY,
         w: colWidth,
         h: bgH,
       });
-      primitives.push({
+      primitives.push(withPaintedBounds({
         type: "table-col-header",
         key: `table-col-header-${chi.index}`,
         item: buildItem([
@@ -156,8 +158,8 @@ export function generateTablePrimitives(mTable: MeasuredTable): Primitive[] {
           ),
         ]),
         part: "header",
-        bounds,
-        hitBounds: bounds,
+        hitBounds: rcd,
+        rcd,
         zIndex: Z_INDEX.TABLE_HEADER_BG,
         meta: {
           i_col: chi.index,
@@ -170,7 +172,7 @@ export function generateTablePrimitives(mTable: MeasuredTable): Primitive[] {
         },
         backgroundColor: chi.headerStyle.backgroundColor,
         ...text,
-      });
+      }));
 
       currentX += colWidth + s.gridLineWidth;
     });
@@ -187,8 +189,8 @@ export function generateTablePrimitives(mTable: MeasuredTable): Primitive[] {
 
   m.measuredRows.forEach((mr) => {
     const rhi = mr.rowHeaderInfo;
-    const rowHeight = m.rowCellPaddingT + extraTop + mr.rowContentHeight +
-      extraBottom + m.rowCellPaddingB;
+    const rowHeight = rowRectHeight(m, mr);
+    const contentY = currentY + m.rowCellPaddingT + mr.extraPadding / 2;
 
     if (rhi.mText) {
       const isGroupHeader = rhi.index === "group-header";
@@ -201,13 +203,13 @@ export function generateTablePrimitives(mTable: MeasuredTable): Primitive[] {
         : `table-row-header-${rhi.index}`;
 
       const member = toDimensionMember(rhi.id, rhi.label);
-      const bounds = new RectCoordsDims({
+      const rcd = new RectCoordsDims({
         x: m.rowHeadersInnerX,
         y: currentY,
         w: m.firstCellX - m.rowHeadersInnerX,
         h: rowHeight,
       });
-      primitives.push({
+      primitives.push(withPaintedBounds({
         type: "table-row-header",
         key,
         item: buildItem(
@@ -222,8 +224,8 @@ export function generateTablePrimitives(mTable: MeasuredTable): Primitive[] {
             ],
         ),
         part: "header",
-        bounds,
-        hitBounds: bounds,
+        hitBounds: rcd,
+        rcd,
         zIndex: Z_INDEX.TABLE_TEXT,
         meta: {
           i_row: rhi.index,
@@ -237,14 +239,14 @@ export function generateTablePrimitives(mTable: MeasuredTable): Primitive[] {
         // before the header/body divider, spanning the row's content height.
         alignRcd: new RectCoordsDims({
           x: m.rowHeadersInnerX + s.rowHeaderPadding.pl() + indent,
-          y: currentY + m.rowCellPaddingT + extraTop,
+          y: contentY,
           w: m.firstCellX - s.headerBorderWidth - s.rowHeaderPadding.pr() -
             (m.rowHeadersInnerX + s.rowHeaderPadding.pl() + indent),
           h: mr.rowContentHeight,
         }),
         alignH: rhi.headerStyle.alignH,
         alignV: rhi.headerStyle.alignV,
-      });
+      }));
     }
 
     if (rhi.index === "group-header") {
@@ -259,13 +261,13 @@ export function generateTablePrimitives(mTable: MeasuredTable): Primitive[] {
         const cellContentWidth = colWidth - s.cellPadding.pl() -
           s.cellPadding.pr();
 
-        const bounds = new RectCoordsDims({
+        const rcd = new RectCoordsDims({
           x: currentX,
           y: currentY,
           w: colWidth,
           h: rowHeight,
         });
-        primitives.push({
+        primitives.push(withPaintedBounds({
           type: "table-cell",
           key: `table-cell-${ci.i_row}-${ci.i_col}`,
           item: buildItem([
@@ -275,8 +277,8 @@ export function generateTablePrimitives(mTable: MeasuredTable): Primitive[] {
             itemCoordinate(d.cols?.groupDimension, ci.colGroupMember),
           ]),
           part: "body",
-          bounds,
-          hitBounds: bounds,
+          hitBounds: rcd,
+          rcd,
           zIndex: Z_INDEX.TABLE_CELL_BG,
           meta: {
             i_row: ci.i_row,
@@ -291,13 +293,13 @@ export function generateTablePrimitives(mTable: MeasuredTable): Primitive[] {
           mText: cell.mText,
           alignRcd: new RectCoordsDims({
             x: currentX + s.cellPadding.pl(),
-            y: currentY + m.rowCellPaddingT + extraTop,
+            y: contentY,
             w: cellContentWidth,
             h: mr.rowContentHeight,
           }),
           alignH: cell.cellStyle.alignH,
           alignV: cell.cellStyle.alignV,
-        });
+        }));
 
         currentX += colWidth + s.gridLineWidth;
       });
@@ -383,11 +385,7 @@ export function generateTablePrimitives(mTable: MeasuredTable): Primitive[] {
   {
     let hY = m.firstCellY;
     m.measuredRows.forEach((mr, i_row) => {
-      hY += m.rowCellPaddingT +
-        extraTop +
-        mr.rowContentHeight +
-        extraBottom +
-        m.rowCellPaddingB;
+      hY += rowRectHeight(m, mr);
       const isBottomBorder = i_row === m.measuredRows.length - 1;
       const lineWidth = isBottomBorder ? s.borderWidth : s.gridLineWidth;
 
@@ -425,10 +423,9 @@ export function generateTablePrimitives(mTable: MeasuredTable): Primitive[] {
   }
 
   // Emit line primitives
-  primitives.push({
+  primitives.push(withPaintedBounds({
     type: "table-border",
     key: "table-border",
-    bounds: m.bodyRcd,
     zIndex: Z_INDEX.TABLE_BORDER,
     meta: {} as Record<PropertyKey, never>,
     horizontalLines: borderHLines,
@@ -437,12 +434,11 @@ export function generateTablePrimitives(mTable: MeasuredTable): Primitive[] {
       strokeColor: s.borderColor,
       strokeWidth: s.borderWidth,
     },
-  });
+  }));
 
-  primitives.push({
+  primitives.push(withPaintedBounds({
     type: "table-grid",
     key: "table-grid",
-    bounds: m.bodyRcd,
     zIndex: Z_INDEX.TABLE_GRID_LINE,
     meta: {} as Record<PropertyKey, never>,
     horizontalLines: gridHLines,
@@ -451,13 +447,12 @@ export function generateTablePrimitives(mTable: MeasuredTable): Primitive[] {
       strokeColor: s.gridLineColor,
       strokeWidth: s.gridLineWidth,
     },
-  });
+  }));
 
   if (headerBorderHLines.length > 0 || headerBorderVLines.length > 0) {
-    primitives.push({
+    primitives.push(withPaintedBounds({
       type: "table-header-border",
       key: "table-header-border",
-      bounds: m.bodyRcd,
       zIndex: Z_INDEX.TABLE_HEADER_AXIS,
       meta: {} as Record<PropertyKey, never>,
       horizontalLines: headerBorderHLines,
@@ -466,8 +461,13 @@ export function generateTablePrimitives(mTable: MeasuredTable): Primitive[] {
         strokeColor: s.headerBorderColor,
         strokeWidth: s.headerBorderWidth,
       },
-    });
+    }));
   }
 
   return primitives;
+}
+
+function rowRectHeight(m: TableMeasuredInfo, mr: MeasuredRowInfo): number {
+  return m.rowCellPaddingT + mr.extraPadding / 2 + mr.rowContentHeight +
+    mr.extraPadding / 2 + m.rowCellPaddingB;
 }

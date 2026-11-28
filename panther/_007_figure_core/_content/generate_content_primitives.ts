@@ -32,12 +32,7 @@ export function generateContentPrimitives(
   const { content } = subChart;
   const { seriesValues, gridLineStrokeWidth, orientation } = p;
   const mapValues = (values: (number | undefined)[][]) =>
-    calculateMappedCoordinates(
-      values,
-      subChart,
-      gridLineStrokeWidth,
-      orientation,
-    );
+    calculateMappedCoordinates(values, subChart, orientation);
 
   const mapped = mapValues(seriesValues);
   const mappedUncertaintyUb = p.uncertaintyUbSeriesValues

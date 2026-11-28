@@ -790,8 +790,11 @@ export class PdfRenderContext implements RenderContext {
     this._jsPdf.rect(r.x(), r.y(), r.w(), r.h(), null);
     this._jsPdf.clip();
     this._jsPdf.discardPath();
-    fn();
-    this._jsPdf.restoreGraphicsState();
+    try {
+      fn();
+    } finally {
+      this._jsPdf.restoreGraphicsState();
+    }
   }
 
   withOpacity(alpha: number, fn: () => void): void {

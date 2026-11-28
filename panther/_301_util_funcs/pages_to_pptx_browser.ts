@@ -4,12 +4,12 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
-  buildCanvasRenderContext,
-  type CreateCanvasRenderContext,
+  canvasRenderContextFactory,
   type PageInputs,
   pagesToPptx,
   PptxGenJS,
   type PptxGenJSInstance,
+  RectCoordsDims,
   type SlideExportSizeOptions,
 } from "./deps.ts";
 import { createCanvasBrowser } from "./create_canvas_render_context_browser.ts";
@@ -26,14 +26,15 @@ export function pagesToPptxBrowser(
     throw new Error("At least one page is required");
   }
 
-  const createCanvasRenderContext: CreateCanvasRenderContext = (
-    w,
-    h,
-    devicePxPerDu,
-  ) => buildCanvasRenderContext(createCanvasBrowser, w, h, devicePxPerDu);
+  const createCanvasRenderContext = canvasRenderContextFactory(
+    createCanvasBrowser,
+  );
 
   const pptx = new PptxGenJSConstructor() as PptxGenJSInstance;
-  const { rc } = createCanvasRenderContext(100, 100, 1);
+  const { rc } = createCanvasRenderContext(
+    new RectCoordsDims([0, 0, 100, 100]),
+    1,
+  );
 
   return pagesToPptx(pptx, rc, pages, createCanvasRenderContext, opts);
 }

@@ -260,7 +260,7 @@ export class RectCoordsDims {
     verticalPosition: "center" | "top" | "bottom",
   ): RectCoordsDims {
     if (this.w() < innerDims.w() || this.h() < innerDims.h()) {
-      throw new Error("Outer RPD is smaller than inner RPD");
+      throw new Error("Outer rect is smaller than inner dimensions");
     }
     const xOffest = horizontalPosition === "center"
       ? (this.w() - innerDims.w()) / 2

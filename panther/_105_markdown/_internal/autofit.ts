@@ -5,8 +5,8 @@
 
 import {
   CustomMarkdownStyle,
+  DEFAULT_MIN_FONT_SIZE_DU,
   isOverflow,
-  MIN_FONT_SIZE_DU,
   RectCoordsDims,
   type RenderContext,
 } from "../deps.ts";
@@ -28,7 +28,7 @@ type ResolvedAutofitOptions = {
 // Shrink-to-fit is ON by default (per the sizing model, D6): only an explicit
 // `false` opts out. `true`, an options object, or omitting it all enable it.
 // maxScale is capped at 1 so markdown never grows; `minFontSize` (DU) is the
-// font floor, MIN_FONT_SIZE_DU by default as for figures; a page passes its
+// font floor, DEFAULT_MIN_FONT_SIZE_DU by default as for figures; a page passes its
 // own.
 function resolveAutofitOptions(
   autofit: boolean | MarkdownAutofitOptions | undefined,
@@ -38,14 +38,14 @@ function resolveAutofitOptions(
     return {
       minScale: 0,
       maxScale: 1,
-      minFontSize: MIN_FONT_SIZE_DU,
+      minFontSize: DEFAULT_MIN_FONT_SIZE_DU,
     };
   }
   return {
     minScale: autofit.minScale ?? 0,
     // shrink-to-fit never grows
     maxScale: Math.min(autofit.maxScale ?? 1, 1),
-    minFontSize: autofit.minFontSize ?? MIN_FONT_SIZE_DU,
+    minFontSize: autofit.minFontSize ?? DEFAULT_MIN_FONT_SIZE_DU,
   };
 }
 

@@ -3,11 +3,13 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
+import type { JsonArrayCell } from "./json_array.ts";
+
 export function getFormatterFunc(
   numberOrPercent: "number" | "percent",
   decimalPlaces: number,
   replacementStringForNullOrUndefined?: string,
-): (v: number | string | null | undefined) => string {
+): (v: JsonArrayCell) => string {
   switch (decimalPlaces) {
     case 0:
       return numberOrPercent === "number"
@@ -32,7 +34,7 @@ export function getFormatterFunc(
 // Pct
 
 export function toPct0(
-  v: number | string | null | undefined,
+  v: JsonArrayCell,
   replacementStringForNullOrUndefined?: string,
 ): string {
   if (v === null || v === undefined) {
@@ -49,7 +51,7 @@ export function toPct0(
 }
 
 export function toPct1(
-  v: number | string | null | undefined,
+  v: JsonArrayCell,
   replacementStringForNullOrUndefined?: string,
 ): string {
   if (v === null || v === undefined) {
@@ -66,7 +68,7 @@ export function toPct1(
 }
 
 export function toPct2(
-  v: number | string | null | undefined,
+  v: JsonArrayCell,
   replacementStringForNullOrUndefined?: string,
 ): string {
   if (v === null || v === undefined) {
@@ -83,7 +85,7 @@ export function toPct2(
 }
 
 export function toPct3(
-  v: number | string | null | undefined,
+  v: JsonArrayCell,
   replacementStringForNullOrUndefined?: string,
 ): string {
   if (v === null || v === undefined) {
@@ -102,7 +104,7 @@ export function toPct3(
 // Pct
 
 export function to100Pct0(
-  v: number | string | null | undefined,
+  v: JsonArrayCell,
   replacementStringForNullOrUndefined?: string,
 ): string {
   if (v === null || v === undefined) {
@@ -121,7 +123,7 @@ export function to100Pct0(
 // Num
 
 export function toNum0(
-  v: number | string | null | undefined,
+  v: JsonArrayCell,
   replacementStringForNullOrUndefined?: string,
 ): string {
   if (v === null || v === undefined) {
@@ -140,7 +142,7 @@ export function toNum0(
 }
 
 export function toNum1(
-  v: number | string | null | undefined,
+  v: JsonArrayCell,
   replacementStringForNullOrUndefined?: string,
 ): string {
   if (v === null || v === undefined) {
@@ -159,7 +161,7 @@ export function toNum1(
 }
 
 export function toNum2(
-  v: number | string | null | undefined,
+  v: JsonArrayCell,
   replacementStringForNullOrUndefined?: string,
 ): string {
   if (v === null || v === undefined) {
@@ -178,7 +180,7 @@ export function toNum2(
 }
 
 export function toNum3(
-  v: number | string | null | undefined,
+  v: JsonArrayCell,
   replacementStringForNullOrUndefined?: string,
 ): string {
   if (v === null || v === undefined) {
@@ -199,7 +201,7 @@ export function toNum3(
 // Auto (strips trailing zeros, max 3 decimals)
 
 export function toNumAuto(
-  v: number | string | null | undefined,
+  v: JsonArrayCell,
   replacementStringForNullOrUndefined?: string,
 ): string {
   if (v === null || v === undefined) {
@@ -217,7 +219,7 @@ export function toNumAuto(
 }
 
 export function toPctAuto(
-  v: number | string | null | undefined,
+  v: JsonArrayCell,
   replacementStringForNullOrUndefined?: string,
 ): string {
   if (v === null || v === undefined) {
@@ -282,7 +284,7 @@ export function toAbbrevAuto(v: number): string {
 }
 
 function toAbbrevWithDecimals(
-  v: number | string | null | undefined,
+  v: JsonArrayCell,
   decimals: number,
   replacementStringForNullOrUndefined?: string,
 ): string {
@@ -300,21 +302,21 @@ function toAbbrevWithDecimals(
 }
 
 export function toAbbrev0(
-  v: number | string | null | undefined,
+  v: JsonArrayCell,
   replacementStringForNullOrUndefined?: string,
 ): string {
   return toAbbrevWithDecimals(v, 0, replacementStringForNullOrUndefined);
 }
 
 export function toAbbrev1(
-  v: number | string | null | undefined,
+  v: JsonArrayCell,
   replacementStringForNullOrUndefined?: string,
 ): string {
   return toAbbrevWithDecimals(v, 1, replacementStringForNullOrUndefined);
 }
 
 export function toAbbrev2(
-  v: number | string | null | undefined,
+  v: JsonArrayCell,
   replacementStringForNullOrUndefined?: string,
 ): string {
   return toAbbrevWithDecimals(v, 2, replacementStringForNullOrUndefined);

@@ -93,7 +93,7 @@ export function SequenceHolder(p: Props) {
             figureInputs={entry().figure}
             height="flex"
             sizing="zoom"
-            frameWidthDu={p.sequenceInputs.frame.w}
+            zoomFrameWidthDu={p.sequenceInputs.frame.w}
             scheme="light"
             transition={transition()}
             onElementClick={p.onElementClick}

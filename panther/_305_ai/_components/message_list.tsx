@@ -13,7 +13,10 @@ import {
   Switch,
 } from "solid-js";
 import { Button, type CustomMarkdownStyleOptions, t3 } from "../deps.ts";
-import type { ToolRegistry } from "../_core/tool_engine.ts";
+import {
+  resolveSuccessMessage,
+  type ToolRegistry,
+} from "../_core/tool_engine.ts";
 import {
   getToolDisplayProps,
   parseStoredToolInput,
@@ -36,6 +39,7 @@ import { AIChatThinkingSummary } from "./_renderers/thinking_summary.tsx";
 import { AIChatToolError } from "./_renderers/tool_error.tsx";
 import { AIChatToolLoading } from "./_renderers/tool_loading.tsx";
 import { AIChatToolSuccess } from "./_renderers/tool_success.tsx";
+import { ToolDetails } from "./_renderers/_tool_details.tsx";
 import { AIChatUserText } from "./_renderers/user_text.tsx";
 
 type Props = {
@@ -148,14 +152,30 @@ export function MessageList(p: Props) {
         return <Renderer item={item} />;
       }
       case "tool_display": {
+        // The details are drawn even where the card is not (its tool gone,
+        // or its stored input refused), so the call stays readable. A label
+        // callback takes the input its tool's schema gives, so a call whose
+        // card is not drawn gets the default label.
         const metadata = p.toolRegistry.getMetadata(item.toolName);
         const DisplayComponent = metadata?.displayComponent;
         const props = DisplayComponent
           ? getToolDisplayProps(item, metadata)
           : null;
-        return DisplayComponent && props
-          ? <DisplayComponent {...props} />
-          : null;
+        return (
+          <div class="flex flex-col">
+            <ToolDetails
+              label={resolveSuccessMessage(
+                props ? metadata : undefined,
+                item.toolName,
+                props?.input,
+              )}
+              toolName={item.toolName}
+              input={item.input}
+              result={item.result}
+            />
+            {DisplayComponent && props ? <DisplayComponent {...props} /> : null}
+          </div>
+        );
       }
       default: {
         const Renderer = registry.default ?? AIChatDefaultItem;

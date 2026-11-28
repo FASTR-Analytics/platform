@@ -95,7 +95,7 @@ This pane/tier/lane system is what distinguishes Charts from other Figures.
 
 ### Chart Measurement
 
-The stages: `measureChart` → `resolvePaneGridLayout` → `measurePane` → `buildSubCharts` → `generatePaneContentPrimitives`. `buildSubCharts` resolves each sub-chart's content (`resolveSubChartContent`: the info and the styles of every series, drawn value, connector and cascade arrow, the bar series the bar group is divided among, and every data label and cascade arrow label measured) before its end clearance, which folds over the labels. On a scatter's value-and-value axis layout it resolves each sub-chart's points instead (`resolveScatterSubChartContent`: each drawn point's info and style, and its reach along each axis) before the clearance of both sides of both axes, which folds over their reaches (`measureScatterValueClearance`).
+The stages: `measureChart` → `resolvePaneGridLayout` → `measurePane` → `buildSubCharts` → `generatePaneContentPrimitives`. On a category-and-value chart, `measurePane` resolves each sub-chart's content before it measures the category axis (`resolvePaneContent`, each sub-chart through `resolveSubChartContent`: the info and the styles of every series, drawn value, connector and cascade arrow, the bar series the bar group is divided among, every data label and cascade arrow label measured, each value's reach past its value at each end of its value axis, its label's, its point's marker's, its line's stroke's and its error bar's caps', each label's reach along the category axis past its mark, and whether a bar or an area rests on the zero line at its value axis's start). The labels decide the category clearance at each end of the slots (`measureCategoryClearance`), which decides the slot extent the category axis is measured at, so the content is resolved at the slots no clearance narrows and, where the clearance narrows them, again at the slots it leaves. `buildSubCharts` places each sub-chart with that content, its slots carrying the category clearance. On a scatter's value-and-value axis layout `buildSubCharts` resolves each sub-chart's points (`resolveScatterSubChartContent`: each drawn point's info and style, and its reach along each axis). It then solves each value axis's clearance at both ends over those reaches (`measureValueClearance`), resolves each sub-chart's reference lines at it (`resolveReferenceLines`: each line's style, its stroke's reach, and its label, measured and given its side of the line), and solves the clearance again with the lines' reaches. Where a start rests on the zero line, no reach lifts it: the labels that would stand past it stand on the end side of their values, and the sub-chart's plot area (`subChartPlotArea`) grows to hold the marks drawn over the axis line (`onRestingStart`). A layout-only probe builds the sub-charts too, so its `PaneLayout` carries the least sub-chart height and width at which each clearance holds its reaches within its clamp (`minValueClearanceExtent`), which the floor holds. The content style functions and text formatters are asked through a `ContentStyleMemo`, one for each scale of a measure, which its probes and its draw share.
 
 ```typescript
 measureChart<TInputs, TData, TStyle>(
@@ -160,11 +160,21 @@ Note: Axis rendering is now handled via primitives (no direct rendering function
 ### Legend
 
 ```typescript
+// Wraps into more entries per column, then scales its labels alone, to fit
+// availableWidth; each entry's row as tall as its label or its symbol
 measureLegend(
   rc: RenderContext,
-  width: number,
   legendEntries: LegendEntry[],
+  style: MergedLegendStyle,
+  availableWidth?: number,
 ): MeasuredLegend
+
+// The width of the narrowest layout before the labels scale
+measureNarrowestLegendWidth(
+  rc: RenderContext,
+  legendEntries: LegendEntry[],
+  style: MergedLegendStyle,
+): number
 
 // Legend primitives generated via generateSurroundsPrimitives()
 ```
@@ -186,12 +196,20 @@ measureSurrounds(
   legendSeries?: LegendSeries,
 ): MeasuredSurrounds
 
-// The right legend's width, from the same legendSeries as the layout
+// The surrounds' terms of the minimum width, from the same legendSeries as the
+// layout: the width beside the body (the padding, a right legend and its
+// gap), and the narrowest figure a bottom legend fits unshrunk
 estimateMinSurroundsWidth(
   rc: RenderContext,
   style: CustomFigureStyle,
   legendLabels: LegendInput | undefined,
   legendSeries?: LegendSeries,
+): SurroundsMinWidth
+
+// A figure's minimum width from its body's and the surrounds' terms
+minWidthWithSurrounds(
+  bodyMinWidth: number,
+  surroundsMinWidth: SurroundsMinWidth,
 ): number
 
 // Surrounds primitives generated via generateSurroundsPrimitives()
@@ -234,11 +252,11 @@ renderFigurePrimitives(renderContext, measured.primitives);
 
 ### `_axes/`
 
-Axis measurement and primitive generation for period, text, and value axes.
+Axis measurement and primitive generation for period, text, and value axes, and a category axis's slots and its category clearance (`slot_layout.ts`).
 
 ### `_content/`
 
-Content resolution (`resolve_sub_chart_content.ts`), the data-label clearance that folds over it (`measure_data_label_clearance.ts`), content primitive generation (points, lines, areas, bars) and coordinate mapping.
+Content resolution (`resolve_sub_chart_content.ts`, `resolve_scatter_sub_chart_content.ts`, each asking the style functions through `content_style_memo.ts`), the value clearance that folds over it (`measure_value_clearance.ts`), content primitive generation (points, lines, areas, bars, reference lines) and coordinate mapping.
 
 ### `_legend/`
 
@@ -253,5 +271,5 @@ Surrounds measurement and primitive generation (figure texts + legend).
 - `render_primitives.ts` - Primitive rendering dispatcher
 - `measure_chart.ts` / `measure_pane.ts` - Chart/pane measurement
 - `pane_grid_layout.ts` - Each pane's place in the pane grid, the pane headers, and the proportional panes solve
-- `sub_charts.ts` - Each sub-chart's record: its rect, its slots, its value range, its content and its value clearance
+- `sub_charts.ts` - Each sub-chart's record: its rect, its slots, its value range, its content and its value clearance; a pane's content resolved before its category axis is measured (`resolvePaneContent`)
 - `common_data_transform.ts` - Data transformation utilities

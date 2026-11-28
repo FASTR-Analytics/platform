@@ -4,6 +4,8 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
+  buildCanvasRenderContext,
+  type CreateCanvas,
   getExportDevicePxPerDu,
   type MeasuredPage,
   type MeasuredText,
@@ -24,6 +26,15 @@ import { mapFontForPptx } from "./font_mapping.ts";
 import { renderCoverSlide } from "./render_cover_slide.ts";
 import { renderSectionSlide } from "./render_section_slide.ts";
 import { renderFreeformSlide } from "./render_freeform_slide.ts";
+
+// Every caller of `pagesToPptx` builds its canvas factory here, so the scene
+// rig draws a deck's rasters through the exports' own.
+export function canvasRenderContextFactory(
+  createCanvas: CreateCanvas,
+): CreateCanvasRenderContext {
+  return (frame, devicePxPerDu) =>
+    buildCanvasRenderContext(createCanvas, frame, devicePxPerDu);
+}
 
 export function pagesToPptx(
   pptx: PptxGenJSInstance,

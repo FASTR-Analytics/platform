@@ -550,6 +550,11 @@ export function limitToolDisplayStructured(
 
 // A tool result's content with a line of panther's at its end: after the
 // text, or after the last block.
+export function appendToolResultNotice(content: string, notice: string): string;
+export function appendToolResultNotice(
+  content: ToolResultContent,
+  notice: string,
+): ToolResultContent;
 export function appendToolResultNotice(
   content: ToolResultContent,
   notice: string,

@@ -6,8 +6,9 @@
 import {
   buildCategoryAndValueLegendSeries,
   calculateMinSubChartHeight,
+  calculateSubChartOuterInsets,
+  categoryAxisExtent,
   type ChartComponentSizes,
-  computeTotalGridLineStrokeWidth,
   CustomFigureStyle,
   estimateMinSurroundsWidth,
   estimateMinYValueAxesWidth,
@@ -122,19 +123,25 @@ export function getChartOVComponentSizes(
       ms.xTextAxis.tickPosition === "center",
       gridLineStrokeWidth,
     ) / Math.max(1, nLanes)
-    : nSlots * minSlotExtent +
-      computeTotalGridLineStrokeWidth(
-        nSlots,
-        1,
-        ms.xTextAxis.tickPosition === "center",
-        gridLineStrokeWidth,
-      );
+    : categoryAxisExtent(
+      nSlots,
+      minSlotExtent,
+      ms.xTextAxis.tickPosition === "center",
+      gridLineStrokeWidth,
+    );
 
   const resolvedLegendLabels = resolveDefaultLegend(
     inputs.legend,
     data.series,
   );
   const legendSeries = buildCategoryAndValueLegendSeries(ms.content, data);
+  const minSubChartHeight = calculateMinSubChartHeight(rc, ms.yValueAxis, [
+    { axisLabel: data.yValueAxisLabel, axisStyle: ms.yValueAxis },
+    {
+      axisLabel: data.secondValueAxis?.axisLabel,
+      axisStyle: ms.secondValueAxis,
+    },
+  ]);
 
   return {
     customFigureStyle: cs,
@@ -143,7 +150,7 @@ export function getChartOVComponentSizes(
     nTiers: getDimensionMembers(data.tier).length,
     nPanes: getDimensionMembers(data.pane).length,
     minSubChartWidth,
-    minSubChartHeight: calculateMinSubChartHeight(rc, ms.yValueAxis),
+    minSubChartHeight,
     xAxesHeight: xAxisHeight,
     paneHeaderHeight,
     minYAxesWidth: estimateMinYValueAxesWidth(
@@ -152,6 +159,7 @@ export function getChartOVComponentSizes(
       data.secondValueAxis,
       ms,
       estimateTierHeaderAndLabelGapWidth(rc, data.tier, data.lane, ms),
+      minSubChartHeight,
     ),
     surroundsMinWidth: estimateMinSurroundsWidth(
       rc,
@@ -159,6 +167,11 @@ export function getChartOVComponentSizes(
       resolvedLegendLabels,
       legendSeries,
     ),
+    subChartOuterInsets: calculateSubChartOuterInsets(ms, {
+      kind: "category-and-value",
+      orientation: "vertical",
+      secondY: data.secondValueAxis,
+    }),
     resolvedLegendLabels,
     legendSeries,
     // Proportional layout: per-slot width floor + tick mode for the ragged

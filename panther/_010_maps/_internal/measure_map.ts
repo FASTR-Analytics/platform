@@ -23,6 +23,7 @@ import {
   type SimplifiedChartConfig,
   solveContentScale,
   type SubChartMembers,
+  subChartPlotArea,
 } from "../deps.ts";
 import type { MapDataTransformed, MapInputs, MeasuredMap } from "../types.ts";
 import {
@@ -107,7 +108,8 @@ export function measureMap(
     solved.push(
       solveMapSubChart(
         rc,
-        prim.bounds,
+        prim.subChartRcd,
+        subChartPlotArea(prim.subChartRcd, prim.style.strokeWidth),
         prim.meta,
         transformedData,
         mergedStyle,
@@ -147,6 +149,8 @@ type SolvedMapSubChart = {
   indices: SubChartIndices;
   members: SubChartMembers;
   subChartRcd: RectCoordsDims;
+  // The plot area its map areas and labels are drawn within.
+  plotAreaRcd: RectCoordsDims;
   featuresForFitting: GeoJSONFeature[];
   shown: ShownMapArea[];
   unitGeom: MapUnitGeometry | undefined;
@@ -185,6 +189,7 @@ export function featuresForFit(
 function solveMapSubChart(
   rc: RenderContext,
   subChartRcd: RectCoordsDims,
+  plotAreaRcd: RectCoordsDims,
   indices: SubChartIndices,
   data: MapDataTransformed,
   mergedStyle: MergedMapStyle,
@@ -219,6 +224,7 @@ function solveMapSubChart(
       indices,
       members,
       subChartRcd,
+      plotAreaRcd,
       featuresForFitting,
       shown,
       unitGeom: undefined,
@@ -357,13 +363,15 @@ function solveMapSubChart(
   const s = resolved.s;
   const starved = resolved.starved || s > s0 ||
     entries.some((e) =>
-      !outsideIds.has(e.id) && !insideLabelFitsHost(e.mText, e.dl, subChartRcd)
+      !outsideIds.has(e.id) &&
+      !insideLabelFitsHost(e.mText, e.dl, subChartRcd)
     );
 
   return {
     indices,
     members,
     subChartRcd,
+    plotAreaRcd,
     featuresForFitting,
     shown,
     unitGeom,
@@ -388,6 +396,7 @@ function emitMapSubChart(
     indices,
     members,
     subChartRcd,
+    plotAreaRcd,
     featuresForFitting,
     shown,
     unitGeom,
@@ -406,7 +415,13 @@ function emitMapSubChart(
       subChartRcd.centerX(),
       subChartRcd.centerY(),
     );
-    return generateMapAreaPrimitives(shown, fitted, indices, members);
+    return generateMapAreaPrimitives(
+      shown,
+      fitted,
+      indices,
+      members,
+      plotAreaRcd,
+    );
   }
 
   // Centre the union bbox in the sub-chart — in BOTH dimensions: at s at most one
@@ -455,6 +470,7 @@ function emitMapSubChart(
     fitted,
     indices,
     members,
+    plotAreaRcd,
   );
 
   primitives.push(
@@ -463,6 +479,7 @@ function emitMapSubChart(
       outsideIds,
       unitGeom,
       subChartRcd,
+      plotAreaRcd,
       s,
       cx,
       cy,

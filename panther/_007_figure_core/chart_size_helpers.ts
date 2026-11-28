@@ -15,7 +15,18 @@ import type { FigureInputsBase } from "./types.ts";
 import type { LegendInput } from "./_legend/scale_legend_types.ts";
 import type { LegendSeries } from "./_legend/types.ts";
 import type { PaneLayout } from "./measure_types.ts";
-import { computeTotalGridLineStrokeWidth } from "./_axes/slot_layout.ts";
+import {
+  categoryAxisExtent,
+  categoryAxisExtentHolding,
+  categoryClearanceAt,
+  categoryClearancesAt,
+  computeSlotExtent,
+  computeTotalGridLineStrokeWidth,
+} from "./_axes/slot_layout.ts";
+import {
+  type ContentStyleMemo,
+  createContentStyleMemo,
+} from "./_content/content_style_memo.ts";
 import {
   buildFitReport,
   findFitScaleWithFloor,
@@ -23,11 +34,16 @@ import {
   resolveFigureAutofitOptions,
   resolveFigureFloorScale,
 } from "./autofit.ts";
-import { measureSurrounds } from "./_surrounds/measure_surrounds.ts";
+import {
+  measureSurrounds,
+  minWidthWithSurrounds,
+  type SurroundsMinWidth,
+} from "./_surrounds/measure_surrounds.ts";
 import {
   calculateColumnMinWidth,
   type PaneGrid,
   resolvePaneGrid,
+  type SubChartOuterInsets,
 } from "./dimension_helpers.ts";
 
 // Max per-pane visible member count (indicators, tiers, or lanes) under
@@ -104,7 +120,8 @@ export type ChartComponentSizes = {
   xAxesHeight: number;
   paneHeaderHeight: number;
   minYAxesWidth: number;
-  surroundsMinWidth: number;
+  surroundsMinWidth: SurroundsMinWidth;
+  subChartOuterInsets: SubChartOuterInsets;
   resolvedLegendLabels: LegendInput | undefined;
   legendSeries?: LegendSeries;
   // Proportional tier-or-lane layout only: the per-slot minimum along the
@@ -150,6 +167,7 @@ export type ChartProbeSizing = {
     probeH: number,
     paneGrid: PaneGrid,
     scale: number,
+    contentStyleMemo: ContentStyleMemo,
   ) => PaneLayout[];
   resolveTarget: ResolveTargetExtent;
   resolveFloor?: ResolveFloorExtent;
@@ -180,9 +198,11 @@ export function resolveValueAxisSubChartHeight(
 // Single clamp + finite guard for any ResolveTargetExtent result. Keeps the
 // getIdealHeight and fitReport paths from drifting and turns a NaN/Infinity
 // from a custom idealHeight function into a diagnosable error rather than an
-// undiagnosable crash deep in axis tick math.
+// undiagnosable crash deep in axis tick math. No sub-chart is lower than the
+// floor's, nor than its value clearance needs at the probe's layout.
 function finalizeTargetSubChartHeight(
   minSubChartHeight: number,
+  probeLayouts: PaneLayout[],
   raw: number,
 ): number {
   if (!Number.isFinite(raw)) {
@@ -190,7 +210,94 @@ function finalizeTargetSubChartHeight(
       `idealHeight function resolved to a non-finite sub-chart height: ${raw}`,
     );
   }
-  return Math.max(minSubChartHeight, raw);
+  return Math.max(
+    minSubChartHeight,
+    ...probeLayouts.map((l) => l.minValueClearanceSubChartHeight),
+    raw,
+  );
+}
+
+// The least sub-chart extent along the category axis at which each pane whose
+// labels reach past an end of its slots at `slotExtent` holds its slots at
+// that extent and the category clearance its labels need there: its tiers'
+// or lanes' extent, or, under tiers or lanes laid out by their own slot
+// counts, the pane's total over `nTiersOrLanes`, as
+// maxProportionalPaneCategoryAxisExtent gives it. A pane whose labels reach
+// past no end needs its slots alone, which the caller's own term holds.
+export function categoryAxisSubChartExtentAt(
+  probeLayouts: PaneLayout[],
+  slotExtent: number,
+  nTiersOrLanes: number,
+  gridLineStrokeWidth: number,
+): number {
+  return Math.max(
+    0,
+    ...probeLayouts.flatMap((l) => {
+      const axis = l.categoryAxis;
+      if (axis === undefined) {
+        return [];
+      }
+      const { start, end } = categoryClearanceAt(
+        axis.tiersOrLanes,
+        slotExtent,
+        axis.centered,
+        gridLineStrokeWidth,
+      );
+      if (start + end <= 0) {
+        return [];
+      }
+      return l.nProportionalTiersOrLanes === undefined
+        ? axis.tiersOrLanes.map(({ nSlots }) =>
+          categoryAxisExtent(
+            nSlots,
+            slotExtent,
+            axis.centered,
+            gridLineStrokeWidth,
+          ) + start + end
+        )
+        : [
+          categoryAxisExtentHolding(axis, slotExtent, gridLineStrokeWidth) /
+          Math.max(1, nTiersOrLanes),
+        ];
+    }),
+  );
+}
+
+// The floor's sub-chart width: the sample floor's, and no less than its value
+// clearance needs at the probe's layout, nor, where its category axis runs
+// along its width, than its slots at the floor's slot extent and the category
+// clearance its labels need there: the floor's per-slot extent under lanes
+// laid out by their own slot counts, else the slot extent the sample floor
+// gives its fullest lane.
+function floorSubChartWidth(
+  info: ChartComponentSizes,
+  probeLayouts: PaneLayout[],
+): number {
+  const gsw = info.mergedStyle.grid.gridLineStrokeWidth;
+  const alongWidth = probeLayouts.filter((l) =>
+    l.categoryAxis?.along === "width"
+  );
+  const slotsAlongWidth = alongWidth.flatMap((l) =>
+    l.categoryAxis?.tiersOrLanes ?? []
+  );
+  const floorSlotExtent = () =>
+    info.minSlotExtent ??
+      computeSlotExtent(
+        info.minSubChartWidth,
+        Math.max(...slotsAlongWidth.map((slots) => slots.nSlots)),
+        alongWidth[0].categoryAxis?.centered ?? false,
+        gsw,
+      );
+  return Math.max(
+    info.minSubChartWidth,
+    ...probeLayouts.map((l) => l.minValueClearanceSubChartWidth),
+    slotsAlongWidth.length === 0 ? 0 : categoryAxisSubChartExtentAt(
+      alongWidth,
+      floorSlotExtent(),
+      info.nLanes,
+      gsw,
+    ),
+  );
 }
 
 // Finite guard for a per-slot target thickness (proportional panes path).
@@ -228,11 +335,14 @@ function minWidthColumns(info: ChartComponentSizes): number {
 function chartMinWidthAt(
   info: ChartComponentSizes,
   yAxesWidth: number,
+  minSubChartWidth: number,
 ): number {
   const nPaneCols = minWidthColumns(info);
-  return calculateColumnMinWidth(info, yAxesWidth) * nPaneCols +
-    (nPaneCols - 1) * info.mergedStyle.panes.gapX +
-    info.surroundsMinWidth;
+  return minWidthWithSurrounds(
+    calculateColumnMinWidth(info, yAxesWidth, minSubChartWidth) * nPaneCols +
+      (nPaneCols - 1) * info.mergedStyle.panes.gapX,
+    info.surroundsMinWidth,
+  );
 }
 
 export function calculateChartIdealHeight(
@@ -248,8 +358,8 @@ export function calculateChartIdealHeight(
   const tierGapsHeight = (info.nTiers - 1) * info.mergedStyle.tiers.gapY *
     nPaneRows;
   const paneGapsHeight = (nPaneRows - 1) * info.mergedStyle.panes.gapY;
-  const tierPaddingHeight =
-    (info.mergedStyle.tiers.paddingTop + info.mergedStyle.tiers.paddingBottom) *
+  const subChartInsetsHeight =
+    (info.subChartOuterInsets.top + info.subChartOuterInsets.bottom) *
     nPaneRows;
 
   let paneHeadersHeight = 0;
@@ -281,7 +391,7 @@ export function calculateChartIdealHeight(
     totalSubChartsHeight +
     tierGapsHeight +
     paneGapsHeight +
-    tierPaddingHeight +
+    subChartInsetsHeight +
     paneHeadersHeight +
     xAxesHeight +
     mSurrounds.extraHeightDueToSurrounds
@@ -301,7 +411,8 @@ export function measureChartWithAutofit<
     bounds: RectCoordsDims,
     inputs: TInputs,
     paneGrid: PaneGrid,
-    fitScale?: number,
+    fitScale: number,
+    contentStyleMemo: ContentStyleMemo,
   ) => TMeasured,
   // The probe sizing the chart's getIdealHeight passes to
   // getChartSizeConstraintsByMeasure.
@@ -309,12 +420,25 @@ export function measureChartWithAutofit<
 ): TMeasured {
   const autofitOpts = resolveFigureAutofitOptions(inputs.autofit);
   const getSizes = memoizeByScale(getChartComponentSizes);
-  const getGrid = memoizeByScale((scale: number) =>
-    resolvePaneGrid(getSizes(scale), bounds.w())
+  const getContentStyleMemo = memoizeByScale(createContentStyleMemo);
+  const getGrid = paneGridsByScale(
+    rc,
+    bounds.w(),
+    inputs,
+    getSizes,
+    getContentStyleMemo,
+    probeSizing,
   );
   if (!autofitOpts) {
-    // No shrink-to-fit: lay out at authored DU sizes (fitScale defaults to 1).
-    return measureFn(rc, bounds, inputs, getGrid(1.0));
+    // No shrink-to-fit: lay out at authored DU sizes.
+    return measureFn(
+      rc,
+      bounds,
+      inputs,
+      getGrid(1.0),
+      1.0,
+      getContentStyleMemo(1.0),
+    );
   }
 
   // The autofit decision checks the LEGIBILITY FLOOR (minH semantics), not the
@@ -326,6 +450,7 @@ export function measureChartWithAutofit<
     inputs,
     getSizes,
     getGrid,
+    getContentStyleMemo,
     probeSizing,
   );
 
@@ -341,7 +466,14 @@ export function measureChartWithAutofit<
     probed.floorAt,
   );
 
-  const measured = measureFn(rc, bounds, inputs, getGrid(fitScale), fitScale);
+  const measured = measureFn(
+    rc,
+    bounds,
+    inputs,
+    getGrid(fitScale),
+    fitScale,
+    getContentStyleMemo(fitScale),
+  );
   // OR, never overwrite: the figure itself may have flagged starvation (a
   // label budget infeasible even at the legibility floor), and that signal
   // must survive the autofit decision. The autofit-off path above returns
@@ -359,6 +491,35 @@ export function measureChartWithAutofit<
   return measured;
 }
 
+// The pane grid at each scale of one frame width. Under "auto" its columns
+// hold each pane's sub-charts as wide as their value clearance needs, which a
+// probe of the panes one to a row gives, as the chart's minimum width holds
+// them, so no column it packs clamps a clearance in a figure that is not
+// cramped.
+function paneGridsByScale(
+  rc: RenderContext,
+  width: number,
+  inputs: FigureInputsBase,
+  getSizes: (scale: number) => ChartComponentSizes,
+  getContentStyleMemo: (scale: number) => ContentStyleMemo,
+  probeSizing: ChartProbeSizing,
+): (scale: number) => PaneGrid {
+  return memoizeByScale((scale: number) => {
+    const info = getSizes(scale);
+    if (info.mergedStyle.panes.nCols !== "auto" || info.nPanes < 2) {
+      return resolvePaneGrid(info, width);
+    }
+    const oneColumn: PaneGrid = { nCols: 1, nRows: info.nPanes };
+    const layouts = probeSizing.probeMeasure(
+      calculateChartIdealHeight(rc, width, info, inputs, oneColumn),
+      oneColumn,
+      scale,
+      getContentStyleMemo(scale),
+    );
+    return resolvePaneGrid(info, width, floorSubChartWidth(info, layouts));
+  });
+}
+
 // A chart's heights at one frame width, inverted through real probes, each
 // probe memoized by its scale and height: the floor at a scale (the minimum
 // width and the height at which the most constrained sub-chart holds the
@@ -370,6 +531,7 @@ function probeChartSizes(
   inputs: FigureInputsBase,
   getSizes: (scale: number) => ChartComponentSizes,
   getGrid: (scale: number) => PaneGrid,
+  getContentStyleMemo: (scale: number) => ContentStyleMemo,
   probeSizing: ChartProbeSizing,
 ): {
   probeAt: (scale: number) => (probeH: number) => PaneLayout[];
@@ -378,7 +540,12 @@ function probeChartSizes(
 } {
   const probeAt = memoizeByScale((scale: number) =>
     memoizeByScale((probeH: number) =>
-      probeSizing.probeMeasure(probeH, getGrid(scale), scale)
+      probeSizing.probeMeasure(
+        probeH,
+        getGrid(scale),
+        scale,
+        getContentStyleMemo(scale),
+      )
     )
   );
   const invertAt = (
@@ -391,37 +558,41 @@ function probeChartSizes(
     const probe = probeAt(scale);
     const est = calculateChartIdealHeight(rc, width, info, inputs, paneGrid);
     const layouts = probe(est);
-    const height =
-      proportionalPanesDirectionOf(layouts) === "height" && resolveSlotExtent
-        ? computeChartIdealHeightProportionalPanes(
-          finalizeSlotExtent(resolveSlotExtent(info, layouts, paneGrid)),
-          info.mergedStyle.grid.gridLineStrokeWidth,
-          info.slotTicksCentered ?? false,
-          probe,
-          est,
-        )
-        : computeChartIdealHeightByMeasure(
-          paneGrid.nRows,
-          info.nTiers,
+    return proportionalPanesDirectionOf(layouts) === "height" &&
+        resolveSlotExtent
+      ? computeChartIdealHeightProportionalPanes(
+        finalizeSlotExtent(resolveSlotExtent(info, layouts, paneGrid)),
+        info.mergedStyle.grid.gridLineStrokeWidth,
+        info.slotTicksCentered ?? false,
+        probe,
+        est,
+      )
+      : computeChartIdealHeightByMeasure(
+        paneGrid.nRows,
+        info.nTiers,
+        (probeLayouts) =>
           finalizeTargetSubChartHeight(
             info.minSubChartHeight,
-            resolveSubChartExtent(info, layouts, paneGrid),
+            probeLayouts,
+            resolveSubChartExtent(info, probeLayouts, paneGrid),
           ),
-          probe,
-          est,
-        );
-    return { height, layouts };
+        probe,
+        est,
+      );
   };
   return {
     probeAt,
     floorAt: memoizeByScale((scale: number) => {
-      const { height, layouts } = invertAt(
+      const height = invertAt(
         scale,
         probeSizing.resolveFloor ?? ((info) => info.minSubChartHeight),
         probeSizing.resolveFloorSlotExtent,
       );
       return {
-        minWidth: chartMinWidthFromLayouts(getSizes(scale), layouts),
+        minWidth: chartMinWidthFromLayouts(
+          getSizes(scale),
+          probeAt(scale)(height),
+        ),
         idealHeight: height,
       };
     }),
@@ -430,20 +601,24 @@ function probeChartSizes(
         1.0,
         probeSizing.resolveTarget,
         probeSizing.resolveTargetSlotExtent,
-      ).height,
+      ),
   };
 }
 
 // The chart's minimum width with the probe's real y axes' widths in place of
-// the estimate; proportional OV pane widths sum per-pane totals instead of
-// max × count.
+// the estimate and its sub-charts as wide as their value clearance needs;
+// proportional OV pane widths sum per-pane totals instead of max × count.
 function chartMinWidthFromLayouts(
   info: ChartComponentSizes,
   layouts: PaneLayout[],
 ): number {
   return proportionalPanesDirectionOf(layouts) === "width"
     ? calculateChartMinWidthProportionalPanes(info, layouts)
-    : chartMinWidthAt(info, Math.max(...layouts.map((l) => l.yAxesWidth)));
+    : chartMinWidthAt(
+      info,
+      Math.max(...layouts.map((l) => l.yAxesWidth)),
+      floorSubChartWidth(info, layouts),
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -451,11 +626,13 @@ function chartMinWidthFromLayouts(
 // ---------------------------------------------------------------------------
 
 // Inverts H = overhead(width) + nPaneRows×nTiers×uniformSubChartHeight to find the total
-// figure height at which the minimum sub-chart height equals targetSubChartHeight.
+// figure height at which the minimum sub-chart height equals the target the
+// probe's layouts give.
 //
 // The fixed-point iteration handles the one circularity: the Y-axis tick-count
-// guess depends on uniformSubChartHeight, which affects overhead (x-label wrap, lane
-// headers). Up to MAX_ITER probes; converges in ≤2 for typical figures.
+// guess depends on uniformSubChartHeight, which affects overhead (x-label wrap,
+// lane headers) and the value clearance the target holds. Up to MAX_ITER
+// probes; converges in ≤2 for typical figures.
 //
 // probeMeasure(probeH) runs the real measure at the given height and returns
 // the per-pane layouts. Pass a memoized closure — probes are cheap when
@@ -463,7 +640,7 @@ function chartMinWidthFromLayouts(
 function computeChartIdealHeightByMeasure(
   nPaneRows: number,
   nTiers: number,
-  targetSubChartHeight: number,
+  targetSubChartHeightAt: (probeLayouts: PaneLayout[]) => number,
   probeMeasure: (probeH: number) => PaneLayout[],
   initialProbeH: number,
 ): number {
@@ -471,6 +648,7 @@ function computeChartIdealHeightByMeasure(
   let currentH = Math.max(50, initialProbeH);
   for (let i = 0; i < MAX_ITER; i++) {
     const layouts = probeMeasure(currentH);
+    const targetSubChartHeight = targetSubChartHeightAt(layouts);
     // Use the globally minimum uniformSubChartHeight (most-constrained pane).
     // Clamp to 0: when the probe is below overhead (e.g. at the estimate
     // for a figure with tall vertical x-labels), uniformSubChartHeight can be
@@ -505,15 +683,21 @@ export function getChartSizeConstraintsByMeasure<
   probeSizing: ChartProbeSizing,
 ): SizeConstraints {
   const getSizes = memoizeByScale(getChartComponentSizes);
-  const getGrid = memoizeByScale((scale: number) =>
-    resolvePaneGrid(getSizes(scale), width)
-  );
+  const getContentStyleMemo = memoizeByScale(createContentStyleMemo);
   const probed = probeChartSizes(
     rc,
     width,
     inputs,
     getSizes,
-    getGrid,
+    paneGridsByScale(
+      rc,
+      width,
+      inputs,
+      getSizes,
+      getContentStyleMemo,
+      probeSizing,
+    ),
+    getContentStyleMemo,
     probeSizing,
   );
   const idealH = probed.naturalHeight();
@@ -550,6 +734,7 @@ export function getChartSizeConstraintsByMeasure<
 
 // Proportional panes, OH (free = HEIGHT): inverts
 //   H = overhead + slotExtent × Σ_(pane, tier or lane) nInd + Σ_p strokes_p
+//       + Σ_p category clearances_p (at slotExtent)
 // where overhead = H_probe − Σ_p freeCategoryAxisExtent_p is recovered from a real
 // probe (the sum of per-pane overheads, pane gaps, and surrounds). Same
 // fixed-point shape as computeChartIdealHeightByMeasure with the true ragged
@@ -569,6 +754,7 @@ function computeChartIdealHeightProportionalPanes(
     let freeTotal = 0;
     let nSlots = 0;
     let strokesTotal = 0;
+    let clearancesTotal = 0;
     for (const l of layouts) {
       const nTiersOrLanes = l.nProportionalTiersOrLanes ?? 0;
       const slots = l.nProportionalSlots ?? 0;
@@ -582,9 +768,15 @@ function computeChartIdealHeightProportionalPanes(
         centered,
         gridLineStrokeWidth,
       );
+      clearancesTotal += categoryClearancesAt(
+        l.categoryAxis,
+        targetSlotExtent,
+        gridLineStrokeWidth,
+      );
     }
     const overhead = currentH - freeTotal;
-    const nextH = overhead + targetSlotExtent * nSlots + strokesTotal;
+    const nextH = overhead + targetSlotExtent * nSlots + strokesTotal +
+      clearancesTotal;
     if (Math.abs(nextH - currentH) < 0.5) {
       currentH = nextH;
       break;
@@ -595,9 +787,11 @@ function computeChartIdealHeightProportionalPanes(
 }
 
 // Proportional panes, OV (free = WIDTH): a pane row's width is the SUM over
-// its panes of (slot total × per-slot width + strokes + lane gaps/padding +
-// that pane's own probed y axes' width), not max × count. Mirrors
-// chartMinWidthAt's terms (pane padding is likewise not modeled).
+// its panes of (slot total × per-slot width + strokes + the category
+// clearances at that per-slot width + lane gaps + the
+// sub-charts' outer insets + that pane's own probed y axes' width), not
+// max × count. Mirrors chartMinWidthAt's terms (pane padding is likewise not
+// modeled).
 function calculateChartMinWidthProportionalPanes(
   info: ChartComponentSizes,
   layouts: PaneLayout[],
@@ -605,17 +799,21 @@ function calculateChartMinWidthProportionalPanes(
   const minSlotExtent = info.minSlotExtent ?? 0;
   const centered = info.slotTicksCentered ?? false;
   const gsw = info.mergedStyle.grid.gridLineStrokeWidth;
-  const lanes = info.mergedStyle.lanes;
+  const { left, right } = info.subChartOuterInsets;
   let total = 0;
   for (const l of layouts) {
     const slots = l.nProportionalSlots ?? 0;
     const nTiersOrLanes = l.nProportionalTiersOrLanes ?? 0;
     total += slots * minSlotExtent +
       computeTotalGridLineStrokeWidth(slots, nTiersOrLanes, centered, gsw) +
-      Math.max(0, nTiersOrLanes - 1) * lanes.gapX +
-      lanes.paddingLeft + lanes.paddingRight +
+      categoryClearancesAt(l.categoryAxis, minSlotExtent, gsw) +
+      Math.max(0, nTiersOrLanes - 1) * info.mergedStyle.lanes.gapX +
+      left + right +
       l.yAxesWidth;
   }
   const paneGapsWidth = (layouts.length - 1) * info.mergedStyle.panes.gapX;
-  return total + paneGapsWidth + info.surroundsMinWidth;
+  return minWidthWithSurrounds(
+    total + paneGapsWidth,
+    info.surroundsMinWidth,
+  );
 }

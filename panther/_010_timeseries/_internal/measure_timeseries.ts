@@ -6,6 +6,7 @@
 import {
   buildCategoryAndValueLegendSeries,
   buildSecondValueAxisConfig,
+  type ContentStyleMemo,
   CustomFigureStyle,
   measureChart,
   type MergedTimeseriesStyle,
@@ -31,6 +32,7 @@ export function measureTimeseries(
   data?: TimeseriesDataTransformed,
   // Skip content-primitive generation (probe-only); see measurePane.
   layoutOnly?: boolean,
+  contentStyleMemo?: ContentStyleMemo,
 ): MeasuredTimeseries {
   const customFigureStyle = new CustomFigureStyle(
     inputs.style,
@@ -89,6 +91,7 @@ export function measureTimeseries(
       transformedData,
     ),
     paneGrid,
+    contentStyleMemo,
   };
 
   return measureChart(

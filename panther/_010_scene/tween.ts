@@ -67,7 +67,7 @@ export type TweenedScene = { scene: Scene; departing: Set<string> };
 // morph (a box whose content differs, a text whose text differs, a region
 // whose shape or ring count differs, a custom element with transition
 // "crossfade") is two elements, one departing and one arriving, as an
-// unmatched key is. The frame interpolates in both dimensions on the move.
+// unmatched key is. The frame's corner and size interpolate on the move.
 export function tweenScene(
   a: Scene,
   b: Scene,
@@ -112,6 +112,8 @@ export function tweenScene(
   return {
     scene: {
       frame: {
+        x: lerp(a.frame.x, b.frame.x, ph.move),
+        y: lerp(a.frame.y, b.frame.y, ph.move),
         w: lerp(a.frame.w, b.frame.w, ph.move),
         h: lerp(a.frame.h, b.frame.h, ph.move),
       },
@@ -463,7 +465,7 @@ export function lowerTransitionFrame(
       sf,
       origin,
       run.departing ? fromStyle : toStyle,
-    )
+    ).primitives
   );
   return {
     scene,
@@ -537,8 +539,8 @@ function faded(p: Primitive, alpha: number, group: string): Primitive[] {
   return [alpha >= 1 ? p : { ...p, opacity: alpha, group }];
 }
 
-// Translating to the origin leaves floating-point residue, so numbers compare
-// to a thousandth of a unit.
+// Two parts are the same when they paint the same. Translating to the origin
+// leaves floating-point residue, so numbers compare to a thousandth of a unit.
 function sameSurround(a: SurroundsPrimitive, b: SurroundsPrimitive): boolean {
   const atOrigin = (p: SurroundsPrimitive) =>
     JSON.stringify(

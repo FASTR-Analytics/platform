@@ -5,16 +5,19 @@
 
 import { ALL_CHART_VALUE_AXES, getDimensionMembers, z } from "./deps.ts";
 import type {
+  ChartUncertaintyValues,
   ChartValueAxisLimits,
   ChartValueAxisLimitsEntry,
   ChartValueAxisPaneLimits,
+  ChartValues,
   ColorKeyOrString,
   ContinuousPaletteName,
   DataDimension,
   DimensionMember,
   DimensionMembership,
   JsonArray,
-  JsonArrayItem,
+  JsonArrayCell,
+  JsonArrayRow,
   MapDataLabelMode,
   MapProjection,
   MemberSortConfig,
@@ -79,14 +82,18 @@ export const zMaybeString: z.ZodType<string | undefined> = z.custom<
   (v) => typeof v === "string" || v === undefined || v === null,
 );
 
-export const zValues5D: z.ZodType<(number | undefined)[][][][][]> = z.array(
+export const zChartValues: z.ZodType<ChartValues> = z.array(
   z.array(z.array(z.array(z.array(zValueCell)))),
 );
 
-export const zChartUncertainty = z.object({
-  ub: zValues5D,
-  lb: zValues5D,
+export const zChartUncertaintyValues = z.object({
+  ub: zChartValues,
+  lb: zChartValues,
 });
+const _zChartUncertaintyValuesConforms: Conforms<
+  z.infer<typeof zChartUncertaintyValues>,
+  ChartUncertaintyValues
+> = true;
 
 export const zDimensionMember = z.object({
   id: z.string(),
@@ -128,12 +135,18 @@ export const zMemberSortConfig: z.ZodType<MemberSortConfig> = z.union([
 // An absent cell is `.optional()` rather than `z.undefined()` in the union:
 // the two parse alike, but z.toJSONSchema refuses `undefined`, and _114
 // serializes every op output schema into the catalog and MCP tools/list.
-export const zJsonArrayItem: z.ZodType<JsonArrayItem> = z.record(
+export const zJsonArrayCell: z.ZodType<JsonArrayCell> = z.union([
   z.string(),
-  z.union([z.string(), z.number(), z.null()]).optional(),
+  z.number(),
+  z.null(),
+]).optional();
+
+export const zJsonArrayRow: z.ZodType<JsonArrayRow> = z.record(
+  z.string(),
+  zJsonArrayCell,
 );
 
-export const zJsonArray: z.ZodType<JsonArray> = z.array(zJsonArrayItem);
+export const zJsonArray: z.ZodType<JsonArray> = z.array(zJsonArrayRow);
 
 export const zUncertaintyConfig: z.ZodType<UncertaintyConfig> = z.union([
   z.object({

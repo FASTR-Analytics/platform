@@ -6,6 +6,7 @@
 export * from "./alignment.ts";
 export * from "./coordinates.ts";
 export * from "./dimensions.ts";
+export * from "./overflow.ts";
 export * from "./padding.ts";
 export * from "./rect_alignment.ts";
 export * from "./rect_coords_dims.ts";

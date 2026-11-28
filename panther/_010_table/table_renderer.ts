@@ -22,6 +22,7 @@ import {
   estimateMinSurroundsWidth,
   findFitScaleWithFloor,
   memoizeByScale,
+  minWidthWithSurrounds,
   RectCoordsDims,
   type RenderContext,
   type Renderer,
@@ -70,7 +71,10 @@ function getMinComfortableWidth(
   // line. A multi-word label that fits on one line claims its full phrase
   // width — modeling it as its widest WORD under-reserved and let cells
   // overflow at a fitScale the search called comfortable.
-  const approxContentW = Math.max(0, availableW - surroundsMinWidth);
+  const approxContentW = Math.max(
+    0,
+    availableW - surroundsMinWidth.besideBody,
+  );
   const maxPossibleRowHeader = 0.5 * approxContentW -
     (s.rowHeaderPadding.totalPx() +
       (hasRowGroupHeaders ? s.rowHeaderIndentIfRowGroups : 0));
@@ -184,11 +188,9 @@ function getMinComfortableWidth(
     ) + (nCols - 1) * s.gridLineWidth;
   }
 
-  return (
-    rowHeaderTotalWidth +
-    colsTotalWidth +
-    s.borderWidth * 2 +
-    surroundsMinWidth
+  return minWidthWithSurrounds(
+    rowHeaderTotalWidth + colsTotalWidth + s.borderWidth * 2,
+    surroundsMinWidth,
   );
 }
 

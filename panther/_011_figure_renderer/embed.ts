@@ -3,7 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import { resolveFigureAutofitOptions } from "./deps.ts";
+import { resolveFigureAutofitOptions, withPaintedBounds } from "./deps.ts";
 import type { CustomDraw, ShapeRectPrimitive } from "./deps.ts";
 import { type FigureInputs, FigureRenderer } from "./figure_renderer.ts";
 
@@ -11,7 +11,9 @@ import { type FigureInputs, FigureRenderer } from "./figure_renderer.ts";
 // at a scale capped by the scene's shrink factor so an embedded chart shrinks
 // with the scene around it (its own shrink-to-fit still runs beneath the
 // cap). A figure that opted out of shrink-to-fit is held at the scene's
-// factor exactly.
+// factor exactly. Its marks keep the plot areas their own measure gave them,
+// and it returns its overflow causes, measured against the rect it is given,
+// which the scene reports as its own.
 export function embedFigure(inputs: FigureInputs): CustomDraw {
   return (rc, rect, sf) => {
     const measured = FigureRenderer.measure(rc, rect, {
@@ -19,18 +21,19 @@ export function embedFigure(inputs: FigureInputs): CustomDraw {
       autofit: autofitWithin(inputs, sf),
     });
     const background = measured.measuredSurrounds.s.backgroundColor;
-    if (background === "none") {
-      return measured.primitives;
-    }
-    const shape: ShapeRectPrimitive = {
-      type: "shape-rect",
-      key: "background",
-      bounds: rect,
-      meta: { element: "background" },
-      rcd: rect,
-      style: { fillColor: background },
+    const backgroundShapes: ShapeRectPrimitive[] = background === "none"
+      ? []
+      : [withPaintedBounds({
+        type: "shape-rect",
+        key: "background",
+        meta: { element: "background" },
+        rcd: rect,
+        style: { fillColor: background },
+      })];
+    return {
+      primitives: [...backgroundShapes, ...measured.primitives],
+      overflowCauses: measured.overflowCauses,
     };
-    return [shape, ...measured.primitives];
   };
 }
 

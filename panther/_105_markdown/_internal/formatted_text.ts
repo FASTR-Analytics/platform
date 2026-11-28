@@ -4,10 +4,12 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
-  type Coordinates,
+  Coordinates,
   Dimensions,
   type FontWeight,
+  type LineStyle,
   type MeasuredText,
+  RectCoordsDims,
   type RenderContext,
   type TextInfoUnkeyed,
 } from "../deps.ts";
@@ -85,7 +87,7 @@ export function measureFormattedText(
     text.codeStyle,
   );
   const lines = wrapIntoLines(measuredChunks, maxWidth, linkUnderline);
-  const lineHeight = text.baseStyle.fontSize * text.baseStyle.lineHeight;
+  const lineHeight = formattedLineHeight(text.baseStyle);
   assignYPositions(lines, lineHeight);
 
   const totalHeight = lines.length * lineHeight;
@@ -118,7 +120,8 @@ export function renderFormattedText(
     rc.rRect(box.rcd, { fillColor: box.color, rectRadius: box.radius });
   }
 
-  for (const { run, textX, runY } of placed) {
+  for (const placedRun of placed) {
+    const { run, textX, runY } = placedRun;
     rc.rText(
       run.mText,
       { x: textX, y: runY },
@@ -127,22 +130,9 @@ export function renderFormattedText(
       run.link?.url,
     );
 
-    if (run.underline) {
-      rc.rLine(
-        [
-          { x: textX, y: runY + run.underline.yOffset },
-          {
-            x: textX + run.mText.dims.w(),
-            y: runY + run.underline.yOffset,
-          },
-        ],
-        {
-          strokeWidth: 1,
-          strokeColor: run.underline.color,
-          lineDash: "solid",
-          show: true,
-        },
-      );
+    const underline = underlineStroke(placedRun);
+    if (underline) {
+      rc.rLine(underline.coords, underline.style);
     }
   }
 }
@@ -221,26 +211,66 @@ function coalesceBackgrounds(placed: PlacedRun[]): BackgroundBox[] {
   return boxes;
 }
 
+function formattedLineHeight(baseStyle: TextInfoUnkeyed): number {
+  return baseStyle.fontSize * baseStyle.lineHeight;
+}
+
+// The box a line's runs are placed in: at its alignment within the text's
+// width, as wide as its runs but its trailing spaces, one base line tall.
+export function formattedLineBox(
+  mText: MeasuredFormattedText,
+  line: MeasuredFormattedLine,
+  position: Coordinates,
+): RectCoordsDims {
+  const x = mText.alignH === "left"
+    ? position.x()
+    : mText.alignH === "right"
+    ? position.x() + mText.maxWidth - line.totalWidth
+    : position.x() + (mText.maxWidth - line.totalWidth) / 2;
+  return new RectCoordsDims({
+    x,
+    y: position.y() + line.y,
+    w: line.totalWidth,
+    h: formattedLineHeight(mText.baseStyle),
+  });
+}
+
 function placeRuns(
   mText: MeasuredFormattedText,
   position: Coordinates,
 ): PlacedRun[] {
   const placed: PlacedRun[] = [];
   for (const line of mText.lines) {
-    const lineX = mText.alignH === "left"
-      ? position.x()
-      : mText.alignH === "right"
-      ? position.x() + mText.maxWidth - line.totalWidth
-      : position.x() + (mText.maxWidth - line.totalWidth) / 2;
-    const lineY = position.y() + line.y;
+    const box = formattedLineBox(mText, line, position);
     for (const run of line.runs) {
       const runBaseline = run.mText.lines[0]?.y ?? 0;
-      const runY = lineY + line.maxBaseline - runBaseline;
-      const textX = lineX + run.x + (run.background?.paddingLeft ?? 0);
+      const runY = box.y() + line.maxBaseline - runBaseline;
+      const textX = box.x() + run.x + (run.background?.paddingLeft ?? 0);
       placed.push({ run, textX, runY });
     }
   }
   return placed;
+}
+
+function underlineStroke(
+  { run, textX, runY }: PlacedRun,
+): { coords: Coordinates[]; style: LineStyle } | undefined {
+  if (run.underline === undefined) {
+    return undefined;
+  }
+  const y = runY + run.underline.yOffset;
+  return {
+    coords: [
+      new Coordinates([textX, y]),
+      new Coordinates([textX + run.mText.dims.w(), y]),
+    ],
+    style: {
+      strokeWidth: 1,
+      strokeColor: run.underline.color,
+      lineDash: "solid",
+      show: true,
+    },
+  };
 }
 
 function splitRunsIntoChunks(runs: FormattedRun[]): Chunk[] {

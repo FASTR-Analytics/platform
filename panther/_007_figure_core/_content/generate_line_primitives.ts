@@ -4,10 +4,10 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
-  computeBoundsForPath,
   type Coordinates,
-  type DataLabel,
+  lineExtent,
   type Primitive,
+  withPaintedHitBounds,
   Z_INDEX,
 } from "../deps.ts";
 import { chartSeriesItem } from "../chart_items.ts";
@@ -18,142 +18,119 @@ import type {
 } from "./content_generation_types.ts";
 import { makeValueEndDataLabel } from "./orientation_helpers.ts";
 
+// The values of each segment a series' line draws through, in slot order: a
+// segment ends at a value the series lacks, unless the line joins across
+// gaps.
+export function lineSegments<T>(
+  slotOrder: number[],
+  drawnAt: (i_value: number) => T | undefined,
+  joinAcrossGaps: boolean,
+): { i_value: number; drawn: T }[][] {
+  return slotOrder
+    .reduce<{ i_value: number; drawn: T }[][]>((segments, i_value) => {
+      const drawn = drawnAt(i_value);
+      const current = segments[segments.length - 1];
+      if (drawn !== undefined) {
+        current.push({ i_value, drawn });
+      } else if (!joinAcrossGaps && current.length > 0) {
+        segments.push([]);
+      }
+      return segments;
+    }, [[]])
+    .filter((segment) => segment.length > 0);
+}
+
 export function generateLinePrimitives(
   mapped: MappedValueCoordinate[][],
   content: SubChartContent,
   ctx: ContentGenerationContext,
 ): Primitive[] {
-  const s = ctx.contentStyle;
   const { i_pane, i_tier, i_lane, slotOrder } = ctx.subChart;
-  type LineSegment = {
-    coords: Coordinates[];
-    valueIndices: number[];
-    pointLabels: Array<{ coordIndex: number; dataLabel: DataLabel }>;
-  };
-  const lineSeriesData: Map<number, { segments: LineSegment[] }> = new Map();
-
-  for (const i_value of slotOrder) {
-    for (let i_series = 0; i_series < mapped.length; i_series++) {
-      const mappedValue = mapped[i_series][i_value];
-
-      if (!content.resolvedSeries[i_series].line.show) {
-        continue;
-      }
-
-      if (!lineSeriesData.has(i_series)) {
-        lineSeriesData.set(i_series, {
-          segments: [{
-            coords: [],
-            valueIndices: [],
-            pointLabels: [],
-          }],
-        });
-      }
-
-      const lineData = lineSeriesData.get(i_series)!;
-
-      if (mappedValue === undefined) {
-        if (!s.lines.joinAcrossGaps) {
-          const currentSeg = lineData.segments[lineData.segments.length - 1];
-          if (currentSeg.coords.length > 0) {
-            lineData.segments.push({
-              coords: [],
-              valueIndices: [],
-              pointLabels: [],
-            });
-          }
-        }
-        continue;
-      }
-
-      const currentSeg = lineData.segments[lineData.segments.length - 1];
-      currentSeg.coords.push(mappedValue.coords);
-      currentSeg.valueIndices.push(i_value);
-
-      const label = content.resolvedValues[i_series][i_value]?.label;
-      if (label?.owner === "lines") {
-        currentSeg.pointLabels.push({
-          coordIndex: currentSeg.coords.length - 1,
-          dataLabel: makeValueEndDataLabel(
-            label,
-            mappedValue.coords,
-            "end",
-            ctx.orientation,
-          ),
-        });
-      }
-    }
-  }
-
-  const primitives: Primitive[] = [];
-
-  for (const [i_series, lineData] of lineSeriesData.entries()) {
+  return content.resolvedSeries.flatMap((series, i_series): Primitive[] => {
     const { info: seriesInfo, line: lineStyle, errorBand: errorBandStyle } =
-      content.resolvedSeries[i_series];
-
-    for (let i_seg = 0; i_seg < lineData.segments.length; i_seg++) {
-      const seg = lineData.segments[i_seg];
-      if (seg.coords.length === 0) continue;
-
-      const bounds = computeBoundsForPath(seg.coords, lineStyle.strokeWidth);
-      primitives.push({
+      series;
+    if (!lineStyle.show) {
+      return [];
+    }
+    const segments = lineSegments(
+      slotOrder,
+      (i_value) => mapped[i_series][i_value],
+      ctx.contentStyle.lines.joinAcrossGaps,
+    );
+    const lines = segments.map((segment, i_seg): Primitive => {
+      const coords = segment.map(({ drawn }) => drawn.coords);
+      return withPaintedHitBounds({
         type: "chart-line-series",
         key: `line-${i_pane}-${i_tier}-${i_lane}-${i_series}-${i_seg}`,
         item: chartSeriesItem(ctx.itemDataDimensions, seriesInfo),
         part: "body",
-        bounds,
-        hitBounds: bounds,
+        plotAreaRcd: ctx.subChart.plotAreaRcd,
         zIndex: Z_INDEX.CONTENT_LINE,
         meta: {
           series: seriesInfo,
-          valueIndices: seg.valueIndices,
+          valueIndices: segment.map(({ i_value }) => i_value),
         },
         annotationGroup: lineStyle.annotationGroup,
-        coords: seg.coords,
+        annotationBounds: lineStyle.annotationGroup
+          ? lineExtent(coords, lineStyle)
+          : undefined,
+        coords,
         style: lineStyle,
-        pointLabels: seg.pointLabels,
+        pointLabels: segment.flatMap(({ i_value, drawn }, coordIndex) => {
+          const label = content.resolvedValues[i_series][i_value]?.label;
+          return label?.owner === "lines"
+            ? [{
+              coordIndex,
+              dataLabel: makeValueEndDataLabel(
+                label,
+                drawn.coords,
+                "end",
+                ctx.orientation,
+              ),
+            }]
+            : [];
+        }),
       });
-    }
+    });
 
     if (
-      errorBandStyle?.show && ctx.mappedUncertaintyUb && ctx.mappedUncertaintyLb
+      !errorBandStyle?.show || !ctx.mappedUncertaintyUb ||
+      !ctx.mappedUncertaintyLb
     ) {
-      const allValueIndices = lineData.segments.flatMap((seg: LineSegment) =>
-        seg.valueIndices
-      );
-      const ubCoords: Coordinates[] = [];
-      const lbCoords: Coordinates[] = [];
-      for (const i_value of allValueIndices) {
-        const ub = ctx.mappedUncertaintyUb[i_series]?.[i_value];
-        const lb = ctx.mappedUncertaintyLb[i_series]?.[i_value];
-        if (ub && lb) {
-          ubCoords.push(ub.coords);
-          lbCoords.push(lb.coords);
-        }
-      }
-      if (ubCoords.length > 0) {
-        const closedPath = [...ubCoords, ...lbCoords.toReversed()];
-        closedPath.push(closedPath[0]);
-        const bounds = computeBoundsForPath(closedPath);
-        primitives.push({
-          type: "chart-error-band",
-          key: `error-band-${i_pane}-${i_tier}-${i_lane}-${i_series}`,
-          item: chartSeriesItem(ctx.itemDataDimensions, seriesInfo),
-          part: "body",
-          bounds,
-          hitBounds: bounds,
-          zIndex: Z_INDEX.CONTENT_AREA,
-          meta: { series: seriesInfo },
-          coords: closedPath,
-          style: {
-            fillColor: errorBandStyle.fillColor,
-            fillColorAdjustmentStrategy:
-              errorBandStyle.fillColorAdjustmentStrategy,
-          },
-        });
+      return lines;
+    }
+    const ubCoords: Coordinates[] = [];
+    const lbCoords: Coordinates[] = [];
+    for (const { i_value } of segments.flat()) {
+      const ub = ctx.mappedUncertaintyUb[i_series]?.[i_value];
+      const lb = ctx.mappedUncertaintyLb[i_series]?.[i_value];
+      if (ub && lb) {
+        ubCoords.push(ub.coords);
+        lbCoords.push(lb.coords);
       }
     }
-  }
-
-  return primitives;
+    if (ubCoords.length === 0) {
+      return lines;
+    }
+    const closedPath = [...ubCoords, ...lbCoords.toReversed()];
+    closedPath.push(closedPath[0]);
+    return [
+      ...lines,
+      withPaintedHitBounds({
+        type: "chart-error-band",
+        key: `error-band-${i_pane}-${i_tier}-${i_lane}-${i_series}`,
+        item: chartSeriesItem(ctx.itemDataDimensions, seriesInfo),
+        part: "body",
+        plotAreaRcd: ctx.subChart.plotAreaRcd,
+        zIndex: Z_INDEX.CONTENT_AREA,
+        meta: { series: seriesInfo },
+        coords: closedPath,
+        style: {
+          fillColor: errorBandStyle.fillColor,
+          fillColorAdjustmentStrategy:
+            errorBandStyle.fillColorAdjustmentStrategy,
+        },
+      }),
+    ];
+  });
 }

@@ -6,6 +6,7 @@
 import {
   createCachedMeasurer,
   type LayoutGap,
+  type LayoutNodeId,
   type LayoutOverflowCause,
   type LayoutStyleConfig,
   type MeasuredLayoutNode,
@@ -17,12 +18,18 @@ import {
   walkLayout,
 } from "../../deps.ts";
 import { withPageFontFloor } from "./font_floor.ts";
-import { itemMeasurer } from "./item_measurer.ts";
-import { renderItem } from "./item_renderer.ts";
-import type { FreeformPageInputs, PageContentItem } from "../../types.ts";
+import { itemMeasurer, measureContentItem } from "./item_measurer.ts";
+import { renderContentItem } from "./item_renderer.ts";
+import type {
+  FreeformPageInputs,
+  MeasuredPageContentItem,
+  PageContentItem,
+  PageRenderContext,
+} from "../../types.ts";
 
 export type MeasuredContent = {
   mLayout: MeasuredLayoutNode<PageContentItem>;
+  mItems: Map<LayoutNodeId, MeasuredPageContentItem>;
   overflowCauses: LayoutOverflowCause[];
   gaps: LayoutGap[];
 };
@@ -40,8 +47,8 @@ export function measureContent(
     alreadyScaledValue: s.alreadyScaledValue,
   };
 
-  // The measured layout's items carry the floor, so every drawing of the page
-  // reads the inputs the layout measured.
+  // The measured layout's items carry the floor, so an item's inputs, read
+  // from the layout, are the ones its measure was made from.
   const result = measureLayout(
     { rc, s },
     withPageFontFloor(inputs.content, s.content.minFontSize),
@@ -52,19 +59,35 @@ export function measureContent(
 
   return {
     mLayout: result.measured,
+    mItems: measureContentItems({ rc, s }, result.measured),
     overflowCauses: result.overflowCauses,
     gaps: result.gaps,
   };
 }
 
+export function measureContentItems(
+  src: PageRenderContext,
+  mLayout: MeasuredLayoutNode<PageContentItem>,
+  include: (item: PageContentItem) => boolean = () => true,
+): Map<LayoutNodeId, MeasuredPageContentItem> {
+  const mItems = new Map<LayoutNodeId, MeasuredPageContentItem>();
+  walkLayout(mLayout, (node) => {
+    if (node.type !== "item" || !include(node.data)) return;
+    const mItem = measureContentItem(src, node);
+    if (mItem) mItems.set(node.id, mItem);
+  });
+  return mItems;
+}
+
 export function renderContent(
   rc: RenderContext,
   mLayout: MeasuredLayoutNode<PageContentItem>,
+  mItems: Map<LayoutNodeId, MeasuredPageContentItem>,
 ): void {
   walkLayout(mLayout, (node) => {
     renderContainerStyle(rc, node);
-    if (node.type === "item") {
-      renderItem(rc, node);
-    }
+    if (node.type !== "item") return;
+    const mItem = mItems.get(node.id);
+    if (mItem) renderContentItem(rc, mItem, node.contentRcd);
   });
 }

@@ -17,8 +17,8 @@ export {
 export type {
   FiscalYearRule,
   FullPeriodUnit,
+  JsonArrayRow,
   PeriodBounds,
   PeriodType,
   PeriodUnit,
 } from "../_000_utils/mod.ts";
-export type { JsonArrayItem } from "../_007_figure_core/mod.ts";

@@ -9,7 +9,7 @@ import {
   type CanvasRenderContext,
   type CreateCanvas,
   createCanvas,
-  type RectCoordsDims,
+  RectCoordsDims,
   validateFilePath,
 } from "./deps.ts";
 import {
@@ -36,10 +36,10 @@ export function createCanvasRenderContext(
   }
 
   try {
-    const { canvas, rc, rcd } = buildCanvasRenderContext(
+    const rcd = new RectCoordsDims([0, 0, width, height]);
+    const { canvas, rc } = buildCanvasRenderContext(
       createCanvas as unknown as CreateCanvas,
-      width,
-      height,
+      rcd,
       devicePxPerDu,
     );
     if (!(canvas instanceof Canvas)) {

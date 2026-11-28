@@ -6,6 +6,7 @@
 import {
   clamp,
   getColor,
+  isOverflow,
   overlayPadding,
   Padding,
   PANTHER_DEBUG,
@@ -13,7 +14,7 @@ import {
   sum,
 } from "../deps.ts";
 import type { LayoutStyleConfig } from "../optimizer.ts";
-import { isOverflow, layoutOverflowCause } from "../overflow.ts";
+import { layoutOverflowCause } from "../overflow.ts";
 import type {
   ContainerDecorationOptions,
   ContainerStyleOptions,
@@ -395,7 +396,7 @@ function measureRowNode<T, U>(
   const actualTotalHeight = measuredChildren.length > 0
     ? currentY - bounds.y() - mctx.gapY
     : 0;
-  const rpd = bounds.getAdjusted({
+  const rcd = bounds.getAdjusted({
     h: clamp(actualTotalHeight, 0, bounds.h()),
   });
 
@@ -406,7 +407,7 @@ function measureRowNode<T, U>(
   return {
     measured: {
       ...node,
-      rpd,
+      rcd,
       children: measuredChildren,
       absoluteStartColumn: mctx.parentStartColumn,
       absoluteEndColumn: mctx.parentStartColumn + span,
@@ -497,7 +498,7 @@ function measureColNode<T, U>(
   }
 
   const measuredChildren = placedChildren.map((p) => p.measured);
-  const rpd = bounds.getAdjusted({ h: Math.min(rowHeight, bounds.h()) });
+  const rcd = bounds.getAdjusted({ h: Math.min(rowHeight, bounds.h()) });
 
   // Calculate span as sum of children (cols are horizontal)
   const calculatedSpan = measuredChildren.reduce((sum, c) => sum + c.span, 0);
@@ -506,7 +507,7 @@ function measureColNode<T, U>(
   return {
     measured: {
       ...node,
-      rpd,
+      rcd,
       children: measuredChildren,
       absoluteStartColumn: mctx.parentStartColumn,
       absoluteEndColumn: mctx.parentStartColumn + span,
@@ -552,26 +553,26 @@ function measureItemNode<T, U>(
     : node.alignV === "bottom"
     ? spareH
     : 0;
-  const contentRpd = innerBounds.getAdjusted({
+  const contentRcd = innerBounds.getAdjusted({
     y: innerBounds.y() + yOffset,
     h: contentH,
   });
-  const filledStyleRpd = bounds.getPadded(new Padding(borderWidth / 2));
-  const styleRpd = node.alignV && resolved.backgroundExtent === "content"
-    ? filledStyleRpd.getAdjusted({
-      y: contentRpd.y() - pad.pt() - borderWidth / 2,
+  const filledStyleRcd = bounds.getPadded(new Padding(borderWidth / 2));
+  const styleRcd = node.alignV && resolved.backgroundExtent === "content"
+    ? filledStyleRcd.getAdjusted({
+      y: contentRcd.y() - pad.pt() - borderWidth / 2,
       h: contentH + pad.totalPy() + borderWidth,
     })
-    : filledStyleRpd;
+    : filledStyleRcd;
 
   return {
     measured: {
       ...nodeWithoutStyle,
       type: "item",
       resolvedStyle: resolved,
-      rpd: bounds,
-      contentRpd,
-      styleRpd,
+      rcd: bounds,
+      contentRcd,
+      styleRcd,
       idealH,
       maxH,
       neededScalingToFitWidth: content.neededScalingToFitWidth,

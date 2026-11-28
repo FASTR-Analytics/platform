@@ -11,6 +11,7 @@ import {
   type Primitive,
   RectCoordsDims,
   type ResolvedPointStyle,
+  withPaintedBounds,
   Z_INDEX,
 } from "../deps.ts";
 import { chartValueItem } from "../chart_items.ts";
@@ -21,6 +22,7 @@ import type {
   ResolvedValue,
   SubChartContent,
 } from "./content_generation_types.ts";
+import type { Orientation } from "./orientation_helpers.ts";
 
 export function generatePointPrimitives(
   mapped: MappedValueCoordinate[][],
@@ -49,13 +51,13 @@ export function generatePointPrimitives(
       });
 
       const label = resolvedValue.label;
-      primitives.push({
+      primitives.push(withPaintedBounds({
         type: "chart-data-point",
         key: `point-${i_pane}-${i_tier}-${i_lane}-${i_series}-${i_value}`,
         item: chartValueItem(ctx.itemDataDimensions, resolvedValue.info),
         part: "marker",
-        bounds: pointBounds,
         hitBounds: pointBounds,
+        plotAreaRcd: ctx.subChart.plotAreaRcd,
         zIndex: Z_INDEX.CONTENT_POINT,
         meta: { value: resolvedValue.info },
         annotationGroup: pointStyle.annotationGroup,
@@ -66,9 +68,10 @@ export function generatePointPrimitives(
             label,
             pointStyle.dataLabelPosition,
             mappedValue.coords,
+            ctx.orientation,
           )
           : undefined,
-      });
+      }));
     }
   }
 
@@ -110,14 +113,47 @@ export function pointLabelPlace(
   }
 }
 
+// A label past its point on the start side moves to its mirror on the end
+// side; one beside its point, centred on its value, moves along the value
+// axis until its box's start-side edge stands at the value, so it keeps its
+// place across the value axis.
+export function pointLabelPlaceOnEndSide(
+  centre: Coordinates,
+  side: ResolvedPointStyle["dataLabelPosition"],
+  offset: number,
+  orientation: Orientation,
+): { position: Coordinates; alignH: AlignH; alignV: AlignV } {
+  const place = pointLabelPlace(centre, side, offset);
+  if (orientation === "vertical") {
+    return side === "bottom"
+      ? pointLabelPlace(centre, "top", offset)
+      : side === "top"
+      ? place
+      : { ...place, alignV: "bottom" };
+  }
+  return side === "left"
+    ? pointLabelPlace(centre, "right", offset)
+    : side === "right"
+    ? place
+    : { ...place, alignH: "left" };
+}
+
 function makePointDataLabel(
-  label: ResolvedDataLabel,
+  label: Extract<ResolvedDataLabel, { owner: "points" }>,
   dataLabelPosition: ResolvedValue["point"]["dataLabelPosition"],
   coords: Coordinates,
+  orientation: Orientation,
 ): DataLabel {
   return {
     mText: label.mText,
-    ...pointLabelPlace(coords, dataLabelPosition, label.offset),
+    ...(label.onEndSide
+      ? pointLabelPlaceOnEndSide(
+        coords,
+        dataLabelPosition,
+        label.offset,
+        orientation,
+      )
+      : pointLabelPlace(coords, dataLabelPosition, label.offset)),
     halo: label.halo,
   };
 }

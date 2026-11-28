@@ -68,7 +68,7 @@ ChartOHRenderer.measureAndRender(renderContext, boundingBox, inputs);
 
 ## Data Model
 
-Shape identical to ChartOV — the same 5-D values array, `[pane][tier][lane][series][indicator]`. The `indicator` dimension is the Y category in ChartOH (it was the X category in ChartOV). Everything else in the data layer — uncertainty, sort options, label replacements — works the same way.
+Shape identical to ChartOV — a chart's values (`ChartValues`), `[pane][tier][lane][series][indicator]`. The `indicator` dimension is the Y category in ChartOH (it was the X category in ChartOV). Everything else in the data layer — uncertainty, sort options, label replacements — works the same way.
 
 The shared `ChartValueAxisLimits` type (from `_007_figure_core`) is populated by `calculateChartValueAxisLimits` with both `tierLimits` and `laneLimits`. ChartOV reads `tierLimits` when `allowIndividualTierLimits` is set; ChartOH reads `laneLimits` when `allowIndividualLaneLimits` is set. Same transform, same type, different aggregates consumed.
 

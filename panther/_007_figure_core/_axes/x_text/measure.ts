@@ -10,15 +10,17 @@ import type {
   RectCoordsDims,
   RenderContext,
 } from "../../deps.ts";
-import type { YAxisWidthInfoBase } from "../../types.ts";
+import type { OverhangClearance, YAxisWidthInfoBase } from "../../types.ts";
 import { computeSlotExtent } from "../slot_layout.ts";
 import type { XTextAxisMeasuredInfo } from "./types.ts";
 
+// The tick labels wrap at the slots the category clearance leaves.
 export function measureXTextAxis(
   rc: RenderContext,
   innerRcd: RectCoordsDims,
   yAxisWidthInfo: YAxisWidthInfoBase,
   uniformSubChartWidth: number,
+  clearance: OverhangClearance,
   indicatorMembers: DimensionMember[],
   axisStyle: MergedXTextAxisStyle,
   gridStyle: MergedGridStyle,
@@ -44,7 +46,7 @@ export function measureXTextAxis(
 
   const innerWidthFor = (n: number) =>
     computeSlotExtent(
-      uniformSubChartWidth,
+      uniformSubChartWidth - clearance.start - clearance.end,
       n,
       sx.tickPosition === "center",
       gridStyle.gridLineStrokeWidth,

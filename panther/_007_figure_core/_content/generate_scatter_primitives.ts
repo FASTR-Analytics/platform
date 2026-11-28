@@ -10,6 +10,7 @@ import {
   type LabelCollisionConfig,
   type Primitive,
   RectCoordsDims,
+  withPaintedBounds,
   Z_INDEX,
 } from "../deps.ts";
 import {
@@ -45,7 +46,14 @@ type PlacedLabel = {
 };
 
 export function scatterValueAxisMappings(
-  subChart: Extract<SubChart, { kind: "value-and-value" }>,
+  subChart: Pick<
+    Extract<SubChart, { kind: "value-and-value" }>,
+    | "rcd"
+    | "xValueRange"
+    | "yValueRange"
+    | "xValueClearance"
+    | "yValueClearance"
+  >,
 ): { x: ValueAxisMapping; y: ValueAxisMapping } {
   return {
     x: {
@@ -87,25 +95,24 @@ export function generateScatterPrimitives(
 
   const points: Primitive[] = shown.map(({ point, coords }) => {
     const { info, style } = point;
-    const bounds = new RectCoordsDims({
-      x: coords.x() - style.radius,
-      y: coords.y() - style.radius,
-      w: style.radius * 2,
-      h: style.radius * 2,
-    });
-    return {
+    return withPaintedBounds({
       type: "scatter-point",
       key: `scatter-point-${keySuffix(point)}`,
       item: scatterPointItem(itemDataDimensions, info),
       part: "marker",
-      bounds,
-      hitBounds: bounds,
+      hitBounds: new RectCoordsDims({
+        x: coords.x() - style.radius,
+        y: coords.y() - style.radius,
+        w: style.radius * 2,
+        h: style.radius * 2,
+      }),
+      plotAreaRcd: subChart.plotAreaRcd,
       zIndex: Z_INDEX.CONTENT_POINT,
       meta: { point: info },
       annotationGroup: style.annotationGroup,
       coords,
       style,
-    };
+    });
   });
 
   const placed = shown.flatMap((s): PlacedLabel[] =>
@@ -131,7 +138,7 @@ export function generateScatterPrimitives(
       key: `scatter-label-${keySuffix(point)}`,
       item: scatterPointItem(itemDataDimensions, point.info),
       part: "label",
-      hostRcd: rcd,
+      plotAreaRcd: subChart.plotAreaRcd,
       zIndex: Z_INDEX.FIGURE_LABEL,
       meta: {
         id: `${point.info.i_series}-${point.info.i_indicator}`,

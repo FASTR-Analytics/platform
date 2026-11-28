@@ -3,6 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
+export type { JsonArray } from "../_000_utils/mod.ts";
 export { RectCoordsDims } from "../_001_geometry/mod.ts";
 export { getDimensionMembers } from "../_001_render_system/mod.ts";
 export type {
@@ -22,7 +23,8 @@ export {
   buildCategoryAndValueLegendSeries,
   buildSecondValueAxisConfig,
   calculateMinSubChartHeight,
-  computeTotalGridLineStrokeWidth,
+  calculateSubChartOuterInsets,
+  categoryAxisExtent,
   estimateMinSurroundsWidth,
   estimateMinYValueAxesWidth,
   estimateTierHeaderAndLabelGapWidth,
@@ -45,10 +47,12 @@ export type {
   ChartComponentSizes,
   ChartOVOrOHTransformSpec,
   ChartProbeSizing,
+  ChartUncertaintyValues,
   ChartValueAxisLimits,
+  ChartValues,
+  ContentStyleMemo,
   DataConfigIssue,
   FigureInputsBase,
-  JsonArray,
   LegendInput,
   MeasuredSurrounds,
   PaneGrid,

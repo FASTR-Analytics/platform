@@ -10,7 +10,7 @@ import type {
   MeasuredText,
   PathSegment,
 } from "../deps.ts";
-import { Coordinates, RectCoordsDims, Z_INDEX } from "../deps.ts";
+import { Coordinates, withPaintedHitBounds, Z_INDEX } from "../deps.ts";
 import type {
   ContentGenerationContext,
   ResolvedCascadeArrow,
@@ -51,10 +51,10 @@ function computeCascadeArrow(
   const s = arrow.style;
   const sw = s.strokeWidth;
 
-  const fromX = fromBar.bounds.rightX() - sw / 2;
-  const fromY = fromBar.bounds.y() + sw / 2;
-  const toX = toBar.bounds.x() + sw / 2;
-  const toY = toBar.bounds.y() + sw / 2;
+  const fromX = fromBar.rcd.rightX() - sw / 2;
+  const fromY = fromBar.rcd.y() + sw / 2;
+  const toX = toBar.rcd.x() + sw / 2;
+  const toY = toBar.rcd.y() + sw / 2;
 
   const midX = (fromX + toX) / 2;
   const diffY = toY - fromY;
@@ -195,11 +195,8 @@ function computeCascadeArrow(
 
   const angle = Math.atan2(arrowEndY - cpY, arrowEndX - cpX);
 
-  const dl = s.dataLabel;
   const label = arrow.label;
   const highestY = Math.min(fromY, toY);
-  const dlPadTop = dl.padding.pt();
-  const dlBorderHalf = dl.borderWidth > 0 ? dl.borderWidth / 2 : 0;
   const labelY = label
     ? highestY - (sw / 2 + cascadeArrowLabelStandoff(label.mText, s))
     : highestY;
@@ -212,26 +209,13 @@ function computeCascadeArrow(
     halo: label.halo,
   };
 
-  const minX = Math.min(fromX + arrowGap, arrowEndX) - sw;
-  const labelTopY = label ? labelY - dlPadTop - dlBorderHalf : labelY;
-  const minY = Math.min(fromY, arrowEndY, labelTopY) - sw;
-  const maxX = Math.max(fromX + arrowGap, arrowEndX) + sw;
-  const maxY = Math.max(fromY, arrowEndY) + sw;
-  const bounds = new RectCoordsDims({
-    x: minX,
-    y: minY,
-    w: maxX - minX,
-    h: maxY - minY,
-  });
-
-  return {
+  return withPaintedHitBounds({
     type: "chart-cascade-arrow",
     key:
       `chart-cascade-arrow-${ctx.subChart.i_pane}-${ctx.subChart.i_tier}-${ctx.subChart.i_lane}-${arrow.from.i_series}-${arrow.from.i_value}`,
     item: fromBar.item,
     part: "link",
-    bounds,
-    hitBounds: bounds,
+    plotAreaRcd: ctx.subChart.plotAreaRcd,
     zIndex: Z_INDEX.CASCADE_ARROW,
     meta: {
       from: fromBar.meta.value,
@@ -253,5 +237,5 @@ function computeCascadeArrow(
       }
       : undefined,
     dataLabel,
-  };
+  });
 }

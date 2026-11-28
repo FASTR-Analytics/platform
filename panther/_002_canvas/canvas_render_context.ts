@@ -227,8 +227,11 @@ export class CanvasRenderContext implements RenderContext {
     ctx.beginPath();
     ctx.rect(r.x(), r.y(), r.w(), r.h());
     ctx.clip();
-    fn();
-    ctx.restore();
+    try {
+      fn();
+    } finally {
+      ctx.restore();
+    }
   }
 
   // fn paints into an offscreen layer under the target's transform; the layer

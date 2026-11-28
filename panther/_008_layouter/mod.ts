@@ -33,6 +33,7 @@ export type {
 } from "./types.ts";
 
 export {
+  _GLOBAL_LAYOUT_COLUMNS,
   isColsLayoutNode,
   isItemLayoutNode,
   isMeasuredColsLayoutNode,
@@ -43,7 +44,6 @@ export {
 
 export { createCachedMeasurer, measureLayout } from "./measure.ts";
 export type { MeasureLayoutOptions } from "./measure.ts";
-export { isOverflow } from "./overflow.ts";
 
 export { findFirstItem, walkLayout } from "./walk.ts";
 export type { LayoutVisitor } from "./walk.ts";

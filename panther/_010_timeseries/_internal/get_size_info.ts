@@ -6,6 +6,7 @@
 import {
   buildCategoryAndValueLegendSeries,
   calculateMinSubChartHeight,
+  calculateSubChartOuterInsets,
   calculateTimeseriesMinSubChartWidth,
   type ChartComponentSizes,
   CustomFigureStyle,
@@ -72,6 +73,13 @@ export function getTimeseriesComponentSizes(
     data.series,
   );
   const legendSeries = buildCategoryAndValueLegendSeries(ms.content, data);
+  const minSubChartHeight = calculateMinSubChartHeight(rc, ms.yValueAxis, [
+    { axisLabel: data.yValueAxisLabel, axisStyle: ms.yValueAxis },
+    {
+      axisLabel: data.secondValueAxis?.axisLabel,
+      axisStyle: ms.secondValueAxis,
+    },
+  ]);
 
   return {
     customFigureStyle: cs,
@@ -80,7 +88,7 @@ export function getTimeseriesComponentSizes(
     nTiers: getDimensionMembers(data.tier).length,
     nPanes: getDimensionMembers(data.pane).length,
     minSubChartWidth,
-    minSubChartHeight: calculateMinSubChartHeight(rc, ms.yValueAxis),
+    minSubChartHeight,
     xAxesHeight: xAxisHeight,
     paneHeaderHeight,
     minYAxesWidth: estimateMinYValueAxesWidth(
@@ -89,6 +97,7 @@ export function getTimeseriesComponentSizes(
       data.secondValueAxis,
       ms,
       estimateTierHeaderAndLabelGapWidth(rc, data.tier, data.lane, ms),
+      minSubChartHeight,
     ),
     surroundsMinWidth: estimateMinSurroundsWidth(
       rc,
@@ -96,6 +105,11 @@ export function getTimeseriesComponentSizes(
       resolvedLegendLabels,
       legendSeries,
     ),
+    subChartOuterInsets: calculateSubChartOuterInsets(ms, {
+      kind: "category-and-value",
+      orientation: "vertical",
+      secondY: data.secondValueAxis,
+    }),
     resolvedLegendLabels,
     legendSeries,
   };

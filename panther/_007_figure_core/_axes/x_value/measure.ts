@@ -5,6 +5,7 @@
 
 import {
   buildAutoFormatter,
+  type MeasuredText,
   type MergedGridStyle,
   type MergedXValueAxisStyle,
   type RectCoordsDims,
@@ -20,19 +21,27 @@ import {
 import { resolveTierOrLaneValueAxisLimits } from "../resolve_value_axis_limits.ts";
 import type { XValueAxisHeightInfo, XValueAxisMeasuredInfo } from "./types.ts";
 
-function measureXValueAxisLabelAndGapHeight(
+// The label runs along its axis, so it wraps at its lane's sub-chart width.
+function measureXValueAxisLabel(
   rc: RenderContext,
   axisLabel: string | undefined,
   sx: MergedXValueAxisStyle,
-): number {
-  if (!axisLabel) return 0;
-  return rc.mText(axisLabel, sx.text.xValueAxisLabel, Number.POSITIVE_INFINITY)
-    .dims.h() + sx.axisLabelGap;
+  subChartWidth: number,
+): MeasuredText | undefined {
+  if (!axisLabel) return undefined;
+  return rc.mText(axisLabel, sx.text.xValueAxisLabel, subChartWidth);
 }
 
-export function measureXValueAxisHeight(
+function xValueAxisLabelAndGapHeight(
+  mAxisLabel: MeasuredText | undefined,
+  sx: MergedXValueAxisStyle,
+): number {
+  return mAxisLabel === undefined ? 0 : mAxisLabel.dims.h() + sx.axisLabelGap;
+}
+
+function xValueAxisHeight(
   rc: RenderContext,
-  axisLabel: string | undefined,
+  mAxisLabel: MeasuredText | undefined,
   sx: MergedXValueAxisStyle,
   sg: MergedGridStyle,
 ): number {
@@ -44,7 +53,22 @@ export function measureXValueAxisHeight(
   );
   return sample.dims.h() + sx.tickLabelGap + sx.tickLength +
     sg.axisStrokeWidth +
-    measureXValueAxisLabelAndGapHeight(rc, axisLabel, sx);
+    xValueAxisLabelAndGapHeight(mAxisLabel, sx);
+}
+
+export function measureXValueAxisHeight(
+  rc: RenderContext,
+  axisLabel: string | undefined,
+  sx: MergedXValueAxisStyle,
+  sg: MergedGridStyle,
+  subChartWidth: number,
+): number {
+  return xValueAxisHeight(
+    rc,
+    measureXValueAxisLabel(rc, axisLabel, sx, subChartWidth),
+    sx,
+    sg,
+  );
 }
 
 export function measureXValueAxisHeightInfo(
@@ -56,13 +80,9 @@ export function measureXValueAxisHeightInfo(
   innerRcd: RectCoordsDims,
   i_pane: number,
   nLanes: number,
+  subChartWidth: number,
 ): XValueAxisHeightInfo {
-  const heightIncludingXAxisStrokeWidth = measureXValueAxisHeight(
-    rc,
-    axisLabel,
-    sx,
-    sg,
-  );
+  const mAxisLabel = measureXValueAxisLabel(rc, axisLabel, sx, subChartWidth);
 
   // Guess tick count from per-lane sub-chart width (mirror of Y value axis,
   // which divides by nTiers to size per-tier sub-chart height).
@@ -96,8 +116,9 @@ export function measureXValueAxisHeightInfo(
   return completeXValueAxisHeightInfo(
     rc,
     xAxisTickValues,
+    mAxisLabel,
     sx,
-    heightIncludingXAxisStrokeWidth,
+    sg,
   );
 }
 
@@ -112,6 +133,7 @@ export function measureSecondXValueAxisHeightInfo(
   sg: MergedGridStyle,
   i_pane: number,
   firstAxisTickValues: number[][],
+  subChartWidth: number,
 ): XValueAxisHeightInfo {
   const xAxisTickValues = firstAxisTickValues.map(
     (firstTickValues, i_lane) => {
@@ -133,8 +155,9 @@ export function measureSecondXValueAxisHeightInfo(
   return completeXValueAxisHeightInfo(
     rc,
     xAxisTickValues,
+    measureXValueAxisLabel(rc, axisLabel, sx, subChartWidth),
     sx,
-    measureXValueAxisHeight(rc, axisLabel, sx, sg),
+    sg,
   );
 }
 
@@ -174,8 +197,9 @@ function resolveLaneValueAxisLimits(
 function completeXValueAxisHeightInfo(
   rc: RenderContext,
   xAxisTickValues: number[][],
+  mAxisLabel: MeasuredText | undefined,
   sx: MergedXValueAxisStyle,
-  heightIncludingXAxisStrokeWidth: number,
+  sg: MergedGridStyle,
 ): XValueAxisHeightInfo {
   const formatterOption = sx.tickLabelFormatter;
   const tickLabelFormatter: (v: number) => string =
@@ -200,9 +224,10 @@ function completeXValueAxisHeightInfo(
   }
 
   return {
-    heightIncludingXAxisStrokeWidth,
+    heightIncludingXAxisStrokeWidth: xValueAxisHeight(rc, mAxisLabel, sx, sg),
     xAxisTickValues,
     tickLabelFormatter,
     maxTickLabelW,
+    mAxisLabel,
   };
 }

@@ -19,9 +19,10 @@ export {
   estimateMinYValueAxisWidth,
 } from "./_axes/y_value/measure.ts";
 export { estimateMinYTextAxisWidth } from "./_axes/y_text/measure.ts";
-export { computeTotalGridLineStrokeWidth } from "./_axes/slot_layout.ts";
+export { categoryAxisExtent } from "./_axes/slot_layout.ts";
 export { estimateTierHeaderAndLabelGapWidth } from "./measure_pane.ts";
 export { buildDataLabelTextStyle } from "./_content/content_generation_types.ts";
+export type { ContentStyleMemo } from "./_content/content_style_memo.ts";
 export * from "./_content/sample_series_infos.ts";
 export * from "./_labels/mod.ts";
 export { generateScaleLegendPrimitive } from "./_legend/generate_scale_legend_primitive.ts";
@@ -46,4 +47,5 @@ export * from "./chart_ov_or_oh_transform.ts";
 export * from "./generate_annotation_primitives.ts";
 export * from "./render_primitives.ts";
 export * from "./sub_chart_members.ts";
+export { subChartPlotArea } from "./sub_charts.ts";
 export * from "./types.ts";

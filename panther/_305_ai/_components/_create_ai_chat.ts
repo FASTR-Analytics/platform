@@ -77,6 +77,8 @@ import {
   checkViewGate,
   getInProgressItems,
   processToolUses,
+  resolveErrorMessage,
+  resolveSuccessMessage,
   ToolRegistry,
   type ToolResult,
 } from "../_core/tool_engine.ts";
@@ -906,40 +908,12 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
     successItem?: DisplayItem;
   };
 
-  // Consumer-authored label callbacks (errorMessage/successMessage) run
-  // while an outcome is being BUILT — a throw there must degrade to the
-  // fallback label, never reject the lifecycle (review H1d; the same
-  // drop-don't-throw rule as every other consumer callback in the turn's
-  // extent).
-  function resolveConsumerLabel(
-    source: string | ((input: unknown) => string) | undefined,
-    input: unknown,
-    fallback: string,
-  ): string {
-    if (source === undefined) return fallback;
-    if (typeof source === "string") return source;
-    try {
-      return source(input);
-    } catch (err) {
-      console.error(
-        "AI tool label callback threw; using the default label. A label callback must never fail a turn.",
-        err,
-      );
-      return fallback;
-    }
-  }
-
   function approvalErrorOutput(
     block: ToolUseBlock,
     metadata: ToolUIMetadata,
     err: unknown,
   ): ApprovalLifecycleOutput {
     const parts = toolThrowToResultParts(err);
-    const errorLabel = resolveConsumerLabel(
-      metadata.errorMessage,
-      block.input,
-      `Tool feedback: ${block.name}`,
-    );
     return {
       result: {
         type: "tool_result",
@@ -950,7 +924,7 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
       errorItem: {
         type: "tool_error",
         toolName: block.name,
-        errorMessage: errorLabel,
+        errorMessage: resolveErrorMessage(metadata, block.name, block.input),
         errorDetails: parts.content,
         errorStack: parts.fullError !== parts.content
           ? parts.fullError
@@ -1065,6 +1039,7 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
             toolName,
             input: block.input,
             view: viewSnapshotOf(viewAtStart?.view),
+            result: skipText,
           }]);
           return { result: normalResult(skipText) };
         }
@@ -1074,11 +1049,7 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
             type: "tool_success",
             toolName,
             toolInput: block.input,
-            message: resolveConsumerLabel(
-              metadata.successMessage ?? metadata.completionMessage,
-              block.input,
-              `Tool success: ${toolName}`,
-            ),
+            message: resolveSuccessMessage(metadata, toolName, block.input),
             result: skipText,
           },
         };

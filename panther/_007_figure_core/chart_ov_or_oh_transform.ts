@@ -15,13 +15,17 @@ import {
   type DataDimension,
   type DimensionMembership,
   getDimensionMembers,
+  type JsonArray,
+  type JsonArrayRow,
   type MemberSortConfig,
 } from "./deps.ts";
 import {
   buildDataDimension,
   calculateChartValueAxes,
   type ChartOVOrOHProportional,
-  createEmptyValuesArray,
+  type ChartUncertaintyValues,
+  type ChartValues,
+  createEmptyChartValues,
   type DataDimensions,
   deriveVisibleIndicatorsByPane,
   deriveVisibleIndicatorsByPaneTierOrLane,
@@ -45,7 +49,6 @@ import {
 import {
   type ChartValueAxisLimits,
   isRowBasedUncertainty,
-  type JsonArray,
   type ReferenceLineDataConfig,
   type SecondValueAxisDataConfig,
   type SecondValueAxisDataTransformed,
@@ -97,11 +100,8 @@ export type ChartOVOrOHTransformResult = {
   lane?: DataDimension;
   tier?: DataDimension;
   pane?: DataDimension;
-  values: (number | undefined)[][][][][];
-  uncertaintyValues?: {
-    ub: (number | undefined)[][][][][];
-    lb: (number | undefined)[][][][][];
-  };
+  values: ChartValues;
+  uncertaintyValues?: ChartUncertaintyValues;
   valueAxisLimits: ChartValueAxisLimits;
   secondValueAxis?: SecondValueAxisDataTransformed;
   referenceLines?: ReferenceLineDataConfig[];
@@ -186,7 +186,7 @@ export function transformChartOVOrOHJson(
   const nSerieses = getDimensionMembers(series).length;
   const nIndicators = indicator.members.length;
 
-  const values = createEmptyValuesArray(
+  const values = createEmptyChartValues(
     nPanes,
     nTiers,
     nLanes,
@@ -196,10 +196,8 @@ export function transformChartOVOrOHJson(
 
   const dimensions: DataDimensions = { series, lane, tier, pane };
 
-  const getIndicatorIndex = (
-    obj: { [key: string]: string | number | undefined | null },
-    valueProp: string,
-  ) => getMemberIndex(indicator, valueProp, obj);
+  const getIndicatorIndex = (obj: JsonArrayRow, valueProp: string) =>
+    getMemberIndex(indicator, valueProp, obj);
 
   fillValues(
     values,
@@ -210,20 +208,17 @@ export function transformChartOVOrOHJson(
     getIndicatorIndex,
   );
 
-  let uncertaintyValues: {
-    ub: (number | undefined)[][][][][];
-    lb: (number | undefined)[][][][][];
-  } | undefined;
+  let uncertaintyValues: ChartUncertaintyValues | undefined;
 
   if (uncertainty) {
-    const ubValues = createEmptyValuesArray(
+    const ubValues = createEmptyChartValues(
       nPanes,
       nTiers,
       nLanes,
       nSerieses,
       nIndicators,
     );
-    const lbValues = createEmptyValuesArray(
+    const lbValues = createEmptyChartValues(
       nPanes,
       nTiers,
       nLanes,

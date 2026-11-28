@@ -3,7 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import type { RenderContext } from "../deps.ts";
+import { Coordinates, type LineStyle, type RenderContext } from "../deps.ts";
 import type {
   MeasuredMarkdown,
   MeasuredMarkdownBlockquote,
@@ -23,6 +23,25 @@ export function renderMarkdown(
   for (const item of measured.markdownItems) {
     renderItem(rc, item);
   }
+}
+
+function blockquoteBorderStyle(item: MeasuredMarkdownBlockquote): LineStyle {
+  return {
+    strokeWidth: item.border.style.strokeWidth,
+    strokeColor: item.border.style.strokeColor,
+    lineDash: "solid",
+    show: true,
+  };
+}
+
+export function codeLinePosition(
+  item: MeasuredMarkdownCodeBlock,
+  line: MeasuredMarkdownCodeBlock["lines"][number],
+): Coordinates {
+  return new Coordinates([
+    item.contentPosition.x(),
+    item.contentPosition.y() + line.y,
+  ]);
 }
 
 function renderItem(rc: RenderContext, item: MeasuredMarkdownItem): void {
@@ -78,12 +97,10 @@ function renderBlockquote(
     });
   }
 
-  rc.rLine([item.border.line.start, item.border.line.end], {
-    strokeWidth: item.border.style.strokeWidth,
-    strokeColor: item.border.style.strokeColor,
-    lineDash: "solid",
-    show: true,
-  });
+  rc.rLine(
+    [item.border.line.start, item.border.line.end],
+    blockquoteBorderStyle(item),
+  );
 
   for (const para of item.paragraphs) {
     renderFormattedText(rc, para.mFormattedText, para.position);
@@ -107,10 +124,6 @@ function renderCodeBlock(
   });
 
   for (const line of item.lines) {
-    const linePosition = {
-      x: item.contentPosition.x(),
-      y: item.contentPosition.y() + line.y,
-    };
-    rc.rText(line.mText, linePosition, "left", "top");
+    rc.rText(line.mText, codeLinePosition(item, line), "left", "top");
   }
 }

@@ -14,6 +14,7 @@ import type {
   YValueAxisConfig,
 } from "./axis_configs.ts";
 import type { ValueRange, YValueAxisWidthInfo } from "../types.ts";
+import type { SubChartOuterInsets } from "../dimension_helpers.ts";
 import {
   measureSecondYValueAxisWidthInfo,
   measureYValueAxisWidthInfo,
@@ -41,6 +42,7 @@ export function measureYValueAxis(
   iPane: number,
   tierHeaderAndLabelGapWidth: number,
   nTiers: number,
+  subChartHeight: number,
 ): Extract<MeasuredYAxis, { type: "value" }> {
   return {
     type: "value",
@@ -55,6 +57,7 @@ export function measureYValueAxis(
       iPane,
       tierHeaderAndLabelGapWidth,
       nTiers,
+      subChartHeight,
     ),
   };
 }
@@ -65,6 +68,7 @@ export function measureSecondYValueAxis(
   gridStyle: MergedGridStyle,
   firstAxis: Extract<MeasuredYAxis, { type: "value" }>,
   iPane: number,
+  subChartHeight: number,
 ): Extract<MeasuredYAxis, { type: "value" }> {
   return {
     type: "value",
@@ -77,6 +81,7 @@ export function measureSecondYValueAxis(
       gridStyle,
       iPane,
       firstAxis.info.yAxisTickValues,
+      subChartHeight,
     ),
   };
 }
@@ -109,7 +114,8 @@ export function measureYAxisLayout(
   secondXAxisHeight: number,
   xAxisHeight: number,
   yAxisWidth: number,
-  tiers: { paddingTop: number; paddingBottom: number; gapY: number },
+  subChartOuterInsets: SubChartOuterInsets,
+  tierGapY: number,
   innerRcd: RectCoordsDims,
   nTiers: number,
   tierHeaderAndLabelGapHeight: number,
@@ -122,9 +128,9 @@ export function measureYAxisLayout(
   }));
 
   const uniformSubChartHeight = (yAxisRcd.h() -
-    (tiers.paddingTop +
-      (nTiers - 1) * tiers.gapY +
-      tiers.paddingBottom +
+    (subChartOuterInsets.top +
+      (nTiers - 1) * tierGapY +
+      subChartOuterInsets.bottom +
       nTiers * tierHeaderAndLabelGapHeight)) /
     nTiers;
 

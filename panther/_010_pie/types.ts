@@ -4,6 +4,7 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import type {
+  ChartValues,
   DataDimension,
   FigureInputsBase,
   JsonArray,
@@ -83,7 +84,7 @@ export type PieDataTransformed = {
   // indicatorProp), which keeps fillValues reused verbatim
   // and values[pane][tier][lane] literally the seriesValueArrays
   // ChartSeriesInfo wants.
-  values: (number | undefined)[][][][][];
+  values: ChartValues;
   total: PieTotal;
 };
 

@@ -31,7 +31,18 @@ import type {
   TableGridPrimitive,
   TableHeaderBorderPrimitive,
 } from "./deps.ts";
-import { Coordinates, labelBoxRcd, RectCoordsDims } from "./deps.ts";
+import {
+  arrowheadCoords,
+  Coordinates,
+  figureLabelLeaderCoords,
+  haloRectStyle,
+  labelBoxRcd,
+  lineWithArrowheadsCoords,
+  plotAreaOf,
+  RectCoordsDims,
+  SCALE_LEGEND_GRADIENT_SLICE_OVERLAP,
+  SCALE_LEGEND_TICK_STROKE_WIDTH,
+} from "./deps.ts";
 import type { MeasuredSurrounds } from "./_surrounds/measure_surrounds.ts";
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -55,6 +66,9 @@ export function renderFigureBackground(
 // together at one z, stay together). A run of consecutive primitives sharing
 // a group and an opacity below 1 paints inside one withOpacity scope, so the
 // run composites as one layer where the context can (DOC_SCENE.md "Opacity").
+// Within such a run, and among consecutive opaque primitives alike, each run
+// of consecutive marks with equal plot areas paints inside one withClip of
+// it, always; every other primitive is drawn whole.
 export function renderFigurePrimitives(
   rc: RenderContext,
   primitives: Primitive[],
@@ -64,28 +78,78 @@ export function renderFigurePrimitives(
   });
   let i = 0;
   while (i < sorted.length) {
-    const first = sorted[i];
-    const alpha = first.opacity ?? 1;
-    if (alpha >= 1) {
-      renderPrimitive(rc, first);
-      i++;
-      continue;
-    }
-    let end = i + 1;
-    while (
-      first.group !== undefined && end < sorted.length &&
-      sorted[end].group === first.group && sorted[end].opacity === alpha
-    ) {
-      end++;
-    }
+    const alpha = sorted[i].opacity ?? 1;
+    const end = opacityRunEnd(sorted, i);
     const run = sorted.slice(i, end);
-    rc.withOpacity(alpha, () => {
-      for (const primitive of run) {
-        renderPrimitive(rc, primitive);
-      }
-    });
+    if (alpha >= 1) {
+      paintInPlotAreas(rc, run);
+    } else {
+      rc.withOpacity(alpha, () => paintInPlotAreas(rc, run));
+    }
     i = end;
   }
+}
+
+// A primitive as a figure draws it: at its opacity, a mark clipped to its plot
+// area.
+export function renderPrimitive(
+  rc: RenderContext,
+  primitive: Primitive,
+): void {
+  renderFigurePrimitives(rc, [primitive]);
+}
+
+function opacityRunEnd(sorted: Primitive[], start: number): number {
+  const first = sorted[start];
+  const alpha = first.opacity ?? 1;
+  let end = start + 1;
+  if (alpha >= 1) {
+    while (end < sorted.length && (sorted[end].opacity ?? 1) >= 1) {
+      end++;
+    }
+    return end;
+  }
+  while (
+    first.group !== undefined && end < sorted.length &&
+    sorted[end].group === first.group && sorted[end].opacity === alpha
+  ) {
+    end++;
+  }
+  return end;
+}
+
+function paintInPlotAreas(rc: RenderContext, run: Primitive[]): void {
+  let i = 0;
+  while (i < run.length) {
+    const plotArea = plotAreaOf(run[i]);
+    let end = i + 1;
+    while (end < run.length && samePlotArea(plotAreaOf(run[end]), plotArea)) {
+      end++;
+    }
+    const clipRun = run.slice(i, end);
+    const paint = () => {
+      for (const primitive of clipRun) {
+        paintPrimitive(rc, primitive);
+      }
+    };
+    if (plotArea === undefined) {
+      paint();
+    } else {
+      rc.withClip(plotArea, paint);
+    }
+    i = end;
+  }
+}
+
+function samePlotArea(
+  a: RectCoordsDims | undefined,
+  b: RectCoordsDims | undefined,
+): boolean {
+  if (a === undefined || b === undefined) {
+    return a === b;
+  }
+  return a.x() === b.x() && a.y() === b.y() && a.w() === b.w() &&
+    a.h() === b.h();
 }
 
 function renderLabelBackground(
@@ -98,48 +162,8 @@ function renderLabelBackground(
 ): void {
   rc.rRect(
     labelBoxRcd(mText, position, alignH, alignV, halo.padding),
-    {
-      fillColor: halo.fillColor ?? "transparent",
-      strokeColor: halo.borderColor,
-      strokeWidth: halo.borderWidth,
-      rectRadius: halo.rectRadius,
-    },
+    haloRectStyle(halo),
   );
-}
-
-// Where the segment a→b first meets `box`, as a parameter in [0, 1]. Returns 1
-// when it never enters — including the case that matters most, a segment that
-// only touches the box at its own endpoint, so the caller can hand back `b`
-// untouched rather than recomputing it and drifting by an ulp.
-function segmentEntryParam(
-  ax: number,
-  ay: number,
-  bx: number,
-  by: number,
-  box: RectCoordsDims,
-): number {
-  const dx = bx - ax;
-  const dy = by - ay;
-  let tEnter = 0;
-  let tExit = 1;
-  // Liang–Barsky: p < 0 is an entering boundary, p > 0 a leaving one.
-  const slab = (p: number, q: number): boolean => {
-    if (p === 0) return q >= 0;
-    const r = q / p;
-    if (p < 0) {
-      if (r > tExit) return false;
-      if (r > tEnter) tEnter = r;
-    } else {
-      if (r < tEnter) return false;
-      if (r < tExit) tExit = r;
-    }
-    return true;
-  };
-  if (!slab(-dx, ax - box.x())) return 1;
-  if (!slab(dx, box.x() + box.w() - ax)) return 1;
-  if (!slab(-dy, ay - box.y())) return 1;
-  if (!slab(dy, box.y() + box.h() - ay)) return 1;
-  return tEnter;
 }
 
 function renderDataLabel(rc: RenderContext, dl: DataLabel): void {
@@ -157,10 +181,7 @@ function renderDataLabel(rc: RenderContext, dl: DataLabel): void {
   rc.rText(dl.mText, dl.position, dl.alignH, dl.alignV);
 }
 
-export function renderPrimitive(
-  rc: RenderContext,
-  primitive: Primitive,
-): void {
+function paintPrimitive(rc: RenderContext, primitive: Primitive): void {
   switch (primitive.type) {
     case "chart-data-point": {
       rc.rPoint(primitive.coords, primitive.style);
@@ -188,7 +209,7 @@ export function renderPrimitive(
       break;
 
     case "chart-bar":
-      rc.rRect(primitive.bounds, primitive.style);
+      rc.rRect(primitive.rcd, primitive.style);
       if (primitive.dataLabel) {
         renderDataLabel(rc, primitive.dataLabel);
       }
@@ -325,7 +346,7 @@ export function renderPrimitive(
 
     case "table-cell":
       if (primitive.backgroundColor !== "none") {
-        rc.rRect(primitive.bounds, { fillColor: primitive.backgroundColor });
+        rc.rRect(primitive.rcd, { fillColor: primitive.backgroundColor });
       }
       rc.rText(
         primitive.mText,
@@ -337,7 +358,7 @@ export function renderPrimitive(
 
     case "table-row-header":
       if (primitive.backgroundColor !== "none") {
-        rc.rRect(primitive.bounds, { fillColor: primitive.backgroundColor });
+        rc.rRect(primitive.rcd, { fillColor: primitive.backgroundColor });
       }
       rc.rText(
         primitive.mText,
@@ -349,7 +370,7 @@ export function renderPrimitive(
 
     case "table-col-header":
       if (primitive.backgroundColor !== "none") {
-        rc.rRect(primitive.bounds, { fillColor: primitive.backgroundColor });
+        rc.rRect(primitive.rcd, { fillColor: primitive.backgroundColor });
       }
       if (primitive.mText !== undefined) {
         rc.rText(
@@ -368,7 +389,7 @@ export function renderPrimitive(
       break;
 
     case "annotation-rect":
-      rc.rRect(primitive.bounds, primitive.style);
+      rc.rRect(primitive.rcd, primitive.style);
       if (primitive.text) {
         rc.rText(
           primitive.text.mText,
@@ -471,9 +492,10 @@ function renderGridPrimitive(
   primitive: ChartGridPrimitive,
 ): void {
   if (!primitive.style.show) return;
+  const r = primitive.subChartRcd;
 
   if (primitive.style.backgroundColor !== "none") {
-    rc.rRect(primitive.bounds, {
+    rc.rRect(r, {
       fillColor: primitive.style.backgroundColor,
     });
   }
@@ -481,8 +503,8 @@ function renderGridPrimitive(
   primitive.horizontalLines.forEach((line) => {
     rc.rLine(
       [
-        [primitive.bounds.x(), line.y],
-        [primitive.bounds.rightX(), line.y],
+        [r.x(), line.y],
+        [r.rightX(), line.y],
       ],
       {
         strokeColor: primitive.style.strokeColor,
@@ -495,8 +517,8 @@ function renderGridPrimitive(
   primitive.verticalLines.forEach((line) => {
     rc.rLine(
       [
-        [line.x, primitive.bounds.y()],
-        [line.x, primitive.bounds.bottomY()],
+        [line.x, r.y()],
+        [line.x, r.bottomY()],
       ],
       {
         strokeColor: primitive.style.strokeColor,
@@ -602,7 +624,7 @@ function renderScaleLegendGradientPrimitive(
       new RectCoordsDims({
         x: barX + i * sliceW,
         y: barY,
-        w: sliceW + 0.5,
+        w: sliceW + SCALE_LEGEND_GRADIENT_SLICE_OVERLAP,
         h: barH,
       }),
       { fillColor: color },
@@ -618,7 +640,11 @@ function renderScaleLegendGradientPrimitive(
           y: barY + barH + primitive.tickLength,
         }),
       ],
-      { strokeColor: "#000000", strokeWidth: 1, lineDash: "solid" },
+      {
+        strokeColor: "#000000",
+        strokeWidth: SCALE_LEGEND_TICK_STROKE_WIDTH,
+        lineDash: "solid",
+      },
     );
     rc.rText(tick.mText, tick.labelPosition, "center");
   }
@@ -734,29 +760,10 @@ export function renderLineWithArrowheads(
 ): void {
   if (pathCoords.length < 2) return;
 
-  // Strokes are centered on the path, so we need to shorten the line by half
-  // the stroke width at each end where there's an arrowhead
-  const halfStroke = (lineStyle.strokeWidth ?? 1) / 2;
-  const adjustedCoords = [...pathCoords];
-
-  if (arrowheads?.start) {
-    const angle = arrowheads.start.angle;
-    adjustedCoords[0] = adjustedCoords[0].getOffsetted({
-      right: Math.cos(angle) * halfStroke,
-      bottom: Math.sin(angle) * halfStroke,
-    });
-  }
-
-  if (arrowheads?.end) {
-    const angle = arrowheads.end.angle;
-    const lastIdx = adjustedCoords.length - 1;
-    adjustedCoords[lastIdx] = adjustedCoords[lastIdx].getOffsetted({
-      right: -Math.cos(angle) * halfStroke,
-      bottom: -Math.sin(angle) * halfStroke,
-    });
-  }
-
-  rc.rLine(adjustedCoords, lineStyle);
+  rc.rLine(
+    lineWithArrowheadsCoords(pathCoords, lineStyle.strokeWidth, arrowheads),
+    lineStyle,
+  );
 
   if (arrowheads?.start) {
     renderArrowhead(rc, arrowheads.start, lineStyle);
@@ -772,26 +779,7 @@ function renderArrowhead(
   lineStyle: LineStyle,
 ): void {
   if (arrowhead.size === 0) return;
-
-  // Wings extend backward from tip at ±150° from forward direction
-  // This is equivalent to ±30° from the backward direction
-  const backwardAngle = arrowhead.angle + Math.PI;
-  const wingAngle = Math.PI / 6; // 30 degrees
-
-  const angle1 = backwardAngle + wingAngle;
-  const angle2 = backwardAngle - wingAngle;
-
-  const tip = arrowhead.position;
-  const p1 = tip.getOffsetted({
-    right: Math.cos(angle1) * arrowhead.size,
-    bottom: Math.sin(angle1) * arrowhead.size,
-  });
-  const p2 = tip.getOffsetted({
-    right: Math.cos(angle2) * arrowhead.size,
-    bottom: Math.sin(angle2) * arrowhead.size,
-  });
-
-  rc.rLine([p1, tip, p2], lineStyle);
+  rc.rLine(arrowheadCoords(arrowhead), lineStyle);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -880,61 +868,13 @@ function renderFigureLabelPrimitive(
   rc: RenderContext,
   primitive: FigureLabelPrimitive,
 ): void {
-  if (primitive.leaderLine) {
-    const { from, via, to, strokeColor, strokeWidth, gap } =
-      primitive.leaderLine;
-    const style = {
-      strokeColor,
-      strokeWidth,
-      lineDash: "solid" as const,
-    };
-    // The gap shortening runs along the FINAL segment (via → to when an
-    // elbow is present), so the stub always backs away from the label.
-    //
-    // `to` is only reliably on the OUTSIDE of the label for the flank placer,
-    // whose `to` is the padded near edge approached horizontally. A
-    // nearest-point leader ends at the padded box's own point nearest the
-    // silhouette, which can be any corner — and where the shape has pushed a
-    // label sideways, the straight run from the anchor reaches the box's near
-    // edge well before that corner. So clamp to where the segment first meets
-    // the padded box and measure the stub from there. A segment that only
-    // touches the box at `to` yields `to` itself, which is why flank leaders
-    // come out pixel-identical.
-    const tail = via ?? from;
-    const box = labelBoxRcd(
-      primitive.mText,
-      primitive.position,
-      primitive.alignH,
-      primitive.alignV,
-      primitive.halo?.padding,
-    );
-    const tEnter = segmentEntryParam(
-      tail.x(),
-      tail.y(),
-      to.x(),
-      to.y(),
-      box,
-    );
-    const end = tEnter >= 1 ? to : new Coordinates([
-      tail.x() + (to.x() - tail.x()) * tEnter,
-      tail.y() + (to.y() - tail.y()) * tEnter,
-    ]);
-    const dx = end.x() - tail.x();
-    const dy = end.y() - tail.y();
-    const dist = Math.sqrt(dx * dx + dy * dy);
-    if (dist > gap) {
-      const ratio = gap / dist;
-      const shortenedTo = new Coordinates([
-        end.x() - dx * ratio,
-        end.y() - dy * ratio,
-      ]);
-      rc.rLine(via ? [from, via, shortenedTo] : [from, shortenedTo], style);
-    } else if (via) {
-      // The elbow's horizontal run is shorter than the stub gap (a tight
-      // calloutMargin): keep the radial part and stop at the elbow rather
-      // than dropping the whole leader.
-      rc.rLine([from, via], style);
-    }
+  const leader = figureLabelLeaderCoords(primitive);
+  if (leader !== undefined && primitive.leaderLine !== undefined) {
+    rc.rLine(leader, {
+      strokeColor: primitive.leaderLine.strokeColor,
+      strokeWidth: primitive.leaderLine.strokeWidth,
+      lineDash: "solid",
+    });
   }
 
   if (primitive.halo) {

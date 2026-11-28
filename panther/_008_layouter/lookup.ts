@@ -67,12 +67,12 @@ function isPointInNode<U>(
   x: number,
   y: number,
 ): boolean {
-  const rpd = node.rpd;
+  const rcd = node.rcd;
   return (
-    x >= rpd.x() &&
-    x <= rpd.x() + rpd.w() &&
-    y >= rpd.y() &&
-    y <= rpd.y() + rpd.h()
+    x >= rcd.x() &&
+    x <= rcd.x() + rcd.w() &&
+    y >= rcd.y() &&
+    y <= rcd.y() + rcd.h()
   );
 }
 

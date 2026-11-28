@@ -17,12 +17,12 @@ import {
   SCATTER_LIMITS_LENGTH_MESSAGE,
   scatterLimitsMatchMembers,
   zChartValueAxisLimits,
+  zChartValues,
   zDataDimension,
   zJsonArray,
   zMemberSortConfig,
   zReferenceLineShape,
   zSubChartTextDataConfig,
-  zValues5D,
 } from "./shared.ts";
 
 export const zScatterReferenceLineDataConfig = z.strictObject({
@@ -78,8 +78,8 @@ const zScatterDataTransformedObject = z.object({
   lane: zDataDimension.optional(),
   tier: zDataDimension.optional(),
   pane: zDataDimension.optional(),
-  xValues: zValues5D,
-  yValues: zValues5D,
+  xValues: zChartValues,
+  yValues: zChartValues,
   xValueAxisLimits: zChartValueAxisLimits,
   yValueAxisLimits: zChartValueAxisLimits,
   xValueAxisLabel: z.string().optional(),

@@ -3,7 +3,13 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import { Coordinates, getColor, RectCoordsDims, Z_INDEX } from "../deps.ts";
+import {
+  Coordinates,
+  getColor,
+  RectCoordsDims,
+  withPaintedBounds,
+  Z_INDEX,
+} from "../deps.ts";
 import type {
   FigureScaleLegendGradientPrimitive,
   FigureScaleLegendSteppedPrimitive,
@@ -18,18 +24,16 @@ import type {
 export function generateScaleLegendPrimitive(
   coords: Coordinates,
   mScaleLegend: MeasuredScaleLegend,
-  bounds: RectCoordsDims,
 ): FigureScaleLegendGradientPrimitive | FigureScaleLegendSteppedPrimitive {
   if (mScaleLegend.type === "gradient") {
-    return generateGradientPrimitive(coords, mScaleLegend, bounds);
+    return generateGradientPrimitive(coords, mScaleLegend);
   }
-  return generateSteppedPrimitive(coords, mScaleLegend, bounds);
+  return generateSteppedPrimitive(coords, mScaleLegend);
 }
 
 function generateGradientPrimitive(
   coords: Coordinates,
   m: MeasuredScaleLegendGradient,
-  bounds: RectCoordsDims,
 ): FigureScaleLegendGradientPrimitive {
   const s = m.s;
   const config = m.config;
@@ -89,10 +93,9 @@ function generateGradientPrimitive(
     };
   }
 
-  return {
+  return withPaintedBounds({
     type: "figure-scale-legend-gradient",
     key: "figure-scale-legend-gradient",
-    bounds,
     meta: {},
     zIndex: Z_INDEX.LEGEND,
     colorStops,
@@ -100,13 +103,12 @@ function generateGradientPrimitive(
     tickLength: s.tickLength,
     ticks,
     noData,
-  };
+  });
 }
 
 function generateSteppedPrimitive(
   coords: Coordinates,
   m: MeasuredScaleLegendStepped,
-  bounds: RectCoordsDims,
 ): FigureScaleLegendSteppedPrimitive {
   const s = m.s;
   const config = m.config;
@@ -180,14 +182,13 @@ function generateSteppedPrimitive(
     };
   }
 
-  return {
+  return withPaintedBounds({
     type: "figure-scale-legend-stepped",
     key: "figure-scale-legend-stepped",
-    bounds,
     meta: {},
     zIndex: Z_INDEX.LEGEND,
     steps,
     labels,
     noData,
-  };
+  });
 }

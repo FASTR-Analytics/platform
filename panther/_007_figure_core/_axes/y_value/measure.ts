@@ -6,6 +6,7 @@
 import {
   buildAutoFormatter,
   type ChartValueAxis,
+  type MeasuredText,
   type MergedGridStyle,
   type MergedYValueAxisStyle,
   type RectCoordsDims,
@@ -29,45 +30,49 @@ import { resolveTierOrLaneValueAxisLimits } from "../resolve_value_axis_limits.t
 // The first y value axis's label reads bottom to top on its left, the
 // second's top to bottom on its right, each with the tops of its letters
 // outward, as ggplot2 sets a right axis title.
-export function yValueAxisLabelRotation(
+function yValueAxisLabelRotation(
   valueAxis: ChartValueAxis,
 ): "anticlockwise" | "clockwise" {
   return valueAxis === "first" ? "anticlockwise" : "clockwise";
 }
 
-function measureYValueAxisLabelAndGapWidth(
+// The label runs along its axis, so it wraps at its tier's sub-chart height.
+function measureYValueAxisLabel(
   rc: RenderContext,
   axisLabel: string | undefined,
   sy: MergedYValueAxisStyle,
   valueAxis: ChartValueAxis,
+  subChartHeight: number,
+): MeasuredText | undefined {
+  if (!axisLabel) return undefined;
+  return rc.mText(axisLabel, sy.text.yValueAxisLabel, subChartHeight, {
+    rotation: yValueAxisLabelRotation(valueAxis),
+  });
+}
+
+function yValueAxisLabelAndGapWidth(
+  mAxisLabel: MeasuredText | undefined,
+  sy: MergedYValueAxisStyle,
 ): number {
-  if (!axisLabel) return 0;
-  return rc.mText(
-    axisLabel,
-    sy.text.yValueAxisLabel,
-    Number.POSITIVE_INFINITY,
-    { rotation: yValueAxisLabelRotation(valueAxis) },
-  ).dims.w() + sy.axisLabelGap;
+  return mAxisLabel === undefined ? 0 : mAxisLabel.dims.w() + sy.axisLabelGap;
 }
 
 function measureYValueAxisWidth(
-  rc: RenderContext,
-  axisLabel: string | undefined,
+  mAxisLabel: MeasuredText | undefined,
   sy: MergedYValueAxisStyle,
   sg: MergedGridStyle,
   tickLabelW: number,
   tierHeaderAndLabelGapWidth: number,
-  valueAxis: ChartValueAxis,
 ): number {
   if (sy.exactAxisX !== "none") return sy.exactAxisX + sg.axisStrokeWidth;
   return tierHeaderAndLabelGapWidth +
-    measureYValueAxisLabelAndGapWidth(rc, axisLabel, sy, valueAxis) +
+    yValueAxisLabelAndGapWidth(mAxisLabel, sy) +
     tickLabelW + sy.tickLabelGap + sy.tickLength + sg.axisStrokeWidth;
 }
 
-// The y axes of a chart-ov or a timeseries, estimated: the first beside the
-// left tier headers and, where the data assigns series to it, the second,
-// which no tier header stands beside.
+// The y axes of a chart-ov or a timeseries, estimated at the floor's
+// sub-chart height: the first beside the left tier headers and, where the
+// data assigns series to it, the second, which no tier header stands beside.
 export function estimateMinYValueAxesWidth(
   rc: RenderContext,
   yValueAxisLabel: string | undefined,
@@ -78,6 +83,7 @@ export function estimateMinYValueAxesWidth(
     grid: MergedGridStyle;
   },
   tierHeaderAndLabelGapWidth: number,
+  minSubChartHeight: number,
 ): number {
   return estimateMinYValueAxisWidth(
     rc,
@@ -86,6 +92,7 @@ export function estimateMinYValueAxesWidth(
     ms.grid,
     tierHeaderAndLabelGapWidth,
     "first",
+    minSubChartHeight,
   ) +
     (secondValueAxis === undefined ? 0 : estimateMinYValueAxisWidth(
       rc,
@@ -94,6 +101,7 @@ export function estimateMinYValueAxesWidth(
       ms.grid,
       0,
       "second",
+      minSubChartHeight,
     ));
 }
 
@@ -104,6 +112,7 @@ export function estimateMinYValueAxisWidth(
   sg: MergedGridStyle,
   tierHeaderAndLabelGapWidth: number,
   valueAxis: ChartValueAxis,
+  minSubChartHeight: number,
 ): number {
   const sampleLabel = rc.mText(
     SIZING_SAMPLE.valueAxisTickWide,
@@ -111,13 +120,11 @@ export function estimateMinYValueAxisWidth(
     Infinity,
   );
   return measureYValueAxisWidth(
-    rc,
-    axisLabel,
+    measureYValueAxisLabel(rc, axisLabel, sy, valueAxis, minSubChartHeight),
     sy,
     sg,
     sampleLabel.dims.w(),
     tierHeaderAndLabelGapWidth,
-    valueAxis,
   );
 }
 
@@ -131,6 +138,7 @@ export function measureYValueAxisWidthInfo(
   i_pane: number,
   tierHeaderAndLabelGapWidth: number,
   nTiers: number,
+  subChartHeight: number,
 ): YValueAxisWidthInfo {
   const guessSubChartH = (innerRcd.h() * 0.8) / nTiers;
   const yAxisTickLabelH = measureYAxisTickLabelH(rc, sy);
@@ -156,12 +164,11 @@ export function measureYValueAxisWidthInfo(
   return completeYValueAxisWidthInfo(
     rc,
     yAxisTickValues,
-    axisLabel,
+    measureYValueAxisLabel(rc, axisLabel, sy, "first", subChartHeight),
     sy,
     sg,
     yAxisTickLabelH / 2,
     tierHeaderAndLabelGapWidth,
-    "first",
   );
 }
 
@@ -175,6 +182,7 @@ export function measureSecondYValueAxisWidthInfo(
   sg: MergedGridStyle,
   i_pane: number,
   firstAxisTickValues: number[][],
+  subChartHeight: number,
 ): YValueAxisWidthInfo {
   const yAxisTickValues = firstAxisTickValues.map(
     (firstTickValues, i_tier) => {
@@ -196,12 +204,11 @@ export function measureSecondYValueAxisWidthInfo(
   return completeYValueAxisWidthInfo(
     rc,
     yAxisTickValues,
-    axisLabel,
+    measureYValueAxisLabel(rc, axisLabel, sy, "second", subChartHeight),
     sy,
     sg,
     measureYAxisTickLabelH(rc, sy) / 2,
     0,
-    "second",
   );
 }
 
@@ -238,12 +245,11 @@ function resolveTierValueAxisLimits(
 function completeYValueAxisWidthInfo(
   rc: RenderContext,
   yAxisTickValues: number[][],
-  axisLabel: string | undefined,
+  mAxisLabel: MeasuredText | undefined,
   sy: MergedYValueAxisStyle,
   sg: MergedGridStyle,
   halfYAxisTickLabelH: number,
   tierHeaderAndLabelGapWidth: number,
-  valueAxis: ChartValueAxis,
 ): YValueAxisWidthInfo {
   const formatterOption = sy.tickLabelFormatter;
   const tickLabelFormatter: (v: number) => string =
@@ -267,13 +273,11 @@ function completeYValueAxisWidthInfo(
   }
 
   const widthIncludingYAxisStrokeWidth = measureYValueAxisWidth(
-    rc,
-    axisLabel,
+    mAxisLabel,
     sy,
     sg,
     maxYTickWidth,
     tierHeaderAndLabelGapWidth,
-    valueAxis,
   );
 
   return {
@@ -282,5 +286,6 @@ function completeYValueAxisWidthInfo(
     tierHeaderAndLabelGapWidth,
     halfYAxisTickLabelH,
     tickLabelFormatter,
+    mAxisLabel,
   };
 }

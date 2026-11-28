@@ -7,9 +7,10 @@ export { getColor } from "../_001_color/mod.ts";
 export type { ColorKeyOrString } from "../_001_color/mod.ts";
 export { deduplicateFonts } from "../_001_font/mod.ts";
 export type { FontInfo, TextInfoUnkeyed } from "../_001_font/mod.ts";
-export { Padding, RectCoordsDims } from "../_001_geometry/mod.ts";
+export { isOverflow, Padding, RectCoordsDims } from "../_001_geometry/mod.ts";
 export type { AlignH, AlignV } from "../_001_geometry/mod.ts";
 export type {
+  FigureOverflowCause,
   LineStyle,
   Measured,
   MeasuredText,
@@ -37,7 +38,6 @@ export {
   createItemNode,
   createRowsNode,
   generateCandidates,
-  isOverflow,
   measureLayout,
   pickBestLayout,
   renderContainerStyle,
@@ -49,8 +49,10 @@ export type {
   ItemSizeMeasurer,
   LayoutGap,
   LayoutNode,
+  LayoutNodeId,
   LayoutOverflowCause,
   LayoutStyleConfig,
+  MeasuredItemLayoutNode,
   MeasuredLayoutNode,
   OptimizerConfig,
   ScoredLayout,
@@ -59,8 +61,14 @@ export type {
 export { measureLogos } from "../_009_logos/mod.ts";
 export type { MeasuredLogos } from "../_009_logos/mod.ts";
 export { FigureRenderer } from "../_011_figure_renderer/mod.ts";
-export type { FigureInputs } from "../_011_figure_renderer/mod.ts";
+export type {
+  FigureInputs,
+  MeasuredFigure,
+} from "../_011_figure_renderer/mod.ts";
 export { ImageRenderer } from "../_012_image_renderer/mod.ts";
 export type { ImageInputs, MeasuredImage } from "../_012_image_renderer/mod.ts";
 export { MarkdownRenderer } from "../_105_markdown/mod.ts";
-export type { MarkdownRendererInput } from "../_105_markdown/mod.ts";
+export type {
+  MarkdownRendererInput,
+  MeasuredMarkdown,
+} from "../_105_markdown/mod.ts";

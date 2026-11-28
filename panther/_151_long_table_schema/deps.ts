@@ -34,6 +34,6 @@ export type {
   SqlColumn,
   SqlRowsResult,
 } from "../_014_long_table/mod.ts";
-export { zJsonArrayItem, zPeriodType } from "../_150_figure_schema/mod.ts";
+export { zJsonArrayRow, zPeriodType } from "../_150_figure_schema/mod.ts";
 export type { ConformsExactly } from "../_150_figure_schema/mod.ts";
 export { z } from "zod";

@@ -10,7 +10,12 @@ export type {
   TextAdjustmentOptions,
   TextInfoUnkeyed,
 } from "../_001_font/mod.ts";
-export { Coordinates, Padding, RectCoordsDims } from "../_001_geometry/mod.ts";
+export {
+  Coordinates,
+  isOverflow,
+  Padding,
+  RectCoordsDims,
+} from "../_001_geometry/mod.ts";
 export type {
   AlignH,
   AlignV,
@@ -22,12 +27,15 @@ export { lerp } from "../_001_motion/mod.ts";
 export type { PhaseProgress } from "../_001_motion/mod.ts";
 export {
   isShapePrimitive,
+  textExtent,
   translatePrimitive,
+  withPaintedBounds,
   Z_INDEX,
 } from "../_001_render_system/mod.ts";
 export type {
   Arrowhead,
   DiagramNodeInfo,
+  FigureOverflowCause,
   Measured,
   MeasuredText,
   PathSegment,
@@ -46,6 +54,7 @@ export type { MergedSceneStyle } from "../_003_figure_style/mod.ts";
 export {
   buildFitReport,
   computeFloorScale,
+  estimateMinSurroundsWidth,
   findFitScaleWithFloor,
   findOptimalScale,
   generateSurroundsPrimitives,

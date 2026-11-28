@@ -4,6 +4,7 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import type {
+  MergedChartStyleBase,
   MergedXValueAxisStyle,
   MergedYValueAxisStyle,
   RenderContext,
@@ -29,17 +30,69 @@ export function computeNRows(n: number, nCols: number): number {
   return Math.ceil(n / nCols);
 }
 
+export type SubChartOuterInsets = {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+};
+
+// What places a chart's axes around its sub-charts: every arm of
+// ChartAxesConfig is one.
+export type ChartAxesPlacement =
+  | { kind: "none" }
+  | { kind: "value-and-value" }
+  | { kind: "category-and-value"; orientation: "vertical"; secondY?: object }
+  | {
+    kind: "category-and-value";
+    orientation: "horizontal";
+    secondX?: object;
+  };
+
+// The room a pane keeps between its sub-charts and its inner edge on each
+// side: the tiers' or lanes' padding, and half the grid line stroke where no
+// axis stands on that side. An outer grid line is centred on its sub-chart's
+// edge, and an axis's rect takes that half under its own line, so each
+// sub-chart's grid paints inside its pane. A chart with axes has its first y
+// axis left of the sub-charts and its first x axis below them, and a second
+// value axis right of them on a vertical chart and above them on a
+// horizontal one.
+export function calculateSubChartOuterInsets(
+  style: MergedChartStyleBase,
+  axes: ChartAxesPlacement,
+): SubChartOuterInsets {
+  const halfStroke = style.grid.gridLineStrokeWidth / 2;
+  const unlessAxis = (axisStands: boolean) => axisStands ? 0 : halfStroke;
+  const hasAxes = axes.kind !== "none";
+  const secondValueAxisOrientation = axes.kind === "category-and-value" &&
+      (axes.orientation === "vertical"
+        ? axes.secondY !== undefined
+        : axes.secondX !== undefined)
+    ? axes.orientation
+    : undefined;
+  return {
+    top: style.tiers.paddingTop +
+      unlessAxis(secondValueAxisOrientation === "horizontal"),
+    right: style.lanes.paddingRight +
+      unlessAxis(secondValueAxisOrientation === "vertical"),
+    bottom: style.tiers.paddingBottom + unlessAxis(hasAxes),
+    left: style.lanes.paddingLeft + unlessAxis(hasAxes),
+  };
+}
+
 // One grid column at its legibility floor: a pane's sub-charts across its
-// lanes, the lane gaps and padding, and its y axes. yAxesWidth defaults to
-// the sample estimate; a probe-based caller passes the real width.
+// lanes, the lane gaps, the sub-charts' outer insets and its y axes.
+// yAxesWidth and minSubChartWidth default to the sample estimate; a
+// probe-based caller passes the real y axes' width and a sub-chart as wide as
+// an x value axis's clearance needs.
 export function calculateColumnMinWidth(
   info: ChartComponentSizes,
   yAxesWidth: number = info.minYAxesWidth,
+  minSubChartWidth: number = info.minSubChartWidth,
 ): number {
-  const lanes = info.mergedStyle.lanes;
-  return info.minSubChartWidth * info.nLanes +
-    (info.nLanes - 1) * lanes.gapX +
-    lanes.paddingLeft + lanes.paddingRight +
+  return minSubChartWidth * info.nLanes +
+    (info.nLanes - 1) * info.mergedStyle.lanes.gapX +
+    info.subChartOuterInsets.left + info.subChartOuterInsets.right +
     yAxesWidth;
 }
 
@@ -47,23 +100,45 @@ export function calculateColumnMinWidth(
 // available width holds at max(column floor, panes.minWidth), clamped to
 // [1, nPanes]. Resolved once per (fit scale, frame width) and handed to
 // every consumer, so the fit search, the ideal height and the measure agree.
+// minSubChartWidth defaults to the sample floor's; a probe-based caller
+// passes a sub-chart as wide as an x value axis's clearance needs.
 export function resolvePaneGrid(
   info: ChartComponentSizes,
   frameWidth: number,
+  minSubChartWidth: number = info.minSubChartWidth,
 ): PaneGrid {
   const nPanes = info.nPanes;
   const { nCols, minWidth, gapX } = info.mergedStyle.panes;
   if (nCols !== "auto") return { nCols, nRows: computeNRows(nPanes, nCols) };
-  const available = frameWidth - info.surroundsMinWidth;
-  const columnTarget = Math.max(calculateColumnMinWidth(info), minWidth);
+  const available = frameWidth - info.surroundsMinWidth.besideBody;
+  const columnTarget = Math.max(
+    calculateColumnMinWidth(info, info.minYAxesWidth, minSubChartWidth),
+    minWidth,
+  );
   const fit = Math.floor((available + gapX) / (columnTarget + gapX));
   const nFitCols = Math.max(1, Math.min(nPanes, fit));
   return { nCols: nFitCols, nRows: computeNRows(nPanes, nFitCols) };
 }
 
+// The widest run of a text that cannot break: wrapped at no width, each run
+// stands on a line of its own.
+function measureWidestWord(
+  rc: RenderContext,
+  text: string | undefined,
+  ti: TextInfoUnkeyed,
+): number {
+  return text ? rc.mText(text, ti, 0).dims.w() : 0;
+}
+
+// A value axis's label wraps along its axis, so the floor's sub-chart holds
+// the widest word of each value axis's label beside two tick labels.
 export function calculateMinSubChartHeight(
   rc: RenderContext,
   yValueAxisStyle: MergedYValueAxisStyle,
+  axisLabels: {
+    axisLabel: string | undefined;
+    axisStyle: MergedYValueAxisStyle;
+  }[],
 ): number {
   const tickLabelHeight = rc.mText(
     SIZING_SAMPLE.sixDigits,
@@ -71,12 +146,21 @@ export function calculateMinSubChartHeight(
     Infinity,
   ).dims.h();
   // 2 tick labels + 2× spacing between them
-  return tickLabelHeight * 4;
+  return Math.max(
+    tickLabelHeight * 4,
+    ...axisLabels.map(({ axisLabel, axisStyle }) =>
+      measureWidestWord(rc, axisLabel, axisStyle.text.yValueAxisLabel)
+    ),
+  );
 }
 
 export function calculateMinSubChartWidth(
   rc: RenderContext,
   xValueAxisStyle: MergedXValueAxisStyle,
+  axisLabels: {
+    axisLabel: string | undefined;
+    axisStyle: MergedXValueAxisStyle;
+  }[],
 ): number {
   const tickLabelWidth = rc.mText(
     SIZING_SAMPLE.sixDigits,
@@ -84,7 +168,12 @@ export function calculateMinSubChartWidth(
     Infinity,
   ).dims.w();
   // Mirror of calculateMinSubChartHeight: 2 tick labels + 2× spacing
-  return tickLabelWidth * 4;
+  return Math.max(
+    tickLabelWidth * 4,
+    ...axisLabels.map(({ axisLabel, axisStyle }) =>
+      measureWidestWord(rc, axisLabel, axisStyle.text.xValueAxisLabel)
+    ),
+  );
 }
 
 // Legibility floor for figures whose sub-chart contains no axis — only data

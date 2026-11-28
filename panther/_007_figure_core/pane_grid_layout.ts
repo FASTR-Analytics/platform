@@ -11,7 +11,11 @@ import {
   RectCoordsDims,
   type RenderContext,
 } from "./deps.ts";
-import { computeTotalGridLineStrokeWidth } from "./_axes/slot_layout.ts";
+import {
+  categoryClearancesAt,
+  computeTotalGridLineStrokeWidth,
+  slotExtentHolding,
+} from "./_axes/slot_layout.ts";
 import type { PaneLayout, SimplifiedChartConfig } from "./measure_types.ts";
 
 export type PaneGridLayout = {
@@ -182,7 +186,9 @@ export function resolvePaneGridLayout(
 }
 
 // Solve the chart-global slotExtent from the ACTUAL bounds: total free
-// extent is conserved across the re-split, so
+// extent is conserved across the re-split, so the slot extent is the widest
+// at which every pane's slots, strokes and category clearances take
+// Σ_p free_p: with no label past an end of its category axis,
 // slotExtent = (Σ_p free_p − Σ_p strokes_p) / Σ_p slots_p.
 export function computeSharedSlotExtent(
   pass1: PaneLayout[],
@@ -201,14 +207,14 @@ export function computeSharedSlotExtent(
     computeTotalGridLineStrokeWidth(s, tiersOrLanes[i], centered, gsw)
   );
   const freeTotal = free.reduce((a, b) => a + b, 0);
-  const strokesTotal = strokes.reduce((a, b) => a + b, 0);
-  const nSlots = slots.reduce((a, b) => a + b, 0);
-  const slotExtent = Math.max(
-    0,
-    (freeTotal - strokesTotal) / Math.max(1, nSlots),
+  const slotExtent = slotExtentHolding(
+    pass1.flatMap((l) => l.categoryAxis ?? []),
+    freeTotal,
+    gsw,
   );
   const extents = free.map((f, i) =>
-    uniformExtent - f + slotExtent * slots[i] + strokes[i]
+    uniformExtent - f + slotExtent * slots[i] + strokes[i] +
+    categoryClearancesAt(pass1[i].categoryAxis, slotExtent, gsw)
   );
   return { slotExtent, extents };
 }

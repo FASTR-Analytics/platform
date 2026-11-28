@@ -5,10 +5,10 @@
 
 import {
   type Arrowhead,
-  computeBoundsForPath,
   Coordinates,
   type LineStyle,
   type Primitive,
+  withPaintedHitBounds,
   Z_INDEX,
 } from "../deps.ts";
 import { chartConnectorItem } from "../chart_items.ts";
@@ -62,25 +62,21 @@ export function generateConnectorPrimitives(
       strokeWidth: style.strokeWidth,
       lineDash: style.lineDash,
     };
-    const coords = endpoints.map((e) => e.coord);
-    const bounds = computeBoundsForPath(coords);
-
-    primitives.push({
+    primitives.push(withPaintedHitBounds({
       type: "chart-connector",
       key: `${
         info.valueAxis === "first" ? "connector" : "connector-second"
       }-${i_pane}-${i_tier}-${i_lane}-${info.i_value}`,
       item: chartConnectorItem(ctx.itemDataDimensions, info),
       part: "link",
-      bounds,
-      hitBounds: bounds,
+      plotAreaRcd: ctx.subChart.plotAreaRcd,
       zIndex: Z_INDEX.CONTENT_CONNECTOR,
       annotationGroup: style.annotationGroup,
       meta: { connector: info },
-      coords,
+      coords: endpoints.map((e) => e.coord),
       style: lineStyle,
       arrowheads: heads,
-    });
+    }));
   }
 
   return primitives;

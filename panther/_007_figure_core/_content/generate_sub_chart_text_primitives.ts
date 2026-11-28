@@ -12,6 +12,7 @@ import {
   SUB_CHART_TEXT_ITEM_KEY,
   textBoxInAlignRcd,
   type TextInfoUnkeyed,
+  withPaintedBounds,
   Z_INDEX,
 } from "../deps.ts";
 import type { ChartItemDataDimensions } from "../chart_items.ts";
@@ -46,8 +47,7 @@ export function generateSubChartTextPrimitives(
     }
     const { alignH, alignV } = subChartText;
     const mText = rc.mText(text, ctx.textStyle, Math.max(0, alignRcd.w()));
-    const bounds = textBoxInAlignRcd(mText, alignRcd, alignH, alignV);
-    return [{
+    return [withPaintedBounds({
       type: "chart-sub-chart-text",
       key: `sub-chart-text-${ctx.i_pane}-${ctx.i_tier}-${ctx.i_lane}-${i_text}`,
       item: buildItem([
@@ -55,8 +55,7 @@ export function generateSubChartTextPrimitives(
         [SUB_CHART_TEXT_ITEM_KEY, subChartText.id],
       ]),
       part: "label",
-      hitBounds: bounds,
-      bounds,
+      hitBounds: textBoxInAlignRcd(mText, alignRcd, alignH, alignV),
       zIndex: Z_INDEX.LABEL,
       meta: {
         id: subChartText.id,
@@ -69,6 +68,6 @@ export function generateSubChartTextPrimitives(
       alignRcd,
       alignH,
       alignV,
-    }];
+    })];
   });
 }

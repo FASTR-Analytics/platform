@@ -12,10 +12,10 @@ import type {
 } from "./deps.ts";
 import {
   type Conforms,
+  zChartValues,
   zDataDimension,
   zJsonArray,
   zMemberSortConfig,
-  zValues5D,
 } from "./shared.ts";
 import { zValueSort } from "./leaves.ts";
 
@@ -69,7 +69,7 @@ export const zPieDataTransformed = z.object({
   lane: zDataDimension.optional(),
   // [pane][tier][lane][series][indicator] — the last index is the repeat
   // dimension (length 1 with no indicatorProp).
-  values: zValues5D,
+  values: zChartValues,
   total: zPieTotal,
 });
 const _zPieDataTransformedConforms: Conforms<

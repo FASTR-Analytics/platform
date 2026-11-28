@@ -9,6 +9,7 @@ import type {
   ProperGraph,
 } from "../../_internal/pipeline_types.ts";
 import type { GraphIndex } from "../../_internal/graph_index.ts";
+import type { GroupIndex } from "../../transform/derive.ts";
 import type { LayoutWarning } from "../../types_geometry.ts";
 import type {
   LayoutOptions,
@@ -20,7 +21,7 @@ import type { ResolvedSpan } from "../../_internal/regions.ts";
 import { spanColumnExtras } from "../../_internal/regions.ts";
 import { placeStage } from "../_5_place/_5_0_run.ts";
 import { applyPortGapFloor } from "../_6_route/_6_2_ports.ts";
-import { computeGutterTotal } from "../_6_route/_6_0_run.ts";
+import { computeGutterReserves } from "../_6_route/_6_0_run.ts";
 import { gutterBasePad } from "../_6_route/_6_3_tracks.ts";
 
 // Probe budgets: ≈0 finds a node's floor (its widest unbreakable content —
@@ -36,8 +37,9 @@ const FIT_EPS = 0.5;
 // Step 4.3 (DOC_VIZGRAPH_ARCHITECTURE.md stage pipeline): dynamic node
 // sizing + width allocation. Unsized nodes take their EXACT measured size
 // (wrapping included) from options.measureNode; in fit mode the engine
-// budgets per-layer widths from fit.width (minus what gutters consume) and
-// adopts the returned sizes as authoritative. Runs after ordering — stages
+// budgets per-layer widths from fit.width (minus what gutters consume, and
+// what group boxes and bands reach past the outer columns) and adopts the
+// returned sizes as authoritative. Runs after ordering — stages
 // 1–3 never read sizes, so re-measurement never re-ranks or re-orders. The
 // fixed point re-enters step 4.2's floor (heights re-measure) and the
 // stage-5 place schedule (gutters depend on y).
@@ -48,6 +50,7 @@ export const widthsStep: PipelineStep = {
     allocateNodeSizes(
       state.proper!,
       state.index,
+      state.groupIndex,
       state.options,
       state.spacing,
       state.warnings,
@@ -59,6 +62,7 @@ export const widthsStep: PipelineStep = {
 export function allocateNodeSizes(
   proper: ProperGraph,
   index: GraphIndex,
+  groupIndex: GroupIndex,
   options: LayoutOptions | undefined,
   spacing: ResolvedSpacing,
   warnings: LayoutWarning[],
@@ -101,6 +105,7 @@ export function allocateNodeSizes(
   }
 
   if (fit !== undefined) {
+    const reach = outerReach(proper, groupIndex, spacing, spans);
     // Runs even with no dynamic nodes: gap compression applies to all-fixed
     // models too (only the re-measure part needs a measurer).
     allocateWidths(
@@ -113,6 +118,7 @@ export function allocateNodeSizes(
       spacing,
       plan,
       spans,
+      reach,
     );
 
     // Reachability check at final sizes (covers all-fixed models too):
@@ -120,15 +126,18 @@ export function allocateNodeSizes(
     // thrown, and the caller's min-width probe sees the same floor. The
     // floor is computed at COMPACT gaps (layerGapRange.min, bandGapRange.min)
     // — the true minimum, matching what pressure can actually reach — and
-    // includes what span floors add to their columns.
+    // includes what span floors add to their columns and what reaches past
+    // the outer columns.
     placeStage(proper, spacing, plan);
     const compact: ResolvedSpacing = {
       ...spacing,
       layerGap: spacing.layerGapRange.min,
       bandGap: spacing.bandGapRange.min,
     };
-    const gutterAtMin = computeGutterTotal(proper, options, compact);
-    let floorTotal = gutterAtMin;
+    let floorTotal = widthOutsideColumns(
+      computeGutterReserves(proper, options, compact),
+      reach,
+    );
     const colFloors: number[] = [];
     for (const layer of proper.layers) {
       let colFloor = 0;
@@ -166,6 +175,64 @@ export function allocateNodeSizes(
   }
 }
 
+// How far the group boxes and bands reach past the outer columns, left of
+// the first and right of the last, as [7] derives them: a hug ring stands at
+// most half the node gap off its members (`computeHugPad`), a rect zone the
+// group pad, and each enclosing group adds its own; a band stands the group
+// pad off its columns.
+type OuterReach = { start: number; end: number };
+
+function outerReach(
+  proper: ProperGraph,
+  groupIndex: GroupIndex,
+  spacing: ResolvedSpacing,
+  spans: ResolvedSpan[],
+): OuterReach {
+  const last = proper.layers.length - 1;
+  if (last < 0) {
+    return { start: 0, end: 0 };
+  }
+  const rectZoneIds = new Set(
+    proper.zones
+      .filter((zone) => zone.region.shape === "rect")
+      .map((zone) => zone.region.id),
+  );
+  const ringReach = (layer: PNode[]): number =>
+    Math.max(
+      0,
+      ...layer.filter((pnode) => !pnode.isDummy).map((pnode) =>
+        (groupIndex.chainByNodeId.get(pnode.id) ?? []).reduce(
+          (sum, groupId) =>
+            sum +
+            (rectZoneIds.has(groupId) ? spacing.groupPad : spacing.nodeGap / 2),
+          0,
+        )
+      ),
+    );
+  const bands = spans.filter((span) => span.region.source === "band");
+  const bandReach = (atEnd: (span: ResolvedSpan) => boolean): number =>
+    bands.some(atEnd) ? spacing.groupPad : 0;
+  return {
+    start: Math.max(
+      ringReach(proper.layers[0]),
+      bandReach((span) => span.fromLayerIndex === 0),
+    ),
+    end: Math.max(
+      ringReach(proper.layers[last]),
+      bandReach((span) => span.toLayerIndex === last),
+    ),
+  };
+}
+
+// The width the layout takes outside its columns: every gutter's reserve,
+// and what reaches past the outer columns beyond the outer gutters' own,
+// whose tracks it overlaps.
+function widthOutsideColumns(reserves: number[], reach: OuterReach): number {
+  return reserves.reduce((sum, reserve) => sum + reserve, 0) +
+    Math.max(0, reach.start - reserves[0]) +
+    Math.max(0, reach.end - reserves[reserves.length - 1]);
+}
+
 // The width-allocation fixed point: gutter widths depend on track packing,
 // which depends on y, which depends on node heights, which depend on the
 // widths being allocated. Iterate: y → gutters → per-layer budgets →
@@ -189,6 +256,7 @@ function allocateWidths(
   spacing: ResolvedSpacing,
   plan: PlacementPlan,
   spans: ResolvedSpan[],
+  reach: OuterReach,
 ): void {
   const layerCount = proper.layers.length;
 
@@ -249,23 +317,26 @@ function allocateWidths(
   const gapSpan = interiorGutters * (gapIdeal - gapMin) +
     boundaryGutters * (bandIdeal - bandMin);
 
-  let prevGutterAtIdeal = -1;
+  let prevOutsideAtIdeal = -1;
   for (let round = 0; round < MAX_FIT_ROUNDS; round++) {
     placeStage(proper, spacing, plan);
-    // gutterTotal is linear in layerGap and bandGap (each interior gutter
-    // carries them as base pad), so measure once at ideal and derive the
-    // compressed values arithmetically. Track bundles depend on y only —
-    // gap-independent.
-    const gutterAtIdeal = computeGutterTotal(proper, options, {
-      ...spacing,
-      layerGap: gapIdeal,
-      bandGap: bandIdeal,
-    });
-    if (Math.abs(gutterAtIdeal - prevGutterAtIdeal) < FIT_EPS) {
+    // The width outside the columns is linear in layerGap and bandGap (each
+    // interior gutter carries them as base pad, the outer gutters neither),
+    // so measure once at ideal and derive the compressed values
+    // arithmetically. Track bundles depend on y only — gap-independent.
+    const outsideAtIdeal = widthOutsideColumns(
+      computeGutterReserves(proper, options, {
+        ...spacing,
+        layerGap: gapIdeal,
+        bandGap: bandIdeal,
+      }),
+      reach,
+    );
+    if (Math.abs(outsideAtIdeal - prevOutsideAtIdeal) < FIT_EPS) {
       break;
     }
-    prevGutterAtIdeal = gutterAtIdeal;
-    const availAtIdeal = fit.width - gutterAtIdeal;
+    prevOutsideAtIdeal = outsideAtIdeal;
+    const availAtIdeal = fit.width - outsideAtIdeal;
 
     // Segment 1: gaps compress, nodes stay ideal. Without boundary gutters
     // the layerGap formula is the span-free engine's own, byte for byte.

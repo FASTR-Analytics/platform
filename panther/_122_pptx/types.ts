@@ -5,18 +5,16 @@
 
 import type { RectCoordsDims, RenderContext } from "./deps.ts";
 
-// A canvas for a picture `width` by `height` DU drawn at `devicePxPerDu`
-// device pixels per DU: the canvas is `round(width × devicePxPerDu)` by
-// `round(height × devicePxPerDu)` pixels, its context carries that scale, and
-// `rcd` is the DU frame `[0, 0, width, height]`.
+// A canvas for the picture of `frame`, a DU rect, drawn at `devicePxPerDu`
+// device pixels per DU: the canvas is `round(frame.w() × devicePxPerDu)` by
+// `round(frame.h() × devicePxPerDu)` pixels, and its context carries that
+// scale and maps the frame's top-left to the canvas's.
 export type CreateCanvasRenderContext = (
-  width: number,
-  height: number,
+  frame: RectCoordsDims,
   devicePxPerDu: number,
 ) => {
   canvas: { toDataURL(format: "png" | "jpeg" | "webp"): string };
   rc: RenderContext;
-  rcd: RectCoordsDims;
 };
 
 export type PptxGenJSInstance = {

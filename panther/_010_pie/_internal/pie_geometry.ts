@@ -10,8 +10,15 @@ import type { PieTotal } from "../types.ts";
 // and tangents; capping each bezier at a quarter turn keeps the max radial
 // error around 2.7e-4 × r — invisible at any output size. This is the correct
 // cross-target representation anyway: PDF has no arc operator, so an arc in a
-// PDF IS a bezier.
+// PDF IS a bezier. Every arc is also split where it passes an axis direction
+// (0°, 90°, 180°, 270°), so its extremes are segment ends on its circle and
+// the extent it draws is its silhouette's: a bezier bulges past its circle
+// where an extreme falls inside it.
 const MAX_ARC_SEGMENT = Math.PI / 2;
+const QUARTER_TURN = Math.PI / 2;
+// An axis direction this close to an arc's end is that end, so no sliver
+// segment is drawn between them.
+const ARC_SPLIT_EPSILON = 1e-9;
 
 export const TWO_PI = Math.PI * 2;
 
@@ -381,6 +388,21 @@ export function circleEdgeAtY(
   return side === "left" ? cx - dx : cx + dx;
 }
 
+// The axis directions strictly inside the arc from `fromAngle` to `toAngle`,
+// in the order the arc meets them.
+function axisAnglesWithin(fromAngle: number, toAngle: number): number[] {
+  const lo = Math.min(fromAngle, toAngle);
+  const hi = Math.max(fromAngle, toAngle);
+  const angles: number[] = [];
+  for (let k = Math.ceil(lo / QUARTER_TURN); k * QUARTER_TURN < hi; k++) {
+    const angle = k * QUARTER_TURN;
+    if (angle - lo > ARC_SPLIT_EPSILON && hi - angle > ARC_SPLIT_EPSILON) {
+      angles.push(angle);
+    }
+  }
+  return toAngle > fromAngle ? angles : angles.reverse();
+}
+
 // Appends bezier segments approximating the arc from `fromAngle` to `toAngle`
 // at radius r. Assumes the current point is already on the arc at `fromAngle`.
 function appendArc(
@@ -391,9 +413,23 @@ function appendArc(
   fromAngle: number,
   toAngle: number,
 ): void {
-  const total = toAngle - fromAngle;
-  if (r <= 0 || total === 0) return;
+  if (r <= 0 || toAngle === fromAngle) return;
+  let angle = fromAngle;
+  for (const end of [...axisAnglesWithin(fromAngle, toAngle), toAngle]) {
+    appendArcSpan(segments, cx, cy, r, angle, end);
+    angle = end;
+  }
+}
 
+function appendArcSpan(
+  segments: PathSegment[],
+  cx: number,
+  cy: number,
+  r: number,
+  fromAngle: number,
+  toAngle: number,
+): void {
+  const total = toAngle - fromAngle;
   const steps = Math.max(1, Math.ceil(Math.abs(total) / MAX_ARC_SEGMENT));
   const step = total / steps;
   const k = (4 / 3) * Math.tan(step / 4);

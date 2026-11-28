@@ -7,7 +7,7 @@ import {
   ALL_LONG_TABLE_AGGREGATES,
   VALUE_COLUMN_AGGREGATES,
   z,
-  zJsonArrayItem,
+  zJsonArrayRow,
   zPeriodType,
 } from "./deps.ts";
 import type {
@@ -197,7 +197,7 @@ const _zLongTableQueryConforms: ConformsExactly<
   LongTableQuery
 > = true;
 
-export const zLongTableRow: z.ZodType<LongTableRow> = zJsonArrayItem;
+export const zLongTableRow: z.ZodType<LongTableRow> = zJsonArrayRow;
 
 // What the reads return, for an app that sends them on as an op's output.
 // Strict too: an output schema is closed in JSON Schema, so a parse that

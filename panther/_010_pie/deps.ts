@@ -4,24 +4,22 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 export { buildAutoFormatter, createArray } from "../_000_utils/mod.ts";
+export type { JsonArray } from "../_000_utils/mod.ts";
 export { Coordinates, RectCoordsDims } from "../_001_geometry/mod.ts";
 export {
   buildItem,
   compareBlankLast,
-  computeBoundsForPath,
   getDimensionMembers,
   isBlankMember,
   itemCoordinate,
-  pathSegmentPoints,
-  textBoxInAlignRcd,
+  withPaintedBounds,
+  withPaintedHitBounds,
   Z_INDEX,
 } from "../_001_render_system/mod.ts";
 export type {
   DataDimension,
-  Decoration,
   DimensionMember,
   FigureLabelPrimitive,
-  Hittable,
   ItemCoordinate,
   MeasuredText,
   MemberSortConfig,
@@ -46,9 +44,10 @@ export {
   buildDataDimension,
   buildDataLabelTextStyle,
   calculateMinLabelSubChartExtent,
+  calculateSubChartOuterInsets,
   circleTrack,
   computeNRows,
-  createEmptyValuesArray,
+  createEmptyChartValues,
   estimateMinSurroundsWidth,
   estimateTierHeaderAndLabelGapWidth,
   fillValues,
@@ -83,12 +82,12 @@ export {
 export type {
   ChartComponentSizes,
   ChartProbeSizing,
+  ChartValues,
   ContentScaleResult,
   DataConfigIssue,
   DataDimensions,
   DirectionalExtents,
   FigureInputsBase,
-  JsonArray,
   LabelCandidate,
   LabelGeometry,
   LabelMode,

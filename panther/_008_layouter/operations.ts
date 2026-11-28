@@ -3,7 +3,6 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import { _GLOBAL_LAYOUT_COLUMNS } from "./deps.ts";
 import { createColsNode, createRowsNode } from "./id.ts";
 import { findById, findNodeInDraft, findParentInDraft } from "./lookup.ts";
 import {
@@ -11,11 +10,12 @@ import {
   normalizeLayout,
   rescaleSpans,
 } from "./_internal/normalize.ts";
-import type {
-  ContainerStyleOptions,
-  IdGenerator,
-  LayoutNode,
-  LayoutNodeId,
+import {
+  _GLOBAL_LAYOUT_COLUMNS,
+  type ContainerStyleOptions,
+  type IdGenerator,
+  type LayoutNode,
+  type LayoutNodeId,
 } from "./types.ts";
 import { updateLayout } from "./update.ts";
 

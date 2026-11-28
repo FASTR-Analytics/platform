@@ -9,6 +9,8 @@ import {
   getColor,
   isShapePrimitive,
   RectCoordsDims,
+  textExtent,
+  withPaintedBounds,
   Z_INDEX,
 } from "./deps.ts";
 import type {
@@ -16,10 +18,12 @@ import type {
   AlignV,
   Arrowhead,
   ColorKeyOrString,
+  FigureOverflowCause,
   MeasuredText,
   MergedSceneStyle,
   Primitive,
   Pt,
+  Rect,
   RenderContext,
   ShapePathPrimitive,
   ShapeRectPrimitive,
@@ -47,6 +51,7 @@ import {
   roundedRectSegments,
   scalePt,
   scaleRect,
+  unionRects,
 } from "./_internal/geometry.ts";
 import {
   boxGeometry,
@@ -57,18 +62,30 @@ import {
   TEXT_WIDTH_EPS,
 } from "./_internal/box_layout.ts";
 
+// A scene's shapes, and the overflow causes its custom elements' draws return,
+// keyed under their elements as their primitives are.
+export type LoweredScene = {
+  primitives: Primitive[];
+  overflowCauses: FigureOverflowCause[];
+};
+
 // Maps every element into the body rect (x' = origin.x + x × sf, sizes ×
-// sf, text re-measured at sf) and emits shapes sub-keyed under the element,
-// back to front, each carrying the element's z.
+// sf, text re-measured at sf), `origin` being where the scene's origin lands,
+// and emits shapes sub-keyed under the element, back to front, each carrying
+// the element's z. Every shape is drawn whole.
 export function lowerScene(
   rc: RenderContext,
   scene: Scene,
   sf: number,
   origin: Pt,
   style: MergedSceneStyle,
-): Primitive[] {
+): LoweredScene {
   const ctx: LowerContext = { rc, sf, origin, style };
-  return scene.elements.flatMap((element) => lowerElement(ctx, element));
+  const lowered = scene.elements.map((element) => lowerElement(ctx, element));
+  return {
+    primitives: lowered.flatMap((l) => l.primitives),
+    overflowCauses: lowered.flatMap((l) => l.overflowCauses),
+  };
 }
 
 type LowerContext = {
@@ -81,36 +98,43 @@ type LowerContext = {
 // An element's opacity lands on every primitive it lowers to, with the
 // element's key as the group, so the renderer composites them as one layer; a
 // custom draw's and a badge's own opacities multiply into it. At opacity 0 it
-// lowers to nothing, so it is neither painted nor hit, and its rect still holds
-// its place in the frame.
-function lowerElement(ctx: LowerContext, element: SceneElement): Primitive[] {
+// lowers to nothing, so it is neither painted nor hit nor overflows, and its
+// rect still holds its place in the frame.
+function lowerElement(ctx: LowerContext, element: SceneElement): LoweredScene {
   const alpha = element.opacity;
   if (alpha === 0) {
-    return [];
+    return { primitives: [], overflowCauses: [] };
   }
   const out = lowerKind(ctx, element);
   if (alpha === undefined) {
     return out;
   }
-  return out.map((p) => ({
-    ...p,
-    group: element.key,
-    opacity: alpha * (p.opacity ?? 1),
-  }));
+  return {
+    primitives: out.primitives.map((p) => ({
+      ...p,
+      group: element.key,
+      opacity: alpha * (p.opacity ?? 1),
+    })),
+    overflowCauses: out.overflowCauses,
+  };
 }
 
-function lowerKind(ctx: LowerContext, element: SceneElement): Primitive[] {
+function lowerKind(ctx: LowerContext, element: SceneElement): LoweredScene {
+  const shapes = (primitives: Primitive[]): LoweredScene => ({
+    primitives,
+    overflowCauses: [],
+  });
   switch (element.kind) {
     case "box":
-      return lowerBox(ctx, element);
+      return shapes(lowerBox(ctx, element));
     case "custom":
       return lowerCustom(ctx, element);
     case "connector":
-      return lowerConnector(ctx, element);
+      return shapes(lowerConnector(ctx, element));
     case "region":
-      return lowerRegion(ctx, element);
+      return shapes(lowerRegion(ctx, element));
     case "text":
-      return lowerText(ctx, element);
+      return shapes(lowerText(ctx, element));
   }
 }
 
@@ -256,11 +280,9 @@ function lowerConnector(ctx: LowerContext, el: ConnectorElement): Primitive[] {
   if (withStart) {
     arrowheads.start = arrowheadAt(pts, headSize, "start");
   }
-  const headPad = withEnd || withStart ? headSize / 2 : 0;
-  const path: ShapePathPrimitive = {
+  const path: ShapePathPrimitive = withPaintedBounds({
     type: "shape-path",
     key: `${el.key}/path`,
-    bounds: boundsOfPoints(pts, width / 2 + headPad),
     zIndex: z,
     meta: { element: el.key },
     pathSegments: openPathSegments({
@@ -275,23 +297,16 @@ function lowerConnector(ctx: LowerContext, el: ConnectorElement): Primitive[] {
       },
     },
     arrowheads: withEnd || withStart ? arrowheads : undefined,
-  };
+  });
   if (el.label === undefined) {
     return [path];
   }
-  const at = pointAlong(scaled, el.label.t);
-  const mText = rc.mText(
-    el.label.text,
-    getAdjustedText(style.text.connectorLabel, el.label.style),
-    Number.POSITIVE_INFINITY,
+  const { mText, at, halo } = connectorLabelPlacement(
+    rc,
+    style,
+    scaled,
+    el.label,
   );
-  const pad = style.connectors.labelPadding;
-  const halo = new RectCoordsDims({
-    x: at.x - mText.dims.w() / 2 - pad.pl(),
-    y: at.y - mText.dims.h() / 2 - pad.pt(),
-    w: mText.dims.w() + pad.totalPx(),
-    h: mText.dims.h() + pad.totalPy(),
-  });
   return [
     path,
     chromePrimitive(el.key, `${el.key}/label/rect`, z, halo, {
@@ -307,6 +322,30 @@ function lowerConnector(ctx: LowerContext, el: ConnectorElement): Primitive[] {
       alignV: "middle",
     }),
   ];
+}
+
+// A connector's label is centred at `t` along its path, on a halo of the
+// connector label padding.
+function connectorLabelPlacement(
+  rc: RenderContext,
+  style: MergedSceneStyle,
+  points: Pt[],
+  label: NonNullable<ConnectorElement["label"]>,
+): { mText: MeasuredText; at: Pt; halo: RectCoordsDims } {
+  const at = pointAlong(points, label.t);
+  const mText = rc.mText(
+    label.text,
+    getAdjustedText(style.text.connectorLabel, label.style),
+    Number.POSITIVE_INFINITY,
+  );
+  const pad = style.connectors.labelPadding;
+  const halo = new RectCoordsDims({
+    x: at.x - mText.dims.w() / 2 - pad.pl(),
+    y: at.y - mText.dims.h() / 2 - pad.pt(),
+    w: mText.dims.w() + pad.totalPx(),
+    h: mText.dims.h() + pad.totalPy(),
+  });
+  return { mText, at, halo };
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -344,15 +383,12 @@ function lowerRegion(ctx: LowerContext, el: RegionElement): Primitive[] {
   };
 
   if (el.shape === "bracket") {
-    const depth = el.style.depth === undefined
-      ? style.regions.bracket.depth
-      : el.style.depth * sf;
+    const depth = bracketDepth(el, style, sf);
     const side = el.side ?? "right";
-    const pts = bracketPoints(outer, side, depth);
-    out.push({
+    const pts = bracketPoints(outer, side, depth, border / 2);
+    out.push(withPaintedBounds({
       type: "shape-path",
       key: `${el.key}/bracket`,
-      bounds: boundsOfPoints(pts, border / 2),
       zIndex: z,
       meta: { element: el.key },
       pathSegments: openPathSegments({ points: pts, corners: [0, 0] }),
@@ -363,48 +399,17 @@ function lowerRegion(ctx: LowerContext, el: RegionElement): Primitive[] {
           lineDash: el.style.dashed === true ? "dashed" : "solid",
         },
       },
-    });
+    }));
     if (el.label !== undefined) {
-      const mText = rc.mText(
-        el.label.text,
-        labelStyle,
-        labelBudget(outer, side),
+      const placed = bracketLabelPlacement(
+        rc,
+        style,
+        outer,
+        side,
+        depth,
+        el.label,
       );
-      const off = depth + inset;
-      switch (side) {
-        case "right":
-          label(
-            mText,
-            outer.rightCenterCoords().getOffsetted({ right: off }),
-            "left",
-            "middle",
-          );
-          break;
-        case "left":
-          label(
-            mText,
-            outer.leftCenterCoords().getOffsetted({ left: off }),
-            "right",
-            "middle",
-          );
-          break;
-        case "bottom":
-          label(
-            mText,
-            outer.bottomCenterCoords().getOffsetted({ bottom: off }),
-            "center",
-            "top",
-          );
-          break;
-        case "top":
-          label(
-            mText,
-            outer.topCenterCoords().getOffsetted({ top: off }),
-            "center",
-            "bottom",
-          );
-          break;
-      }
+      label(placed.mText, placed.position, placed.alignH, placed.alignV);
     }
     return out;
   }
@@ -417,10 +422,9 @@ function lowerRegion(ctx: LowerContext, el: RegionElement): Primitive[] {
         ring.points.map((p) => scalePt(p, sf, ctx.origin)),
         border / 2,
       );
-      out.push({
+      out.push(withPaintedBounds({
         type: "shape-path",
         key: `${el.key}/ring:${i}`,
-        bounds: boundsOfPoints(pts, border / 2),
         zIndex: z,
         meta: { element: el.key },
         pathSegments: closedRingSegments({
@@ -428,10 +432,12 @@ function lowerRegion(ctx: LowerContext, el: RegionElement): Primitive[] {
           corners: ring.corners.map((r) => r * sf),
         }),
         pathStyle: pathStyleOf(chrome),
-      });
+      }));
     });
   } else {
-    out.push(chromePrimitive(el.key, `${el.key}/rect`, z, outer, chrome));
+    out.push(
+      chromePrimitive(el.key, `${el.key}/rect`, z, outer, chrome),
+    );
   }
 
   if (el.label === undefined) {
@@ -487,38 +493,183 @@ function lowerRegion(ctx: LowerContext, el: RegionElement): Primitive[] {
   return out;
 }
 
-function bracketPoints(r: RectCoordsDims, side: Side, depth: number): Pt[] {
+function bracketDepth(
+  el: RegionElement,
+  style: MergedSceneStyle,
+  sf: number,
+): number {
+  return el.style.depth === undefined
+    ? style.regions.bracket.depth
+    : el.style.depth * sf;
+}
+
+// The bracket's three sides, inset by half its stroke from the rect it spans
+// with its depth, so that rect is what it paints, as a box's chrome is inset.
+function bracketPoints(
+  r: RectCoordsDims,
+  side: Side,
+  depth: number,
+  inset: number,
+): Pt[] {
   const x1 = r.x();
   const y1 = r.y();
   const x2 = r.rightX();
   const y2 = r.bottomY();
   switch (side) {
-    case "right":
-      return [{ x: x2, y: y1 }, { x: x2 + depth, y: y1 }, {
-        x: x2 + depth,
-        y: y2,
-      }, { x: x2, y: y2 }];
-    case "left":
-      return [{ x: x1, y: y1 }, { x: x1 - depth, y: y1 }, {
-        x: x1 - depth,
-        y: y2,
-      }, { x: x1, y: y2 }];
-    case "bottom":
-      return [{ x: x1, y: y2 }, { x: x1, y: y2 + depth }, {
-        x: x2,
-        y: y2 + depth,
-      }, { x: x2, y: y2 }];
-    case "top":
-      return [{ x: x1, y: y1 }, { x: x1, y: y1 - depth }, {
-        x: x2,
-        y: y1 - depth,
-      }, { x: x2, y: y1 }];
+    case "right": {
+      const x = x2 + depth - inset;
+      return [{ x: x2, y: y1 + inset }, { x, y: y1 + inset }, {
+        x,
+        y: y2 - inset,
+      }, { x: x2, y: y2 - inset }];
+    }
+    case "left": {
+      const x = x1 - depth + inset;
+      return [{ x: x1, y: y1 + inset }, { x, y: y1 + inset }, {
+        x,
+        y: y2 - inset,
+      }, { x: x1, y: y2 - inset }];
+    }
+    case "bottom": {
+      const y = y2 + depth - inset;
+      return [{ x: x1 + inset, y: y2 }, { x: x1 + inset, y }, {
+        x: x2 - inset,
+        y,
+      }, { x: x2 - inset, y: y2 }];
+    }
+    case "top": {
+      const y = y1 - depth + inset;
+      return [{ x: x1 + inset, y: y1 }, { x: x1 + inset, y }, {
+        x: x2 - inset,
+        y,
+      }, { x: x2 - inset, y: y1 }];
+    }
   }
 }
 
-// A bracket's label wraps at the rect's extent along the bracket.
-function labelBudget(r: RectCoordsDims, side: Side): number {
-  return side === "left" || side === "right" ? r.h() : r.w();
+// A bracket's label stands past its depth by the label inset, on its side,
+// wrapped at the rect's extent along the bracket.
+function bracketLabelPlacement(
+  rc: RenderContext,
+  style: MergedSceneStyle,
+  r: RectCoordsDims,
+  side: Side,
+  depth: number,
+  label: NonNullable<RegionElement["label"]>,
+): {
+  mText: MeasuredText;
+  position: Coordinates;
+  alignH: AlignH;
+  alignV: AlignV;
+} {
+  const mText = rc.mText(
+    label.text,
+    getAdjustedText(style.text.regionLabel, label.style),
+    side === "left" || side === "right" ? r.h() : r.w(),
+  );
+  const off = depth + style.regions.labelInset;
+  switch (side) {
+    case "right":
+      return {
+        mText,
+        position: r.rightCenterCoords().getOffsetted({ right: off }),
+        alignH: "left",
+        alignV: "middle",
+      };
+    case "left":
+      return {
+        mText,
+        position: r.leftCenterCoords().getOffsetted({ left: off }),
+        alignH: "right",
+        alignV: "middle",
+      };
+    case "bottom":
+      return {
+        mText,
+        position: r.bottomCenterCoords().getOffsetted({ bottom: off }),
+        alignH: "center",
+        alignV: "top",
+      };
+    case "top":
+      return {
+        mText,
+        position: r.topCenterCoords().getOffsetted({ top: off }),
+        alignH: "center",
+        alignV: "bottom",
+      };
+  }
+}
+
+// The rect an element paints at scale 1, where lowering paints it: a box's,
+// a custom element's, a text's and a panel's, band's or ring's rect; a
+// connector's points padded by half its stroke and half its head, with its
+// label's halo; a bracket's rect with its depth on its side, and its label.
+export function elementExtent(
+  rc: RenderContext,
+  style: MergedSceneStyle,
+  element: SceneElement,
+): Rect {
+  switch (element.kind) {
+    case "box":
+    case "custom":
+    case "text":
+      return element.rect;
+    case "connector": {
+      const s = element.style;
+      const path = boundsOfPoints(
+        element.path.points,
+        s.strokeWidth / 2 + (element.heads === "none" ? 0 : s.headSize / 2),
+      );
+      return element.label === undefined ? path.asObject() : unionRects([
+        path.asObject(),
+        connectorLabelPlacement(rc, style, element.path.points, element.label)
+          .halo.asObject(),
+      ]);
+    }
+    case "region": {
+      if (element.shape !== "bracket") {
+        return element.rect;
+      }
+      const depth = bracketDepth(element, style, 1);
+      const side = element.side ?? "right";
+      const spanned = bracketSpan(element.rect, side, depth);
+      if (element.label === undefined) {
+        return spanned;
+      }
+      const placed = bracketLabelPlacement(
+        rc,
+        style,
+        new RectCoordsDims(element.rect),
+        side,
+        depth,
+        element.label,
+      );
+      const label = textExtent(
+        placed.mText,
+        placed.position,
+        placed.alignH,
+        placed.alignV,
+      );
+      return label === undefined
+        ? spanned
+        : unionRects([spanned, label.asObject()]);
+    }
+  }
+}
+
+// The rect a bracket spans: the rect it groups, grown by its depth on its
+// side.
+function bracketSpan(r: Rect, side: Side, depth: number): Rect {
+  switch (side) {
+    case "right":
+      return { ...r, w: r.w + depth };
+    case "left":
+      return { ...r, x: r.x - depth, w: r.w + depth };
+    case "bottom":
+      return { ...r, h: r.h + depth };
+    case "top":
+      return { ...r, y: r.y - depth, h: r.h + depth };
+  }
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -546,19 +697,28 @@ function lowerText(ctx: LowerContext, el: TextElement): Primitive[] {
 
 // The draw's primitives all take the element's z, in the draw's own z order,
 // so the element paints as a unit: an embedded chart's grid (z 100) would
-// otherwise sort under a region (z 470) and vanish.
-function lowerCustom(ctx: LowerContext, el: CustomElement): Primitive[] {
+// otherwise sort under a region (z 470) and vanish. Its primitives and the
+// causes it returns are keyed under the element alike.
+function lowerCustom(ctx: LowerContext, el: CustomElement): LoweredScene {
   const z = el.z ?? Z_INDEX.SCENE_ELEMENT;
   const rect = scaleRect(el.rect, ctx.sf, ctx.origin);
-  const drawn = el.draw(ctx.rc, rect, ctx.sf).slice().sort((a, b) =>
-    (a.zIndex ?? 0) - (b.zIndex ?? 0)
-  );
-  return drawn.map((p) => {
-    const rekeyed = { ...p, key: `${el.key}/${p.key}`, zIndex: z };
-    return isShapePrimitive(rekeyed)
-      ? { ...rekeyed, meta: { element: el.key } }
-      : rekeyed;
-  });
+  const drawn = el.draw(ctx.rc, rect, ctx.sf);
+  const nested = (key: string) => `${el.key}/${key}`;
+  return {
+    primitives: drawn.primitives
+      .slice()
+      .sort((a, b) => (a.zIndex ?? 0) - (b.zIndex ?? 0))
+      .map((p) => {
+        const rekeyed = { ...p, key: nested(p.key), zIndex: z };
+        return isShapePrimitive(rekeyed)
+          ? { ...rekeyed, meta: { element: el.key } }
+          : rekeyed;
+      }),
+    overflowCauses: drawn.overflowCauses.map((cause) => ({
+      ...cause,
+      primitive: { ...cause.primitive, key: nested(cause.primitive.key) },
+    })),
+  };
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -585,20 +745,18 @@ function chromePrimitive(
 ): ShapeRectPrimitive | ShapePathPrimitive {
   const drawn = insetRect(outer, chrome.strokeWidth / 2);
   if (chrome.dashed) {
-    return {
+    return withPaintedBounds({
       type: "shape-path",
       key,
-      bounds: outer,
       zIndex: z,
       meta: { element },
       pathSegments: roundedRectSegments(drawn, chrome.rectRadius),
       pathStyle: pathStyleOf(chrome),
-    };
+    });
   }
-  return {
+  return withPaintedBounds({
     type: "shape-rect",
     key,
-    bounds: outer,
     zIndex: z,
     meta: { element },
     rcd: drawn,
@@ -608,7 +766,7 @@ function chromePrimitive(
       strokeWidth: chrome.strokeWidth,
       rectRadius: chrome.rectRadius,
     },
-  };
+  });
 }
 
 function pathStyleOf(chrome: Chrome): ShapePathPrimitive["pathStyle"] {
@@ -634,37 +792,12 @@ function textPrimitive(
     & ({ position: Coordinates } | { alignRcd: RectCoordsDims })
     & { alignH: AlignH; alignV: AlignV },
 ): ShapeTextPrimitive {
-  return {
+  return withPaintedBounds({
     type: "shape-text",
     key,
-    bounds: textBounds(mText, placement),
     zIndex: z,
     meta: { element },
     mText,
     ...placement,
-  };
-}
-
-function textBounds(
-  mText: MeasuredText,
-  placement:
-    & ({ position: Coordinates } | { alignRcd: RectCoordsDims })
-    & { alignH: AlignH; alignV: AlignV },
-): RectCoordsDims {
-  if ("alignRcd" in placement) {
-    return placement.alignRcd;
-  }
-  const w = mText.dims.w();
-  const h = mText.dims.h();
-  const x = placement.alignH === "left"
-    ? placement.position.x()
-    : placement.alignH === "right"
-    ? placement.position.x() - w
-    : placement.position.x() - w / 2;
-  const y = placement.alignV === "top"
-    ? placement.position.y()
-    : placement.alignV === "bottom"
-    ? placement.position.y() - h
-    : placement.position.y() - h / 2;
-  return new RectCoordsDims({ x, y, w, h });
+  });
 }

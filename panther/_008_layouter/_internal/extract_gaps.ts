@@ -62,17 +62,17 @@ function extractGapsRecursive<U>(
       // Add row gap after each child except the last
       if (i < children.length - 1) {
         const nextChild = children[i + 1];
-        const gapTop = child.rpd.y() + child.rpd.h() - overlap;
-        const gapBottom = nextChild.rpd.y() + overlap;
+        const gapTop = child.rcd.y() + child.rcd.h() - overlap;
+        const gapBottom = nextChild.rcd.y() + overlap;
         const gapHeight = gapBottom - gapTop;
 
         gaps.push({
           type: "row-gap",
           afterRowIndex: i,
           rcd: new RectCoordsDims({
-            x: child.rpd.x(),
+            x: child.rcd.x(),
             y: gapTop,
-            w: child.rpd.w(),
+            w: child.rcd.w(),
             h: gapHeight,
           }),
         });
@@ -101,8 +101,8 @@ function extractGapsRecursive<U>(
       if (i < children.length - 1) {
         const nextChild = children[i + 1];
 
-        const gapLeft = child.rpd.x() + child.rpd.w() - overlap;
-        const gapRight = nextChild.rpd.x() + overlap;
+        const gapLeft = child.rcd.x() + child.rcd.w() - overlap;
+        const gapRight = nextChild.rcd.x() + overlap;
         const gapWidth = gapRight - gapLeft;
 
         // Column gap (hit zone for adding columns)
@@ -112,9 +112,9 @@ function extractGapsRecursive<U>(
           afterColIndex: i,
           rcd: new RectCoordsDims({
             x: gapLeft,
-            y: child.rpd.y(),
+            y: child.rcd.y(),
             w: gapWidth,
-            h: child.rpd.h(),
+            h: child.rcd.h(),
           }),
         });
 
@@ -129,8 +129,8 @@ function extractGapsRecursive<U>(
           afterColIndex: i,
           line: {
             x: dividerX,
-            y1: node.rpd.y(),
-            y2: node.rpd.y() + node.rpd.h(),
+            y1: node.rcd.y(),
+            y2: node.rcd.y() + node.rcd.h(),
           },
           snapPositions: globalSnapPositions,
           leftStartColumn: child.absoluteStartColumn,

@@ -57,9 +57,12 @@ export type LabelCandidate = {
 // The only per-figure geometry the shared driver needs. Map ray-casts against
 // real coastline; pie solves the circle analytically.
 export type LabelGeometry = {
-  // The rect the label solver confines labels to, and the primitive bounds for
-  // every label it emits — a slot for pie, a sub-chart for map.
+  // The rect the label solver confines inside labels to: a slot for pie, a
+  // sub-chart for map.
   hostRcd: RectCoordsDims;
+  // The plot area of a figure whose labels are marks, which every label it
+  // emits is drawn within: a map's; a pie's labels are not marks.
+  plotAreaRcd?: RectCoordsDims;
   // Left/right split for outside labels.
   centerX: number;
   // Vertical extent outside labels stack within.

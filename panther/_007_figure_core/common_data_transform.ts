@@ -3,7 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-// Transforms raw JSON data into multi-dimensional value arrays for chart rendering
+// Transforms raw JSON data into a chart's values for rendering
 import { referenceLinesOn } from "./_axes/axis_configs.ts";
 import {
   assert,
@@ -16,6 +16,8 @@ import {
   getDimensionMembers,
   getValidNumberOrUndefined,
   isBlankValue,
+  type JsonArray,
+  type JsonArrayRow,
   type MemberSortConfig,
   sortDimensionMembers,
   sum,
@@ -28,8 +30,6 @@ import {
 import type {
   ChartValueAxisLimits,
   ChartValueAxisPaneLimits,
-  JsonArray,
-  JsonArrayItem,
   ReferenceLine,
   ReferenceLineDataConfig,
   SecondValueAxisDataConfig,
@@ -76,7 +76,7 @@ export function buildDataDimension(
   };
 }
 
-export function getDimensionId(row: JsonArrayItem, prop: string): string {
+export function getDimensionId(row: JsonArrayRow, prop: string): string {
   const value = row[prop];
   return isBlankValue(value) ? BLANK_SENTINEL : String(value);
 }
@@ -88,7 +88,7 @@ function collectDimensionIds(jsonArray: JsonArray, prop: string): string[] {
 export function getMemberIndex(
   dimension: DataDimension | undefined,
   valueProp: string,
-  obj: JsonArrayItem,
+  obj: JsonArrayRow,
 ): number {
   if (!dimension) return 0;
   const id = dimension.name === "--v"
@@ -97,9 +97,9 @@ export function getMemberIndex(
   return dimension.members.findIndex((h) => h.id === id);
 }
 
-type ChartValueTensors = {
-  values: (number | undefined)[][][][][];
-  uncertaintyValues?: ChartUncertaintyTensors;
+type ChartValuesAndUncertainty = {
+  values: ChartValues;
+  uncertaintyValues?: ChartUncertaintyValues;
 };
 
 type ChartValueCounts = {
@@ -129,7 +129,7 @@ function getSeriesByValueAxis(
 // the second and the reference lines on it, and the second where its data
 // config names a series member.
 export function calculateChartValueAxes(
-  tensors: ChartValueTensors,
+  valuesAndUncertainty: ChartValuesAndUncertainty,
   counts: ChartValueCounts,
   stacked: boolean,
   dimensions: DataDimensions,
@@ -144,7 +144,7 @@ export function calculateChartValueAxes(
   const { first, second } = getSeriesByValueAxis(series, secondValueAxis);
   return {
     valueAxisLimits: calculateChartValueAxisLimits(
-      tensors,
+      valuesAndUncertainty,
       counts,
       stacked,
       first,
@@ -154,7 +154,7 @@ export function calculateChartValueAxes(
     secondValueAxis: series === undefined || second.length === 0 ? undefined : {
       seriesMemberIds: second.map((i_series) => series.members[i_series].id),
       valueAxisLimits: calculateChartValueAxisLimits(
-        tensors,
+        valuesAndUncertainty,
         counts,
         stacked,
         second,
@@ -186,7 +186,7 @@ export function trimSubChartTexts(
 // value index, and of the reference lines drawn there; 0 to 1 where they hold
 // none.
 export function calculateChartValueAxisLimits(
-  tensors: ChartValueTensors,
+  valuesAndUncertainty: ChartValuesAndUncertainty,
   counts: ChartValueCounts,
   stacked: boolean,
   seriesIndices: number[],
@@ -209,8 +209,11 @@ export function calculateChartValueAxisLimits(
     }),
   );
 
-  const boundTensors = tensors.uncertaintyValues
-    ? [tensors.uncertaintyValues.ub, tensors.uncertaintyValues.lb]
+  const boundArrays = valuesAndUncertainty.uncertaintyValues
+    ? [
+      valuesAndUncertainty.uncertaintyValues.ub,
+      valuesAndUncertainty.uncertaintyValues.lb,
+    ]
     : [];
   for (let i_pane = 0; i_pane < counts.nPanes; i_pane++) {
     for (let i_tier = 0; i_tier < counts.nTiers; i_tier++) {
@@ -220,7 +223,8 @@ export function calculateChartValueAxisLimits(
             updateLimits(paneLimits, i_pane, i_tier, i_lane, value);
           }
         };
-        const seriesValues = tensors.values[i_pane][i_tier][i_lane];
+        const seriesValues =
+          valuesAndUncertainty.values[i_pane][i_tier][i_lane];
         if (stacked) {
           for (let i_value = 0; i_value < counts.nValues; i_value++) {
             const stackValues = seriesIndices
@@ -241,9 +245,9 @@ export function calculateChartValueAxisLimits(
             seriesValues[i_series].forEach(update);
           }
         }
-        for (const tensor of boundTensors) {
+        for (const boundArray of boundArrays) {
           for (const i_series of seriesIndices) {
-            tensor[i_pane][i_tier][i_lane][i_series].forEach(update);
+            boundArray[i_pane][i_tier][i_lane][i_series].forEach(update);
           }
         }
         const members = getSubChartMembers(dimensions, {
@@ -340,25 +344,27 @@ export type ChartOVOrOHProportional = {
 // member with bounds but no point estimate must still render its bounds).
 // Indices come out in ascending global (storage) order; a value sort then
 // reorders the indicator masks via orderVisibleByPane / orderVisibleByPaneTierOrLane.
-type PaneTensor = (number | undefined)[][][][]; // [tier][lane][series][indicator]
-type ChartUncertaintyTensors = {
-  ub: (number | undefined)[][][][][];
-  lb: (number | undefined)[][][][][];
+type PaneValues = ChartValues[number]; // [tier][lane][series][value index]
+export type ChartUncertaintyValues = {
+  ub: ChartValues;
+  lb: ChartValues;
 };
 
 function deriveVisibleByPane(
-  values: (number | undefined)[][][][][],
-  uncertaintyValues: ChartUncertaintyTensors | undefined,
+  values: ChartValues,
+  uncertaintyValues: ChartUncertaintyValues | undefined,
   n: number,
-  memberHasDefined: (paneTensor: PaneTensor, i: number) => boolean,
+  memberHasDefined: (paneValues: PaneValues, i: number) => boolean,
 ): number[][] {
-  const tensors = uncertaintyValues
+  const valueAndBoundArrays = uncertaintyValues
     ? [values, uncertaintyValues.ub, uncertaintyValues.lb]
     : [values];
   return values.map((_, i_pane) => {
     const visible: number[] = [];
     for (let i = 0; i < n; i++) {
-      if (tensors.some((tensor) => memberHasDefined(tensor[i_pane], i))) {
+      if (
+        valueAndBoundArrays.some((array) => memberHasDefined(array[i_pane], i))
+      ) {
         visible.push(i);
       }
     }
@@ -367,16 +373,16 @@ function deriveVisibleByPane(
 }
 
 export function deriveVisibleIndicatorsByPane(
-  values: (number | undefined)[][][][][],
-  uncertaintyValues: ChartUncertaintyTensors | undefined,
+  values: ChartValues,
+  uncertaintyValues: ChartUncertaintyValues | undefined,
   nIndicators: number,
 ): number[][] {
   return deriveVisibleByPane(
     values,
     uncertaintyValues,
     nIndicators,
-    (paneTensor, i_indicator) =>
-      paneTensor.some((tier) =>
+    (paneValues, i_indicator) =>
+      paneValues.some((tier) =>
         tier.some((lane) =>
           lane.some((series) => series[i_indicator] !== undefined)
         )
@@ -394,30 +400,29 @@ export function deriveVisibleIndicatorsByPane(
 // geometry (never asserted against — it is legitimate data). Indices come out
 // in storage order; a value sort reorders them via orderVisibleByPaneTierOrLane.
 export function deriveVisibleIndicatorsByPaneTierOrLane(
-  values: (number | undefined)[][][][][],
-  uncertaintyValues: ChartUncertaintyTensors | undefined,
+  values: ChartValues,
+  uncertaintyValues: ChartUncertaintyValues | undefined,
   nIndicators: number,
   tierOrLaneDimension: "tier" | "lane",
 ): number[][][] {
-  const tensors = uncertaintyValues
+  const valueAndBoundArrays = uncertaintyValues
     ? [values, uncertaintyValues.ub, uncertaintyValues.lb]
     : [values];
-  return values.map((paneTensor, i_pane) => {
+  return values.map((paneValues, i_pane) => {
     const nTiersOrLanes = tierOrLaneDimension === "tier"
-      ? paneTensor.length
-      : (paneTensor[0]?.length ?? 0);
+      ? paneValues.length
+      : (paneValues[0]?.length ?? 0);
     const tiersOrLanes: number[][] = [];
     for (let i_tierOrLane = 0; i_tierOrLane < nTiersOrLanes; i_tierOrLane++) {
       const visible: number[] = [];
       for (let i = 0; i < nIndicators; i++) {
-        const hasDefined = tensors.some((tensor) => {
-          const pt = tensor[i_pane];
+        const hasDefined = valueAndBoundArrays.some((array) => {
           if (tierOrLaneDimension === "tier") {
-            return pt[i_tierOrLane].some((lane) =>
+            return array[i_pane][i_tierOrLane].some((lane) =>
               lane.some((series) => series[i] !== undefined)
             );
           }
-          return pt.some((tier) =>
+          return array[i_pane].some((tier) =>
             tier[i_tierOrLane].some((series) => series[i] !== undefined)
           );
         });
@@ -468,7 +473,7 @@ function sumDefined(
 // and the members keep sort.indicator order.
 export function orderVisibleByPane(
   visibleByPane: number[][],
-  values: (number | undefined)[][][][][],
+  values: ChartValues,
   seriesIndices: number[],
   indicators: DimensionMember[],
   tierOrLaneDimension: "tier" | "lane",
@@ -478,10 +483,10 @@ export function orderVisibleByPane(
     return visibleByPane;
   }
   return visibleByPane.map((visible, i_pane) => {
-    const paneTensor = values[i_pane];
+    const paneValues = values[i_pane];
     const tierOrLaneCells = tierOrLaneDimension === "lane"
-      ? paneTensor[0]
-      : paneTensor.map((tier) => tier[0]);
+      ? paneValues[0]
+      : paneValues.map((tier) => tier[0]);
     return orderByKey(
       visible,
       indicators,
@@ -497,7 +502,7 @@ export function orderVisibleByPane(
 
 export function orderVisibleByPaneTierOrLane(
   visibleByPaneTierOrLane: number[][][],
-  values: (number | undefined)[][][][][],
+  values: ChartValues,
   seriesIndices: number[],
   indicators: DimensionMember[],
   tierOrLaneDimension: "tier" | "lane",
@@ -522,32 +527,32 @@ export function orderVisibleByPaneTierOrLane(
 }
 
 export function deriveVisibleTiersByPane(
-  values: (number | undefined)[][][][][],
-  uncertaintyValues: ChartUncertaintyTensors | undefined,
+  values: ChartValues,
+  uncertaintyValues: ChartUncertaintyValues | undefined,
   nTiers: number,
 ): number[][] {
   return deriveVisibleByPane(
     values,
     uncertaintyValues,
     nTiers,
-    (paneTensor, i_tier) =>
-      paneTensor[i_tier].some((lane) =>
+    (paneValues, i_tier) =>
+      paneValues[i_tier].some((lane) =>
         lane.some((series) => series.some((v) => v !== undefined))
       ),
   );
 }
 
 export function deriveVisibleLanesByPane(
-  values: (number | undefined)[][][][][],
-  uncertaintyValues: ChartUncertaintyTensors | undefined,
+  values: ChartValues,
+  uncertaintyValues: ChartUncertaintyValues | undefined,
   nLanes: number,
 ): number[][] {
   return deriveVisibleByPane(
     values,
     uncertaintyValues,
     nLanes,
-    (paneTensor, i_lane) =>
-      paneTensor.some((tier) =>
+    (paneValues, i_lane) =>
+      paneValues.some((tier) =>
         tier[i_lane].some((series) => series.some((v) => v !== undefined))
       ),
   );
@@ -560,13 +565,15 @@ export type DataDimensions = {
   pane: DataDimension | undefined;
 };
 
-export function createEmptyValuesArray(
+export type ChartValues = (number | undefined)[][][][][]; // [pane][tier][lane][series][value index]
+
+export function createEmptyChartValues(
   nPanes: number,
   nTiers: number,
   nLanes: number,
   nSerieses: number,
   nValues: number,
-): (number | undefined)[][][][][] {
+): ChartValues {
   return createArray(
     nPanes,
     () =>
@@ -584,12 +591,12 @@ export function createEmptyValuesArray(
 // its value column's member. Each place takes one row's cell: the data
 // config's check refuses two rows for one value before any fill.
 export function fillValues(
-  values: (number | undefined)[][][][][],
+  values: ChartValues,
   jsonArray: JsonArray,
   valueProps: string[],
   columns: string[],
   dimensions: DataDimensions,
-  getLastDimensionIndex: (obj: JsonArrayItem, valueProp: string) => number,
+  getLastDimensionIndex: (obj: JsonArrayRow, valueProp: string) => number,
 ): void {
   for (const obj of jsonArray) {
     for (const [i, valueProp] of valueProps.entries()) {

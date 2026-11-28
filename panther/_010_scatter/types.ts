@@ -5,6 +5,7 @@
 
 import type {
   ChartValueAxisLimits,
+  ChartValues,
   DataDimension,
   FigureInputsBase,
   JsonArray,
@@ -65,8 +66,8 @@ export type ScatterJsonDataConfig = {
 
 export type ScatterDataTransformed = {
   isTransformed: true;
-  // One dimension per prop given; with no prop there is none, and the
-  // tensors are one member long there.
+  // One dimension per prop given; with no prop there is none, and the x and
+  // y values are one member long there.
   indicator?: DataDimension;
   series?: DataDimension;
   lane?: DataDimension;
@@ -74,8 +75,8 @@ export type ScatterDataTransformed = {
   pane?: DataDimension;
   // [pane][tier][lane][series][indicator]; a point is drawn where both of its
   // cells are defined.
-  xValues: (number | undefined)[][][][][];
-  yValues: (number | undefined)[][][][][];
+  xValues: ChartValues;
+  yValues: ChartValues;
   xValueAxisLimits: ChartValueAxisLimits;
   yValueAxisLimits: ChartValueAxisLimits;
   xValueAxisLabel?: string;

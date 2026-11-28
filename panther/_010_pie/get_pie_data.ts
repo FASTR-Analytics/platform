@@ -6,9 +6,10 @@
 import {
   assertNoDataConfigIssues,
   buildDataDimension,
+  type ChartValues,
   compareBlankLast,
   createArray,
-  createEmptyValuesArray,
+  createEmptyChartValues,
   type DataDimension,
   type DataDimensions,
   fillValues,
@@ -73,7 +74,7 @@ function transformPieData(d: PieDataJson): PieDataTransformed {
   const tier = buildDimension(tierProp, sort?.tier);
   const pane = buildDimension(paneProp, sort?.pane);
 
-  const values = createEmptyValuesArray(
+  const values = createEmptyChartValues(
     getDimensionMembers(pane).length,
     getDimensionMembers(tier).length,
     getDimensionMembers(lane).length,
@@ -132,10 +133,10 @@ const OTHER_SERIES_ID = "--other";
 // locally small slice whose global share clears the threshold, and that is the
 // correct trade.
 function applyGroupSmallSlices(
-  values: (number | undefined)[][][][][],
+  values: ChartValues,
   series: DataDimension,
   config: { threshold: number; label?: string },
-): { values: (number | undefined)[][][][][]; series: DataDimension } {
+): { values: ChartValues; series: DataDimension } {
   const sums = sumSeriesGlobally(values, series.members.length);
   const globalSum = sums.reduce((a, b) => a + b, 0);
   if (globalSum <= 0) {
@@ -196,10 +197,10 @@ function applyGroupSmallSlices(
 }
 
 function reorderSeriesByGlobalSum(
-  values: (number | undefined)[][][][][],
+  values: ChartValues,
   series: DataDimension,
   direction: "ascending" | "descending",
-): { values: (number | undefined)[][][][][]; series: DataDimension } {
+): { values: ChartValues; series: DataDimension } {
   const sums = sumSeriesGlobally(values, series.members.length);
 
   const order = series.members
@@ -221,7 +222,7 @@ function reorderSeriesByGlobalSum(
 }
 
 function sumSeriesGlobally(
-  values: (number | undefined)[][][][][],
+  values: ChartValues,
   nSerieses: number,
 ): number[] {
   return createArray(nSerieses, (i_series) => {

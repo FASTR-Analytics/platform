@@ -3,11 +3,11 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-export { _GLOBAL_LAYOUT_COLUMNS } from "../_000_consts/mod.ts";
 export { clamp, PANTHER_DEBUG, sum } from "../_000_utils/mod.ts";
 export { getColor } from "../_001_color/mod.ts";
 export type { ColorKeyOrString } from "../_001_color/mod.ts";
 export {
+  isOverflow,
   overlayPadding,
   Padding,
   RectCoordsDims,

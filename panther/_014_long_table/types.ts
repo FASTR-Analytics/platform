@@ -6,7 +6,7 @@
 import type {
   FiscalYearRule,
   FullPeriodUnit,
-  JsonArrayItem,
+  JsonArrayRow,
   PeriodBounds,
   PeriodType,
   PeriodUnit,
@@ -106,7 +106,7 @@ export type LongTableQuery = {
   limit?: number;
 };
 
-export type LongTableRow = JsonArrayItem;
+export type LongTableRow = JsonArrayRow;
 
 export type DerivedDimension =
   & { name: string }

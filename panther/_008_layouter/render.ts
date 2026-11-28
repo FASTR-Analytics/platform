@@ -17,7 +17,7 @@ export function renderContainerStyle(
   const hasBorder = rs.borderColor !== "none" && rs.borderWidth > 0;
 
   if (hasBackground || hasBorder) {
-    rc.rRect(node.styleRpd, {
+    rc.rRect(node.styleRcd, {
       fillColor: hasBackground ? rs.backgroundColor : "transparent",
       strokeColor: hasBorder ? rs.borderColor : undefined,
       strokeWidth: hasBorder ? rs.borderWidth : undefined,
@@ -36,8 +36,8 @@ export function renderContainerStyle(
   //     letterSpacing: "0px",
   //   };
   //   const mQuote = rc.mText("\u201C", ti, 9999);
-  //   const decoX = node.contentRpd.x();
-  //   const decoY = node.rpd.y() + rs.borderWidth + d.topMargin;
+  //   const decoX = node.contentRcd.x();
+  //   const decoY = node.rcd.y() + rs.borderWidth + d.topMargin;
   //   rc.rText(mQuote, { x: decoX, y: decoY }, "left", "top");
   // }
 }

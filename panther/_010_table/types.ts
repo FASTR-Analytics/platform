@@ -204,6 +204,9 @@ export type MeasuredRowInfo = {
   rowHeaderInfo: RowHeaderInfo;
   cells: MeasuredCellInfo[];
   rowContentHeight: number;
+  // The row's share of the body's surplus height, or of its shortfall when
+  // negative, half above its content and half below.
+  extraPadding: number;
 };
 
 export type ColGroupHeaderInfo = {
@@ -242,8 +245,6 @@ export type TableMeasuredInfo = {
   hasRowGroupHeaders: boolean;
   rowHeadersInnerX: number;
   colGroupHeaderGridLineY: number;
-  extraTopPaddingForRows: number;
-  extraBottomPaddingForRows: number;
 };
 
 export type MeasuredTable = Measured<TableInputs> & {

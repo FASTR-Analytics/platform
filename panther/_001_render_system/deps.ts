@@ -13,6 +13,7 @@ export {
   Coordinates,
   Dimensions,
   getRectAlignmentCoords,
+  isOverflow,
   Padding,
   RectCoordsDims,
 } from "../_001_geometry/mod.ts";

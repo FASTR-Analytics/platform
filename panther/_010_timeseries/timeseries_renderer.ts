@@ -34,7 +34,7 @@ function buildTimeseriesProbeSizing(
   data: TimeseriesDataTransformed,
 ): ChartProbeSizing {
   return {
-    probeMeasure: (probeH, paneGrid, scale) =>
+    probeMeasure: (probeH, paneGrid, scale, contentStyleMemo) =>
       measureTimeseries(
         rc,
         new RectCoordsDims([0, 0, width, probeH]),
@@ -43,6 +43,7 @@ function buildTimeseriesProbeSizing(
         scale,
         data,
         true,
+        contentStyleMemo,
       ).paneLayouts,
     resolveTarget: resolveValueAxisSubChartHeight,
   };
@@ -60,8 +61,17 @@ function measureTS(
     bounds,
     inputs,
     (scale) => getTimeseriesComponentSizes(rc, inputs, data, scale),
-    (rc2, b, inp, paneGrid, fitScale) =>
-      measureTimeseries(rc2, b, inp, paneGrid, fitScale, data),
+    (rc2, b, inp, paneGrid, fitScale, contentStyleMemo) =>
+      measureTimeseries(
+        rc2,
+        b,
+        inp,
+        paneGrid,
+        fitScale,
+        data,
+        false,
+        contentStyleMemo,
+      ),
     buildTimeseriesProbeSizing(rc, w, inputs, data),
   );
 }

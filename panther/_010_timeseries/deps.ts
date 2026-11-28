@@ -9,7 +9,7 @@ export {
   getValidNumberOrUndefined,
   isBlankValue,
 } from "../_000_utils/mod.ts";
-export type { PeriodType } from "../_000_utils/mod.ts";
+export type { JsonArray, JsonArrayRow, PeriodType } from "../_000_utils/mod.ts";
 export { RectCoordsDims } from "../_001_geometry/mod.ts";
 export { getDimensionMembers } from "../_001_render_system/mod.ts";
 export type {
@@ -30,8 +30,9 @@ export {
   buildSecondValueAxisConfig,
   calculateChartValueAxes,
   calculateMinSubChartHeight,
+  calculateSubChartOuterInsets,
   calculateTimeseriesMinSubChartWidth,
-  createEmptyValuesArray,
+  createEmptyChartValues,
   estimateMinSurroundsWidth,
   estimateMinYValueAxesWidth,
   estimateTierHeaderAndLabelGapWidth,
@@ -63,13 +64,14 @@ export {
 export type {
   ChartComponentSizes,
   ChartProbeSizing,
+  ChartUncertaintyValues,
   ChartValueAxisLimits,
+  ChartValues,
+  ContentStyleMemo,
   DataConfigField,
   DataConfigIssue,
   DataDimensions,
   FigureInputsBase,
-  JsonArray,
-  JsonArrayItem,
   LegendInput,
   MeasuredSurrounds,
   PaneGrid,

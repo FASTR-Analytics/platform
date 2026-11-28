@@ -6,18 +6,14 @@
 export {
   getExportDevicePxPerDu,
   REFERENCE_WIDTH_DU,
-} from "../_000_consts/mod.ts";
-export type { SlideExportSizeOptions } from "../_000_consts/mod.ts";
+} from "../_000_sizing/mod.ts";
 export { clamp } from "../_000_utils/mod.ts";
 export { setKeyColors } from "../_001_color/mod.ts";
 export type { KeyColors } from "../_001_color/mod.ts";
 export { getFontInfoId, loadFontsWithTimeout } from "../_001_font/mod.ts";
 export type { FontInfo } from "../_001_font/mod.ts";
 export { RectCoordsDims } from "../_001_geometry/mod.ts";
-export {
-  buildCanvasRenderContext,
-  CanvasRenderContext,
-} from "../_002_canvas/mod.ts";
+export { CanvasRenderContext } from "../_002_canvas/mod.ts";
 export { CustomFigureStyle } from "../_003_figure_style/mod.ts";
 export type { CustomMarkdownStyleOptions } from "../_004_markdown_style/mod.ts";
 export { CustomStyle } from "../_006_style/mod.ts";
@@ -39,17 +35,18 @@ export {
   measureHeaderFooterHeights,
   PageRenderer,
 } from "../_121_page/mod.ts";
-export type { PageInputs } from "../_121_page/mod.ts";
+export type { PageInputs, SlideExportSizeOptions } from "../_121_page/mod.ts";
 export {
   injectKerningIntoJsPdf,
   pagesToPdf,
   PdfRenderContext,
 } from "../_122_pdf/mod.ts";
-export { pagesToPptx, PptxGenJS } from "../_122_pptx/mod.ts";
-export type {
-  CreateCanvasRenderContext,
-  PptxGenJSInstance,
+export {
+  canvasRenderContextFactory,
+  pagesToPptx,
+  PptxGenJS,
 } from "../_122_pptx/mod.ts";
+export type { PptxGenJSInstance } from "../_122_pptx/mod.ts";
 export {
   drawFigureAsToolImage,
   drawPageAsToolImage,

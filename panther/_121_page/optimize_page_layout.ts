@@ -7,6 +7,7 @@ import {
   createCachedMeasurer,
   CustomPageStyle,
   type CustomPageStyleOptions,
+  FigureRenderer,
   generateCandidates,
   type ItemLayoutNode,
   type LayoutNode,
@@ -18,12 +19,20 @@ import {
   type ScoredLayout,
   scoreLayouts,
 } from "./deps.ts";
+import { measureContentItems } from "./_internal/freeform/content.ts";
 import { measureContentBox } from "./_internal/freeform/content_box.ts";
 import { itemMeasurer } from "./_internal/freeform/item_measurer.ts";
+import { figureItemsOverflow } from "./_internal/page_overflow.ts";
 import { computeSplitBounds } from "./_internal/split_bounds.ts";
-import type { HeaderFooterInputs, PageContentItem } from "./types.ts";
+import type {
+  HeaderFooterInputs,
+  PageContentItem,
+  PageRenderContext,
+} from "./types.ts";
 
 export type OptimizePageLayoutResult = {
+  // Its score's overflow also counts its figures' own causes, which no
+  // candidate's in scored does.
   best: ScoredLayout<PageContentItem>;
   candidates: LayoutNode<PageContentItem>[];
   scored: ScoredLayout<PageContentItem>[];
@@ -31,7 +40,9 @@ export type OptimizePageLayoutResult = {
 
 // Candidates are scored in the box the renderer gives the layout: the split
 // and the chrome come off first, through the functions measurePage and
-// measureFreeform use, so score.overflow agrees with the measured page.
+// measureFreeform use, and the chosen layout's figures are measured as the
+// page measures them, so best.score.overflow is the flag the measured page
+// reports.
 export function optimizePageLayout(
   rc: RenderContext,
   bounds: RectCoordsDims,
@@ -67,6 +78,27 @@ export function optimizePageLayout(
   ).map((c): ScoredLayout<PageContentItem> =>
     chromeOverflows ? { ...c, score: { ...c.score, overflow: 1 } } : c
   );
-  const best = pickBestLayout(scored);
+  const best = withFigureOverflow({ rc, s }, pickBestLayout(scored));
   return { best, candidates, scored };
+}
+
+// A figure that is not cramped overflows only by a flaw of its own, as an
+// annotation padded past its rect does in every arrangement, which is fixed
+// where the figure is drawn and never chosen around, and a cramped figure's
+// minimum is already the layout's cause: so the candidates are ranked from
+// their items' size constraints alone, and only the chosen layout's figures
+// are measured, once, into the rects it gives them.
+function withFigureOverflow(
+  src: PageRenderContext,
+  best: ScoredLayout<PageContentItem>,
+): ScoredLayout<PageContentItem> {
+  if (best.score.overflow === 1) return best;
+  const mFigures = measureContentItems(
+    src,
+    best.measured,
+    FigureRenderer.isType,
+  );
+  return figureItemsOverflow(mFigures).length > 0
+    ? { ...best, score: { ...best.score, overflow: 1 } }
+    : best;
 }

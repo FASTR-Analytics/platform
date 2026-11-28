@@ -27,7 +27,6 @@ export function generateSurroundsPrimitives(
         legendPrimitive = generateLegendPrimitive(
           mSurrounds.legend.rcd.topLeftCoords(),
           mSurrounds.legend.mLegend,
-          mSurrounds.legend.rcd,
           mSurrounds.legend.seriesDimension,
         );
       }
@@ -35,7 +34,6 @@ export function generateSurroundsPrimitives(
       legendPrimitive = generateScaleLegendPrimitive(
         mSurrounds.legend.rcd.topLeftCoords(),
         mSurrounds.legend.mScaleLegend,
-        mSurrounds.legend.rcd,
       );
     }
   }

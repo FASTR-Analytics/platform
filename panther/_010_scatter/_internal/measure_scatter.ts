@@ -5,6 +5,7 @@
 
 import {
   buildScatterLegendSeries,
+  type ContentStyleMemo,
   CustomFigureStyle,
   measureChart,
   type MergedScatterStyle,
@@ -30,6 +31,7 @@ export function measureScatter(
   data?: ScatterDataTransformed,
   // Skip content-primitive generation (probe-only); see measurePane.
   layoutOnly?: boolean,
+  contentStyleMemo?: ContentStyleMemo,
 ): MeasuredScatter {
   const mergedStyle = new CustomFigureStyle(inputs.style, fitScale)
     .getMergedScatterStyle();
@@ -77,6 +79,7 @@ export function measureScatter(
       transformedData,
     ),
     paneGrid,
+    contentStyleMemo,
   };
 
   return measureChart(

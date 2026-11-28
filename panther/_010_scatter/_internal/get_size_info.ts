@@ -7,6 +7,7 @@ import {
   buildScatterLegendSeries,
   calculateMinSubChartHeight,
   calculateMinSubChartWidth,
+  calculateSubChartOuterInsets,
   type ChartComponentSizes,
   CustomFigureStyle,
   estimateMinSurroundsWidth,
@@ -38,19 +39,26 @@ export function getScatterComponentSizes(
     data.series,
   );
   const legendSeries = buildScatterLegendSeries(ms.content, data);
+  const minSubChartWidth = calculateMinSubChartWidth(rc, ms.xValueAxis, [
+    { axisLabel: data.xValueAxisLabel, axisStyle: ms.xValueAxis },
+  ]);
+  const minSubChartHeight = calculateMinSubChartHeight(rc, ms.yValueAxis, [
+    { axisLabel: data.yValueAxisLabel, axisStyle: ms.yValueAxis },
+  ]);
   return {
     customFigureStyle: cs,
     mergedStyle: ms,
     nLanes: getDimensionMembers(data.lane).length,
     nTiers: getDimensionMembers(data.tier).length,
     nPanes: getDimensionMembers(data.pane).length,
-    minSubChartWidth: calculateMinSubChartWidth(rc, ms.xValueAxis),
-    minSubChartHeight: calculateMinSubChartHeight(rc, ms.yValueAxis),
+    minSubChartWidth,
+    minSubChartHeight,
     xAxesHeight: measureXValueAxisHeight(
       rc,
       data.xValueAxisLabel,
       ms.xValueAxis,
       ms.grid,
+      minSubChartWidth,
     ),
     paneHeaderHeight: rc
       .mText(
@@ -66,6 +74,7 @@ export function getScatterComponentSizes(
       ms.grid,
       estimateTierHeaderAndLabelGapWidth(rc, data.tier, data.lane, ms),
       "first",
+      minSubChartHeight,
     ),
     surroundsMinWidth: estimateMinSurroundsWidth(
       rc,
@@ -73,6 +82,9 @@ export function getScatterComponentSizes(
       resolvedLegendLabels,
       legendSeries,
     ),
+    subChartOuterInsets: calculateSubChartOuterInsets(ms, {
+      kind: "value-and-value",
+    }),
     resolvedLegendLabels,
     legendSeries,
   };

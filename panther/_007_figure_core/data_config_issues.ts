@@ -9,6 +9,8 @@ import {
   getPeriodTypeFromValue,
   getValidNumberOrUndefined,
   isBlankValue,
+  type JsonArray,
+  type JsonArrayRow,
   type PeriodType,
 } from "./deps.ts";
 import {
@@ -17,8 +19,6 @@ import {
 } from "./common_data_transform.ts";
 import {
   isRowBasedUncertainty,
-  type JsonArray,
-  type JsonArrayItem,
   type SecondValueAxisDataConfig,
   type UncertaintyConfig,
 } from "./types.ts";
@@ -70,13 +70,13 @@ export type DataConfigField = {
   column: string;
 };
 
-export type IndexedRow = { index: number; row: JsonArrayItem };
+export type IndexedRow = { index: number; row: JsonArrayRow };
 
 export function indexRows(jsonArray: JsonArray): IndexedRow[] {
   return jsonArray.map((row, index) => ({ index, row }));
 }
 
-export function getRowColumns(rows: JsonArrayItem[]): string[] {
+export function getRowColumns(rows: JsonArrayRow[]): string[] {
   const columns = new Set<string>();
   for (const row of rows) {
     for (const key of Object.keys(row)) {
@@ -340,7 +340,7 @@ export function getValuePropNotAPeriodIssues(
 // out there is nothing to place, or for a split map no member to lay out.
 export function getEveryRowBlankIssues(
   rows: IndexedRow[],
-  isLeftOut: (row: JsonArrayItem) => boolean,
+  isLeftOut: (row: JsonArrayRow) => boolean,
   field: DataConfigField,
   what: "period" | "map area",
   splitField?: DataConfigField,
@@ -489,7 +489,7 @@ type RowBasedUncertainty = Extract<
 >;
 
 export function getUncertaintyMemberId(
-  row: JsonArrayItem,
+  row: JsonArrayRow,
   uncertaintyProp: string,
 ): string {
   return String(row[uncertaintyProp]);
@@ -613,7 +613,7 @@ export function getValuePropsDataConfigIssues(
     dimensionProps: Record<string, string | undefined>;
     uncertainty?: UncertaintyConfig;
   },
-  isPlaced: (row: JsonArrayItem) => boolean,
+  isPlaced: (row: JsonArrayRow) => boolean,
 ): DataConfigIssue[] {
   const { valueProps, dimensionProps, uncertainty } = config;
   const dimensionFields = getDimensionFields(dimensionProps);

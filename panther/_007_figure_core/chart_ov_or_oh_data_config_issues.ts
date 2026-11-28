@@ -16,7 +16,7 @@ import {
   getValuePropsDataConfigIssues,
   indexRows,
 } from "./data_config_issues.ts";
-import type { JsonArray } from "./types.ts";
+import type { JsonArray } from "./deps.ts";
 
 export function getChartOVOrOHDataConfigIssues(
   jsonArray: JsonArray,

@@ -5,13 +5,19 @@
 
 import type { DimensionMember } from "../deps.ts";
 
+// The part a hittable primitive reports where it is hit, and the parts a
+// primitive paints (getPrimitiveParts): its body, a mark's label, and an
+// axis's line, tick labels and axis label.
 export type PrimitivePart =
   | "body"
   | "label"
   | "value"
   | "marker"
   | "link"
-  | "header";
+  | "header"
+  | "line"
+  | "tick-labels"
+  | "axis-label";
 
 export type PrimitiveItem = Readonly<Record<string, string>>;
 

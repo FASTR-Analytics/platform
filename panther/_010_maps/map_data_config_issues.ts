@@ -18,13 +18,13 @@ import {
   getRowColumns,
   getTwoRowsOneValueIssues,
   indexRows,
-  type JsonArrayItem,
+  type JsonArrayRow,
 } from "./deps.ts";
 import type { MapDataJson } from "./types.ts";
 
 // A row whose map area is the blank member has nothing to colour.
 export function hasBlankMapArea(
-  row: JsonArrayItem,
+  row: JsonArrayRow,
   mapAreaProp: string,
 ): boolean {
   return getDimensionId(row, mapAreaProp) === BLANK_SENTINEL;
@@ -70,7 +70,7 @@ export function getMapDataConfigIssues(data: MapDataJson): DataConfigIssue[] {
   const columns = getRowColumns(jsonArray);
   const held = new Set(columns);
   const keyFields = [mapAreaField, ...splitFields];
-  const isLeftOut = (row: JsonArrayItem) => hasBlankMapArea(row, mapAreaProp);
+  const isLeftOut = (row: JsonArrayRow) => hasBlankMapArea(row, mapAreaProp);
   const mapAreaHeld = held.has(mapAreaProp);
   const placedRows = rows.filter(({ row }) => !isLeftOut(row));
   return [

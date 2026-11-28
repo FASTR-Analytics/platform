@@ -4,15 +4,14 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
-  type FigureInputs,
   FigureRenderer,
   getBackgroundBaseColor,
   getColor,
-  ImageRenderer,
   isPatternConfig,
-  MarkdownRenderer,
   type MeasuredFreeformPage,
+  type MeasuredImage,
   type MeasuredLayoutNode,
+  type MeasuredPageContentItem,
   type MeasuredText,
   measureLogos,
   Padding,
@@ -98,7 +97,6 @@ export function renderFreeformSlide(
 
   // Render content
   renderContent(
-    rc,
     slide,
     measured,
     createCanvasRenderContext,
@@ -322,20 +320,20 @@ function renderFooter(
 }
 
 function renderContent(
-  rc: RenderContext,
   slide: PptxSlide,
   measured: MeasuredFreeformPage,
   createCanvasRenderContext: CreateCanvasRenderContext,
   figureDevicePxPerDu: number,
 ): void {
-  // Walk layout and render container styles + content items
   walkLayout(measured.mLayout, (node: MeasuredLayoutNode<PageContentItem>) => {
     renderContainerStyle(slide, node);
-    if (node.type === "item") {
+    if (node.type !== "item") return;
+    const mItem = measured.mItems.get(node.id);
+    if (mItem) {
       addContentItem(
-        rc,
         slide,
-        node,
+        node.contentRcd,
+        mItem,
         createCanvasRenderContext,
         figureDevicePxPerDu,
       );
@@ -355,7 +353,7 @@ function renderContainerStyle(
 
   if (!hasBackground && !hasBorder) return;
 
-  const renderBounds = node.styleRpd;
+  const renderBounds = node.styleRcd;
 
   const pos = rcdToSlidePosition(renderBounds);
 
@@ -402,77 +400,58 @@ function renderContainerStyle(
 }
 
 function addContentItem(
-  rc: RenderContext,
   slide: PptxSlide,
-  node: MeasuredLayoutNode<PageContentItem> & { type: "item" },
+  contentRcd: RectCoordsDims,
+  mItem: MeasuredPageContentItem,
   createCanvasRenderContext: CreateCanvasRenderContext,
   figureDevicePxPerDu: number,
 ): void {
-  const item = node.data;
-  const bounds = node.contentRpd;
-
-  // Markdown: measure and convert to PPTX
-  if (MarkdownRenderer.isType(item)) {
-    const mMarkdown = MarkdownRenderer.measure(rc, bounds, item);
-    addMeasuredMarkdownToSlide(slide, mMarkdown, bounds);
-    return;
-  }
-
-  // Figure: laid out in its measured rect, as the PDF draws it, and
-  // rasterised at the export's output pixel width
-  if (FigureRenderer.isType(item)) {
-    const {
-      canvas,
-      rc: figureRc,
-      rcd,
-    } = createCanvasRenderContext(bounds.w(), bounds.h(), figureDevicePxPerDu);
-    FigureRenderer.measureAndRender(figureRc, rcd, item as FigureInputs);
-    slide.addImage({
-      data: canvas.toDataURL("png"),
-      ...rcdToSlidePosition(bounds),
-    });
-    return;
-  }
-
-  // Image: measure to get fitted dimensions, then add to slide
-  if (ImageRenderer.isType(item)) {
-    const imageItem = item as import("./deps.ts").ImageInputs;
-    const measured = ImageRenderer.measure(rc, bounds, imageItem);
-
-    let dataUrl: string;
-    if (typeof imageItem.image === "string") {
-      dataUrl = imageItem.image;
-    } else {
-      // Support cover mode with source cropping
-      const crop = measured.srcX !== undefined &&
-          measured.srcY !== undefined &&
-          measured.srcW !== undefined &&
-          measured.srcH !== undefined
-        ? {
-          sx: measured.srcX,
-          sy: measured.srcY,
-          sw: measured.srcW,
-          sh: measured.srcH,
-        }
-        : undefined;
-      dataUrl = imageToDataUrl(
-        imageItem.image,
-        createCanvasRenderContext,
-        crop,
+  switch (mItem.type) {
+    case "markdown":
+      addMeasuredMarkdownToSlide(slide, mItem.mMarkdown, contentRcd);
+      return;
+    // Rasterised at the export's output pixel width, on a canvas whose edges
+    // are the item's rect.
+    case "figure": {
+      const { canvas, rc } = createCanvasRenderContext(
+        contentRcd,
+        figureDevicePxPerDu,
       );
+      FigureRenderer.render(rc, mItem.mFigure);
+      slide.addImage({
+        data: canvas.toDataURL("png"),
+        ...rcdToSlidePosition(contentRcd),
+      });
+      return;
     }
-
-    slide.addImage({
-      data: dataUrl,
-      x: pixelsToInches(measured.drawX),
-      y: pixelsToInches(measured.drawY),
-      w: pixelsToInches(measured.drawW),
-      h: pixelsToInches(measured.drawH),
-    });
-    return;
+    case "image":
+      addMeasuredImageToSlide(slide, mItem.mImage, createCanvasRenderContext);
+      return;
   }
+}
 
-  // Spacers are ignored - they just affect layout
+function addMeasuredImageToSlide(
+  slide: PptxSlide,
+  mImage: MeasuredImage,
+  createCanvasRenderContext: CreateCanvasRenderContext,
+): void {
+  const image = mImage.inputs.image;
+  // Support cover mode with source cropping
+  const crop = mImage.srcX !== undefined &&
+      mImage.srcY !== undefined &&
+      mImage.srcW !== undefined &&
+      mImage.srcH !== undefined
+    ? { sx: mImage.srcX, sy: mImage.srcY, sw: mImage.srcW, sh: mImage.srcH }
+    : undefined;
+  slide.addImage({
+    data: typeof image === "string"
+      ? image
+      : imageToDataUrl(image, createCanvasRenderContext, crop),
+    x: pixelsToInches(mImage.drawX),
+    y: pixelsToInches(mImage.drawY),
+    w: pixelsToInches(mImage.drawW),
+    h: pixelsToInches(mImage.drawH),
+  });
 }
 
 function addMeasuredTextToSlide(

@@ -196,7 +196,7 @@ export function measureTable(
   const { rowGroupMembers } = buildRowMemberLookups(rowGroups);
   const colGroupMembers = buildColGroupMembersByColIndex(colGroups);
 
-  const measuredRows: MeasuredRowInfo[] = rowHeaderInfos.map((rhi) => {
+  const naturalRows = rowHeaderInfos.map((rhi) => {
     const cells: MeasuredCellInfo[] = [];
     let maxCellHeight = rhi.mText?.dims.h() ?? 0;
 
@@ -243,30 +243,28 @@ export function measureTable(
     };
   });
 
+  const naturalRowHeights = naturalRows.map((mr) =>
+    rowCellPaddingT + mr.rowContentHeight + rowCellPaddingB
+  );
   const maxY = firstCellY +
     sum(
-      measuredRows.map((mr, index) => {
-        const isLastRow = index === measuredRows.length - 1;
-        const lineWidth = isLastRow ? s.borderWidth : s.gridLineWidth;
-        return (
-          rowCellPaddingT +
-          mr.rowContentHeight +
-          rowCellPaddingB +
-          lineWidth
-        );
-      }),
+      naturalRowHeights.map((h, index) =>
+        h + (index === naturalRows.length - 1 ? s.borderWidth : s.gridLineWidth)
+      ),
     );
-
   const finalContentH = maxY - bodyRcd.y();
-  const extraSpaceForFlexPositiveOrNegative = bodyRcd.h() - finalContentH;
+
   // Only body rows stretch to fill available height; col-group/col headers
   // always render at their natural (ideal) height, mirroring how row headers
   // stay a constant width horizontally while cell columns absorb the slack.
-  const extraPaddingPerRow = measuredRows.length > 0
-    ? extraSpaceForFlexPositiveOrNegative / measuredRows.length
-    : 0;
-  const extraTopPaddingForRows = extraPaddingPerRow / 2;
-  const extraBottomPaddingForRows = extraPaddingPerRow / 2;
+  const rowExtraPaddings = shareRowSpace(
+    naturalRowHeights,
+    bodyRcd.h() - finalContentH,
+  );
+  const measuredRows: MeasuredRowInfo[] = naturalRows.map((mr, i) => ({
+    ...mr,
+    extraPadding: rowExtraPaddings[i],
+  }));
 
   const measuredInfo: TableMeasuredInfo = {
     bodyRcd,
@@ -290,8 +288,6 @@ export function measureTable(
     rowHeadersInnerX,
     colGroupHeaderGridLineY,
     finalContentH,
-    extraTopPaddingForRows,
-    extraBottomPaddingForRows,
   };
 
   const surroundsPrimitives = generateSurroundsPrimitives(measuredSurrounds);
@@ -317,6 +313,19 @@ export function measureTable(
   mTable.primitives = [...surroundsPrimitives, ...tablePrimitives];
 
   return mTable;
+}
+
+// Each row's share of the space the body has beyond its rows' heights, or
+// lacks: a surplus is shared evenly; a shortfall in proportion to each row's
+// height, as flex-shrink shares it, so that no row's height falls below 0 and
+// the rows end at the body's bottom wherever its headers leave them room.
+function shareRowSpace(rowHeights: number[], extraSpace: number): number[] {
+  if (extraSpace >= 0) {
+    return rowHeights.map(() => extraSpace / rowHeights.length);
+  }
+  const total = sum(rowHeights);
+  const shrink = total > 0 ? Math.min(1, -extraSpace / total) : 0;
+  return rowHeights.map((h) => -h * shrink);
 }
 
 // Shared cell-info builder so measureTable and getMinComfortableWidth derive

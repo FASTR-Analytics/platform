@@ -49,7 +49,7 @@ export type ContentScaleResult =
 // The max on the "ok" line is not redundant: solveContentScale returns sMax
 // un-floored from its degenerate sMax <= sFloor branch below, which is
 // precisely the squeezed case the floor exists for. The returned s may
-// therefore EXCEED what fits the host rect (s > s0, or s above the label
+// therefore EXCEED what fits the slot or sub-chart (s > s0, or s above the label
 // solve's answer) — legibility beats frame; the caller reports that overflow
 // as cramped rather than clipping (a clipped disc reads as a different
 // shape).

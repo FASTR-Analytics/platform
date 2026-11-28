@@ -29,8 +29,8 @@ import {
   resolveFlooredContentScale,
   resolveLabelPlacement,
   solveContentScale,
-  textBoxInAlignRcd,
   withFigureLabelBounds,
+  withPaintedBounds,
   Z_INDEX,
 } from "../deps.ts";
 import type { MeasuredPie, PieDataTransformed, PieInputs } from "../types.ts";
@@ -121,8 +121,8 @@ export function measurePie(
   const nIndicators = getDimensionMembers(transformedData.indicator).length;
   const ind = mergedStyle.pie.indicators;
   const ctx = buildSlotObjectiveContext(rc, transformedData, mergedStyle);
-  const minSubChartWidth = Math.min(...grids.map((g) => g.bounds.w()));
-  const minSubChartHeight = Math.min(...grids.map((g) => g.bounds.h()));
+  const minSubChartWidth = Math.min(...grids.map((g) => g.subChartRcd.w()));
+  const minSubChartHeight = Math.min(...grids.map((g) => g.subChartRcd.h()));
   const contentFloor = calculateMinLabelSubChartExtent(
     rc,
     mergedStyle.text.dataLabels,
@@ -143,7 +143,7 @@ export function measurePie(
   const solved: SolvedPie[] = [];
   const headerPrimitives: Primitive[] = [];
   for (const prim of grids) {
-    const subChart = prim.bounds;
+    const subChart = prim.subChartRcd;
     const slotW = (subChart.w() - (nSlotCols - 1) * ind.gapX) / nSlotCols;
     const slotH = (subChart.h() - (nSlotRows - 1) * ind.gapY) / nSlotRows;
     const headerH = showHeaders
@@ -185,7 +185,7 @@ export function measurePie(
           Math.max(slotW, 1),
         );
         const alignV = headerOnTop ? "bottom" : "top";
-        headerPrimitives.push({
+        headerPrimitives.push(withPaintedBounds({
           type: "chart-header",
           key:
             `indicator-header-${prim.meta.i_pane}-${prim.meta.i_tier}-${prim.meta.i_lane}-${k}`,
@@ -200,7 +200,6 @@ export function measurePie(
           ),
           part: "header",
           hitBounds: alignRcd,
-          bounds: textBoxInAlignRcd(mText, alignRcd, ind.headerAlignH, alignV),
           alignRcd,
           zIndex: Z_INDEX.LABEL,
           meta: {
@@ -217,7 +216,7 @@ export function measurePie(
           mText,
           alignH: ind.headerAlignH,
           alignV: alignV,
-        });
+        }));
       }
     }
   }
@@ -387,7 +386,9 @@ function solveOnePie(
       );
       if (placement === "outside") {
         outsideIds.add(e.candidate.id);
-      } else if (!insideLabelFitsHost(mText, e.candidate.dataLabel, slotRcd)) {
+      } else if (
+        !insideLabelFitsHost(mText, e.candidate.dataLabel, slotRcd)
+      ) {
         insideLabelOverflows = true;
       }
       labelText.set(e.candidate.id, mText);
@@ -673,12 +674,6 @@ function generateCenterLabel(
       `pie-center-${indices.i_pane}-${indices.i_tier}-${indices.i_lane}-${indices.i_indicator}`,
     item: pie.item,
     part: "value",
-    hostRcd: new RectCoordsDims({
-      x: labelX - innerR,
-      y: labelY - mText.dims.h() / 2,
-      w: innerR * 2,
-      h: mText.dims.h(),
-    }),
     zIndex: Z_INDEX.FIGURE_LABEL,
     meta: {
       id: "--center",

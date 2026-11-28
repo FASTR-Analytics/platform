@@ -6,6 +6,7 @@
 import {
   buildCategoryAndValueLegendSeries,
   buildSecondValueAxisConfig,
+  type ContentStyleMemo,
   CustomFigureStyle,
   measureChart,
   type MergedChartOVStyle,
@@ -31,6 +32,7 @@ export function measureChartOV(
   data?: ChartOVDataTransformed,
   // Skip content-primitive generation (probe-only); see measurePane.
   layoutOnly?: boolean,
+  contentStyleMemo?: ContentStyleMemo,
 ): MeasuredChartOV {
   const customFigureStyle = new CustomFigureStyle(
     inputs.style,
@@ -94,6 +96,7 @@ export function measureChartOV(
       transformedData,
     ),
     paneGrid,
+    contentStyleMemo,
   };
 
   return measureChart(

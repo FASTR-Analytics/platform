@@ -6,6 +6,7 @@
 import {
   type ChartBarPrimitive,
   type ChartValueAxis,
+  withPaintedBounds,
   Z_INDEX,
 } from "../deps.ts";
 import { chartValueItem } from "../chart_items.ts";
@@ -76,7 +77,7 @@ export function generateBarPrimitives(
   const { barSeriesIndices } = content;
   const { barGroupThickness, seriesOuterThickness, barThickness } =
     computeBarThicknesses(
-      ctx.subChart.slotExtent,
+      ctx.subChart.slots.slotExtent,
       barSeriesIndices.length,
       s.bars,
     );
@@ -117,13 +118,13 @@ export function generateBarPrimitives(
         : undefined;
 
       const label = resolvedValue.label;
-      primitives.push({
+      primitives.push(withPaintedBounds({
         type: "chart-bar",
         key: `bar-${i_pane}-${i_tier}-${i_lane}-${i_series}-${i_value}`,
         item: chartValueItem(ctx.itemDataDimensions, resolvedValue.info),
         part: "body",
-        bounds: barRcd,
         hitBounds: barRcd,
+        plotAreaRcd: ctx.subChart.plotAreaRcd,
         zIndex: Z_INDEX.CONTENT_BAR,
         meta: { value: resolvedValue.info },
         annotationGroup: barStyle.annotationGroup,
@@ -137,6 +138,7 @@ export function generateBarPrimitives(
           : "grouped",
         stackInfo: resolvedValue.stackInfo,
         orientation,
+        rcd: barRcd,
         style: { fillColor: barStyle.fillColor },
         dataLabel: label?.owner !== "bars"
           ? undefined
@@ -148,7 +150,7 @@ export function generateBarPrimitives(
             label.side,
             orientation,
           ),
-      });
+      }));
     }
   }
 

@@ -15,6 +15,7 @@ export type {
   MeasuredCoverPage,
   MeasuredFreeformPage,
   MeasuredPage,
+  MeasuredPageContentItem,
   MeasuredSectionPage,
   PageAnnotation,
   PageAnnotationRect,
@@ -30,6 +31,7 @@ export type {
   PageStackPartId,
   PageStackPartNeed,
   SectionPageInputs,
+  SlideExportSizeOptions,
 } from "./types.ts";
 export { isRectAnnotation, isSpacerItem } from "./types.ts";
 

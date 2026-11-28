@@ -3,8 +3,9 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import { isOverflow, type RectCoordsDims } from "../deps.ts";
+import { isOverflow, type LayoutNodeId, type RectCoordsDims } from "../deps.ts";
 import type {
+  MeasuredPageContentItem,
   PageHeaderFooterPartNeed,
   PageOverflowCause,
   PageStackPartId,
@@ -68,4 +69,22 @@ export function headerFooterOverflow(
   return isOverflow(need, available)
     ? [{ where, axis: "width", need, available, neededBy }]
     : [];
+}
+
+// Every cause of each figure as the page measured it. A markdown, an image and
+// a spacer draw inside their content rect wherever the layout gives them their
+// minimum, and the layout's causes name them where it does not, so only a
+// figure adds causes of its own.
+export function figureItemsOverflow(
+  mItems: ReadonlyMap<LayoutNodeId, MeasuredPageContentItem>,
+): PageOverflowCause[] {
+  return [...mItems].flatMap(([item, mItem]) =>
+    mItem.type === "figure"
+      ? mItem.mFigure.overflowCauses.map((cause): PageOverflowCause => ({
+        where: "figure",
+        item,
+        ...cause,
+      }))
+      : []
+  );
 }

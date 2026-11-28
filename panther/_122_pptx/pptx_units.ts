@@ -3,8 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import { Color } from "./deps.ts";
-import type { RectCoordsDims } from "./deps.ts";
+import { Color, RectCoordsDims } from "./deps.ts";
 import type { CreateCanvasRenderContext } from "./types.ts";
 
 const DPI = 96;
@@ -42,7 +41,10 @@ export function imageToDataUrl(
   const imgHeight = img.naturalHeight ?? img.height;
   const width = crop?.sw ?? imgWidth;
   const height = crop?.sh ?? imgHeight;
-  const { canvas, rc } = createCanvasRenderContext(width, height, 1);
+  const { canvas, rc } = createCanvasRenderContext(
+    new RectCoordsDims([0, 0, width, height]),
+    1,
+  );
 
   if (crop) {
     rc.rImage(img, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, width, height);

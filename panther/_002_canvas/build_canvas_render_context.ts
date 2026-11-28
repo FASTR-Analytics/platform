@@ -7,26 +7,28 @@ import {
   CanvasRenderContext,
   type CreateCanvas,
 } from "./canvas_render_context.ts";
-import { RectCoordsDims } from "./deps.ts";
+import type { RectCoordsDims } from "./deps.ts";
 
 export function buildCanvasRenderContext(
   createCanvas: CreateCanvas,
-  width: number,
-  height: number,
+  frame: RectCoordsDims,
   devicePxPerDu: number,
-): { canvas: HTMLCanvasElement; rc: CanvasRenderContext; rcd: RectCoordsDims } {
+): { canvas: HTMLCanvasElement; rc: CanvasRenderContext } {
   const canvas = createCanvas(
-    Math.round(width * devicePxPerDu),
-    Math.round(height * devicePxPerDu),
+    Math.round(frame.w() * devicePxPerDu),
+    Math.round(frame.h() * devicePxPerDu),
   );
   const ctx = canvas.getContext("2d");
   if (ctx === null) {
     throw new Error("The canvas has no 2D context");
   }
-  ctx.setTransform(devicePxPerDu, 0, 0, devicePxPerDu, 0, 0);
-  return {
-    canvas,
-    rc: new CanvasRenderContext(ctx, createCanvas),
-    rcd: new RectCoordsDims([0, 0, width, height]),
-  };
+  ctx.setTransform(
+    devicePxPerDu,
+    0,
+    0,
+    devicePxPerDu,
+    -frame.x() * devicePxPerDu,
+    -frame.y() * devicePxPerDu,
+  );
+  return { canvas, rc: new CanvasRenderContext(ctx, createCanvas) };
 }
