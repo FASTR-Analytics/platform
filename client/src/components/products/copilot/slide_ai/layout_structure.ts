@@ -1,9 +1,9 @@
 import {
-  _GLOBAL_LAYOUT_COLUMNS,
   type ContentBlock,
   type ContentSlide,
   describeSlideTableOrImageForAI,
   findUndrawableSlideTextBlock,
+  LAYOUT_COLUMNS,
 } from "lib";
 
 // The read-only half of the layout helpers: what a stored layout holds, as
@@ -68,7 +68,7 @@ export function layoutNodeToStructure(
 
 function tryConvert(node: Layout): LayoutStructure | null {
   if (node.type === "item") {
-    return [[{ blockId: node.id, span: _GLOBAL_LAYOUT_COLUMNS }]];
+    return [[{ blockId: node.id, span: LAYOUT_COLUMNS }]];
   }
 
   if (node.type === "cols") {
@@ -80,7 +80,7 @@ function tryConvert(node: Layout): LayoutStructure | null {
   const rows: LayoutStructureCell[][] = [];
   for (const child of node.children) {
     if (child.type === "item") {
-      rows.push([{ blockId: child.id, span: _GLOBAL_LAYOUT_COLUMNS }]);
+      rows.push([{ blockId: child.id, span: LAYOUT_COLUMNS }]);
     } else if (child.type === "rows") {
       if (
         child.children.length === 1 &&
@@ -89,7 +89,7 @@ function tryConvert(node: Layout): LayoutStructure | null {
         rows.push([
           {
             blockId: child.children[0].id,
-            span: child.span ?? _GLOBAL_LAYOUT_COLUMNS,
+            span: child.span ?? LAYOUT_COLUMNS,
           },
         ]);
       } else {
@@ -112,7 +112,7 @@ function unwrapColsChildren(children: Layout[]): LayoutStructureCell[] | null {
     if (child.type === "item") {
       cells.push({
         blockId: child.id,
-        span: child.span ?? _GLOBAL_LAYOUT_COLUMNS,
+        span: child.span ?? LAYOUT_COLUMNS,
       });
     } else if (child.type === "rows") {
       if (
@@ -121,7 +121,7 @@ function unwrapColsChildren(children: Layout[]): LayoutStructureCell[] | null {
       ) {
         cells.push({
           blockId: child.children[0].id,
-          span: child.span ?? _GLOBAL_LAYOUT_COLUMNS,
+          span: child.span ?? LAYOUT_COLUMNS,
         });
       } else {
         return null;

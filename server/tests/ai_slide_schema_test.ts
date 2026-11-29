@@ -7,7 +7,6 @@
 
 import { assertEquals } from "@std/assert";
 import {
-  _GLOBAL_LAYOUT_COLUMNS,
   AiContentSlideSchema,
   AiCoverSlideSchema,
   AiSectionSlideSchema,
@@ -15,6 +14,7 @@ import {
   AiTextBlockSchema,
   type ContentSlide,
   type CoverSlide,
+  LAYOUT_COLUMNS,
   LayoutSpecSchema,
   withKeptSlideSettings,
 } from "lib";
@@ -163,7 +163,7 @@ Deno.test("a replaced slide that changes its type keeps nothing", () => {
 Deno.test("a layout row is accepted exactly when its spans can fill its columns", () => {
   const SPANS = [
     undefined,
-    ...Array.from({ length: _GLOBAL_LAYOUT_COLUMNS }, (_, i) => i + 1),
+    ...Array.from({ length: LAYOUT_COLUMNS }, (_, i) => i + 1),
   ];
   const fill = (cells: number, left: number): boolean =>
     cells === 0
@@ -172,7 +172,7 @@ Deno.test("a layout row is accepted exactly when its spans can fill its columns"
   const fillable = (spans: (number | undefined)[]): boolean =>
     fill(
       spans.filter((s) => s === undefined).length,
-      _GLOBAL_LAYOUT_COLUMNS - spans.reduce<number>((t, s) => t + (s ?? 0), 0),
+      LAYOUT_COLUMNS - spans.reduce<number>((t, s) => t + (s ?? 0), 0),
     );
   const rows: (number | undefined)[][] = [
     ...SPANS.map((a) => [a]),
@@ -192,7 +192,7 @@ Deno.test("a layout row is accepted exactly when its spans can fill its columns"
 
   const refusal = (row: { block: string; span?: number }[]) =>
     LayoutSpecSchema.safeParse([row]).error?.issues.map((i) => i.message);
-  const n = _GLOBAL_LAYOUT_COLUMNS;
+  const n = LAYOUT_COLUMNS;
   assertEquals(refusal([{ block: "a1b", span: 6 }]), [
     `A row with one cell spans all ${n} columns: omit its span.`,
   ]);

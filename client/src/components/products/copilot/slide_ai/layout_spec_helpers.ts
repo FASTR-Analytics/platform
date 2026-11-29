@@ -1,9 +1,9 @@
 import type { ContentBlock, LayoutSpec } from "lib";
 import {
-  _GLOBAL_LAYOUT_COLUMNS,
   createColsNode,
   createItemNode,
   createRowsNode,
+  LAYOUT_COLUMNS,
   type LayoutNode,
 } from "panther";
 
@@ -56,7 +56,7 @@ function buildColsRow(cells: ResolvedCell[]): LayoutNode<ContentBlock> {
 export function normalizeSpans(spec: LayoutSpec): number[][] {
   return spec.map((row) => {
     const without = row.flatMap((c, i) => c.span === undefined ? [i] : []);
-    const free = _GLOBAL_LAYOUT_COLUMNS -
+    const free = LAYOUT_COLUMNS -
       row.reduce((sum, c) => sum + (c.span ?? 0), 0);
     return row.map((c, i) => {
       if (c.span !== undefined) return c.span;

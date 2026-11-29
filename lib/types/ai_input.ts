@@ -1,4 +1,4 @@
-import { _GLOBAL_LAYOUT_COLUMNS } from "@timroberton/panther";
+import { LAYOUT_COLUMNS } from "@timroberton/panther";
 import { z } from "zod";
 import {
   MAX_CONTENT_BLOCKS,
@@ -345,10 +345,10 @@ export const LayoutCellSchema = z.strictObject({
     .number()
     .int()
     .min(1)
-    .max(_GLOBAL_LAYOUT_COLUMNS)
+    .max(LAYOUT_COLUMNS)
     .optional()
     .describe(
-      `Column width (1-${_GLOBAL_LAYOUT_COLUMNS}). Spans per row must sum to ${_GLOBAL_LAYOUT_COLUMNS}. Omit for equal split.`,
+      `Column width (1-${LAYOUT_COLUMNS}). Spans per row must sum to ${LAYOUT_COLUMNS}. Omit for equal split.`,
     ),
 });
 
@@ -363,21 +363,21 @@ function layoutRowSpanError(
   const used = given.reduce((sum, s) => sum + s, 0);
   const without = row.length - given.length;
   if (row.length === 1) {
-    return without === 1 || used === _GLOBAL_LAYOUT_COLUMNS
+    return without === 1 || used === LAYOUT_COLUMNS
       ? undefined
-      : `A row with one cell spans all ${_GLOBAL_LAYOUT_COLUMNS} columns: omit its span.`;
+      : `A row with one cell spans all ${LAYOUT_COLUMNS} columns: omit its span.`;
   }
   if (without === 0) {
-    return used === _GLOBAL_LAYOUT_COLUMNS
+    return used === LAYOUT_COLUMNS
       ? undefined
-      : `Spans in row sum to ${used}, must sum to ${_GLOBAL_LAYOUT_COLUMNS}. Got: [${
+      : `Spans in row sum to ${used}, must sum to ${LAYOUT_COLUMNS}. Got: [${
         given.join(", ")
       }]`;
   }
-  const left = _GLOBAL_LAYOUT_COLUMNS - used;
+  const left = LAYOUT_COLUMNS - used;
   return left >= without
     ? undefined
-    : `Specified spans sum to ${used} of the row's ${_GLOBAL_LAYOUT_COLUMNS} columns, leaving ${
+    : `Specified spans sum to ${used} of the row's ${LAYOUT_COLUMNS} columns, leaving ${
       Math.max(left, 0)
     } for ${without} cell(s) without a span, which need at least 1 each.`;
 }
@@ -654,11 +654,9 @@ export const AiSlideUpdateSchema = z
         .optional()
         .describe(
           `Restructure the layout: add, remove or rearrange blocks, or change their spans. The layout names ALL blocks that will be on the slide: an existing block it does not name is REMOVED. Name existing blocks by ID to keep them; give inline content for new ones. Prefer balanced spans (e.g. ${
-            _GLOBAL_LAYOUT_COLUMNS / 2
-          }+${_GLOBAL_LAYOUT_COLUMNS / 2} or ${
-            (_GLOBAL_LAYOUT_COLUMNS * 2) / 3
-          }+${
-            _GLOBAL_LAYOUT_COLUMNS / 3
+            LAYOUT_COLUMNS / 2
+          }+${LAYOUT_COLUMNS / 2} or ${(LAYOUT_COLUMNS * 2) / 3}+${
+            LAYOUT_COLUMNS / 3
           }) unless the user asks for specific proportions. Mutually exclusive with blockUpdates.`,
         ),
     }),
