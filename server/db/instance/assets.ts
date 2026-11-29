@@ -1,7 +1,7 @@
 import { ensureDir } from "@std/fs";
 import { join } from "@std/path";
 import { _ASSETS_DIR_PATH } from "../../exposed_env_vars.ts";
-import { sortAlphabeticalByFunc } from "@timroberton/panther";
+import { getSortedAlphabeticalByFunc } from "@timroberton/panther";
 import type { Sql } from "postgres";
 import {
   APIResponseNoData,
@@ -120,8 +120,10 @@ export async function getAssetsForInstance(
       privacy: privacyMap.get(dirEntry.name) ?? null,
     });
   }
-  sortAlphabeticalByFunc(assets, (a) => a.fileName);
-  return { success: true, data: assets };
+  return {
+    success: true,
+    data: getSortedAlphabeticalByFunc(assets, (a) => a.fileName),
+  };
 }
 
 export function filterAssetsForUser(
