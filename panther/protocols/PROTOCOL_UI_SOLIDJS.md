@@ -21,6 +21,7 @@ For component-library usage see `PROTOCOL_UI_COMPONENTS.md`; for data/actions se
 8. **Function declarations**: Not arrow functions for components
 9. **Batch writes in event handlers**: Wrap multiple signal writes in `batch()` in event handlers, in code after an `await`, and in other callbacks Solid does not auto-batch (ResizeObserver, requestAnimationFrame, stream/observer listeners). Wrap only contiguous, synchronous, write-only spans, never a span containing `return` (it would only exit the batch callback) or `await`. Solid already batches automatically inside `createEffect`, `onMount`, and store setters: `batch()` there is a no-op; don't add it or flag its absence
 10. **Peer branches use `<Match>`, not `fallback`**: `<Show fallback>` is only for genuinely subordinate content (loading / empty / absent). Equal alternatives use `<Switch>` with an explicit `when` on each `<Match>`: never relegate a peer to `fallback` or a `when={true}` catch-all. A ternary may choose a primitive prop value (a string, number, boolean, or token name), such as `iconName={open() ? "chevron-up" : "chevron-down"}`. Neither arm may be JSX or another ternary; that is a branch and uses the control flow components. For classes, prefer `classList` over a ternary.
+11. **No export takes a Solid name**: No exported component or function is named as one `solid-js`, `solid-js/store`, `solid-js/web` or `@solidjs/router` exports, or one Solid 2.0 brings (`Loading`, `Errored`, `Reveal`, `Repeat`, `isPending`, `action`, `createOptimistic`): a UI file imports from both, and each clash costs every such file an alias. A type may share the name of a Solid type (`Transition`, `Intent`), which UI files do not import
 
 Vendored third-party files (e.g. `solid_sortablejs_vendored.tsx`) are exempt from this protocol: don't flag or modify them.
 
@@ -233,3 +234,4 @@ Style-severity:
 - [ ] (style) `<Show fallback>` only for subordinate content; equal branches use `<Switch>`/`<Match>` with an explicit `when` on each
 - [ ] (style) Components use function declarations
 - [ ] (style) Multi-signal writes in event handlers and other non-auto-batched callbacks wrapped in `batch()`
+- [ ] (style) No exported component or function takes a Solid name

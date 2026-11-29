@@ -33,13 +33,13 @@ export type {
 } from "./types.ts";
 
 export {
-  _GLOBAL_LAYOUT_COLUMNS,
   isColsLayoutNode,
   isItemLayoutNode,
   isMeasuredColsLayoutNode,
   isMeasuredItemLayoutNode,
   isMeasuredRowsLayoutNode,
   isRowsLayoutNode,
+  LAYOUT_COLUMNS,
 } from "./types.ts";
 
 export { createCachedMeasurer, measureLayout } from "./measure.ts";

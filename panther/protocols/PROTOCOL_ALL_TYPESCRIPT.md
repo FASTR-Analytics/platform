@@ -29,6 +29,9 @@
 23. **No linear search in a loop**: Never `indexOf`, `findIndex` or `includes` inside a loop over the same array; build a `Set` or `Map` first
 24. **`_` marks what is internal**: A name a `mod.ts` exports never starts with `_`
 25. **No section markers**: No banner or titled divider inside a file. A file that needs sections holds more than one topic: split it, and let the file names say what the sections said
+26. **A comment records a reason the code cannot express**: A constraint, a non-obvious decision, or a workaround and what triggers it. Never what the code does, never history, never a plan or review citation. An existing rationale comment stays until the code it describes is rewritten; then it moves to a doc if a reader of the docs needs it, and is deleted otherwise
+27. **Narrow with a guard, not `as`**: A type guard returns a boolean and is named `is*`; an `asserts` helper throws with a message (panther's are in `_000_utils/assert.ts`). An `as` outside a guard is a missing guard
+28. **Paths relative to the module**: Resolve a path from `import.meta.dirname`, never from an absolute location
 
 ## Do / Don't
 
@@ -107,6 +110,51 @@ export function round(val: number, precision: number) { ... }
 
 // ✅ DO
 export function round(val: number, precision: -3 | -2 | -1 | 0 | 1 | 2 | 3) { ... }
+```
+
+```typescript
+// ❌ DON'T: restates the code
+// Set the font size
+pdf.setFontSize(fontSize);
+
+// ❌ DON'T: history
+// Moved here from measure.ts in the PLAN_2 refactor
+
+// ✅ DO: a constraint the type system cannot state
+// TInput sits in a contravariant position (SDKTool.run's input), so
+// AIToolWithMetadata<unknown> rejects every concrete tool. Collections of
+// tools with different input types use this alias.
+// deno-lint-ignore no-explicit-any
+export type AnyAITool = AIToolWithMetadata<any>;
+```
+
+### Narrowing
+
+```typescript
+// ❌ DON'T: an assertion the compiler would otherwise reject
+const json = (d as TableDataJson).jsonArray;
+
+// ✅ DO: a guard, or an asserts helper that throws with a message
+export function isTableDataJson(d: TableData): d is TableDataJson {
+  return (d as TableDataJson).jsonArray !== undefined;
+}
+
+export function assertNotUndefined<T>(
+  a: T | undefined | null,
+  msg?: string,
+): asserts a is T { ... }
+```
+
+**Why:** The one `as` inside a guard is the guard's job. Outside a guard, an `as` the compiler would otherwise reject is a missing guard.
+
+### Paths
+
+```typescript
+// ❌ DON'T
+const configPath = "/Users/me/project/config.json";
+
+// ✅ DO
+const configPath = join(import.meta.dirname!, "config.json");
 ```
 
 ### Control Flow
@@ -289,11 +337,23 @@ const unique = [...new Set(arr)];
 
 ### Type Suffixes
 
-- `Props`: Component props (`ButtonProps`)
-- `Options`: Configuration (`FigureStyleOptions`)
-- `Measured` prefix: Computed values (`MeasuredText`)
-- `Custom` prefix: User customization (`CustomStyle`)
-- `Merged` prefix: Combined defaults + custom (`MergedStyle`)
+- `Props`: a component's props (`MenuButtonProps`)
+- `Options`: partial configuration a caller supplies (`FigureAutofitOptions`)
+- `Config`: a complete configuration object (`TableJsonDataConfig`)
+- `Style`: a style block, authored or merged (`DataLabelStyle`)
+- `Info`: metadata handed to a callback; `InfoFunc` is the callback's type (`ChartSeriesInfoFunc`)
+- `Measured` prefix: computed values (`MeasuredText`)
+- `Custom` prefix: a caller's customization (`CustomFigureStyleOptions`)
+- `Merged` prefix: defaults and customization combined (`MergedChartStyleBase`)
+- A reactive wrapper type is a discriminated union named for what it holds (`Query<T>`, `FormAction<U>`)
+
+### Function Names
+
+- Verb first, one verb per role: `get*`, `set*`, `is*`, `create*`, `build*`, `measure*`, `render*`, `resolve*`, `parse*`, `evaluate*`, `validate*`, `compute*`, `describe*`. `open*` and `close*` pair on a resource handle (`openLongTables`, `closeLongTables`)
+- `create*` is the factory prefix of a reactive wrapper (`createQuery`, `createFormAction`), as Solid's own factories are
+- `use*`: a hook (`useAutoFocus`)
+- `*Sync`: the synchronous variant where an async one exists (`readCsvFileSync`)
+- `*Deno` and `*Browser`: only where both platform implementations exist (`markdownToPdfDeno`, `markdownToPdfBrowser`)
 
 ## Checklist
 
@@ -309,6 +369,9 @@ const unique = [...new Set(arr)];
 - [ ] Types at the top of the file that owns their topic, never beside the function that uses them
 - [ ] No name a `mod.ts` exports starts with `_`
 - [ ] No section markers: a file with sections is split
+- [ ] Every comment records a reason the code cannot express
+- [ ] No `as` outside a type guard
+- [ ] Paths resolve from `import.meta.dirname`
 - [ ] No version-suffixed names without a surviving prior version
 - [ ] No commented-out or dead code
 - [ ] No empty `.catch(() => {})`

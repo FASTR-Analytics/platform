@@ -14,7 +14,7 @@ import type {
 
 export type { SizeConstraints };
 
-export const _GLOBAL_LAYOUT_COLUMNS = 12;
+export const LAYOUT_COLUMNS = 12;
 
 export type LayoutNodeId = string;
 

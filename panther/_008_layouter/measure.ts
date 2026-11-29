@@ -15,9 +15,9 @@ import { isOverflow, type RectCoordsDims } from "./deps.ts";
 import type { LayoutStyleConfig } from "./optimizer.ts";
 import { layoutOverflowCause } from "./overflow.ts";
 import {
-  _GLOBAL_LAYOUT_COLUMNS,
   type ItemLayoutNode,
   type ItemSizeMeasurer,
+  LAYOUT_COLUMNS,
   type LayoutNode,
   type LayoutOverflowCause,
   type MeasureLayoutResult,
@@ -54,7 +54,7 @@ export function measureLayout<T, U>(
   itemMeasurer: ItemSizeMeasurer<T, U>,
   options?: MeasureLayoutOptions,
 ): MeasureLayoutResult<U> {
-  const nCols = _GLOBAL_LAYOUT_COLUMNS;
+  const nCols = LAYOUT_COLUMNS;
   const { gapX, gapY } = style;
 
   validateLayout(layout, nCols);

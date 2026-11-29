@@ -7,10 +7,10 @@ import { type RectCoordsDims, sum } from "./deps.ts";
 import { createColsNode, createRowsNode } from "./id.ts";
 import { measureLayout } from "./measure.ts";
 import {
-  _GLOBAL_LAYOUT_COLUMNS,
   isMeasuredColsLayoutNode,
   isMeasuredItemLayoutNode,
   isMeasuredRowsLayoutNode,
+  LAYOUT_COLUMNS,
 } from "./types.ts";
 import type {
   ItemLayoutNode,
@@ -95,7 +95,7 @@ export function generateCandidates<U>(
     );
   }
 
-  const nColumns = _GLOBAL_LAYOUT_COLUMNS;
+  const nColumns = LAYOUT_COLUMNS;
   const minSpan = config?.minSpan ?? 1;
 
   return generateCandidatesExhaustive(

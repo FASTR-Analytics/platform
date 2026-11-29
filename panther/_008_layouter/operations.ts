@@ -11,9 +11,9 @@ import {
   rescaleSpans,
 } from "./_internal/normalize.ts";
 import {
-  _GLOBAL_LAYOUT_COLUMNS,
   type ContainerStyleOptions,
   type IdGenerator,
+  LAYOUT_COLUMNS,
   type LayoutNode,
   type LayoutNodeId,
 } from "./types.ts";
@@ -24,9 +24,9 @@ import { updateLayout } from "./update.ts";
 function drawnSpan<U>(layout: LayoutNode<U>, id: LayoutNodeId): number {
   const normalized = normalizeLayout(
     layout,
-    layout.span ?? _GLOBAL_LAYOUT_COLUMNS,
+    layout.span ?? LAYOUT_COLUMNS,
   );
-  return findById(normalized, id)?.node.span ?? _GLOBAL_LAYOUT_COLUMNS;
+  return findById(normalized, id)?.node.span ?? LAYOUT_COLUMNS;
 }
 
 function minimumsFit<U>(nodes: LayoutNode<U>[], span: number): boolean {
@@ -85,7 +85,7 @@ export function deleteNode<U>(
     parent.children.splice(index, 1);
 
     if (parent.type === "cols" && parent.children.length > 0) {
-      const parentSpan = parent.span ?? _GLOBAL_LAYOUT_COLUMNS;
+      const parentSpan = parent.span ?? LAYOUT_COLUMNS;
       const oldSpans = parent.children.map((c) => c.span ?? 1);
       const newSpans = rescaleSpans(
         oldSpans,
@@ -220,9 +220,9 @@ export function canSplitIntoColumns<U>(
   const node = found.node;
   const currentSpan = found.parent
     ? (found.parent.type === "rows"
-      ? (found.parent.span ?? _GLOBAL_LAYOUT_COLUMNS)
+      ? (found.parent.span ?? LAYOUT_COLUMNS)
       : (node.span ?? 1))
-    : (node.span ?? _GLOBAL_LAYOUT_COLUMNS);
+    : (node.span ?? LAYOUT_COLUMNS);
   return currentSpan > getMinimumSpan(node);
 }
 
@@ -287,7 +287,7 @@ export function splitIntoColumns<U>(
   idGenerator?: IdGenerator,
 ): LayoutNode<U> {
   if (layout.id === targetId) {
-    const targetSpan = layout.span ?? _GLOBAL_LAYOUT_COLUMNS;
+    const targetSpan = layout.span ?? LAYOUT_COLUMNS;
     const split = splitSpan(targetSpan, layout, newNode);
     if (!split) return layout;
     const child1 = normalizeLayout(
@@ -308,7 +308,7 @@ export function splitIntoColumns<U>(
     const { parent, index } = parentInfo;
     const targetNode = parent.children[index];
     const targetSpan = parent.type === "rows"
-      ? (parent.span ?? _GLOBAL_LAYOUT_COLUMNS)
+      ? (parent.span ?? LAYOUT_COLUMNS)
       : (targetNode.span ?? 1);
 
     const split = splitSpan(targetSpan, targetNode, newNode);
@@ -348,7 +348,7 @@ export function splitIntoRows<U>(
   idGenerator?: IdGenerator,
 ): LayoutNode<U> {
   if (layout.id === targetId) {
-    const targetSpan = layout.span ?? _GLOBAL_LAYOUT_COLUMNS;
+    const targetSpan = layout.span ?? LAYOUT_COLUMNS;
     const child1 = { ...layout, span: targetSpan };
     const child2 = { ...newNode, span: targetSpan };
     const children = position === "before"
@@ -365,7 +365,7 @@ export function splitIntoRows<U>(
     const targetNode = parent.children[index];
     const targetSpan = parent.type === "cols"
       ? (targetNode.span ?? 1)
-      : (parent.span ?? _GLOBAL_LAYOUT_COLUMNS);
+      : (parent.span ?? LAYOUT_COLUMNS);
 
     if (parent.type === "rows") {
       newNode.span = targetSpan;
@@ -419,7 +419,7 @@ export function deleteNodeWithCleanup<U>(
 
   const afterDelete = deleteNode(layout, targetId);
   const simplified = simplifyLayout(afterDelete);
-  return normalizeLayout(simplified, simplified.span ?? _GLOBAL_LAYOUT_COLUMNS);
+  return normalizeLayout(simplified, simplified.span ?? LAYOUT_COLUMNS);
 }
 
 export function addRow<U>(
@@ -430,7 +430,7 @@ export function addRow<U>(
   idGenerator?: IdGenerator,
 ): LayoutNode<U> {
   if (layout.id === targetId || layout.type === "item") {
-    const layoutSpan = layout.span ?? _GLOBAL_LAYOUT_COLUMNS;
+    const layoutSpan = layout.span ?? LAYOUT_COLUMNS;
     const child1 = normalizeLayout(
       { ...layout, span: layoutSpan },
       layoutSpan,
@@ -493,7 +493,7 @@ export function addRow<U>(
     });
   }
 
-  const layoutSpan = layout.span ?? _GLOBAL_LAYOUT_COLUMNS;
+  const layoutSpan = layout.span ?? LAYOUT_COLUMNS;
   const child1 = normalizeLayout(layout, layoutSpan);
   const child2 = { ...newNode, span: layoutSpan };
   const children = position === "above" ? [child2, child1] : [child1, child2];
@@ -555,7 +555,7 @@ export function addCol<U>(
     });
   }
 
-  const layoutSpan = layout.span ?? _GLOBAL_LAYOUT_COLUMNS;
+  const layoutSpan = layout.span ?? LAYOUT_COLUMNS;
   const split = splitSpan(layoutSpan, layout, newNode);
   if (!split) return layout;
   const child1 = normalizeLayout(layout, split.target);
