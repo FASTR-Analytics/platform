@@ -17,6 +17,8 @@ export type ZonedDateTime = {
   timezone: string;
 };
 
+const ZONED_DATE_TIME_REGEX = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
+
 export function getWallClockInZone(
   utcMs: number,
   timeZone: string,
@@ -29,34 +31,23 @@ export function getWallClockInZone(
     hour: "2-digit",
     minute: "2-digit",
     second: "2-digit",
-    hour12: false,
+    hourCycle: "h23",
   }).formatToParts(new Date(utcMs));
-  const get = (type: string) =>
-    Number(parts.find((p) => p.type === type)?.value ?? "0");
-  // "24" appears for midnight in some ICU versions.
-  const rawHour = get("hour");
+  const get = (type: Intl.DateTimeFormatPartTypes) => {
+    const part = parts.find((p) => p.type === type);
+    if (part === undefined) {
+      throw new Error(`No ${type} in the wall clock of ${timeZone}`);
+    }
+    return Number(part.value);
+  };
   return {
     year: get("year"),
     month: get("month"),
     day: get("day"),
-    hour: rawHour === 24 ? 0 : rawHour,
+    hour: get("hour"),
     minute: get("minute"),
     second: get("second"),
   };
-}
-
-function zoneOffsetMs(utcMs: number, timeZone: string): number {
-  const wall = getWallClockInZone(utcMs, timeZone);
-  const asUtc = Date.UTC(
-    wall.year,
-    wall.month - 1,
-    wall.day,
-    wall.hour,
-    wall.minute,
-    wall.second,
-  );
-  // Drop sub-second remainder so the round-trip is exact.
-  return asUtc - Math.floor(utcMs / 1000) * 1000;
 }
 
 // The UTC instant at which the given wall time occurs in the given zone.
@@ -87,8 +78,6 @@ export function wallTimeInZoneToUtcMs(
   return guess;
 }
 
-const ZONED_DATE_TIME_REGEX = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
-
 export function zonedDateTimeToUtcMs(v: ZonedDateTime): number {
   const m = v.dateTime.match(ZONED_DATE_TIME_REGEX);
   if (!m) {
@@ -114,18 +103,32 @@ export function zonedDateTimeToUtcIso(v: ZonedDateTime): string {
 
 export function utcMsToZonedDateTime(
   utcMs: number,
-  timezone: string,
+  timeZone: string,
 ): ZonedDateTime {
-  const w = getWallClockInZone(utcMs, timezone);
+  const w = getWallClockInZone(utcMs, timeZone);
   const pad = (n: number) => String(n).padStart(2, "0");
   return {
     dateTime: `${w.year}-${pad(w.month)}-${pad(w.day)}T${pad(w.hour)}:${
       pad(w.minute)
     }`,
-    timezone,
+    timezone: timeZone,
   };
 }
 
 export function getLocalTimezone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
+function zoneOffsetMs(utcMs: number, timeZone: string): number {
+  const wall = getWallClockInZone(utcMs, timeZone);
+  const asUtc = Date.UTC(
+    wall.year,
+    wall.month - 1,
+    wall.day,
+    wall.hour,
+    wall.minute,
+    wall.second,
+  );
+  // Drop sub-second remainder so the round-trip is exact.
+  return asUtc - Math.floor(utcMs / 1000) * 1000;
 }

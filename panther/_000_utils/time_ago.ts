@@ -3,56 +3,46 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-export function formatTimeAgo(date: Date, options?: TimeAgoOptions): string {
-  const now = new Date();
-  const secondsAgo = Math.floor((now.getTime() - date.getTime()) / 1000);
+import { getIntlLocale, getLanguage } from "./translate.ts";
+import type { Language } from "./translate.ts";
 
-  if (secondsAgo < 0) {
-    return "in the future";
-  }
-
-  if (secondsAgo < 60) {
-    return "just now";
-  }
-
-  const minutesAgo = Math.floor(secondsAgo / 60);
-  if (minutesAgo < 60) {
-    return formatRelativeTime(-minutesAgo, "minute", options?.locale);
-  }
-
-  const hoursAgo = Math.floor(minutesAgo / 60);
-  if (hoursAgo < 24) {
-    return formatRelativeTime(-hoursAgo, "hour", options?.locale);
-  }
-
-  const daysAgo = Math.floor(hoursAgo / 24);
-  if (daysAgo < 7) {
-    return formatRelativeTime(-daysAgo, "day", options?.locale);
-  }
-
-  const weeksAgo = Math.floor(daysAgo / 7);
-  if (weeksAgo < 5) {
-    return formatRelativeTime(-weeksAgo, "week", options?.locale);
-  }
-
-  const monthsAgo = Math.floor(daysAgo / 30);
-  if (monthsAgo < 12) {
-    return formatRelativeTime(-monthsAgo, "month", options?.locale);
-  }
-
-  const yearsAgo = Math.floor(daysAgo / 365);
-  return formatRelativeTime(-yearsAgo, "year", options?.locale);
-}
-
-function formatRelativeTime(
-  value: number,
-  unit: Intl.RelativeTimeFormatUnit,
-  locale?: string,
-): string {
-  const rtf = new Intl.RelativeTimeFormat(locale || "en", { numeric: "auto" });
-  return rtf.format(value, unit);
-}
-
-export type TimeAgoOptions = {
-  locale?: string;
+type TimeAgoStep = {
+  unit: Intl.RelativeTimeFormatUnit;
+  seconds: number;
+  below: number;
 };
+
+const SECONDS_PER_DAY = 24 * 60 * 60;
+
+const TIME_AGO_STEPS: TimeAgoStep[] = [
+  { unit: "minute", seconds: 60, below: 60 },
+  { unit: "hour", seconds: 60 * 60, below: 24 },
+  { unit: "day", seconds: SECONDS_PER_DAY, below: 7 },
+  { unit: "week", seconds: 7 * SECONDS_PER_DAY, below: 5 },
+  { unit: "month", seconds: 30 * SECONDS_PER_DAY, below: 12 },
+];
+
+const SECONDS_PER_YEAR = 365 * SECONDS_PER_DAY;
+
+export function formatTimeAgo(
+  date: Date,
+  language: Language = getLanguage(),
+): string {
+  const msAgo = Date.now() - date.getTime();
+  const elapsed = Math.floor(Math.abs(msAgo) / 1000);
+  const direction = msAgo < 0 ? 1 : -1;
+  const rtf = new Intl.RelativeTimeFormat(getIntlLocale(language), {
+    numeric: "auto",
+  });
+  if (elapsed < 60) {
+    return rtf.format(0, "second");
+  }
+  for (const step of TIME_AGO_STEPS) {
+    const n = Math.floor(elapsed / step.seconds);
+    if (n < step.below) {
+      return rtf.format(direction * n, step.unit);
+    }
+  }
+  const years = Math.max(1, Math.floor(elapsed / SECONDS_PER_YEAR));
+  return rtf.format(direction * years, "year");
+}

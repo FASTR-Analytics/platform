@@ -11,10 +11,14 @@ export function getWithMovedElement<T>(
   toIndex: number,
 ): T[] {
   if (fromIndex < 0 || fromIndex >= arr.length) {
-    throw new Error("Bad fromIndex in moving array");
+    throw new Error(
+      `fromIndex ${fromIndex} is outside an array of length ${arr.length}`,
+    );
   }
   if (toIndex < 0 || toIndex >= arr.length) {
-    throw new Error("Bad toIndex in moving array");
+    throw new Error(
+      `toIndex ${toIndex} is outside an array of length ${arr.length}`,
+    );
   }
   const movedElement = arr[fromIndex];
   return arr.toSpliced(fromIndex, 1).toSpliced(toIndex, 0, movedElement);

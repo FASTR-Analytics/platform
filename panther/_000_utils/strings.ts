@@ -3,6 +3,8 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
+import { describeValueForError } from "./assert.ts";
+
 export function capitalizeFirstLetter(str: string): string {
   if (str.length === 0) {
     return str;
@@ -11,32 +13,18 @@ export function capitalizeFirstLetter(str: string): string {
 }
 
 export function getStringOrThrow(str: unknown): string {
-  if (str === undefined) {
-    throw new Error("String is undefined");
-  }
-  if (str === null) {
-    throw new Error("String is null");
-  }
   if (typeof str !== "string") {
-    throw new Error("Value is not a string");
+    throw new Error(`Not a string: ${describeValueForError(str)}`);
   }
   return str;
 }
 
 export function getNonEmptyStringOrThrow(str: unknown): string {
-  if (str === undefined) {
-    throw new Error("String is undefined");
+  const s = getStringOrThrow(str);
+  if (s.trim() === "") {
+    throw new Error(`String is empty: ${describeValueForError(s)}`);
   }
-  if (str === null) {
-    throw new Error("String is null");
-  }
-  if (typeof str !== "string") {
-    throw new Error("Value is not a string");
-  }
-  if (str.trim() === "") {
-    throw new Error("String is empty");
-  }
-  return str;
+  return s;
 }
 
 export function getCleanString(str: string): string {
@@ -52,7 +40,9 @@ export function getCleanStringOnOneLine(str: string): string {
 
 export function getTruncatedString(str: string, maxCharacter: number): string {
   if (maxCharacter < 4) {
-    throw new Error("maxCharacter must be at least 4 to allow for ellipsis");
+    throw new Error(
+      `maxCharacter must be at least 4 to allow for ellipsis: ${maxCharacter}`,
+    );
   }
   if (str.length <= maxCharacter) {
     return str;
@@ -63,6 +53,8 @@ export function getTruncatedString(str: string, maxCharacter: number): string {
 export function getFirstString(
   val: string | string[] | undefined,
 ): string | undefined {
-  if (Array.isArray(val)) return val[0];
+  if (Array.isArray(val)) {
+    return val[0];
+  }
   return val;
 }

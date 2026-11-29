@@ -13,15 +13,14 @@ export function createArray<T>(
   valOrValFunc?: T | ((i: number) => T),
 ) {
   if (valOrValFunc === undefined) {
-    return new Array(n).fill(0).map((_, i) => i);
+    return Array.from({ length: n }, (_, i) => i);
   }
   if (typeof valOrValFunc === "function") {
     const func = valOrValFunc as (i: number) => T;
-    return new Array(n).fill(0).map((_, i) => func(i));
+    return Array.from({ length: n }, (_, i) => func(i));
   }
   if (typeof valOrValFunc === "object" && valOrValFunc !== null) {
-    return new Array(n).fill(0).map(() => structuredClone(valOrValFunc));
+    return Array.from({ length: n }, () => structuredClone(valOrValFunc));
   }
-  // Primitives (string, number, boolean, bigint, symbol, null) fill directly.
-  return new Array(n).fill(0).map(() => valOrValFunc);
+  return Array.from({ length: n }, () => valOrValFunc);
 }

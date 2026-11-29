@@ -3,7 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import { assertNever } from "./assert.ts";
+import { assertNever, describeValueForError } from "./assert.ts";
 import type { JsonArrayCell } from "./json_array.ts";
 
 export const ALL_DECIMAL_PLACES = [0, 1, 2, 3] as const;
@@ -237,7 +237,7 @@ function formatCell(
   const num = Number(v);
   if (isNaN(num)) {
     throw new Error(
-      `Value is not a number: ${typeof v === "string" ? JSON.stringify(v) : v}`,
+      `Value is not a number: ${describeValueForError(v)}`,
     );
   }
   return format(num);

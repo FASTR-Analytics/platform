@@ -12,7 +12,7 @@ export function assert(test: boolean, msg?: string): void {
 }
 
 export function assertNever(value: never): never {
-  throw new Error(`Unhandled value: ${describeValue(value)}`);
+  throw new Error(`Unhandled value: ${describeValueForError(value)}`);
 }
 
 export function assertArray<T>(a: unknown, msg?: string): asserts a is T[] {
@@ -29,7 +29,7 @@ export function assertNumberBetween0And1(
 ): asserts a is number {
   if (typeof a !== "number" || isNaN(a) || a < 0 || a > 1) {
     throw new Error(
-      msg ?? `Not a number between 0 and 1: ${describeValue(a)}`,
+      msg ?? `Not a number between 0 and 1: ${describeValueForError(a)}`,
     );
   }
 }
@@ -60,8 +60,8 @@ export function assertTwoArraysAreSameAndInSameOrder<T>(
   if (i !== -1) {
     throw new Error(
       msg ??
-        `Arrays differ at index ${i}: ${describeValue(a[i])} and ${
-          describeValue(b[i])
+        `Arrays differ at index ${i}: ${describeValueForError(a[i])} and ${
+          describeValueForError(b[i])
         }`,
     );
   }
@@ -72,11 +72,16 @@ export function assertUnique(arr: number[] | string[], msg?: string): void {
   if (duplicates.length > 0) {
     throw new Error(
       msg ??
-        `Array is not unique: ${duplicates.map(describeValue).join(", ")}`,
+        `Array is not unique: ${
+          duplicates.map(describeValueForError).join(", ")
+        }`,
     );
   }
 }
 
-function describeValue(v: unknown): string {
+// A string is quoted, so an empty or blank one shows and "1" reads apart from
+// 1; anything else prints as itself, NaN and Infinity included, which
+// JSON.stringify would print as null.
+export function describeValueForError(v: unknown): string {
   return typeof v === "string" ? JSON.stringify(v) : String(v);
 }

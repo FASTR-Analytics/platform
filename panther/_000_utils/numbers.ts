@@ -3,47 +3,32 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
+import { describeValueForError } from "./assert.ts";
+
 export function round(
   val: number,
   precision: -3 | -2 | -1 | 0 | 1 | 2 | 3,
 ): number {
-  const multiplier = Math.pow(10, precision || 0);
+  const multiplier = Math.pow(10, precision);
   return Math.round(val * multiplier) / multiplier;
 }
 
 export function getValidNumberOrThrowError(val: unknown): number {
-  if (val === undefined) {
-    throw new Error("Cannot read cell as number. Cell is undefined.");
-  }
-  if (val === null) {
-    throw new Error("Cannot read cell as number. Cell is null.");
-  }
-  if (typeof val === "string" && val.trim() === "") {
-    throw new Error("Cannot read cell as number. Cell is an empty string.");
-  }
-  const num = Number(val);
-  if (!Number.isFinite(num)) {
-    throw new Error("Cannot read cell as number. Cell is NaN. " + val);
+  const num = getValidNumberOrUndefined(val);
+  if (num === undefined) {
+    throw new Error(
+      `Cannot read cell as number: ${describeValueForError(val)}`,
+    );
   }
   return num;
 }
 
 export function getValidNumberOrZero(val: string | number): number {
-  if (typeof val === "string" && val.trim() === "") {
-    return 0;
-  }
-  const num = Number(val);
-  if (!Number.isFinite(num)) {
-    return 0;
-  }
-  return num;
+  return getValidNumberOrUndefined(val) ?? 0;
 }
 
 export function getValidNumberOrUndefined(val: unknown): number | undefined {
-  if (val === undefined) {
-    return undefined;
-  }
-  if (val === null) {
+  if (val === undefined || val === null) {
     return undefined;
   }
   if (typeof val === "string" && val.trim() === "") {
@@ -61,7 +46,9 @@ export function clamp(val: number, min: number, max: number): number {
 }
 
 export function normalizeTo01(val: number, min: number, max: number): number {
-  if (max === min) return 0.5;
+  if (max === min) {
+    return 0.5;
+  }
   return clamp((val - min) / (max - min), 0, 1);
 }
 
@@ -71,7 +58,7 @@ export function divideOrZero(numerator: number, denominator: number): number {
   }
   const val = numerator / denominator;
   if (isNaN(val)) {
-    throw new Error("Value is NaN");
+    throw new Error(`${numerator} / ${denominator} is NaN`);
   }
   return val;
 }
