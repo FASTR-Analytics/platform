@@ -4,33 +4,43 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 export function getUnique<T extends number | string>(arr: T[]): T[] {
-  return arr.filter((v, i, a) => a.indexOf(v) === i);
+  return [...new Set(arr)];
 }
 
 export function getDuplicates<T extends number | string>(arr: T[]): T[] {
-  return arr
-    .filter((v, i, a) => a.indexOf(v) !== i)
-    .filter((v, i, a) => a.indexOf(v) === i);
+  const seen = new Set<T>();
+  const duplicates = new Set<T>();
+  for (const v of arr) {
+    if (seen.has(v)) {
+      duplicates.add(v);
+    }
+    seen.add(v);
+  }
+  return [...duplicates];
 }
 
 export function isUnique(arr: (number | string)[]): boolean {
-  return !arr.some((v, i, a) => a.indexOf(v) !== i);
+  return new Set(arr).size === arr.length;
 }
 
 export function getUniqueByFunc<T>(
   arr: T[],
   byFunc: (v: T) => string | number,
 ): T[] {
-  return arr.filter(
-    (v1, i, a) => a.findIndex((v2) => byFunc(v2) === byFunc(v1)) === i,
-  );
+  const seen = new Set<string | number>();
+  return arr.filter((v) => {
+    const key = byFunc(v);
+    if (seen.has(key)) {
+      return false;
+    }
+    seen.add(key);
+    return true;
+  });
 }
 
 export function isUniqueByFunc<T>(
   arr: T[],
   byFunc: (v: T) => string | number,
 ): boolean {
-  return !arr.some(
-    (v1, i, a) => a.findIndex((v2) => byFunc(v2) === byFunc(v1)) !== i,
-  );
+  return getUniqueByFunc(arr, byFunc).length === arr.length;
 }

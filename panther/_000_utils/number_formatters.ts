@@ -3,242 +3,271 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
+import { assertNever } from "./assert.ts";
 import type { JsonArrayCell } from "./json_array.ts";
+
+export const ALL_DECIMAL_PLACES = [0, 1, 2, 3] as const;
+
+export type DecimalPlaces = (typeof ALL_DECIMAL_PLACES)[number];
+
+export type TickLabelFormatterOption =
+  | ((v: number) => string)
+  | "auto-number"
+  | "auto-percent";
+
+const THOUSANDS_SEPARATOR_POSITIONS = /\B(?=(\d{3})+(?!\d))/g;
+
+const ABBREV_UNITS = ["", "K", "M", "B"];
 
 export function getFormatterFunc(
   numberOrPercent: "number" | "percent",
-  decimalPlaces: number,
+  decimalPlaces: DecimalPlaces,
   replacementStringForNullOrUndefined?: string,
 ): (v: JsonArrayCell) => string {
-  switch (decimalPlaces) {
-    case 0:
-      return numberOrPercent === "number"
-        ? (v) => toNum0(v, replacementStringForNullOrUndefined)
-        : (v) => toPct0(v, replacementStringForNullOrUndefined);
-    case 1:
-      return numberOrPercent === "number"
-        ? (v) => toNum1(v, replacementStringForNullOrUndefined)
-        : (v) => toPct1(v, replacementStringForNullOrUndefined);
-    case 2:
-      return numberOrPercent === "number"
-        ? (v) => toNum2(v, replacementStringForNullOrUndefined)
-        : (v) => toPct2(v, replacementStringForNullOrUndefined);
-    case 3:
-      return numberOrPercent === "number"
-        ? (v) => toNum3(v, replacementStringForNullOrUndefined)
-        : (v) => toPct3(v, replacementStringForNullOrUndefined);
+  switch (numberOrPercent) {
+    case "number":
+      return (v) =>
+        formatCell(
+          v,
+          replacementStringForNullOrUndefined,
+          (n) => formatNumberDp(n, decimalPlaces),
+        );
+    case "percent":
+      return (v) =>
+        formatCell(
+          v,
+          replacementStringForNullOrUndefined,
+          (n) => formatPercentDp(n, decimalPlaces),
+        );
+    default:
+      return assertNever(numberOrPercent);
   }
-  throw new Error("Could not get formatter func");
 }
-
-// Pct
 
 export function toPct0(
   v: JsonArrayCell,
   replacementStringForNullOrUndefined?: string,
 ): string {
-  if (v === null || v === undefined) {
-    if (replacementStringForNullOrUndefined) {
-      return replacementStringForNullOrUndefined;
-    }
-    throw new Error("Value is null or undefined");
-  }
-  const num = Number(v);
-  if (isNaN(num)) {
-    throw new Error("Value is not a number: " + v);
-  }
-  return Math.round(num * 100).toFixed(0) + "%";
+  return getFormatterFunc("percent", 0, replacementStringForNullOrUndefined)(v);
 }
 
 export function toPct1(
   v: JsonArrayCell,
   replacementStringForNullOrUndefined?: string,
 ): string {
-  if (v === null || v === undefined) {
-    if (replacementStringForNullOrUndefined) {
-      return replacementStringForNullOrUndefined;
-    }
-    throw new Error("Value is null or undefined");
-  }
-  const num = Number(v);
-  if (isNaN(num)) {
-    throw new Error("Value is not a number: " + v);
-  }
-  return (Math.round(num * 1000) / 10).toFixed(1) + "%";
+  return getFormatterFunc("percent", 1, replacementStringForNullOrUndefined)(v);
 }
 
 export function toPct2(
   v: JsonArrayCell,
   replacementStringForNullOrUndefined?: string,
 ): string {
-  if (v === null || v === undefined) {
-    if (replacementStringForNullOrUndefined) {
-      return replacementStringForNullOrUndefined;
-    }
-    throw new Error("Value is null or undefined");
-  }
-  const num = Number(v);
-  if (isNaN(num)) {
-    throw new Error("Value is not a number: " + v);
-  }
-  return (Math.round(num * 10000) / 100).toFixed(2) + "%";
+  return getFormatterFunc("percent", 2, replacementStringForNullOrUndefined)(v);
 }
 
 export function toPct3(
   v: JsonArrayCell,
   replacementStringForNullOrUndefined?: string,
 ): string {
-  if (v === null || v === undefined) {
-    if (replacementStringForNullOrUndefined) {
-      return replacementStringForNullOrUndefined;
-    }
-    throw new Error("Value is null or undefined");
-  }
-  const num = Number(v);
-  if (isNaN(num)) {
-    throw new Error("Value is not a number: " + v);
-  }
-  return (Math.round(num * 100000) / 1000).toFixed(3) + "%";
+  return getFormatterFunc("percent", 3, replacementStringForNullOrUndefined)(v);
 }
-
-// Pct
 
 export function to100Pct0(
   v: JsonArrayCell,
   replacementStringForNullOrUndefined?: string,
 ): string {
-  if (v === null || v === undefined) {
-    if (replacementStringForNullOrUndefined) {
-      return replacementStringForNullOrUndefined;
-    }
-    throw new Error("Value is null or undefined");
-  }
-  const num = Number(v);
-  if (isNaN(num)) {
-    throw new Error("Value is not a number: " + v);
-  }
-  return Math.round(num).toFixed(0) + "%";
+  return formatCell(
+    v,
+    replacementStringForNullOrUndefined,
+    (n) => Math.round(n).toFixed(0) + "%",
+  );
 }
-
-// Num
 
 export function toNum0(
   v: JsonArrayCell,
   replacementStringForNullOrUndefined?: string,
 ): string {
-  if (v === null || v === undefined) {
-    if (replacementStringForNullOrUndefined) {
-      return replacementStringForNullOrUndefined;
-    }
-    throw new Error("Value is null or undefined");
-  }
-  const num = Number(v);
-  if (isNaN(num)) {
-    throw new Error("Value is not a number: " + v);
-  }
-  return Math.round(num)
-    .toFixed(0)
-    .replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return getFormatterFunc("number", 0, replacementStringForNullOrUndefined)(v);
 }
 
 export function toNum1(
   v: JsonArrayCell,
   replacementStringForNullOrUndefined?: string,
 ): string {
-  if (v === null || v === undefined) {
-    if (replacementStringForNullOrUndefined) {
-      return replacementStringForNullOrUndefined;
-    }
-    throw new Error("Value is null or undefined");
-  }
-  const num = Number(v);
-  if (isNaN(num)) {
-    throw new Error("Value is not a number: " + v);
-  }
-  return (Math.round(num * 10) / 10)
-    .toFixed(1)
-    .replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return getFormatterFunc("number", 1, replacementStringForNullOrUndefined)(v);
 }
 
 export function toNum2(
   v: JsonArrayCell,
   replacementStringForNullOrUndefined?: string,
 ): string {
-  if (v === null || v === undefined) {
-    if (replacementStringForNullOrUndefined) {
-      return replacementStringForNullOrUndefined;
-    }
-    throw new Error("Value is null or undefined");
-  }
-  const num = Number(v);
-  if (isNaN(num)) {
-    throw new Error("Value is not a number: " + v);
-  }
-  return (Math.round(num * 100) / 100)
-    .toFixed(2)
-    .replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return getFormatterFunc("number", 2, replacementStringForNullOrUndefined)(v);
 }
 
 export function toNum3(
   v: JsonArrayCell,
   replacementStringForNullOrUndefined?: string,
 ): string {
-  if (v === null || v === undefined) {
-    if (replacementStringForNullOrUndefined) {
-      return replacementStringForNullOrUndefined;
-    }
-    throw new Error("Value is null or undefined");
-  }
-  const num = Number(v);
-  if (isNaN(num)) {
-    throw new Error("Value is not a number: " + v);
-  }
-  return (Math.round(num * 1000) / 1000)
-    .toFixed(3)
-    .replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return getFormatterFunc("number", 3, replacementStringForNullOrUndefined)(v);
 }
-
-// Auto (strips trailing zeros, max 3 decimals)
 
 export function toNumAuto(
   v: JsonArrayCell,
   replacementStringForNullOrUndefined?: string,
 ): string {
-  if (v === null || v === undefined) {
-    if (replacementStringForNullOrUndefined) {
-      return replacementStringForNullOrUndefined;
-    }
-    throw new Error("Value is null or undefined");
-  }
-  const num = Number(v);
-  if (isNaN(num)) {
-    throw new Error("Value is not a number: " + v);
-  }
-  const rounded = Math.round(num * 1000) / 1000;
-  return rounded.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return formatCell(
+    v,
+    replacementStringForNullOrUndefined,
+    (n) =>
+      (Math.round(n * 1000) / 1000).toString().replace(
+        THOUSANDS_SEPARATOR_POSITIONS,
+        ",",
+      ),
+  );
 }
 
 export function toPctAuto(
   v: JsonArrayCell,
   replacementStringForNullOrUndefined?: string,
 ): string {
-  if (v === null || v === undefined) {
-    if (replacementStringForNullOrUndefined) {
-      return replacementStringForNullOrUndefined;
+  return formatCell(
+    v,
+    replacementStringForNullOrUndefined,
+    (n) => (Math.round(n * 100000) / 1000).toString() + "%",
+  );
+}
+
+// Decimals are per value (0 to 3, the fewest that show it exactly), so mixed
+// units read "500K, 1M, 1.5M" rather than "500.0K, 1.0M, 1.5M".
+export function toAbbrevAuto(v: number): string {
+  return abbreviateNumber(
+    v,
+    exactDecimalPlaces(splitAbbrev(Math.abs(v)).mantissa),
+  );
+}
+
+export function toAbbrev0(
+  v: JsonArrayCell,
+  replacementStringForNullOrUndefined?: string,
+): string {
+  return formatCell(
+    v,
+    replacementStringForNullOrUndefined,
+    (n) => abbreviateNumber(n, 0),
+  );
+}
+
+export function toAbbrev1(
+  v: JsonArrayCell,
+  replacementStringForNullOrUndefined?: string,
+): string {
+  return formatCell(
+    v,
+    replacementStringForNullOrUndefined,
+    (n) => abbreviateNumber(n, 1),
+  );
+}
+
+export function toAbbrev2(
+  v: JsonArrayCell,
+  replacementStringForNullOrUndefined?: string,
+): string {
+  return formatCell(
+    v,
+    replacementStringForNullOrUndefined,
+    (n) => abbreviateNumber(n, 2),
+  );
+}
+
+export function formatFileSize(bytes: number, decimals = 2): string {
+  if (bytes === 0) {
+    return "0 Bytes";
+  }
+
+  const k = 1024;
+  const dm = decimals < 0 ? 0 : decimals;
+  const sizes = ["Bytes", "KB", "MB", "GB", "TB", "PB"];
+
+  const sign = bytes < 0 ? "-" : "";
+  const abs = Math.abs(bytes);
+  const i = Math.max(
+    0,
+    Math.min(sizes.length - 1, Math.floor(Math.log(abs) / Math.log(k))),
+  );
+
+  return sign + parseFloat((abs / Math.pow(k, i)).toFixed(dm)) + " " + sizes[i];
+}
+
+export function computeMinDecimalPlaces(values: number[]): DecimalPlaces {
+  const unique = [...new Set(values)];
+  if (unique.length <= 1) {
+    return 0;
+  }
+  for (const dp of ALL_DECIMAL_PLACES) {
+    const factor = Math.pow(10, dp);
+    const rounded = new Set(unique.map((v) => Math.round(v * factor)));
+    if (rounded.size === unique.length) {
+      return dp;
     }
-    throw new Error("Value is null or undefined");
+  }
+  return 3;
+}
+
+export function buildAutoFormatter(
+  values: number[],
+  format: "number" | "percent",
+): (v: number) => string {
+  return getFormatterFunc(
+    format,
+    computeMinDecimalPlaces(toDisplayValues(values, format)),
+  );
+}
+
+function formatCell(
+  v: JsonArrayCell,
+  replacement: string | undefined,
+  format: (n: number) => string,
+): string {
+  if (v === null || v === undefined) {
+    if (replacement !== undefined) {
+      return replacement;
+    }
+    throw new Error(`Value is ${v}`);
   }
   const num = Number(v);
   if (isNaN(num)) {
-    throw new Error("Value is not a number: " + v);
+    throw new Error(
+      `Value is not a number: ${typeof v === "string" ? JSON.stringify(v) : v}`,
+    );
   }
-  const rounded = Math.round(num * 100000) / 1000;
-  return rounded.toString() + "%";
+  return format(num);
 }
 
-// Abbrev
+function formatNumberDp(n: number, dp: DecimalPlaces): string {
+  const factor = Math.pow(10, dp);
+  return (Math.round(n * factor) / factor)
+    .toFixed(dp)
+    .replace(THOUSANDS_SEPARATOR_POSITIONS, ",");
+}
 
-const ABBREV_UNITS = ["", "K", "M", "B"];
+function formatPercentDp(n: number, dp: DecimalPlaces): string {
+  return (Math.round(n * Math.pow(10, dp + 2)) / Math.pow(10, dp)).toFixed(dp) +
+    "%";
+}
+
+function toDisplayValues(
+  values: number[],
+  format: "number" | "percent",
+): number[] {
+  switch (format) {
+    case "number":
+      return values;
+    case "percent":
+      return values.map((v) => v * 100);
+    default:
+      return assertNever(format);
+  }
+}
 
 function splitAbbrev(abs: number): { mantissa: number; unitIndex: number } {
   let mantissa = abs;
@@ -273,96 +302,3 @@ function exactDecimalPlaces(v: number): number {
   }
   return 3;
 }
-
-// Decimals are per value (0 to 3, the fewest that show it exactly), so mixed
-// units read "500K, 1M, 1.5M" rather than "500.0K, 1.0M, 1.5M".
-export function toAbbrevAuto(v: number): string {
-  return abbreviateNumber(
-    v,
-    exactDecimalPlaces(splitAbbrev(Math.abs(v)).mantissa),
-  );
-}
-
-function toAbbrevWithDecimals(
-  v: JsonArrayCell,
-  decimals: number,
-  replacementStringForNullOrUndefined?: string,
-): string {
-  if (v === null || v === undefined) {
-    if (replacementStringForNullOrUndefined) {
-      return replacementStringForNullOrUndefined;
-    }
-    throw new Error("Value is null or undefined");
-  }
-  const num = Number(v);
-  if (isNaN(num)) {
-    throw new Error("Value is not a number: " + v);
-  }
-  return abbreviateNumber(num, decimals);
-}
-
-export function toAbbrev0(
-  v: JsonArrayCell,
-  replacementStringForNullOrUndefined?: string,
-): string {
-  return toAbbrevWithDecimals(v, 0, replacementStringForNullOrUndefined);
-}
-
-export function toAbbrev1(
-  v: JsonArrayCell,
-  replacementStringForNullOrUndefined?: string,
-): string {
-  return toAbbrevWithDecimals(v, 1, replacementStringForNullOrUndefined);
-}
-
-export function toAbbrev2(
-  v: JsonArrayCell,
-  replacementStringForNullOrUndefined?: string,
-): string {
-  return toAbbrevWithDecimals(v, 2, replacementStringForNullOrUndefined);
-}
-
-export function formatFileSize(bytes: number, decimals = 2): string {
-  if (bytes === 0) return "0 Bytes";
-
-  const k = 1024;
-  const dm = decimals < 0 ? 0 : decimals;
-  const sizes = ["Bytes", "KB", "MB", "GB", "TB", "PB"];
-
-  const sign = bytes < 0 ? "-" : "";
-  const abs = Math.abs(bytes);
-  const i = Math.max(
-    0,
-    Math.min(sizes.length - 1, Math.floor(Math.log(abs) / Math.log(k))),
-  );
-
-  return sign + parseFloat((abs / Math.pow(k, i)).toFixed(dm)) + " " + sizes[i];
-}
-
-export function computeMinDecimalPlaces(values: number[]): number {
-  const unique = [...new Set(values)];
-  if (unique.length <= 1) return 0;
-  for (let dp = 0; dp <= 3; dp++) {
-    const factor = Math.pow(10, dp);
-    const rounded = new Set(unique.map((v) => Math.round(v * factor)));
-    if (rounded.size === unique.length) return dp;
-  }
-  return 3;
-}
-
-export function buildAutoFormatter(
-  values: number[],
-  format: "number" | "percent",
-): (v: number) => string {
-  const displayValues = format === "percent"
-    ? values.map((v) => v * 100)
-    : values;
-  const dp = computeMinDecimalPlaces(displayValues);
-  const clampedDp = Math.min(dp, 3) as 0 | 1 | 2 | 3;
-  return getFormatterFunc(format, clampedDp);
-}
-
-export type TickLabelFormatterOption =
-  | ((v: number) => string)
-  | "auto-number"
-  | "auto-percent";

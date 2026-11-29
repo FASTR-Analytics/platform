@@ -3,7 +3,6 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import { debugLog } from "./debug.ts";
 export function sum(arr: number[]): number {
   return arr.reduce((s, v) => s + v, 0);
 }
@@ -16,42 +15,36 @@ export function avg(arr: number[]): number {
   if (arr.length === 0) {
     return 0;
   }
-  return arr.reduce((s, v) => s + v, 0) / arr.length;
+  return sum(arr) / arr.length;
 }
 
 export function sumStringsIntoString(
   arr: string[],
   toFixedDigits?: number,
 ): string {
-  const summed = arr.reduce((s, v) => {
-    const num = Number(v);
-    if (isNaN(num)) {
-      debugLog(arr);
-      throw new Error("Cannot read cell as number. Cell is NaN.");
-    }
-    return s + num;
-  }, 0);
-  if (toFixedDigits === undefined) {
-    return String(summed);
-  }
-  return summed.toFixed(toFixedDigits);
+  return formatNumberResult(sum(parseNumberStrings(arr)), toFixedDigits);
 }
 
 export function avgStringsIntoString(
   arr: string[],
   toFixedDigits?: number,
 ): string {
-  const avged = arr.length === 0 ? 0 : arr.reduce((s, v) => {
+  return formatNumberResult(avg(parseNumberStrings(arr)), toFixedDigits);
+}
+
+function parseNumberStrings(arr: string[]): number[] {
+  return arr.map((v) => {
     const num = Number(v);
     if (isNaN(num)) {
-      debugLog(arr);
-      throw new Error("Cannot read cell as number. Cell is NaN.");
+      throw new Error(`Cannot read cell as number: ${JSON.stringify(v)}`);
     }
-    return s + num;
-  }, 0) / arr.length;
+    return num;
+  });
+}
 
+function formatNumberResult(n: number, toFixedDigits?: number): string {
   if (toFixedDigits === undefined) {
-    return String(avged);
+    return String(n);
   }
-  return avged.toFixed(toFixedDigits);
+  return n.toFixed(toFixedDigits);
 }

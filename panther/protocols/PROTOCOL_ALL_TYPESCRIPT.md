@@ -20,6 +20,12 @@
 14. **No vestigial versioning**: Don't suffix the only/current version (`fooV2` with no `foo`). When superseding, migrate callers and delete the old
 15. **No dead code**: Delete unused and commented-out code; git is the history
 16. **No silent failures**: Never swallow with `.catch(() => {})`. Await it, or log if genuinely fire-and-forget
+17. **Exhaustive branching**: Branch on a union with `switch`, ending in `default: return assertNever(x)`. Never an if-chain that ends in a throw
+18. **No mutating exports**: An exported function never mutates its arguments; it returns a new value
+19. **Use the platform**: `Set`, `Map`, `toSorted`, `Array.from`, `includes` and `Intl` options, never a hand-written equivalent
+20. **One base per check**: The `OrThrow`, `OrUndefined` and `OrZero` variants of a check are built on one base function
+21. **Errors say what was wrong**: A thrown message includes the value that caused it, such as ``throw new Error(`Not a number: ${JSON.stringify(v)}`)``. Never log the value and throw an error without it
+22. **No linear search in a loop**: Never `indexOf`, `findIndex` or `includes` inside a loop over the same array; build a `Set` or `Map` first
 
 ## Do / Don't
 
@@ -161,6 +167,94 @@ await logUsage(data);
 logUsage(data).catch((e) => console.error(`logUsage failed: ${e.message}`));
 ```
 
+### Exhaustive Branching
+
+```typescript
+// ❌ DON'T: a new member of the union falls through to a runtime throw
+if (periodType === "year-month") {
+  return n * 12;
+}
+if (periodType === "year") {
+  return n;
+}
+throw new Error("Bad period type");
+
+// ✅ DO: a new member of the union is a type error
+switch (periodType) {
+  case "year-month":
+    return n * 12;
+  case "year":
+    return n;
+  default:
+    return assertNever(periodType);
+}
+```
+
+**Why:** `assertNever` takes `never`, so the compiler names every member the switch does not handle.
+
+### Mutating Exports
+
+```typescript
+// ❌ DON'T: the caller's array is reordered
+export function sortNumeric(arr: number[]): void {
+  arr.sort((a, b) => a - b);
+}
+
+// ✅ DO
+export function getSortedNumeric(arr: number[]): number[] {
+  return arr.toSorted((a, b) => a - b);
+}
+```
+
+### The Platform
+
+```typescript
+// ❌ DON'T
+const items = new Array(n).fill(0).map((_, i) => make(i));
+const copy = [...arr];
+copy.sort(compare);
+
+// ✅ DO
+const items = Array.from({ length: n }, (_, i) => make(i));
+const sorted = arr.toSorted(compare);
+```
+
+### Variants of One Check
+
+```typescript
+// ❌ DON'T: each variant repeats the checks, and they drift apart
+export function getNumberOrUndefined(v: unknown): number | undefined { ... }
+export function getNumberOrZero(v: unknown): number { ... }
+
+// ✅ DO: one base, the variants built on it
+export function getNumberOrUndefined(v: unknown): number | undefined { ... }
+
+export function getNumberOrZero(v: unknown): number {
+  return getNumberOrUndefined(v) ?? 0;
+}
+```
+
+### Error Messages
+
+```typescript
+// ❌ DON'T: the value is logged apart from the error, or not at all
+debugLog(arr);
+throw new Error("Cannot read cell as number");
+
+// ✅ DO
+throw new Error(`Cannot read cell as number: ${JSON.stringify(v)}`);
+```
+
+### Search in a Loop
+
+```typescript
+// ❌ DON'T: quadratic, a scan of the array for each element
+const unique = arr.filter((v, i) => arr.indexOf(v) === i);
+
+// ✅ DO: linear
+const unique = [...new Set(arr)];
+```
+
 ## Naming
 
 | Element          | Convention       | Example           |
@@ -194,3 +288,9 @@ logUsage(data).catch((e) => console.error(`logUsage failed: ${e.message}`));
 - [ ] No version-suffixed names without a surviving prior version
 - [ ] No commented-out or dead code
 - [ ] No empty `.catch(() => {})`
+- [ ] Every branch on a union is a `switch` ending in `assertNever`
+- [ ] No exported function mutates an argument
+- [ ] No hand-written equivalent of `Set`, `Map`, `toSorted`, `Array.from`, `includes` or an `Intl` option
+- [ ] The `OrThrow`, `OrUndefined` and `OrZero` variants of a check share one base function
+- [ ] Every thrown message includes the value that caused it; no value logged beside an error that lacks it
+- [ ] No `indexOf`, `findIndex` or `includes` inside a loop over the same array
