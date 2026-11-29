@@ -1,3 +1,5 @@
+[TBD] [user] [fixed] - Figures that overflow their space now show clearer error details
+[TBD] [admin] [improved] - AI now detects when figures overflow their slide blocks
 [TBD] [user] [added] - Feedback submitted in other languages is automatically translated to English for the support team
 [TBD] [admin] [added] - Feedback submitted in other languages is automatically translated to English for support
 [TBD] [admin] [added] - Translated feedback appears alongside the original in support emails, plan emails, and tickets
