@@ -1,8 +1,8 @@
 import {
   AIToolFailure,
   foldString,
+  getSearchTokens,
   matchesSearch,
-  searchTokens,
 } from "@timroberton/panther";
 import { formatReplicantLabelForDisplay } from "../format_nigeria_admin_label.ts";
 import { AI_INLINE_LIST_MAX, dimensionLookupSentence } from "./read_bounds.ts";
@@ -18,7 +18,7 @@ export type SearchForAI = {
 
 function searchForAI(terms: string[]): SearchForAI | undefined {
   const queries = terms
-    .map((text) => ({ text, tokens: searchTokens(text) }))
+    .map((text) => ({ text, tokens: getSearchTokens(text) }))
     .filter((q) => q.tokens.length > 0);
   if (queries.length === 0) {
     return undefined;

@@ -10,12 +10,12 @@ import {
   AlertComponentProps,
   Button,
   foldString,
+  getSearchTokens,
   Input,
   matchesSearch,
   ModalContainer,
   openComponent,
   openConfirm,
-  searchTokens,
   SortableList,
 } from "panther";
 import { createMemo, createSignal, For, Show } from "solid-js";
@@ -324,7 +324,7 @@ function CustomValueOrderModal(
     items().map((item) => ({ item, folded: foldString(item.label) }))
   );
   const filteredItems = () => {
-    const tokens = searchTokens(filter());
+    const tokens = getSearchTokens(filter());
     return foldedItems()
       .filter((entry) => matchesSearch(entry.folded, tokens))
       .map((entry) => entry.item);

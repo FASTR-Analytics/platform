@@ -1,4 +1,8 @@
-import { foldString, matchesSearch, searchTokens } from "@timroberton/panther";
+import {
+  foldString,
+  getSearchTokens,
+  matchesSearch,
+} from "@timroberton/panther";
 import type { Folder, ProductSummary, ProductType } from "../types/products.ts";
 import { productLevelFor, type ProductLevelUser } from "../permissions/mod.ts";
 import { AI_RECORD_PAGE_MAX, pageForAI } from "./read_bounds.ts";
@@ -77,7 +81,7 @@ export function formatProductsListForAI(
     a.path.localeCompare(b.path) ||
     a.product.label.localeCompare(b.product.label)
   );
-  const tokens = searchTokens(query.search ?? "");
+  const tokens = getSearchTokens(query.search ?? "");
   const matched = rows.filter(({ product, cells }) =>
     matchesSearch(
       foldString([product.label, ...Object.values(cells)].join(" ")),

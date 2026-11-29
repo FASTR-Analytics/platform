@@ -5,12 +5,12 @@ import {
   createDeleteAction,
   createQuery,
   foldString,
+  getSearchTokens,
   Icon,
   Input,
   matchesSearch,
   ModalContainer,
   openComponent,
-  searchTokens,
   type StateHolder,
   StateHolderWrapper,
   TextArea,
@@ -119,7 +119,7 @@ export function PromptLibraryModal(
 
   // A prompt is searched by its title, content and category together. The
   // folded text is built once per prompt list, not per keystroke.
-  const tokens = createMemo(() => searchTokens(searchText()));
+  const tokens = createMemo(() => getSearchTokens(searchText()));
   const libraryCategories = createMemo(() => {
     const st = library.state();
     if (st.status !== "ready") {

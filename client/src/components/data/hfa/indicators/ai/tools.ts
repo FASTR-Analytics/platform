@@ -2,11 +2,11 @@ import {
   AIToolFailure,
   createAITool,
   foldString,
+  getSearchTokens,
   matchesSearch,
   openComponent,
   plural,
   type ProposalPreview,
-  searchTokens,
 } from "panther";
 import {
   AI_HFA_DETAILS_MAX,
@@ -621,7 +621,7 @@ export function buildHfaIndicatorTools() {
       ...copilotToolContract("get_hfa_indicators"),
       handler: async (input) => {
         const read = await loadReadInput(false);
-        const tokens = searchTokens(input.search ?? "");
+        const tokens = getSearchTokens(input.search ?? "");
         const labels = taxonomyLabels(read.taxonomy);
         const naming = input.namesVariable === undefined ? undefined : (() => {
           const usage = hfaVariableUsage(read.code, read.variantCode);
@@ -700,7 +700,7 @@ export function buildHfaIndicatorTools() {
       handler: async (input) => {
         const read = await loadReadInput(false);
         refuseUnknownTimePoint(input.timePoint, read.dictionary);
-        const tokens = searchTokens(input.search ?? "");
+        const tokens = getSearchTokens(input.search ?? "");
         const rounds = read.dictionary.timePoints.filter((tp) =>
           input.timePoint === undefined || tp.timePoint === input.timePoint
         );

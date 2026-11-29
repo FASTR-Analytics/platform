@@ -20,9 +20,9 @@ import {
   dataGridPropsFromTableData,
   downloadCsv,
   foldString,
+  getSearchTokens,
   getTableDataTransformed,
   matchesSearch,
-  searchTokens,
   StateHolderWrapper,
 } from "panther";
 import {
@@ -139,7 +139,7 @@ export function DataTable(p: {
     }));
   });
   const focusColumnId = createMemo((): string | null => {
-    const tokens = searchTokens(p.find);
+    const tokens = getSearchTokens(p.find);
     if (tokens.length === 0) return null;
     return foldedColumnLabels().find((c) => matchesSearch(c.folded, tokens))
       ?.id ?? null;

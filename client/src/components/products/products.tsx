@@ -12,12 +12,12 @@ import {
   foldString,
   FrameTop,
   getFirstString,
+  getSearchTokens,
   HeadingBar,
   matchesSearch,
   type MenuItem,
   openAlert,
   openComponent,
-  searchTokens,
   showMenu,
 } from "panther";
 import {
@@ -192,7 +192,7 @@ export function Products() {
         (x) => x.label,
         (x) => x.lastUpdated,
       );
-    const tokens = searchTokens(searchText());
+    const tokens = getSearchTokens(searchText());
     const folded = foldedLabels();
     return buildProductTree({
       folders: instanceState.folders,

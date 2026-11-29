@@ -37,6 +37,7 @@ import {
   EditorComponentProps,
   foldString,
   FrameTop,
+  getSearchTokens,
   HeadingBar,
   Input,
   matchesSearch,
@@ -44,7 +45,6 @@ import {
   openConfirm,
   plural,
   RadioGroup,
-  searchTokens,
   Select,
   StateHolderWrapper,
   TextArea,
@@ -640,7 +640,9 @@ function EditorInner(p: {
     markDirty();
   }
 
-  const variableSearchTokens = createMemo(() => searchTokens(variableSearch()));
+  const variableSearchTokens = createMemo(() =>
+    getSearchTokens(variableSearch())
+  );
   // The searched texts come from several lists (variables per round,
   // indicators), so each is folded once on first use, not per keystroke.
   const foldedTexts = new Map<string, string>();
