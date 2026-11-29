@@ -3,7 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import { describeValueForError } from "./assert.ts";
+import { describeValueForError } from "./describe_value.ts";
 
 export function round(
   val: number,
@@ -52,6 +52,23 @@ export function normalizeTo01(val: number, min: number, max: number): number {
   return clamp((val - min) / (max - min), 0, 1);
 }
 
+export function normalizeToTotalOf1(arr: number[]): number[] {
+  const total = sum(arr);
+  if (total === 0) {
+    throw new Error(
+      `Cannot normalize when total is zero: [${arr.join(", ")}]`,
+    );
+  }
+  return arr.map((val) => val / total);
+}
+
+export function normalizeToTotalOf1OrZeroIfSumToZero(arr: number[]): number[] {
+  if (sum(arr) === 0) {
+    return arr.map(() => 0);
+  }
+  return normalizeToTotalOf1(arr);
+}
+
 export function divideOrZero(numerator: number, denominator: number): number {
   if (denominator === 0) {
     return 0;
@@ -61,4 +78,52 @@ export function divideOrZero(numerator: number, denominator: number): number {
     throw new Error(`${numerator} / ${denominator} is NaN`);
   }
   return val;
+}
+
+export function sum(arr: number[]): number {
+  return arr.reduce((s, v) => s + v, 0);
+}
+
+export function sumWith<T>(arr: T[], func: (v: T) => number): number {
+  return arr.reduce((prev: number, v: T) => prev + func(v), 0);
+}
+
+export function avg(arr: number[]): number {
+  if (arr.length === 0) {
+    return 0;
+  }
+  return sum(arr) / arr.length;
+}
+
+export function sumStringsIntoString(
+  arr: string[],
+  toFixedDigits?: number,
+): string {
+  return formatNumberResult(sum(parseNumberStrings(arr)), toFixedDigits);
+}
+
+export function avgStringsIntoString(
+  arr: string[],
+  toFixedDigits?: number,
+): string {
+  return formatNumberResult(avg(parseNumberStrings(arr)), toFixedDigits);
+}
+
+function parseNumberStrings(arr: string[]): number[] {
+  return arr.map((v) => {
+    const num = Number(v);
+    if (isNaN(num)) {
+      throw new Error(
+        `Cannot read cell as number: ${describeValueForError(v)}`,
+      );
+    }
+    return num;
+  });
+}
+
+function formatNumberResult(n: number, toFixedDigits?: number): string {
+  if (toFixedDigits === undefined) {
+    return String(n);
+  }
+  return n.toFixed(toFixedDigits);
 }

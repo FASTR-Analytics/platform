@@ -15,17 +15,20 @@
 9. **Braces required**: Always use braces with `if` statements
 10. **No magic values**: Use constants or config objects
 11. **Static imports only**: Never use dynamic imports. The one exception is code that exists only at runtime (generated or fetched as text): it has no static form and is loaded with `import()`
-12. **Exports first**: Main/exported functions at top, helpers below
-13. **Async/await**: Never use Promise chains
-14. **No vestigial versioning**: Don't suffix the only/current version (`fooV2` with no `foo`). When superseding, migrate callers and delete the old
-15. **No dead code**: Delete unused and commented-out code; git is the history
-16. **No silent failures**: Never swallow with `.catch(() => {})`. Await it, or log if genuinely fire-and-forget
-17. **Exhaustive branching**: Branch on a union with `switch`, ending in `default: return assertNever(x)`. Never an if-chain that ends in a throw
-18. **No mutating exports**: An exported function never mutates its arguments; it returns a new value
-19. **Use the platform**: `Set`, `Map`, `toSorted`, `Array.from`, `includes` and `Intl` options, never a hand-written equivalent
-20. **One base per check**: The `OrThrow`, `OrUndefined` and `OrZero` variants of a check are built on one base function
-21. **Errors say what was wrong**: A thrown message includes the value that caused it, such as ``throw new Error(`Not a number: ${JSON.stringify(v)}`)``. Never log the value and throw an error without it
-22. **No linear search in a loop**: Never `indexOf`, `findIndex` or `includes` inside a loop over the same array; build a `Set` or `Map` first
+12. **File order**: Imports, then exported types, exported constants and exported functions, then the private types, constants and functions. The one exception is a private `const` that an exported constant reads while the module loads: it goes above that constant, because a `const` read before its declaration throws
+13. **Types at the top of the file that owns their topic**: Never beside the function that uses them. A component's props sit in the component's file. Where one domain spans a module's files (a figure, a table), its types are the module's `types.ts`; an app's domain types are in the central file of `PROTOCOL_ALL_STRUCTURE.md` rule 4
+14. **Async/await**: Never use Promise chains
+15. **No vestigial versioning**: Don't suffix the only/current version (`fooV2` with no `foo`). When superseding, migrate callers and delete the old
+16. **No dead code**: Delete unused and commented-out code; git is the history
+17. **No silent failures**: Never swallow with `.catch(() => {})`. Await it, or log if genuinely fire-and-forget
+18. **Exhaustive branching**: Branch on a union with `switch`, ending in `default: return assertNever(x)`. Never an if-chain that ends in a throw
+19. **No mutating exports**: An exported function never mutates its arguments; it returns a new value
+20. **Use the platform**: `Set`, `Map`, `toSorted`, `Array.from`, `includes` and `Intl` options, never a hand-written equivalent
+21. **One base per check**: The `OrThrow`, `OrUndefined` and `OrZero` variants of a check are built on one base function
+22. **Errors say what was wrong**: A thrown message includes the value that caused it, such as ``throw new Error(`Not a number: ${JSON.stringify(v)}`)``. Never log the value and throw an error without it
+23. **No linear search in a loop**: Never `indexOf`, `findIndex` or `includes` inside a loop over the same array; build a `Set` or `Map` first
+24. **`_` marks what is internal**: A name a `mod.ts` exports never starts with `_`
+25. **No section markers**: No banner or titled divider inside a file. A file that needs sections holds more than one topic: split it, and let the file names say what the sections said
 
 ## Do / Don't
 
@@ -37,6 +40,24 @@ export const processData = (data: Data) => { ... };
 
 // ✅ DO
 export function processData(data: Data) { ... }
+```
+
+### File Order
+
+```typescript
+// ❌ DON'T: a private constant and a type between the exports
+const UNITS = ["", "K", "M"];
+
+export function abbreviate(n: number): string { ... }
+
+export type AbbrevOptions = { decimals: number };
+
+// ✅ DO
+export type AbbrevOptions = { decimals: number };
+
+export function abbreviate(n: number): string { ... }
+
+const UNITS = ["", "K", "M"];
 ```
 
 ### Type Definitions
@@ -67,9 +88,9 @@ enum Calendar {
 
 // ✅ DO: a string-literal union; add an `ALL_*` array when the values must be
 // iterated or validated at runtime, so the type and the list share one source
-export const ALL_FISCAL_YEARS = ["none", "july"] as const;
-
 export type FiscalYear = (typeof ALL_FISCAL_YEARS)[number];
+
+export const ALL_FISCAL_YEARS = ["none", "july"] as const;
 ```
 
 The `ALL_*` array is what an enum's runtime object was for: it feeds `zod` enums, env-var validation, and select options, while the type stays a plain union that narrows and serializes as its own string value.
@@ -284,7 +305,10 @@ const unique = [...new Set(arr)];
 - [ ] Braces on all `if` statements
 - [ ] No magic numbers/strings
 - [ ] Static imports only: `import()` appears only where the code it loads exists only at runtime
-- [ ] Exports before helpers in file order
+- [ ] File order: imports, exported types, constants and functions, then private ones
+- [ ] Types at the top of the file that owns their topic, never beside the function that uses them
+- [ ] No name a `mod.ts` exports starts with `_`
+- [ ] No section markers: a file with sections is split
 - [ ] No version-suffixed names without a surviving prior version
 - [ ] No commented-out or dead code
 - [ ] No empty `.catch(() => {})`

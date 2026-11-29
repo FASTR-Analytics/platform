@@ -9,7 +9,7 @@
 3. **Underscore prefix for internal**: `_internal/`, `_helpers.ts`. Not under `components/`, where `_shared/` is the only underscore (`PROTOCOL_UI_STRUCTURE.md` rule 5)
 4. **Domain types centralized**: In `data/types.ts` or `lib/types/`
 5. **Static imports only**: Never dynamic imports, except for code that exists only at runtime (`PROTOCOL_ALL_TYPESCRIPT.md` rule 11)
-6. **Exports before helpers**: Main functions at top of file
+6. **File order**: Exports before private code, in the order `PROTOCOL_ALL_TYPESCRIPT.md` rule 12 sets
 
 ## File Naming
 
@@ -112,17 +112,20 @@ export type { MyType } from "./types.ts";
 ### Type Organization
 
 ```typescript
-// ❌ DON'T: types scattered
+// ❌ DON'T: domain types scattered
 // components/card.tsx
-export type CardProps = { ... };
+export type Product = { ... };
 
 // pages/_1_dashboard.tsx
 export type DashboardData = { ... };
 
-// ✅ DO: centralized
+// ✅ DO: domain types centralized, a component's props in its file
 // data/types.ts
-export type CardProps = { ... };
+export type Product = { ... };
 export type DashboardData = { ... };
+
+// components/card.tsx
+export type CardProps = { product: Product };
 ```
 
 ## Checklist

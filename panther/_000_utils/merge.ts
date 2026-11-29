@@ -3,28 +3,12 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-// The default level of a style cascade is authored as a plain literal and its
-// type is derived from it (`type DefaultXStyle = typeof _DS`), so each value
-// has to be widened from its literal type to the union the option actually
-// accepts. Otherwise `m(custom, global, default)` infers the narrow literal
-// and rejects every other member of the union. Widen with this, not with
-// `as T`: an assertion merely silences the checker (and will happily accept a
-// wrong-but-overlapping value), while this checks that the value really is a T.
-export function typed<T>(value: T): T {
-  return value;
-}
-
 // A style option is dead when it exists on the custom options type but no
 // merged type carries it (so no merge line can exist for it). Each style
 // module asserts `MissingKeyPaths<CustomGroup, MergedGroup>` is never; the
 // union holds every unmerged path and the checker reports one of them per
 // failing assertion. Nested objects are walked; unions, arrays and functions
 // are leaves.
-type IsPlainObject<T> = T extends (...args: never[]) => unknown ? false
-  : T extends readonly unknown[] ? false
-  : T extends object ? true
-  : false;
-
 export type MissingKeyPaths<C, M, P extends string = ""> = {
   [K in keyof C & string]-?: K extends keyof M ? [
       IsPlainObject<NonNullable<C[K]>>,
@@ -36,6 +20,17 @@ export type MissingKeyPaths<C, M, P extends string = ""> = {
 }[keyof C & string];
 
 export type AssertNoMissingKeys<T extends never> = T;
+
+// The default level of a style cascade is authored as a plain literal and its
+// type is derived from it (`type DefaultXStyle = typeof _DS`), so each value
+// has to be widened from its literal type to the union the option actually
+// accepts. Otherwise `m(custom, global, default)` infers the narrow literal
+// and rejects every other member of the union. Widen with this, not with
+// `as T`: an assertion merely silences the checker (and will happily accept a
+// wrong-but-overlapping value), while this checks that the value really is a T.
+export function typed<T>(value: T): T {
+  return value;
+}
 
 export function m<T>(cs: T | undefined, gs: T | undefined, ds: T): T {
   return cs ?? gs ?? ds;
@@ -71,3 +66,8 @@ export function msArea(
 ): number {
   return sf * sf * (cs ?? gs ?? ds);
 }
+
+type IsPlainObject<T> = T extends (...args: never[]) => unknown ? false
+  : T extends readonly unknown[] ? false
+  : T extends object ? true
+  : false;

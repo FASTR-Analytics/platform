@@ -3,7 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import { describeValueForError } from "./assert.ts";
+import { describeValueForError } from "./describe_value.ts";
 
 export function capitalizeFirstLetter(str: string): string {
   if (str.length === 0) {

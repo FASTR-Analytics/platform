@@ -5,8 +5,6 @@
 
 export { DEFAULT_MIN_FONT_SIZE_DU } from "../_000_sizing/mod.ts";
 export {
-  _GLOBAL_MAX_YEAR_FOR_PERIODS,
-  _GLOBAL_MIN_YEAR_FOR_PERIODS,
   assert,
   assertNotUndefined,
   BLANK_SENTINEL,
@@ -21,6 +19,8 @@ export {
   getValidNumberOrUndefined,
   isBlankValue,
   isUnique,
+  MAX_PERIOD_YEAR,
+  MIN_PERIOD_YEAR,
   sum,
   toAbbrevAuto,
 } from "../_000_utils/mod.ts";

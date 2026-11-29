@@ -4,10 +4,10 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
-  _GLOBAL_MAX_YEAR_FOR_PERIODS,
-  _GLOBAL_MIN_YEAR_FOR_PERIODS,
   BLANK_SENTINEL,
   getPeriodTypeFromValue,
+  MAX_PERIOD_YEAR,
+  MIN_PERIOD_YEAR,
 } from "./deps.ts";
 import type { PeriodType } from "./deps.ts";
 import { LongTableValidationError, SAMPLE_N_PREFIX } from "./types.ts";
@@ -41,8 +41,8 @@ const DEFAULT_TIME_COLUMNS: Record<string, PeriodType> = {
 // limited to this is every value, or proof there are too many for them all to
 // be periods; either way the check over them is complete, which a small
 // sample is not.
-export const TIME_VALUES_LIMIT =
-  (_GLOBAL_MAX_YEAR_FOR_PERIODS - _GLOBAL_MIN_YEAR_FOR_PERIODS + 1) * 12 + 1;
+export const TIME_VALUES_LIMIT = (MAX_PERIOD_YEAR - MIN_PERIOD_YEAR + 1) * 12 +
+  1;
 
 export function getTimeConventions(
   conventions?: InferConventions,

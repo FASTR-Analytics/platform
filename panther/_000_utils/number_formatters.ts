@@ -3,10 +3,9 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import { assertNever, describeValueForError } from "./assert.ts";
+import { assertNever } from "./assert.ts";
+import { describeValueForError } from "./describe_value.ts";
 import type { JsonArrayCell } from "./json_array.ts";
-
-export const ALL_DECIMAL_PLACES = [0, 1, 2, 3] as const;
 
 export type DecimalPlaces = (typeof ALL_DECIMAL_PLACES)[number];
 
@@ -15,9 +14,7 @@ export type TickLabelFormatterOption =
   | "auto-number"
   | "auto-percent";
 
-const THOUSANDS_SEPARATOR_POSITIONS = /\B(?=(\d{3})+(?!\d))/g;
-
-const ABBREV_UNITS = ["", "K", "M", "B"];
+export const ALL_DECIMAL_PLACES = [0, 1, 2, 3] as const;
 
 export function getFormatterFunc(
   numberOrPercent: "number" | "percent",
@@ -222,6 +219,10 @@ export function buildAutoFormatter(
     computeMinDecimalPlaces(toDisplayValues(values, format)),
   );
 }
+
+const THOUSANDS_SEPARATOR_POSITIONS = /\B(?=(\d{3})+(?!\d))/g;
+
+const ABBREV_UNITS = ["", "K", "M", "B"];
 
 function formatCell(
   v: JsonArrayCell,

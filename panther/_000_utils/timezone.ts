@@ -17,8 +17,6 @@ export type ZonedDateTime = {
   timezone: string;
 };
 
-const ZONED_DATE_TIME_REGEX = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
-
 export function getWallClockInZone(
   utcMs: number,
   timeZone: string,
@@ -118,6 +116,8 @@ export function utcMsToZonedDateTime(
 export function getLocalTimezone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
+
+const ZONED_DATE_TIME_REGEX = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
 
 function zoneOffsetMs(utcMs: number, timeZone: string): number {
   const wall = getWallClockInZone(utcMs, timeZone);

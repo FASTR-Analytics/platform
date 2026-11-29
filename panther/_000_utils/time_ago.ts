@@ -6,24 +6,6 @@
 import { getIntlLocale, getLanguage } from "./translate.ts";
 import type { Language } from "./translate.ts";
 
-type TimeAgoStep = {
-  unit: Intl.RelativeTimeFormatUnit;
-  seconds: number;
-  below: number;
-};
-
-const SECONDS_PER_DAY = 24 * 60 * 60;
-
-const TIME_AGO_STEPS: TimeAgoStep[] = [
-  { unit: "minute", seconds: 60, below: 60 },
-  { unit: "hour", seconds: 60 * 60, below: 24 },
-  { unit: "day", seconds: SECONDS_PER_DAY, below: 7 },
-  { unit: "week", seconds: 7 * SECONDS_PER_DAY, below: 5 },
-  { unit: "month", seconds: 30 * SECONDS_PER_DAY, below: 12 },
-];
-
-const SECONDS_PER_YEAR = 365 * SECONDS_PER_DAY;
-
 export function formatTimeAgo(
   date: Date,
   language: Language = getLanguage(),
@@ -46,3 +28,21 @@ export function formatTimeAgo(
   const years = Math.max(1, Math.floor(elapsed / SECONDS_PER_YEAR));
   return rtf.format(direction * years, "year");
 }
+
+type TimeAgoStep = {
+  unit: Intl.RelativeTimeFormatUnit;
+  seconds: number;
+  below: number;
+};
+
+const SECONDS_PER_DAY = 24 * 60 * 60;
+
+const SECONDS_PER_YEAR = 365 * SECONDS_PER_DAY;
+
+const TIME_AGO_STEPS: TimeAgoStep[] = [
+  { unit: "minute", seconds: 60, below: 60 },
+  { unit: "hour", seconds: 60 * 60, below: 24 },
+  { unit: "day", seconds: SECONDS_PER_DAY, below: 7 },
+  { unit: "week", seconds: 7 * SECONDS_PER_DAY, below: 5 },
+  { unit: "month", seconds: 30 * SECONDS_PER_DAY, below: 12 },
+];

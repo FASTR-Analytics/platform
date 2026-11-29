@@ -4,13 +4,13 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
-  _GLOBAL_MAX_YEAR_FOR_PERIODS,
-  _GLOBAL_MIN_YEAR_FOR_PERIODS,
   getPeriodTypeFromValue,
   getValidNumberOrUndefined,
   isBlankValue,
   type JsonArray,
   type JsonArrayRow,
+  MAX_PERIOD_YEAR,
+  MIN_PERIOD_YEAR,
   type PeriodType,
 } from "./deps.ts";
 import {
@@ -274,8 +274,7 @@ export function getNegativeValueIssues(
 }
 
 const PERIOD_FORMAT: Record<PeriodType, string> = {
-  "year":
-    `a year from ${_GLOBAL_MIN_YEAR_FOR_PERIODS} to ${_GLOBAL_MAX_YEAR_FOR_PERIODS}, such as 2024`,
+  "year": `a year from ${MIN_PERIOD_YEAR} to ${MAX_PERIOD_YEAR}, such as 2024`,
   "year-quarter": "YYYYQ, such as 20241",
   "year-month": "YYYYMM, such as 202403",
 };

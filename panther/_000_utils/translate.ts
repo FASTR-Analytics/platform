@@ -9,7 +9,9 @@ export type TranslatableString<L extends Language = Language> =
   & Record<L | "en", string>
   & Partial<Record<Language, string>>;
 
-const _LANGUAGE: { lang: Language } = { lang: "en" };
+export type PluralForms<T> = { one: T; other: T };
+
+export const { t3, resolveTS } = createTranslator<Language>();
 
 export function setLanguage(language: Language): void {
   _LANGUAGE.lang = language;
@@ -29,25 +31,9 @@ export function createTranslator<L extends Language>() {
   return { t3, resolveTS };
 }
 
-export const { t3, resolveTS } = createTranslator<Language>();
-
-export type PluralForms<T> = { one: T; other: T };
-
-// A bare "pt" resolves to Brazilian rules, where 0 is singular. Panther's
-// Portuguese readers follow the European norm ("0 indicadores"), so the tag
-// is pinned.
-const _INTL_LOCALE: Record<Language, string> = {
-  en: "en",
-  fr: "fr",
-  pt: "pt-PT",
-  th: "th",
-};
-
 export function getIntlLocale(language: Language): string {
   return _INTL_LOCALE[language];
 }
-
-const _PLURAL_RULES = new Map<Language, Intl.PluralRules>();
 
 // CLDR gives French a "many" category for exact millions; no UI count reaches
 // it, so every category but "one" collapses to "other".
@@ -64,3 +50,17 @@ export function pluralForm(n: number): keyof PluralForms<unknown> {
 export function plural<T>(n: number, forms: PluralForms<T>): T {
   return forms[pluralForm(n)];
 }
+
+const _LANGUAGE: { lang: Language } = { lang: "en" };
+
+// A bare "pt" resolves to Brazilian rules, where 0 is singular. Panther's
+// Portuguese readers follow the European norm ("0 indicadores"), so the tag
+// is pinned.
+const _INTL_LOCALE: Record<Language, string> = {
+  en: "en",
+  fr: "fr",
+  pt: "pt-PT",
+  th: "th",
+};
+
+const _PLURAL_RULES = new Map<Language, Intl.PluralRules>();

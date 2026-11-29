@@ -4,14 +4,14 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 export {
-  _GLOBAL_MAX_YEAR_FOR_PERIODS,
-  _GLOBAL_MIN_YEAR_FOR_PERIODS,
   BLANK_SENTINEL,
   foldString,
   getLastFullUnitBounds,
   getLastUnitsBounds,
   getPeriodTypeFromValue,
   isBlankText,
+  MAX_PERIOD_YEAR,
+  MIN_PERIOD_YEAR,
   stableStringify,
 } from "../_000_utils/mod.ts";
 export type {
