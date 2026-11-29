@@ -382,7 +382,7 @@ export type ItemsHolderDatasetHmisDisplay = {
   versionId: number | undefined;
   indicatorsVersion: string | undefined;
   vizItems: Record<string, string>[];
-  periodBounds: PeriodBounds;
+  periodBounds: PeriodBounds | undefined;
   indicatorLabelReplacements: Record<string, string>;
   indicators: { value: string; label: string }[];
   adminArea2s: string[];

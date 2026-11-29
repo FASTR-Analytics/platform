@@ -68,6 +68,13 @@ const FETCHING_DATA = () =>
     pt: "A obter dados...",
   });
 
+const NO_DATA = () =>
+  t3({
+    en: "No data",
+    fr: "Aucune donnée",
+    pt: "Sem dados",
+  });
+
 // The page owns every read and the view state: the two tab bodies render
 // over it, so a tab switch is never a fetch.
 export function InstanceDatasetHmis(p: Props) {
@@ -357,26 +364,26 @@ export function InstanceDatasetHmis(p: Props) {
               <Match when={tab() === "visualization"}>
                 <Show
                   when={instanceState.datasetVersions.hmis !== undefined}
-                  fallback={
-                    <div class="ui-pad">
-                      {t3({
-                        en: "No data",
-                        fr: "Aucune donnée",
-                        pt: "Sem dados",
-                      })}
-                    </div>
-                  }
+                  fallback={<div class="ui-pad">{NO_DATA()}</div>}
                 >
                   <StateHolderWrapper
                     state={itemsHolder()}
                     loadingAndErrorPad="md"
                   >
                     {(keyedDatasetItems) => (
-                      <DatasetDisplayPresentation
-                        displayItems={keyedDatasetItems}
-                        vizConfig={vizConfig}
-                        setVizConfig={setVizConfig}
-                      />
+                      <Show
+                        when={keyedDatasetItems.periodBounds}
+                        fallback={<div class="ui-pad">{NO_DATA()}</div>}
+                      >
+                        {(periodBounds) => (
+                          <DatasetDisplayPresentation
+                            displayItems={keyedDatasetItems}
+                            periodBounds={periodBounds()}
+                            vizConfig={vizConfig}
+                            setVizConfig={setVizConfig}
+                          />
+                        )}
+                      </Show>
                     )}
                   </StateHolderWrapper>
                 </Show>

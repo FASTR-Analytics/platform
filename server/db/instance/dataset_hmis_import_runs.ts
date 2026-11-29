@@ -1,8 +1,5 @@
 import { Sql } from "postgres";
-import {
-  _GLOBAL_MAX_YEAR_FOR_PERIODS,
-  _GLOBAL_MIN_YEAR_FOR_PERIODS,
-} from "@timroberton/panther";
+import { isPeriodId } from "@timroberton/panther";
 import {
   APIResponseNoData,
   APIResponseWithData,
@@ -1173,7 +1170,7 @@ export function enumerateRunPairs(
     const pairs: Dhis2RunPair[] = [];
     for (const p of selection.pairs) {
       const key = `${p.dataId}|${p.periodId}`;
-      if (!seen.has(key) && isValidPeriodId(p.periodId)) {
+      if (!seen.has(key) && isPeriodId(p.periodId)) {
         seen.add(key);
         pairs.push(p);
       }
@@ -1185,8 +1182,8 @@ export function enumerateRunPairs(
   // schema only checks int) would spin the event loop for the whole server:
   // the deleted DHIS2 wizard step carried this exact guard.
   if (
-    !isValidPeriodId(selection.startPeriod) ||
-    !isValidPeriodId(selection.endPeriod) ||
+    !isPeriodId(selection.startPeriod) ||
+    !isPeriodId(selection.endPeriod) ||
     selection.startPeriod > selection.endPeriod
   ) {
     throw new Error(
@@ -1200,21 +1197,10 @@ export function enumerateRunPairs(
       periodId <= selection.endPeriod;
       periodId++
     ) {
-      if (isValidPeriodId(periodId)) {
+      if (isPeriodId(periodId)) {
         pairs.push({ dataId, periodId });
       }
     }
   }
   return pairs;
-}
-
-export function isValidPeriodId(periodId: number): boolean {
-  const year = Math.floor(periodId / 100);
-  const month = periodId % 100;
-  return (
-    year >= _GLOBAL_MIN_YEAR_FOR_PERIODS &&
-    year <= _GLOBAL_MAX_YEAR_FOR_PERIODS &&
-    month >= 1 &&
-    month <= 12
-  );
 }

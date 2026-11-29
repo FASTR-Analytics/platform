@@ -56,10 +56,15 @@ export function WindowingSelector(p: Props) {
           keyedItemsHolder.indicators,
         );
 
+        const periodBounds = keyedItemsHolder.periodBounds;
+
         // Auto-correct bounds once when component mounts
         onMount(() => {
-          const minBound = keyedItemsHolder.periodBounds.min;
-          const maxBound = keyedItemsHolder.periodBounds.max;
+          if (periodBounds === undefined) {
+            return;
+          }
+          const minBound = periodBounds.min;
+          const maxBound = periodBounds.max;
 
           batch(() => {
             // Check and correct start bound
@@ -200,26 +205,43 @@ export function WindowingSelector(p: Props) {
               <div class="ui-text-heading">
                 {t3({ en: "Time period", fr: "Période", pt: "Período" })}
               </div>
-              <Show when={figureInputs()} keyed>
-                {(figInputs) => {
-                  return (
-                    <FigureHolder
-                      figureInputs={figInputs}
-                      height={300}
-                      sizing="zoom"
+              <Show
+                when={periodBounds}
+                fallback={
+                  <div>
+                    {t3({
+                      en: "No data",
+                      fr: "Aucune donnée",
+                      pt: "Sem dados",
+                    })}
+                  </div>
+                }
+              >
+                {(bounds) => (
+                  <>
+                    <Show when={figureInputs()} keyed>
+                      {(figInputs) => {
+                        return (
+                          <FigureHolder
+                            figureInputs={figInputs}
+                            height={300}
+                            sizing="zoom"
+                          />
+                        );
+                      }}
+                    </Show>
+                    <PeriodSelector
+                      periodType="year-month"
+                      minPeriodId={bounds().min}
+                      maxPeriodId={bounds().max}
+                      selectedStartPeriodId={p.tempWindowing.start}
+                      selectedEndPeriodId={p.tempWindowing.end}
+                      onChangeStart={(v) => p.setTempWindowing("start", v)}
+                      onChangeEnd={(v) => p.setTempWindowing("end", v)}
                     />
-                  );
-                }}
+                  </>
+                )}
               </Show>
-              <PeriodSelector
-                periodType="year-month"
-                minPeriodId={keyedItemsHolder.periodBounds.min}
-                maxPeriodId={keyedItemsHolder.periodBounds.max}
-                selectedStartPeriodId={p.tempWindowing.start}
-                selectedEndPeriodId={p.tempWindowing.end}
-                onChangeStart={(v) => p.setTempWindowing("start", v)}
-                onChangeEnd={(v) => p.setTempWindowing("end", v)}
-              />
             </div>
             <div class="ui-spy-sm ui-pad max-h-[600px] flex-none overflow-auto rounded border xl:col-span-4">
               <div class="ui-text-heading">

@@ -1,7 +1,3 @@
-import {
-  _GLOBAL_MAX_YEAR_FOR_PERIODS,
-  _GLOBAL_MIN_YEAR_FOR_PERIODS,
-} from "@timroberton/panther";
 import { Sql } from "postgres";
 import type { DatasetHmisWindowing, StructureSchema } from "lib";
 import {
@@ -370,21 +366,18 @@ async function getDatasetHmisItemsForDisplayByIndicator(
       indicatorLabelReplacements[ind.value] = ind.label;
     }
 
-    // Get period bounds
-    const periodBoundsResult = await mainDb<
-      { min_period: number; max_period: number }[]
+    const [boundsRow] = await mainDb<
+      { min_period: number | null; max_period: number | null }[]
     >`SELECT
         MIN(period_id) as min_period,
         MAX(period_id) as max_period
       FROM dataset_hmis_import_ledger l
       WHERE l.n_records > 0`;
 
-    const periodBounds: PeriodBounds = {
-      min: periodBoundsResult[0]?.min_period ??
-        _GLOBAL_MIN_YEAR_FOR_PERIODS * 100 + 1,
-      max: periodBoundsResult[0]?.max_period ??
-        _GLOBAL_MAX_YEAR_FOR_PERIODS * 100 + 12,
-    };
+    const periodBounds: PeriodBounds | undefined =
+      boundsRow.min_period === null || boundsRow.max_period === null
+        ? undefined
+        : { min: boundsRow.min_period, max: boundsRow.max_period };
 
     const ih: ItemsHolderDatasetHmisDisplay = {
       structureSchema: sharedData.structureSchema,

@@ -2,6 +2,7 @@ import {
   getAbcQualScale,
   getCalendar,
   ItemsHolderDatasetHmisDisplay,
+  type PeriodBounds,
   t3,
 } from "lib";
 import {
@@ -32,6 +33,7 @@ export type VizConfig = {
 
 type Props = {
   displayItems: ItemsHolderDatasetHmisDisplay;
+  periodBounds: PeriodBounds;
   vizConfig: VizConfig;
   setVizConfig: SetStoreFunction<VizConfig>;
 };
@@ -119,7 +121,7 @@ export function DatasetDisplayPresentation(p: Props) {
 
   const presenceColumns = createMemo(() =>
     presenceGridColumnsFromPeriods(
-      p.displayItems.periodBounds,
+      p.periodBounds,
       p.vizConfig.heatMapAxis,
       getCalendar(),
     )

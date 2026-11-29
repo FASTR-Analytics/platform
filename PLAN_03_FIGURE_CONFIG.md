@@ -313,7 +313,7 @@ Run on 2026-11-23, after step 5, on Tim's word. Each line is [RUN4].
 
 **What the modules repo can copy**
 
-- For typechecking, `lib/figure_config/schema.ts` and `validate.ts` reach 87 files of `lib` and the whole panther barrel: 697 files. `lib/rollup.ts` alone reaches 81, through its type import from `_metric_installed.ts`. Their direct imports: `schema.ts` imports `@timroberton/panther`, `rollup.ts`, `disaggregation_options.ts` and `_metric_installed.ts` (`inferPeriodFormatFromValue`); `validate.ts` imports `special_chart_metrics.ts`, `types/modules.ts`, `validate_fetch_config.ts` (`FILTER_ONLY_DISAGGREGATION_OPTIONS`), `rollup.ts` and `derive.ts` (`shownValueProps`). Panther's `_150_figure_schema/leaves.ts` and `_151_long_table_schema/filters.ts` import only zod. Its `_000_utils/periods.ts` imports only `assert.ts` and `translate.ts`; `assert.ts` imports only `duplicates.ts`, and `duplicates.ts` and `translate.ts` import nothing.
+- For typechecking, `lib/figure_config/schema.ts` and `validate.ts` reach 87 files of `lib` and the whole panther barrel: 697 files. `lib/rollup.ts` alone reaches 81, through its type import from `_metric_installed.ts`. Their direct imports: `schema.ts` imports `@timroberton/panther`, `rollup.ts`, `disaggregation_options.ts` and `_metric_installed.ts` (`inferPeriodFormatFromValue`); `validate.ts` imports `special_chart_metrics.ts`, `types/modules.ts`, `validate_fetch_config.ts` (`FILTER_ONLY_DISAGGREGATION_OPTIONS`), `rollup.ts` and `derive.ts` (`shownValueProps`). Panther's `_150_figure_schema/leaves.ts` and `_151_long_table_schema/filters.ts` import only zod. Its `_000_utils/periods.ts` imports only `assert.ts`; `assert.ts` imports only `describe_value.ts` and `duplicates.ts`, which import nothing.
 - The modules repo's CI (`.github/workflows/validate.yml`) runs `.validation/validate_definitions.ts` on a checkout of that repo alone.
 - In a copy of the modules repo with zod raised from `^3.22.4` to `^4.6.0`, `deno task typecheck` passes, `deno task build` writes the 8 `definition.json` files byte for byte as before, and the validation passes. `review_ai_text/render_ai_view.ts` fails its typecheck (TS2367) under both versions.
 - `lint:structure` fails on a client file that `app.tsx` and `routes/` do not reach ([lint_structure.ts:516](lint_structure.ts#L516)). So no client file can be added before something imports it.
@@ -899,7 +899,7 @@ Repo: this one. Nothing the app runs reads what this step adds until step 7. It 
 
 **Deliverable.**
 
-- The schema and the validator import only zod, `@timroberton/panther`, each other and `lib/types/disaggregation_options.ts`, `period_options.ts`, `value_func.ts`, `lib/rollup.ts` and `lib/special_chart_metrics.ts`, which import nothing else of the app's. The panther names they import are all in panther's `_150_figure_schema/leaves.ts`, `_151_long_table_schema/filters.ts` and `_000_utils/periods.ts`. So `wb-fastr-modules` can copy them, with those three panther files, `assert.ts`, `duplicates.ts` and `translate.ts` (§1.11).
+- The schema and the validator import only zod, `@timroberton/panther`, each other and `lib/types/disaggregation_options.ts`, `period_options.ts`, `value_func.ts`, `lib/rollup.ts` and `lib/special_chart_metrics.ts`, which import nothing else of the app's. The panther names they import are all in panther's `_150_figure_schema/leaves.ts`, `_151_long_table_schema/filters.ts` and `_000_utils/periods.ts`. So `wb-fastr-modules` can copy them, with those three panther files, `assert.ts`, `describe_value.ts` and `duplicates.ts` (§1.11).
 - §2.3's change of type as a pure function of a config, a type and the metric.
 - The words of each problem kind, as a pure function whose switch over the kinds is exhaustive.
 - Every field where two configs differ, as a pure function.
@@ -1082,7 +1082,7 @@ In `wb-fastr-modules`:
 - `.validation/_module_definition_github.ts`, `conditional_formatting_standalone.ts`, `cf_presets.ts` (moved to the layout below)
 - `.validation/validate_definitions.ts` (it runs the schema and the metric checks on every preset)
 - `.validation/lib/` (new): the copies `vendor_schema` makes, each at its path under `lib/`, of `lib/types/_module_definition_github.ts`, step 6's schema and validator, `lib/figure_config/figure_metric.ts` and the files they import
-- `.validation/panther/` (new): the copies of panther's `_150_figure_schema/leaves.ts`, `_151_long_table_schema/filters.ts`, `_000_utils/periods.ts`, `assert.ts`, `duplicates.ts` and `translate.ts` at their paths, and a `mod.ts` that exports them, which the import map names as `@timroberton/panther`
+- `.validation/panther/` (new): the copies of panther's `_150_figure_schema/leaves.ts`, `_151_long_table_schema/filters.ts`, `_000_utils/periods.ts`, `assert.ts`, `describe_value.ts` and `duplicates.ts` at their paths, and a `mod.ts` that exports them, which the import map names as `@timroberton/panther`
 - every file outside `.validation/` that imports `.validation/_module_definition_github.ts` (62 on 2026-11-23), for its new path
 - `vendor_schema`
 - `build_definitions.ts` (it runs the schema and the metric checks on every preset, with each metric's `FigureMetric` from `figure_metric.ts`)

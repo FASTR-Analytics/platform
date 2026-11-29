@@ -1,4 +1,5 @@
 import { Sql } from "postgres";
+import { isPeriodId } from "@timroberton/panther";
 import {
   APIResponseNoData,
   APIResponseWithData,
@@ -11,7 +12,6 @@ import {
   parseJsonOrThrow,
 } from "lib";
 import { tryCatchDatabaseAsync } from "../utils.ts";
-import { isValidPeriodId } from "./dataset_hmis_import_runs.ts";
 import type { DBDatasetHmisScheduledImport } from "./_main_database_types.ts";
 
 // Scheduled DHIS2 imports: CRUD for the schedule rows plus the compare-and-set
@@ -59,8 +59,8 @@ function validateScheduleFields(
       throw new Error("A one-time schedule needs an explicit period range.");
     }
     if (
-      !isValidPeriodId(fields.selection.startPeriod) ||
-      !isValidPeriodId(fields.selection.endPeriod) ||
+      !isPeriodId(fields.selection.startPeriod) ||
+      !isPeriodId(fields.selection.endPeriod) ||
       fields.selection.startPeriod > fields.selection.endPeriod
     ) {
       throw new Error(
