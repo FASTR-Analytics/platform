@@ -9,11 +9,6 @@ import type { JsonArrayCell } from "./json_array.ts";
 
 export type DecimalPlaces = (typeof ALL_DECIMAL_PLACES)[number];
 
-export type TickLabelFormatterOption =
-  | ((v: number) => string)
-  | "auto-number"
-  | "auto-percent";
-
 export const ALL_DECIMAL_PLACES = [0, 1, 2, 3] as const;
 
 export function getFormatterFunc(

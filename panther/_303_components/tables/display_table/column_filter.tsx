@@ -14,7 +14,7 @@ import {
   onCleanup,
   Show,
 } from "solid-js";
-import { foldString, matchesSearch, searchTokens, t3 } from "../../deps.ts";
+import { foldString, getSearchTokens, matchesSearch, t3 } from "../../deps.ts";
 import { Input } from "../../form_inputs/mod.ts";
 import { CheckMark } from "../../form_inputs/_internal/check_glyphs.tsx";
 import { distinctFilterValues } from "./helpers.ts";
@@ -53,7 +53,7 @@ export function ColumnFilter<T extends AnyRow>(p: ColumnFilterProps<T>) {
   );
 
   const shown = createMemo(() => {
-    const tokens = searchTokens(query());
+    const tokens = getSearchTokens(query());
     if (tokens.length === 0) return options();
     const haystacks = foldedOptionLabels();
     return options().filter((_, i) => matchesSearch(haystacks[i], tokens));

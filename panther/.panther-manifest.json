@@ -1,7 +1,7 @@
 {
-  "timestamp": "2026-11-29T15:45:11.395Z",
-  "pantherGitCommit": "dde38246",
-  "pantherGitDirty": false,
+  "timestamp": "2026-11-29T16:05:41.712Z",
+  "pantherGitCommit": "f1c58e8f",
+  "pantherGitDirty": true,
   "mode": "both",
   "configName": "wb-fastr",
   "protocols": [

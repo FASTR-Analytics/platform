@@ -349,7 +349,7 @@ const unique = [...new Set(arr)];
 
 ### Function Names
 
-- Verb first, one verb per role: `get*`, `set*`, `is*`, `create*`, `build*`, `measure*`, `render*`, `resolve*`, `parse*`, `evaluate*`, `validate*`, `compute*`, `describe*`. `open*` and `close*` pair on a resource handle (`openLongTables`, `closeLongTables`)
+- Verb first, one verb per role: `get*`, `set*`, `is*`, `create*`, `build*`, `measure*`, `render*`, `resolve*`, `parse*`, `evaluate*`, `validate*`, `compute*`, `describe*`, and `compare*` for a sort's comparison function (`compareAlphabetical`), as the platform's `localeCompare`. `open*` and `close*` pair on a resource handle (`openLongTables`, `closeLongTables`)
 - `create*` is the factory prefix of a reactive wrapper (`createQuery`, `createFormAction`), as Solid's own factories are
 - `use*`: a hook (`useAutoFocus`)
 - `*Sync`: the synchronous variant where an async one exists (`readCsvFileSync`)

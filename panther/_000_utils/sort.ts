@@ -8,42 +8,42 @@ export type SortCriteria<T> = {
   reverse?: boolean;
 };
 
-export function sortFuncAlphabetical(a: string, b: string): number {
+export function compareAlphabetical(a: string, b: string): number {
   return a.trim().localeCompare(b.trim(), undefined, { sensitivity: "base" });
 }
 
-export function sortFuncAlphabeticalReverse(a: string, b: string): number {
-  return sortFuncAlphabetical(b, a);
+export function compareAlphabeticalReverse(a: string, b: string): number {
+  return compareAlphabetical(b, a);
 }
 
-export function sortFuncNumeric(a: number, b: number): number {
+export function compareNumeric(a: number, b: number): number {
   return a - b;
 }
 
-export function sortFuncNumericReverse(a: number, b: number): number {
-  return sortFuncNumeric(b, a);
+export function compareNumericReverse(a: number, b: number): number {
+  return compareNumeric(b, a);
 }
 
 export function getSortedAlphabetical(arr: string[]): string[] {
-  return arr.toSorted(sortFuncAlphabetical);
+  return arr.toSorted(compareAlphabetical);
 }
 
 export function getSortedAlphabeticalByFunc<T>(
   arr: T[],
   byFunc: (v: T) => string,
 ): T[] {
-  return arr.toSorted((a, b) => sortFuncAlphabetical(byFunc(a), byFunc(b)));
+  return arr.toSorted((a, b) => compareAlphabetical(byFunc(a), byFunc(b)));
 }
 
 export function getSortedNumeric(arr: number[]): number[] {
-  return arr.toSorted(sortFuncNumeric);
+  return arr.toSorted(compareNumeric);
 }
 
 export function getSortedNumericByFunc<T>(
   arr: T[],
   byFunc: (v: T) => number,
 ): T[] {
-  return arr.toSorted((a, b) => sortFuncNumeric(byFunc(a), byFunc(b)));
+  return arr.toSorted((a, b) => compareNumeric(byFunc(a), byFunc(b)));
 }
 
 export function getSortedByMultipleCriteria<T>(
@@ -69,10 +69,10 @@ function compareCriterionValues(
   b: string | number,
 ): number {
   if (typeof a === "string" && typeof b === "string") {
-    return sortFuncAlphabetical(a, b);
+    return compareAlphabetical(a, b);
   }
   if (typeof a === "number" && typeof b === "number") {
-    return sortFuncNumeric(a, b);
+    return compareNumeric(a, b);
   }
   return String(a).localeCompare(String(b));
 }

@@ -23,7 +23,6 @@ import {
   type ScatterPointInfoFunc,
   type TableCellInfoFunc,
   type TableHeaderInfoFunc,
-  type TickLabelFormatterOption,
 } from "./deps.ts";
 import type {
   AreaDiffPair,
@@ -51,7 +50,7 @@ import type {
   NColsOrAuto,
 } from "./_3_merged_style_return_types.ts";
 import type { FigureTextStyleOptions } from "./text_style_keys.ts";
-import type { LegendPosition } from "./types.ts";
+import type { LegendPosition, TickLabelFormatterOption } from "./types.ts";
 
 export type CustomFigureStyleOptions = {
   seriesColorFunc?: ChartSeriesInfoFunc<ColorKeyOrString>;

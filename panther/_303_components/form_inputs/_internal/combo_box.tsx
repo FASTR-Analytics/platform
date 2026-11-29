@@ -12,7 +12,7 @@ import {
   onCleanup,
   Show,
 } from "solid-js";
-import { foldString, matchesSearch, searchTokens, t3 } from "../../deps.ts";
+import { foldString, getSearchTokens, matchesSearch, t3 } from "../../deps.ts";
 import { Icon } from "../../icons/mod.ts";
 import { hideTooltip } from "../../special_state/tooltip.tsx";
 import type { SelectOption } from "../types.ts";
@@ -33,7 +33,7 @@ export function createFilteredOptions<T extends string>(
     options().map((opt) => foldString(getSearchText(opt)))
   );
   return createMemo(() => {
-    const tokens = searchTokens(query());
+    const tokens = getSearchTokens(query());
     const opts = options();
     if (tokens.length === 0) {
       return opts;

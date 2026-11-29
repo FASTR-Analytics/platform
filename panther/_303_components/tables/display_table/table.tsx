@@ -17,10 +17,10 @@ import {
 } from "solid-js";
 import {
   foldString,
+  getSearchTokens,
   matchesSearch,
   plural,
   type PluralForms,
-  searchTokens,
   t3,
 } from "../../deps.ts";
 import { padYClass, spyClass } from "../../_internal/pad_classes.ts";
@@ -115,7 +115,7 @@ export function Table<
 
   const searchText = () => config().state.searchText;
   const setSearchText = (v: string) => config().setSearchText(v);
-  const activeSearchTokens = createMemo(() => searchTokens(searchText()));
+  const activeSearchTokens = createMemo(() => getSearchTokens(searchText()));
   const isSearching = createMemo(() => activeSearchTokens().length > 0);
   // Folded once per change of the rows, not per keystroke, and only while a
   // search is active, so a table that is never searched folds nothing.

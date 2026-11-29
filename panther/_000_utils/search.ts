@@ -9,7 +9,7 @@ export function foldString(s: string): string {
   return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 }
 
-export function searchTokens(query: string): string[] {
+export function getSearchTokens(query: string): string[] {
   return foldString(query).split(/\s+/).filter((t) => t.length > 0);
 }
 

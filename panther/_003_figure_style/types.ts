@@ -11,3 +11,8 @@ export type LegendPosition =
   | "right-center"
   | "right-bottom"
   | "none";
+
+export type TickLabelFormatterOption =
+  | ((v: number) => string)
+  | "auto-number"
+  | "auto-percent";

@@ -31,7 +31,6 @@ export type {
   JsonArrayRow,
   Language,
   PeriodType,
-  TickLabelFormatterOption,
 } from "../_000_utils/mod.ts";
 export { getColor } from "../_001_color/mod.ts";
 export type { ColorKeyOrString } from "../_001_color/mod.ts";
@@ -144,4 +143,5 @@ export type {
   MergedYTextAxisStyle,
   MergedYValueAxisStyle,
   ResolvedPointStyle,
+  TickLabelFormatterOption,
 } from "../_003_figure_style/mod.ts";

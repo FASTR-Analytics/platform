@@ -25,7 +25,6 @@ import type {
   TableCellInfoFunc,
   TableHeaderInfoFunc,
   TextInfoUnkeyed,
-  TickLabelFormatterOption,
 } from "./deps.ts";
 import type {
   AreaDiffPair,
@@ -43,7 +42,7 @@ import type {
   TableCellStyle,
   TableHeaderStyle,
 } from "./style_func_types.ts";
-import type { LegendPosition } from "./types.ts";
+import type { LegendPosition, TickLabelFormatterOption } from "./types.ts";
 
 export type MergedSurroundsStyle = {
   text: {

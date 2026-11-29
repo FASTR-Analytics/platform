@@ -13,7 +13,7 @@ export function round(
   return Math.round(val * multiplier) / multiplier;
 }
 
-export function getValidNumberOrThrowError(val: unknown): number {
+export function getValidNumberOrThrow(val: unknown): number {
   const num = getValidNumberOrUndefined(val);
   if (num === undefined) {
     throw new Error(
