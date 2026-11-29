@@ -76,6 +76,7 @@ Deno.test("the schema and the validator reach only files the modules repo can co
   const panther = await closure(PANTHER_FILES);
   assertEquals(panther.files, [
     "panther/_000_utils/assert.ts",
+    "panther/_000_utils/duplicates.ts",
     "panther/_000_utils/periods.ts",
     "panther/_000_utils/translate.ts",
     "panther/_150_figure_schema/leaves.ts",
