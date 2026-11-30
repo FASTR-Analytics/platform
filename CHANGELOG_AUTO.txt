@@ -1,3 +1,7 @@
+[TBD] [user] [fixed] - HMIS dataset visualization now shows "No data" instead of crashing when no data exists
+[TBD] [user] [changed] - Copilot blueprint status messages are now translated into French and Portuguese
+[TBD] [admin] [fixed] - HMIS dataset visualization now shows "No data" instead of crashing when no data exists
+[TBD] [admin] [changed] - Copilot blueprint tool messages are now translated into French and Portuguese
 [TBD] [user] [fixed] - Figures that overflow their space now show clearer error details
 [TBD] [admin] [improved] - AI now detects when figures overflow their slide blocks
 [TBD] [user] [added] - Feedback submitted in other languages is automatically translated to English for the support team
