@@ -380,7 +380,7 @@ export function getMapAreasContent(
   effectiveFormat: EffectiveIndicatorFacts,
   effectiveValueProps: string[],
   deckStyle: DeckStyleContext | undefined,
-) {
+): NonNullable<CustomFigureStyleOptions["content"]>["mapAreas"] {
   if (config.d.type !== "map") return undefined;
   const showRegion = config.s.mapShowRegionLabels ?? false;
   const showData = config.s.showDataLabels;

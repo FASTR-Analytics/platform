@@ -437,7 +437,7 @@ type ResolvedTextBackground = {
   textColor: string;
 };
 
-const TEXT_BACKGROUND_PADDING = [15, 20];
+const TEXT_BACKGROUND_PADDING: [number, number] = [15, 20];
 
 const TEXT_BACKGROUNDS: Record<
   Exclude<TextBackgroundKey, "none">,
