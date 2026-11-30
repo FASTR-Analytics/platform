@@ -731,6 +731,50 @@ export function Products() {
                       ]),
                     )}
                 />
+                <Show when={selecting()}>
+                  <span class="text-base-content-muted text-sm text-nowrap">
+                    {t3({
+                      en: `${selectedProducts().length} selected`,
+                      fr: `${selectedProducts().length} sélectionné(s)`,
+                      pt: `${selectedProducts().length} selecionado(s)`,
+                    })}
+                  </span>
+                  <Button
+                    outline
+                    iconName="folder"
+                    disabled={movableProducts().length === 0}
+                    onClick={() => void handleMoveSelected()}
+                  >
+                    {t3({
+                      en: `Move ${movableProducts().length}`,
+                      fr: `Déplacer ${movableProducts().length}`,
+                      pt: `Mover ${movableProducts().length}`,
+                    })}
+                  </Button>
+                  <Button
+                    intent="danger"
+                    iconName="trash"
+                    disabled={deletableProducts().length === 0}
+                    onClick={() => void handleDeleteSelected()}
+                  >
+                    {t3({
+                      en: `Delete ${deletableProducts().length}`,
+                      fr: `Supprimer ${deletableProducts().length}`,
+                      pt: `Eliminar ${deletableProducts().length}`,
+                    })}
+                  </Button>
+                  <Button
+                    ghost
+                    disabled={selectedIds().size === 0}
+                    onClick={() => setSelectedIds(new Set<string>())}
+                  >
+                    {t3({
+                      en: "Clear selection",
+                      fr: "Effacer la sélection",
+                      pt: "Limpar seleção",
+                    })}
+                  </Button>
+                </Show>
                 <Button
                   outline={!selecting()}
                   iconName="check"
@@ -781,59 +825,12 @@ export function Products() {
               </div>
             </Show>
           </HeadingBar>
-          <Show when={selecting()}>
-            <div class="ui-pad-x ui-pad-sm-y ui-gap-sm flex flex-wrap items-center border-b">
-              <span class="text-sm text-nowrap">
-                {t3({
-                  en: `${selectedProducts().length} selected`,
-                  fr: `${selectedProducts().length} sélectionné(s)`,
-                  pt: `${selectedProducts().length} selecionado(s)`,
-                })}
-              </span>
-              <Button
-                size="sm"
-                outline
-                iconName="folder"
-                disabled={movableProducts().length === 0}
-                onClick={() => void handleMoveSelected()}
-              >
-                {t3({
-                  en: `Move ${movableProducts().length}`,
-                  fr: `Déplacer ${movableProducts().length}`,
-                  pt: `Mover ${movableProducts().length}`,
-                })}
-              </Button>
-              <Button
-                size="sm"
-                intent="danger"
-                iconName="trash"
-                disabled={deletableProducts().length === 0}
-                onClick={() => void handleDeleteSelected()}
-              >
-                {t3({
-                  en: `Delete ${deletableProducts().length}`,
-                  fr: `Supprimer ${deletableProducts().length}`,
-                  pt: `Eliminar ${deletableProducts().length}`,
-                })}
-              </Button>
-              <Button
-                size="sm"
-                ghost
-                disabled={selectedIds().size === 0}
-                onClick={() => setSelectedIds(new Set<string>())}
-              >
-                {t3({
-                  en: "Clear selection",
-                  fr: "Effacer la sélection",
-                  pt: "Limpar seleção",
-                })}
-              </Button>
-              <Show when={selectionLimitNote()}>
-                {(note) => (
-                  <span class="text-base-content-muted text-xs">{note()}</span>
-                )}
-              </Show>
-            </div>
+          <Show when={selecting() && selectionLimitNote()}>
+            {(note) => (
+              <div class="ui-pad-x ui-pad-sm-y text-base-content-muted border-b text-xs">
+                {note()}
+              </div>
+            )}
           </Show>
         </div>
       }
