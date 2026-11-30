@@ -764,7 +764,8 @@ export function Products() {
                     })}
                   </Button>
                   <Button
-                    ghost
+                    outline
+                    iconName="x"
                     disabled={selectedIds().size === 0}
                     onClick={() => setSelectedIds(new Set<string>())}
                   >
