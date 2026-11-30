@@ -3,7 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import type { DistanceField, Point, Ring } from "../deps.ts";
+import type { DistanceField, Pt, Ring } from "../deps.ts";
 import { buildDistanceField } from "../deps.ts";
 import type { GeoJSONGeometry, GeoJSONPosition } from "./geojson_types.ts";
 import { getPolygonRings } from "./geo_helpers.ts";
@@ -179,7 +179,7 @@ export function computeMapAreaPole(
 // between two samples. The cost is one normalised unit of conservatism.
 function boxFitsField(
   field: DistanceField,
-  centre: Point,
+  centre: Pt,
   w: number,
   h: number,
 ): boolean {

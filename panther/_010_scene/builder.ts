@@ -4,9 +4,11 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
+  boundsOfPoints,
   getAdjustedText,
   Padding,
   RectCoordsDims,
+  unionRects,
   withPaintedBounds,
 } from "./deps.ts";
 import type {
@@ -41,11 +43,7 @@ import {
   boxTextStyles,
   measureBoxContent,
 } from "./_internal/box_layout.ts";
-import {
-  boundsOfPoints,
-  edgePointOf,
-  unionRects,
-} from "./_internal/geometry.ts";
+import { edgePointOf } from "./_internal/geometry.ts";
 
 type RectLike = Rect | RectCoordsDims;
 

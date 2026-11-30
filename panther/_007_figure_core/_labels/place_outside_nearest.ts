@@ -13,7 +13,7 @@
 // corner, and moves along the track only when a neighbour forces it.
 
 import type { LabelTrack, TrackComponent } from "./track.ts";
-import type { Point } from "./distance_field.ts";
+import type { Pt } from "../deps.ts";
 import {
   relaxOnTrack,
   trackDisplacement,
@@ -24,7 +24,7 @@ export type NearestLabelInput = {
   // Where the label's own element is — a pie slice's mid-radius point, a map
   // area's interior anchor. The nearest track point to THIS is where the
   // label wants to be.
-  anchor: Point;
+  anchor: Pt;
   width: number;
   height: number;
   padLeft: number;
@@ -35,17 +35,17 @@ export type NearestLabelInput = {
 
 export type NearestPlacedBox = {
   // Pass straight to the primitive alongside `align`.
-  position: Point;
+  position: Pt;
   align: { h: "left" | "center" | "right"; v: "middle" };
   // The padded box's point nearest the silhouette. This is the CLEARANCE
   // measure (how close the label came to the shape) and what the leader test
   // reads to decide whether a leader is earned. It is NOT where a leader
   // should end: see `center`.
-  touch: Point;
+  touch: Pt;
   // Centre of the padded box. A leader aims here and the renderer clamps it to
   // where it first meets the box, so the join is where the straight run from
   // the anchor actually reaches the label.
-  center: Point;
+  center: Pt;
   // Arc length this label sits off the point on the track nearest its anchor.
   // Zero unless something forced it, which is the property the whole design
   // turns on.
@@ -188,8 +188,8 @@ function boxClearance(
   track: LabelTrack,
   box: Box,
   stopBelow = -Infinity,
-): { clearance: number; point: Point } {
-  const corners: Point[] = [
+): { clearance: number; point: Pt } {
+  const corners: Pt[] = [
     { x: box.cx - box.hw, y: box.cy - box.hh },
     { x: box.cx + box.hw, y: box.cy - box.hh },
     { x: box.cx + box.hw, y: box.cy + box.hh },
@@ -199,7 +199,7 @@ function boxClearance(
 
   let clearance = Infinity;
   let point = corners[0];
-  const consider = (p: Point, d: number) => {
+  const consider = (p: Pt, d: number) => {
     if (d < clearance) {
       clearance = d;
       point = p;
@@ -207,7 +207,7 @@ function boxClearance(
   };
   for (let i = 0; i < 4; i++) consider(corners[i], values[i]);
 
-  type Span = { a: Point; da: number; b: Point; db: number };
+  type Span = { a: Pt; da: number; b: Pt; db: number };
   const stack: Span[] = [];
   for (let i = 0; i < 4; i++) {
     const j = (i + 1) % 4;
@@ -238,7 +238,7 @@ function boxClearance(
     ) {
       continue;
     }
-    const mid: Point = {
+    const mid: Pt = {
       x: (span.a.x + span.b.x) / 2,
       y: (span.a.y + span.b.y) / 2,
     };
@@ -477,8 +477,8 @@ function boxesOverlap(a: Box, b: Box): boolean {
 // Do the two segments properly cross? Shared endpoints and collinear touching
 // are not what "a line crossing looks bad" means, and counting them would set
 // the untangle sweep chasing pairs no swap can separate.
-function segmentsCross(a1: Point, a2: Point, b1: Point, b2: Point): boolean {
-  const side = (p: Point, q: Point, r: Point) =>
+function segmentsCross(a1: Pt, a2: Pt, b1: Pt, b2: Pt): boolean {
+  const side = (p: Pt, q: Pt, r: Pt) =>
     (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
   return side(a1, a2, b1) * side(a1, a2, b2) < 0 &&
     side(b1, b2, a1) * side(b1, b2, a2) < 0;

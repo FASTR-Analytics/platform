@@ -3,6 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
+import { unionRects } from "./deps.ts";
 import type { PathSpec, Rect } from "./deps.ts";
 import type {
   DiagramData,
@@ -12,7 +13,7 @@ import type {
   GridPt,
   Side,
 } from "./types.ts";
-import { edgePointOf, unionRects } from "./_internal/geometry.ts";
+import { edgePointOf } from "./_internal/geometry.ts";
 import { connectorIds } from "./_internal/resolve.ts";
 
 export type PlacedLayout = Extract<DiagramLayout, { kind: "placed" }>;

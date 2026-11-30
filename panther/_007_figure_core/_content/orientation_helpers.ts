@@ -15,12 +15,7 @@ import type {
   DataLabel,
   PrimitiveItem,
 } from "../deps.ts";
-import {
-  Coordinates,
-  Padding,
-  RectCoordsDims,
-  withPaintedBounds,
-} from "../deps.ts";
+import { Coordinates, RectCoordsDims, withPaintedBounds } from "../deps.ts";
 import {
   dataLabelBox,
   type ResolvedDataLabel,
@@ -247,9 +242,7 @@ export function makeBarCenterDataLabel(
   } as const;
   const box = dataLabelBox(label, place);
   const room = barRcd.getPadded(
-    new Padding(
-      orientation === "horizontal" ? { x: label.offset } : { y: label.offset },
-    ),
+    orientation === "horizontal" ? { px: label.offset } : { py: label.offset },
   );
   const fits = box.x() >= room.x() && box.rightX() <= room.rightX() &&
     box.y() >= room.y() && box.bottomY() <= room.bottomY();

@@ -3,6 +3,8 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
+import type { Pt } from "../deps.ts";
+
 // The one geometric primitive both halves of the label system read from: a
 // signed distance field over a pie's or map's silhouette, positive inside.
 //
@@ -13,8 +15,6 @@
 //   - where does the label track run            -> the -clearance level set
 //
 // Pie needs none of this (a disc is analytic); this is the map mechanism.
-
-export type Point = { x: number; y: number };
 
 export type DistanceField = {
   // Grid origin in figure coordinates, and the size of one cell.
@@ -31,15 +31,15 @@ export type DistanceField = {
   // pay for accuracy it then refines away anyway.
   sample: (col: number, row: number) => number;
   // Figure coordinates of a lattice sample.
-  samplePoint: (col: number, row: number) => Point;
+  samplePoint: (col: number, row: number) => Pt;
   // The interior point furthest from the boundary, the pole of inaccessibility.
   // Undefined when nothing was rasterised as inside.
-  interiorMax: () => { point: Point; distance: number } | undefined;
+  interiorMax: () => { point: Pt; distance: number } | undefined;
 };
 
 // A closed ring of figure-space points. Holes are permitted: fill is even-odd,
 // so an inner ring punches through.
-export type Ring = Point[];
+export type Ring = Pt[];
 
 const INF = 1e20;
 
@@ -355,7 +355,7 @@ export function buildDistanceField(
   const exactDistance = (opts.exactDistance ?? margin) +
     EXACT_DISTANCE_PAD_CELLS * pitch;
 
-  let cachedMax: { point: Point; distance: number } | undefined;
+  let cachedMax: { point: Pt; distance: number } | undefined;
   let maxComputed = false;
 
   return {

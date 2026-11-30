@@ -59,7 +59,6 @@ import type { ChartValueAxis, RenderContext } from "./deps.ts";
 import {
   assertNotUndefined,
   getDimensionMembers,
-  growRcd,
   RectCoordsDims,
 } from "./deps.ts";
 import type { ChartItemDataDimensions } from "./chart_items.ts";
@@ -363,7 +362,7 @@ export function subChartPlotArea(
   subChartRcd: RectCoordsDims,
   gridLineStrokeWidth: number,
 ): RectCoordsDims {
-  return growRcd(subChartRcd, gridLineStrokeWidth / 2);
+  return subChartRcd.getPadded(-gridLineStrokeWidth / 2);
 }
 
 export function buildSubCharts<TData>(

@@ -9,7 +9,8 @@
 // track is the country's own outline pushed outward, which is why it is
 // extracted from the distance field rather than from a hull.
 
-import type { DistanceField, Point } from "./distance_field.ts";
+import type { Pt } from "../deps.ts";
+import type { DistanceField } from "./distance_field.ts";
 
 export type TrackPoint = {
   x: number;
@@ -27,7 +28,7 @@ export type TrackComponent = {
   // Position and outward normal at arc length t, wrapping at `length`.
   pointAt: (t: number) => TrackPoint;
   // The point on this component nearest p, as an arc length.
-  nearestTo: (p: Point) => { t: number; distance: number };
+  nearestTo: (p: Pt) => { t: number; distance: number };
 };
 
 // WHAT THIS CURVE IS FOR, and how accurate it therefore has to be.
@@ -53,7 +54,7 @@ export type LabelTrack = {
   clearanceAt: (x: number, y: number) => number;
   // The nearest point on the whole track, across every component.
   nearestTo: (
-    p: Point,
+    p: Pt,
   ) => { component: number; t: number; distance: number } | undefined;
 };
 
@@ -94,8 +95,8 @@ export function scaledTrack(
   cx: number,
   cy: number,
 ): LabelTrack {
-  const toScreen = (p: Point) => ({ x: cx + p.x * scale, y: cy + p.y * scale });
-  const toField = (p: Point) => ({
+  const toScreen = (p: Pt) => ({ x: cx + p.x * scale, y: cy + p.y * scale });
+  const toField = (p: Pt) => ({
     x: (p.x - cx) / scale,
     y: (p.y - cy) / scale,
   });
@@ -164,8 +165,8 @@ export function circleTrack(
 // ------------------------------------------------------- the real silhouette
 
 function polylineComponent(
-  points: Point[],
-  normalAt: (p: Point) => { nx: number; ny: number },
+  points: Pt[],
+  normalAt: (p: Pt) => { nx: number; ny: number },
 ): TrackComponent {
   const n = points.length;
   const cum = new Float64Array(n + 1);
@@ -234,11 +235,11 @@ function marchingSquares(
   const segs: RawSegment[] = [];
   const { cols, rows } = field;
   const lerp = (
-    p: Point,
-    q: Point,
+    p: Pt,
+    q: Pt,
     a: number,
     b: number,
-  ): Point => {
+  ): Pt => {
     const denom = b - a;
     const f = denom === 0 ? 0.5 : (level - a) / denom;
     return { x: p.x + (q.x - p.x) * f, y: p.y + (q.y - p.y) * f };
@@ -262,7 +263,7 @@ function marchingSquares(
       const right = () => lerp(p1, p2, v1, v2);
       const bottom = () => lerp(p3, p2, v3, v2);
       const left = () => lerp(p0, p3, v0, v3);
-      const push = (a: Point, b: Point) =>
+      const push = (a: Pt, b: Pt) =>
         segs.push({ ax: a.x, ay: a.y, bx: b.x, by: b.y });
 
       switch (idx) {
@@ -334,7 +335,7 @@ function marchingSquares(
 // Chain undirected segments into closed loops by endpoint identity. Endpoints
 // produced by neighbouring cells are bit-identical (same lerp on the same edge
 // values), so keying on the coordinate pair is exact, not a tolerance match.
-function chainLoops(segs: RawSegment[]): Point[][] {
+function chainLoops(segs: RawSegment[]): Pt[][] {
   const key = (x: number, y: number) => `${x},${y}`;
   const ends = new Map<string, number[]>();
   const used = new Array<boolean>(segs.length).fill(false);
@@ -348,12 +349,12 @@ function chainLoops(segs: RawSegment[]): Point[][] {
     add(key(segs[i].bx, segs[i].by), i);
   }
 
-  const loops: Point[][] = [];
+  const loops: Pt[][] = [];
   for (let start = 0; start < segs.length; start++) {
     if (used[start]) continue;
     used[start] = true;
     const s = segs[start];
-    const loop: Point[] = [{ x: s.ax, y: s.ay }];
+    const loop: Pt[] = [{ x: s.ax, y: s.ay }];
     let cx = s.bx;
     let cy = s.by;
     const firstX = s.ax;
@@ -404,9 +405,9 @@ const REFINE_TOLERANCE_DU = 0.01;
 
 function refineOntoLevel(
   field: DistanceField,
-  p: Point,
+  p: Pt,
   target: number,
-): Point {
+): Pt {
   const h = field.pitch * 0.5;
   const gradientAt = (x: number, y: number) => {
     const gx = (field.distanceAt(x + h, y) - field.distanceAt(x - h, y)) /
@@ -505,9 +506,9 @@ const TRACK_SAGITTA_DU = 0.1;
 // change what it is rather than how finely it is sampled.
 const MIN_LOOP_VERTICES = 12;
 
-function decimateLoop(loop: Point[], spacing: number): Point[] {
+function decimateLoop(loop: Pt[], spacing: number): Pt[] {
   if (loop.length <= MIN_LOOP_VERTICES) return loop;
-  const out: Point[] = [loop[0]];
+  const out: Pt[] = [loop[0]];
   let last = loop[0];
   for (let i = 1; i < loop.length; i++) {
     const p = loop[i];
@@ -546,7 +547,7 @@ export function fieldTrack(
     .filter((loop) => loop.length > 3);
 
   const h = field.pitch * 0.5;
-  const normalAt = (p: Point) => {
+  const normalAt = (p: Pt) => {
     // The signed distance grows inward, so the outward normal is -grad.
     const gx =
       (field.distanceAt(p.x + h, p.y) - field.distanceAt(p.x - h, p.y)) /

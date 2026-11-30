@@ -8,9 +8,10 @@ import {
   type AlignV,
   Coordinates,
   getRectAlignmentCoords,
-  isOverflow,
   Padding,
+  type Pt,
   RectCoordsDims,
+  unionExtents,
 } from "../deps.ts";
 import type {
   LineStyle,
@@ -56,94 +57,6 @@ function boxRcd(box: Box): RectCoordsDims | undefined {
   });
 }
 
-// One pass, not Math.min(...xs): a detailed map area's vertex list overflows
-// the call stack as spread arguments.
-export function unionRectCoordsDims(rects: RectCoordsDims[]): RectCoordsDims {
-  return unionExtents(rects) ?? new RectCoordsDims({ x: 0, y: 0, w: 0, h: 0 });
-}
-
-export function unionExtents(
-  rects: (RectCoordsDims | undefined)[],
-): RectCoordsDims | undefined {
-  const box = emptyBox();
-  for (const r of rects) {
-    if (r === undefined) continue;
-    include(box, r.x(), r.y());
-    include(box, r.rightX(), r.bottomY());
-  }
-  return boxRcd(box);
-}
-
-// The part of `rcd` within `within`, collapsed onto the nearest edge of
-// `within` along an axis where the two do not meet, so it always lies within
-// `within`.
-export function intersectRcd(
-  rcd: RectCoordsDims,
-  within: RectCoordsDims,
-): RectCoordsDims {
-  const clamp = (v: number, lo: number, hi: number) =>
-    Math.min(hi, Math.max(lo, v));
-  const x0 = clamp(rcd.x(), within.x(), within.rightX());
-  const x1 = clamp(rcd.rightX(), x0, within.rightX());
-  const y0 = clamp(rcd.y(), within.y(), within.bottomY());
-  const y1 = clamp(rcd.bottomY(), y0, within.bottomY());
-  return new RectCoordsDims({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
-}
-
-// Each axis along which `rcd` reaches past `within` by more than rounding
-// (isOverflow): `need` is the extent of the two together along it, and
-// `available` the extent of `within`.
-export function reachPastAxes(
-  rcd: RectCoordsDims,
-  within: RectCoordsDims,
-): { axis: "height" | "width"; need: number; available: number }[] {
-  const along = (
-    axis: "height" | "width",
-    start: number,
-    end: number,
-    withinStart: number,
-    withinEnd: number,
-  ) => {
-    const need = Math.max(end, withinEnd) - Math.min(start, withinStart);
-    const available = withinEnd - withinStart;
-    return isOverflow(need, available) ? [{ axis, need, available }] : [];
-  };
-  return [
-    ...along("height", rcd.y(), rcd.bottomY(), within.y(), within.bottomY()),
-    ...along("width", rcd.x(), rcd.rightX(), within.x(), within.rightX()),
-  ];
-}
-
-// `rcd` cut at `within` along each axis where it reaches past it, and as it
-// is along any other, so a rect past `within` by rounding alone keeps its
-// numbers.
-export function cutRcd(
-  rcd: RectCoordsDims,
-  within: RectCoordsDims,
-): RectCoordsDims {
-  const axes = reachPastAxes(rcd, within).map((reach) => reach.axis);
-  if (axes.length === 0) {
-    return rcd;
-  }
-  const cut = intersectRcd(rcd, within);
-  const [x, w] = axes.includes("width")
-    ? [cut.x(), cut.w()]
-    : [rcd.x(), rcd.w()];
-  const [y, h] = axes.includes("height")
-    ? [cut.y(), cut.h()]
-    : [rcd.y(), rcd.h()];
-  return new RectCoordsDims({ x, y, w, h });
-}
-
-export function growRcd(rcd: RectCoordsDims, by: number): RectCoordsDims {
-  return new RectCoordsDims({
-    x: rcd.x() - by,
-    y: rcd.y() - by,
-    w: rcd.w() + 2 * by,
-    h: rcd.h() + 2 * by,
-  });
-}
-
 // The rect a label of this alignment occupies around its anchor point, grown
 // by its padding.
 export function labelBoxRcd(
@@ -182,7 +95,7 @@ export function textBoxInAlignRcd(
 ): RectCoordsDims {
   return labelBoxRcd(
     mText,
-    new Coordinates(getRectAlignmentCoords(alignRcd, alignH, alignV)),
+    getRectAlignmentCoords(alignRcd, alignH, alignV),
     alignH,
     alignV,
   );
@@ -255,7 +168,7 @@ export function rectExtent(
     return undefined;
   }
   return style.strokeColor && style.strokeWidth && style.strokeWidth > 0
-    ? growRcd(rcd, style.strokeWidth / 2)
+    ? rcd.getPadded(-style.strokeWidth / 2)
     : rcd;
 }
 
@@ -300,8 +213,6 @@ export function pointExtent(
     }
   }
 }
-
-type Pt = { x: number; y: number };
 
 type Piece =
   | { kind: "line"; p0: Pt; p1: Pt }

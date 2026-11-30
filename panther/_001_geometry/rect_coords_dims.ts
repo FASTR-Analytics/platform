@@ -3,19 +3,20 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
+import { assertNever } from "./deps.ts";
+import { getAlignedX, getAlignedY } from "./alignment.ts";
+import type { AlignH, AlignV } from "./alignment.ts";
 import { Coordinates } from "./coordinates.ts";
 import type { Dimensions } from "./dimensions.ts";
-import type { Padding } from "./padding.ts";
+import { isOverflow } from "./overflow.ts";
+import { Padding } from "./padding.ts";
+import type { PaddingOptions } from "./padding.ts";
+import type { Rect } from "./types.ts";
 
 export type RectCoordsDimsOptions =
-  | {
-    x: number;
-    y: number;
-    w: number;
-    h: number;
-  }
+  | Rect
   | RectCoordsDims
-  | number[];
+  | [number, number, number, number];
 
 export class RectCoordsDims {
   private _x: number;
@@ -31,7 +32,7 @@ export class RectCoordsDims {
       this._h = rcd._h;
       return;
     }
-    if (rcd instanceof Array) {
+    if (Array.isArray(rcd)) {
       if (rcd.length === 4) {
         this._x = rcd[0];
         this._y = rcd[1];
@@ -39,7 +40,7 @@ export class RectCoordsDims {
         this._h = rcd[3];
         return;
       }
-      throw new Error("Bad inputs for RectCoordsDims constructor");
+      throw new Error(`Bad RectCoordsDims input: ${JSON.stringify(rcd)}`);
     }
     if (typeof rcd === "object") {
       this._x = rcd.x;
@@ -48,7 +49,7 @@ export class RectCoordsDims {
       this._h = rcd.h;
       return;
     }
-    throw new Error("Bad inputs for RectCoordsDims constructor");
+    throw new Error(`Bad RectCoordsDims input: ${JSON.stringify(rcd)}`);
   }
 
   x(): number {
@@ -119,16 +120,11 @@ export class RectCoordsDims {
     return new Coordinates([this.centerX(), this.centerY()]);
   }
 
-  asArray(): number[] {
+  asArray(): [number, number, number, number] {
     return [this._x, this._y, this._w, this._h];
   }
 
-  asObject(): {
-    x: number;
-    y: number;
-    w: number;
-    h: number;
-  } {
+  asObject(): Rect {
     return { x: this._x, y: this._y, w: this._w, h: this._h };
   }
 
@@ -138,78 +134,44 @@ export class RectCoordsDims {
     );
   }
 
-  getHeightToWidthRatio(): number {
-    if (this._w === 0) {
-      throw new Error("getHeightToWidthRatio: width is 0");
-    }
-    return this._h / this._w;
-  }
-
-  getWidthToHeightRatio(): number {
-    if (this._h === 0) {
-      throw new Error("getWidthToHeightRatio: height is 0");
-    }
-    return this._w / this._h;
-  }
-
-  getCopy(): RectCoordsDims {
+  getPadded(pad: PaddingOptions): RectCoordsDims {
+    const p = new Padding(pad);
     return new RectCoordsDims({
-      x: this._x,
-      y: this._y,
-      w: this._w,
-      h: this._h,
-    });
-  }
-
-  getPadded(pad: Padding): RectCoordsDims {
-    return new RectCoordsDims({
-      x: this._x + pad.pl(),
-      y: this._y + pad.pt(),
-      w: this._w - pad.totalPx(),
-      h: this._h - pad.totalPy(),
+      x: this._x + p.pl(),
+      y: this._y + p.pt(),
+      w: this._w - p.totalPx(),
+      h: this._h - p.totalPy(),
     });
   }
 
   getAdjusted(
-    adjustments:
-      | { x?: number; y?: number; w?: number; h?: number }
-      | ((prev: RectCoordsDims) => {
-        x?: number;
-        y?: number;
-        w?: number;
-        h?: number;
-      }),
+    adjustments: Partial<Rect> | ((prev: RectCoordsDims) => Partial<Rect>),
   ): RectCoordsDims {
-    const goodAdjs = typeof adjustments === "function"
+    const adj = typeof adjustments === "function"
       ? adjustments(this)
       : adjustments;
     return new RectCoordsDims({
-      x: goodAdjs.x ?? this._x,
-      y: goodAdjs.y ?? this._y,
-      w: goodAdjs.w ?? this._w,
-      h: goodAdjs.h ?? this._h,
+      x: adj.x ?? this._x,
+      y: adj.y ?? this._y,
+      w: adj.w ?? this._w,
+      h: adj.h ?? this._h,
     });
   }
 
   getScaledAndCenteredInnerDimsAsRcd(dims: Dimensions): RectCoordsDims {
-    if (dims.getHeightToWidthRatio() > this.getHeightToWidthRatio()) {
-      const innerW = dims.getWidthToHeightRatio() * this._h;
-      const innerX = this._x + (this._w - innerW) / 2;
-      return new RectCoordsDims({
-        x: innerX,
-        y: this._y,
-        w: innerW,
-        h: this._h,
-      });
+    if (dims.w() <= 0 || dims.h() <= 0) {
+      throw new Error(
+        `Inner dimensions must be positive to scale: ${dims.w()} x ${dims.h()}`,
+      );
     }
-    const innerH = dims.getHeightToWidthRatio() * this._w;
-    const innerY = this._y + (this._h - innerH) / 2;
-    return new RectCoordsDims({
-      x: this._x,
-      y: innerY,
-      w: this._w,
-      h: innerH,
-    });
+    const heightBound = dims.h() / dims.w() > this._h / this._w;
+    return getInnerPositioned(
+      this,
+      heightBound ? (dims.w() / dims.h()) * this._h : this._w,
+      heightBound ? this._h : (dims.h() / dims.w()) * this._w,
+      "center",
+      "middle",
+    );
   }
 
   getInnerPositionedRcd1Arg(
@@ -229,11 +191,11 @@ export class RectCoordsDims {
   ): RectCoordsDims {
     switch (position) {
       case "center":
-        return this.getInnerPositionedRcd2Args(innerDims, "center", "center");
+        return this.getInnerPositionedRcd2Args(innerDims, "center", "middle");
       case "left":
-        return this.getInnerPositionedRcd2Args(innerDims, "left", "center");
+        return this.getInnerPositionedRcd2Args(innerDims, "left", "middle");
       case "right":
-        return this.getInnerPositionedRcd2Args(innerDims, "right", "center");
+        return this.getInnerPositionedRcd2Args(innerDims, "right", "middle");
       case "top":
         return this.getInnerPositionedRcd2Args(innerDims, "center", "top");
       case "bottom":
@@ -250,33 +212,42 @@ export class RectCoordsDims {
         return this.getInnerPositionedRcd2Args(innerDims, "center", "bottom");
       case "bottom-right":
         return this.getInnerPositionedRcd2Args(innerDims, "right", "bottom");
+      default:
+        return assertNever(position);
     }
-    throw new Error("Should not be possible");
   }
 
   getInnerPositionedRcd2Args(
     innerDims: Dimensions,
-    horizontalPosition: "center" | "left" | "right",
-    verticalPosition: "center" | "top" | "bottom",
+    horizontalPosition: AlignH,
+    verticalPosition: AlignV,
   ): RectCoordsDims {
-    if (this.w() < innerDims.w() || this.h() < innerDims.h()) {
-      throw new Error("Outer rect is smaller than inner dimensions");
-    }
-    const xOffest = horizontalPosition === "center"
-      ? (this.w() - innerDims.w()) / 2
-      : horizontalPosition === "right"
-      ? this.w() - innerDims.w()
-      : 0;
-    const yOffest = verticalPosition === "center"
-      ? (this.h() - innerDims.h()) / 2
-      : verticalPosition === "bottom"
-      ? this.h() - innerDims.h()
-      : 0;
-    return new RectCoordsDims({
-      x: this.x() + xOffest,
-      y: this.y() + yOffest,
-      w: innerDims.w(),
-      h: innerDims.h(),
-    });
+    return getInnerPositioned(
+      this,
+      innerDims.w(),
+      innerDims.h(),
+      horizontalPosition,
+      verticalPosition,
+    );
   }
+}
+
+function getInnerPositioned(
+  outer: RectCoordsDims,
+  innerW: number,
+  innerH: number,
+  alignH: AlignH,
+  alignV: AlignV,
+): RectCoordsDims {
+  if (isOverflow(innerW, outer.w()) || isOverflow(innerH, outer.h())) {
+    throw new Error(
+      `Inner ${innerW} x ${innerH} does not fit outer ${outer.w()} x ${outer.h()}`,
+    );
+  }
+  return new RectCoordsDims({
+    x: getAlignedX(outer.x(), outer.w() - innerW, alignH),
+    y: getAlignedY(outer.y(), outer.h() - innerH, alignV),
+    w: innerW,
+    h: innerH,
+  });
 }

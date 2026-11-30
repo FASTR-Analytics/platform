@@ -11,10 +11,13 @@ export type {
   TextInfoUnkeyed,
 } from "../_001_font/mod.ts";
 export {
+  boundsOfPoints,
   Coordinates,
+  insetRect,
   isOverflow,
   Padding,
   RectCoordsDims,
+  unionRects,
 } from "../_001_geometry/mod.ts";
 export type {
   AlignH,

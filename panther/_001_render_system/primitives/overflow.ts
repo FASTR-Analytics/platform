@@ -3,11 +3,11 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
+import { reachPastAxes } from "../deps.ts";
 import type { RectCoordsDims } from "../deps.ts";
 import type { PrimitiveItem, PrimitivePart } from "./identity.ts";
 import { getDrawnParts } from "./parts.ts";
 import type { Primitive } from "./types.ts";
-import { reachPastAxes } from "./utils.ts";
 
 // A part of a primitive drawn past its figure's rect along one axis: `need` is
 // the extent of the figure's rect and the part together, `available` the

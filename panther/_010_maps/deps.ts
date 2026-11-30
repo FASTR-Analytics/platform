@@ -10,6 +10,7 @@ export {
 export type { JsonArray, JsonArrayRow } from "../_000_utils/mod.ts";
 export type { TextInfoUnkeyed } from "../_001_font/mod.ts";
 export { Coordinates, RectCoordsDims } from "../_001_geometry/mod.ts";
+export type { Pt } from "../_001_geometry/mod.ts";
 export {
   buildItem,
   getDimensionMembers,
@@ -97,7 +98,6 @@ export type {
   LegendInput,
   MeasuredChartBase,
   PaneGrid,
-  Point,
   Ring,
   SimplifiedChartConfig,
   SubChartMembers,

@@ -4,7 +4,8 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import type { Coordinates } from "./coordinates.ts";
-import type { Padding } from "./padding.ts";
+import { Padding } from "./padding.ts";
+import type { PaddingOptions } from "./padding.ts";
 import { RectCoordsDims } from "./rect_coords_dims.ts";
 
 export type DimensionsOptions =
@@ -12,81 +13,33 @@ export type DimensionsOptions =
     w: number;
     h: number;
   }
-  | {
-    width: number;
-    height: number;
-  }
-  | number[];
+  | [number, number]
+  | Dimensions;
 
 export class Dimensions {
   private _w: number;
   private _h: number;
 
-  constructor(dims: Dimensions | DimensionsOptions) {
+  constructor(dims: DimensionsOptions) {
     if (dims instanceof Dimensions) {
-      this._w = dims.w();
-      this._h = dims.h();
+      this._w = dims._w;
+      this._h = dims._h;
       return;
     }
-    if (dims instanceof Array) {
+    if (Array.isArray(dims)) {
       if (dims.length === 2) {
         this._w = dims[0];
         this._h = dims[1];
         return;
       }
-      throw new Error("Bad inputs for Dimensions constructor");
+      throw new Error(`Bad Dimensions input: ${JSON.stringify(dims)}`);
     }
     if (typeof dims === "object") {
-      if (
-        (
-            dims as {
-              w: number;
-            }
-          ).w !== undefined &&
-        (
-            dims as {
-              h: number;
-            }
-          ).h !== undefined
-      ) {
-        this._w = (
-          dims as {
-            w: number;
-          }
-        ).w;
-        this._h = (
-          dims as {
-            h: number;
-          }
-        ).h;
-        return;
-      }
-      if (
-        (
-            dims as {
-              width: number;
-            }
-          ).width !== undefined &&
-        (
-            dims as {
-              height: number;
-            }
-          ).height !== undefined
-      ) {
-        this._w = (
-          dims as {
-            width: number;
-          }
-        ).width;
-        this._h = (
-          dims as {
-            height: number;
-          }
-        ).height;
-        return;
-      }
+      this._w = dims.w;
+      this._h = dims.h;
+      return;
     }
-    throw new Error("Bad inputs for Dimensions constructor");
+    throw new Error(`Bad Dimensions input: ${JSON.stringify(dims)}`);
   }
 
   w(): number {
@@ -117,18 +70,15 @@ export class Dimensions {
     });
   }
 
-  getTransposed(transpose?: boolean): Dimensions {
-    if (transpose === false) {
-      return new Dimensions({ w: this._w, h: this._h });
-    } else {
-      return new Dimensions({ w: this._h, h: this._w });
-    }
+  getTransposed(): Dimensions {
+    return new Dimensions({ w: this._h, h: this._w });
   }
 
-  getPadded(pad: Padding): Dimensions {
+  getPadded(pad: PaddingOptions): Dimensions {
+    const p = new Padding(pad);
     return new Dimensions({
-      w: this._w - pad.totalPx(),
-      h: this._h - pad.totalPy(),
+      w: this._w - p.totalPx(),
+      h: this._h - p.totalPy(),
     });
   }
 

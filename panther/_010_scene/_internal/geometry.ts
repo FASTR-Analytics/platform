@@ -39,26 +39,6 @@ export function scaleRect(r: Rect, sf: number, origin: Pt): RectCoordsDims {
   });
 }
 
-export function insetRect(r: RectCoordsDims, inset: number): RectCoordsDims {
-  return new RectCoordsDims({
-    x: r.x() + inset,
-    y: r.y() + inset,
-    w: Math.max(0, r.w() - 2 * inset),
-    h: Math.max(0, r.h() - 2 * inset),
-  });
-}
-
-export function unionRects(rects: Rect[]): Rect {
-  if (rects.length === 0) {
-    throw new Error("union needs at least one rect");
-  }
-  const x = Math.min(...rects.map((r) => r.x));
-  const y = Math.min(...rects.map((r) => r.y));
-  const x2 = Math.max(...rects.map((r) => r.x + r.w));
-  const y2 = Math.max(...rects.map((r) => r.y + r.h));
-  return { x, y, w: x2 - x, h: y2 - y };
-}
-
 export function edgePointOf(r: Rect, side: Side, t: number): Pt {
   switch (side) {
     case "top":
@@ -231,22 +211,6 @@ export function arrowheadAt(
     angle: Math.atan2(tip.y - from.y, tip.x - from.x),
     size,
   };
-}
-
-export function boundsOfPoints(pts: Pt[], pad: number): RectCoordsDims {
-  if (pts.length === 0) {
-    return new RectCoordsDims({ x: 0, y: 0, w: 0, h: 0 });
-  }
-  const minX = Math.min(...pts.map((p) => p.x)) - pad;
-  const minY = Math.min(...pts.map((p) => p.y)) - pad;
-  const maxX = Math.max(...pts.map((p) => p.x)) + pad;
-  const maxY = Math.max(...pts.map((p) => p.y)) + pad;
-  return new RectCoordsDims({
-    x: minX,
-    y: minY,
-    w: maxX - minX,
-    h: maxY - minY,
-  });
 }
 
 // The point at normalized arc length t along a polyline.

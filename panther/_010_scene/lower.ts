@@ -4,12 +4,15 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
+  boundsOfPoints,
   Coordinates,
   getAdjustedText,
   getColor,
+  insetRect,
   isShapePrimitive,
   RectCoordsDims,
   textExtent,
+  unionRects,
   withPaintedBounds,
   Z_INDEX,
 } from "./deps.ts";
@@ -41,9 +44,7 @@ import type {
 } from "./types.ts";
 import {
   arrowheadAt,
-  boundsOfPoints,
   closedRingSegments,
-  insetRect,
   insetRectilinearRing,
   openPathSegments,
   pointAlong,
@@ -51,7 +52,6 @@ import {
   roundedRectSegments,
   scalePt,
   scaleRect,
-  unionRects,
 } from "./_internal/geometry.ts";
 import {
   boxGeometry,

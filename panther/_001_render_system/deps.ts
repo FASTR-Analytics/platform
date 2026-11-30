@@ -11,16 +11,19 @@ export type {
 export type { TextInfoUnkeyed } from "../_001_font/mod.ts";
 export {
   Coordinates,
+  cutRcd,
   Dimensions,
   getRectAlignmentCoords,
-  isOverflow,
   Padding,
+  reachPastAxes,
   RectCoordsDims,
+  unionExtents,
 } from "../_001_geometry/mod.ts";
 export type {
   AlignH,
   AlignV,
   CoordinatesOptions,
+  Pt,
   RectCoordsDimsOptions,
 } from "../_001_geometry/mod.ts";
 export type {

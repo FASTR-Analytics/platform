@@ -41,8 +41,14 @@ export {
   Dimensions,
   Padding,
   RectCoordsDims,
+  unionRectCoordsDims,
 } from "../_001_geometry/mod.ts";
-export type { AlignH, AlignV, PaddingOptions } from "../_001_geometry/mod.ts";
+export type {
+  AlignH,
+  AlignV,
+  PaddingOptions,
+  Pt,
+} from "../_001_geometry/mod.ts";
 export {
   ALL_CHART_VALUE_AXES,
   arrowheadCoords,
@@ -52,7 +58,6 @@ export {
   FIGURE_TEXT_ITEM_KEY,
   figureLabelLeaderCoords,
   getDimensionMembers,
-  growRcd,
   haloRectStyle,
   itemCoordinate,
   labelBoxRcd,
@@ -66,7 +71,6 @@ export {
   sortDimensionMembers,
   SUB_CHART_TEXT_ITEM_KEY,
   textBoxInAlignRcd,
-  unionRectCoordsDims,
   withPaintedBounds,
   withPaintedHitBounds,
   Z_INDEX,

@@ -3,7 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import { Coordinates, RectCoordsDims } from "../deps.ts";
+import { Coordinates, cutRcd, RectCoordsDims, unionExtents } from "../deps.ts";
 import type { PrimitivePart } from "./identity.ts";
 import {
   type DataLabel,
@@ -16,7 +16,6 @@ import {
 } from "./types.ts";
 import {
   arrowheadExtent,
-  cutRcd,
   figureLabelLeaderCoords,
   labelWithHaloExtent,
   lineExtent,
@@ -27,7 +26,6 @@ import {
   polylineStrokeExtent,
   rectExtent,
   textExtent,
-  unionExtents,
 } from "./utils.ts";
 
 export type PrimitivePartExtent = {
@@ -148,7 +146,7 @@ export function getPrimitiveParts(
       ]);
     case "chart-error-bar": {
       const half = p.capWidth / 2;
-      const segments = p.orientation === "vertical"
+      const segments: [number, number][][] = p.orientation === "vertical"
         ? [
           [[p.centerX, p.ubY], [p.centerX, p.lbY]],
           [[p.centerX - half, p.ubY], [p.centerX + half, p.ubY]],

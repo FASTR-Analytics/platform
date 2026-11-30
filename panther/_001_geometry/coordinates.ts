@@ -3,15 +3,51 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import type { CoordsOffset } from "./types.ts";
+import type { Pt } from "./types.ts";
 
-export type CoordinatesOptions =
-  | {
-    x: number;
-    y: number;
-  }
-  | number[]
-  | Coordinates;
+export type CoordinatesOptions = Pt | [number, number] | Coordinates;
+
+export type CoordsOffset =
+  | (
+    & {
+      left?: number;
+      top?: number;
+    }
+    & Not<{
+      right: number;
+      bottom: number;
+    }>
+  )
+  | (
+    & {
+      left?: number;
+      bottom?: number;
+    }
+    & Not<{
+      right: number;
+      top: number;
+    }>
+  )
+  | (
+    & {
+      right?: number;
+      top?: number;
+    }
+    & Not<{
+      left: number;
+      bottom: number;
+    }>
+  )
+  | (
+    & {
+      right?: number;
+      bottom?: number;
+    }
+    & Not<{
+      left: number;
+      top: number;
+    }>
+  );
 
 export class Coordinates {
   private _x: number;
@@ -23,20 +59,20 @@ export class Coordinates {
       this._y = coords._y;
       return;
     }
-    if (coords instanceof Array) {
+    if (Array.isArray(coords)) {
       if (coords.length === 2) {
         this._x = coords[0];
         this._y = coords[1];
         return;
       }
-      throw new Error("Bad inputs for Coordinates constructor");
+      throw new Error(`Bad Coordinates input: ${JSON.stringify(coords)}`);
     }
     if (typeof coords === "object") {
       this._x = coords.x;
       this._y = coords.y;
       return;
     }
-    throw new Error("Bad inputs for Coordinates constructor");
+    throw new Error(`Bad Coordinates input: ${JSON.stringify(coords)}`);
   }
 
   x(): number {
@@ -47,14 +83,11 @@ export class Coordinates {
     return this._y;
   }
 
-  asArray(): number[] {
+  asArray(): [number, number] {
     return [this._x, this._y];
   }
 
-  asObject(): {
-    x: number;
-    y: number;
-  } {
+  asObject(): Pt {
     return { x: this._x, y: this._y };
   }
 
@@ -63,57 +96,16 @@ export class Coordinates {
     offsetScaleFactor?: number,
   ): Coordinates {
     if (!offset) {
-      return new Coordinates(this);
+      return this;
     }
     const sf = offsetScaleFactor ?? 1;
-    if (offset.left) {
-      if (offset.top) {
-        return new Coordinates({
-          x: this.x() - offset.left * sf,
-          y: this.y() - offset.top * sf,
-        });
-      }
-      if (offset.bottom) {
-        return new Coordinates({
-          x: this.x() - offset.left * sf,
-          y: this.y() + offset.bottom * sf,
-        });
-      }
-      return new Coordinates({
-        x: this.x() - offset.left * sf,
-        y: this.y(),
-      });
-    }
-    if (offset.right) {
-      if (offset.top) {
-        return new Coordinates({
-          x: this.x() + offset.right * sf,
-          y: this.y() - offset.top * sf,
-        });
-      }
-      if (offset.bottom) {
-        return new Coordinates({
-          x: this.x() + offset.right * sf,
-          y: this.y() + offset.bottom * sf,
-        });
-      }
-      return new Coordinates({
-        x: this.x() + offset.right * sf,
-        y: this.y(),
-      });
-    }
-    if (offset.top) {
-      return new Coordinates({
-        x: this.x(),
-        y: this.y() - offset.top * sf,
-      });
-    }
-    if (offset.bottom) {
-      return new Coordinates({
-        x: this.x(),
-        y: this.y() + offset.bottom * sf,
-      });
-    }
-    return new Coordinates(this);
+    return new Coordinates({
+      x: this._x + ((offset.right ?? 0) - (offset.left ?? 0)) * sf,
+      y: this._y + ((offset.bottom ?? 0) - (offset.top ?? 0)) * sf,
+    });
   }
 }
+
+type Not<T> = {
+  [P in keyof T]?: never;
+};

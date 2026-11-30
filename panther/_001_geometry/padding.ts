@@ -5,8 +5,6 @@
 
 export type PaddingOptions =
   | {
-    x?: number;
-    y?: number;
     px?: number;
     py?: number;
     top?: number;
@@ -15,7 +13,9 @@ export type PaddingOptions =
     right?: number;
   }
   | number
-  | number[]
+  | [number]
+  | [number, number]
+  | [number, number, number, number]
   | Padding
   | undefined;
 
@@ -47,7 +47,7 @@ export class Padding {
       this._pl = pad;
       return;
     }
-    if (pad instanceof Array) {
+    if (Array.isArray(pad)) {
       if (pad.length === 1) {
         this._pt = pad[0];
         this._pr = pad[0];
@@ -69,20 +69,16 @@ export class Padding {
         this._pl = pad[3];
         return;
       }
-      throw new Error("Bad inputs for Padding constructor");
+      throw new Error(`Bad Padding input: ${JSON.stringify(pad)}`);
     }
     if (typeof pad === "object") {
-      this._pt = pad.top ?? pad.py ?? pad.y ?? 0;
-      this._pr = pad.right ?? pad.px ?? pad.x ?? 0;
-      this._pb = pad.bottom ?? pad.py ?? pad.y ?? 0;
-      this._pl = pad.left ?? pad.px ?? pad.x ?? 0;
+      this._pt = pad.top ?? pad.py ?? 0;
+      this._pr = pad.right ?? pad.px ?? 0;
+      this._pb = pad.bottom ?? pad.py ?? 0;
+      this._pl = pad.left ?? pad.px ?? 0;
       return;
     }
-    throw new Error("Bad inputs for Padding constructor");
-  }
-
-  copy(): Padding {
-    return new Padding(this);
+    throw new Error(`Bad Padding input: ${JSON.stringify(pad)}`);
   }
 
   pt(): number {
@@ -109,17 +105,13 @@ export class Padding {
     return this._pt + this._pb;
   }
 
-  MUTATE_scale(scaleFactor: number) {
-    this._pt = this._pt * scaleFactor;
-    this._pr = this._pr * scaleFactor;
-    this._pb = this._pb * scaleFactor;
-    this._pl = this._pl * scaleFactor;
-  }
-
   toScaled(scaleFactor: number): Padding {
-    const n = this.copy();
-    n.MUTATE_scale(scaleFactor);
-    return n;
+    return new Padding([
+      this._pt * scaleFactor,
+      this._pr * scaleFactor,
+      this._pb * scaleFactor,
+      this._pl * scaleFactor,
+    ]);
   }
 }
 
@@ -128,10 +120,7 @@ export function mPadding(
   gs: PaddingOptions,
   ds: PaddingOptions,
 ): Padding {
-  let result = new Padding(ds);
-  result = overlayPadding(result, gs);
-  result = overlayPadding(result, cs);
-  return result;
+  return overlayPadding(overlayPadding(new Padding(ds), gs), cs);
 }
 
 export function msPadding(
@@ -140,9 +129,7 @@ export function msPadding(
   gs: PaddingOptions,
   ds: PaddingOptions,
 ): Padding {
-  const result = mPadding(cs, gs, ds);
-  result.MUTATE_scale(sf);
-  return result;
+  return mPadding(cs, gs, ds).toScaled(sf);
 }
 
 export function overlayPadding(
@@ -150,20 +137,18 @@ export function overlayPadding(
   over: PaddingOptions,
   overScale = 1,
 ): Padding {
-  if (over === undefined) return base;
+  if (over === undefined) {
+    return base;
+  }
   if (
-    typeof over !== "object" || over instanceof Array || over instanceof Padding
+    typeof over !== "object" || Array.isArray(over) || over instanceof Padding
   ) {
     return new Padding(over).toScaled(overScale);
   }
-  const ht = over.top !== undefined || over.py !== undefined ||
-    over.y !== undefined;
-  const hr = over.right !== undefined || over.px !== undefined ||
-    over.x !== undefined;
-  const hb = over.bottom !== undefined || over.py !== undefined ||
-    over.y !== undefined;
-  const hl = over.left !== undefined || over.px !== undefined ||
-    over.x !== undefined;
+  const ht = over.top !== undefined || over.py !== undefined;
+  const hr = over.right !== undefined || over.px !== undefined;
+  const hb = over.bottom !== undefined || over.py !== undefined;
+  const hl = over.left !== undefined || over.px !== undefined;
   const o = new Padding(over).toScaled(overScale);
   return new Padding({
     top: ht ? o.pt() : base.pt(),

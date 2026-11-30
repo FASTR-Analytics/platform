@@ -3,7 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import type { LayoutPresetConfig } from "./types.ts";
+import type { LayoutPresetConfig, SurfacePaddingConfig } from "./types.ts";
 
 const X_PAD = 45;
 const Y_PAD = 30;
@@ -14,7 +14,7 @@ const Y_PAD = 30;
 //   paddingIfNone: [Y_PAD, X_PAD, 0, X_PAD],
 // };
 
-const FREEFORM_HEADERS_PADDING = {
+const FREEFORM_HEADERS_PADDING: SurfacePaddings = {
   paddingIfFilled: [Y_PAD, X_PAD],
   paddingIfBordered: [Y_PAD, X_PAD],
   paddingIfNone: [Y_PAD, X_PAD, 0, X_PAD],
@@ -26,7 +26,7 @@ const FREEFORM_CONTENT_PADDING: LayoutPresetConfig["freeform"]["content"] = {
   gapY: Y_PAD,
 };
 
-const FREEFORM_FOOTER_PADDING = {
+const FREEFORM_FOOTER_PADDING: SurfacePaddings = {
   paddingIfFilled: [Y_PAD, X_PAD],
   paddingIfBordered: [Y_PAD, X_PAD],
   paddingIfNone: [10, X_PAD, Y_PAD, X_PAD],
@@ -267,3 +267,5 @@ export function getLayoutPreset(id: LayoutPresetId): LayoutPreset {
   const config = LAYOUT_PRESETS[id];
   return { id, ...config };
 }
+
+type SurfacePaddings = Omit<SurfacePaddingConfig, "borderWidthIfBordered">;
