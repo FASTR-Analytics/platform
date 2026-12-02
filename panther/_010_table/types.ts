@@ -203,15 +203,10 @@ export type MeasuredCellInfo = {
 export type MeasuredRowInfo = {
   rowHeaderInfo: RowHeaderInfo;
   cells: MeasuredCellInfo[];
-  rowContentHeight: number;
-  // The row's share of the body's surplus height, or of its shortfall when
-  // negative, half above its content and half below.
-  extraPadding: number;
 };
 
 export type ColGroupHeaderInfo = {
   mText: MeasuredText | undefined;
-  colGroupInnerWidth: number;
   headerStyle: TableHeaderStyle;
 };
 
@@ -223,28 +218,36 @@ export type ColHeaderInfo = {
   headerStyle: TableHeaderStyle;
 };
 
+// The texts of one row strip are aligned in rects that share one y and one h,
+// which the strip carries: a row's top and bottom padding may differ, so they
+// cannot be derived from the strip's own y and h.
+export type TableRowStrip = {
+  y: number;
+  h: number;
+  alignRcdY: number;
+  alignRcdH: number;
+};
+
+export type TableColStrip = { x: number; w: number };
+
 export type TableMeasuredInfo = {
   bodyRcd: RectCoordsDims;
-  rowCellPaddingT: number;
-  rowCellPaddingB: number;
-  maxY: number;
   finalContentH: number;
-  hasColGroupHeaders: boolean;
-  hasColHeaders: boolean;
+  minComfortableWidth: number;
+  hasRowGroupHeaders: boolean;
   colGroupHeaderInfos: ColGroupHeaderInfo[];
   colHeaderInfos: ColHeaderInfo[];
-  colGroupHeaderMaxHeight: number;
-  colGroupHeadersInnerY: number;
-  firstCellX: number;
-  colHeaderMaxHeight: number;
-  colInnerWidths: number[];
-  colHeadersInnerY: number;
-  firstCellY: number;
   measuredRows: MeasuredRowInfo[];
-  hasRowHeaders: boolean;
-  hasRowGroupHeaders: boolean;
-  rowHeadersInnerX: number;
-  colGroupHeaderGridLineY: number;
+  // A header strip is absent when the table draws no header of its kind.
+  colGroupHeaderStrip: TableRowStrip | undefined;
+  colHeaderStrip: TableRowStrip | undefined;
+  rowHeaderStrip: TableColStrip | undefined;
+  // Aligned to measuredRows.
+  rowStrips: TableRowStrip[];
+  // By col.index.
+  colStrips: TableColStrip[];
+  // Aligned to colGroupHeaderInfos.
+  colGroupStrips: TableColStrip[];
 };
 
 export type MeasuredTable = Measured<TableInputs> & {

@@ -11,12 +11,7 @@ export function unionRects(rects: Rect[]): Rect {
     throw new Error("Cannot union an empty list of rects");
   }
   const box = rects.reduce(
-    (b: Box, r) => ({
-      minX: Math.min(b.minX, r.x),
-      minY: Math.min(b.minY, r.y),
-      maxX: Math.max(b.maxX, r.x + r.w),
-      maxY: Math.max(b.maxY, r.y + r.h),
-    }),
+    (b, r) => includePoint(includePoint(b, r.x, r.y), r.x + r.w, r.y + r.h),
     EMPTY_BOX,
   );
   return {
@@ -35,13 +30,10 @@ export function unionExtents(
   rects: (RectCoordsDims | undefined)[],
 ): RectCoordsDims | undefined {
   const box = rects.reduce(
-    (b: Box, r) =>
-      r === undefined ? b : {
-        minX: Math.min(b.minX, r.x(), r.rightX()),
-        minY: Math.min(b.minY, r.y(), r.bottomY()),
-        maxX: Math.max(b.maxX, r.x(), r.rightX()),
-        maxY: Math.max(b.maxY, r.y(), r.bottomY()),
-      },
+    (b, r) =>
+      r === undefined
+        ? b
+        : includePoint(includePoint(b, r.x(), r.y()), r.rightX(), r.bottomY()),
     EMPTY_BOX,
   );
   return box.minX > box.maxX ? undefined : new RectCoordsDims({
@@ -56,15 +48,7 @@ export function boundsOfPoints(pts: Pt[], pad: number): RectCoordsDims {
   if (pts.length === 0) {
     return new RectCoordsDims({ x: 0, y: 0, w: 0, h: 0 });
   }
-  const box = pts.reduce(
-    (b: Box, p) => ({
-      minX: Math.min(b.minX, p.x),
-      minY: Math.min(b.minY, p.y),
-      maxX: Math.max(b.maxX, p.x),
-      maxY: Math.max(b.maxY, p.y),
-    }),
-    EMPTY_BOX,
-  );
+  const box = pts.reduce((b, p) => includePoint(b, p.x, p.y), EMPTY_BOX);
   const minX = box.minX - pad;
   const minY = box.minY - pad;
   return new RectCoordsDims({
@@ -94,3 +78,12 @@ const EMPTY_BOX: Box = {
   maxX: -Infinity,
   maxY: -Infinity,
 };
+
+function includePoint(b: Box, x: number, y: number): Box {
+  return {
+    minX: Math.min(b.minX, x),
+    minY: Math.min(b.minY, y),
+    maxX: Math.max(b.maxX, x),
+    maxY: Math.max(b.maxY, y),
+  };
+}

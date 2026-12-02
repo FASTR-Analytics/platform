@@ -163,3 +163,13 @@ export type RenderContext = {
   // alpha. Nested calls multiply.
   withOpacity: (alpha: number, fn: () => void) => void;
 };
+
+// The widest run of a text that cannot break: wrapped at no width, each run
+// stands on a line of its own.
+export function measureWidestWord(
+  rc: RenderContext,
+  text: string | undefined,
+  ti: TextInfoUnkeyed,
+): number {
+  return rc.mText(text, ti, 0).dims.w();
+}

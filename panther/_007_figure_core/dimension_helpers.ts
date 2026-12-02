@@ -3,12 +3,13 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import type {
-  MergedChartStyleBase,
-  MergedXValueAxisStyle,
-  MergedYValueAxisStyle,
-  RenderContext,
-  TextInfoUnkeyed,
+import {
+  measureWidestWord,
+  type MergedChartStyleBase,
+  type MergedXValueAxisStyle,
+  type MergedYValueAxisStyle,
+  type RenderContext,
+  type TextInfoUnkeyed,
 } from "./deps.ts";
 import type { ChartComponentSizes } from "./chart_size_helpers.ts";
 
@@ -118,16 +119,6 @@ export function resolvePaneGrid(
   const fit = Math.floor((available + gapX) / (columnTarget + gapX));
   const nFitCols = Math.max(1, Math.min(nPanes, fit));
   return { nCols: nFitCols, nRows: computeNRows(nPanes, nFitCols) };
-}
-
-// The widest run of a text that cannot break: wrapped at no width, each run
-// stands on a line of its own.
-function measureWidestWord(
-  rc: RenderContext,
-  text: string | undefined,
-  ti: TextInfoUnkeyed,
-): number {
-  return text ? rc.mText(text, ti, 0).dims.w() : 0;
 }
 
 // A value axis's label wraps along its axis, so the floor's sub-chart holds

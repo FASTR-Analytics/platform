@@ -7,8 +7,10 @@ import {
   applyTextColorStrategy,
   CustomFigureStyle,
   type DimensionMember,
+  estimateMinSurroundsWidth,
   generateSurroundsPrimitives,
   measureSurrounds,
+  measureWidestWord,
   type MergedTableStyle,
   type RectCoordsDims,
   type RenderContext,
@@ -23,9 +25,11 @@ import type {
   MeasuredCellInfo,
   MeasuredRowInfo,
   MeasuredTable,
+  TableColStrip,
   TableDataTransformed,
   TableInputs,
   TableMeasuredInfo,
+  TableRowStrip,
 } from "../types.ts";
 import { buildExcludedRowIndices } from "./excluded_indices.ts";
 import { generateTablePrimitives } from "./generate_table_primitives.ts";
@@ -44,6 +48,16 @@ import {
   tableColGroups,
   tableRowGroups,
 } from "../types.ts";
+
+// Word-width and natural-width measurement is the expensive part of table
+// measurement. The widths change with font size, so they can't be reused
+// across scales, but under autofit the final measure at the chosen scale
+// repeats that scale's probe. One cache instance is created per autofit run
+// (never shared between runs or items) and keyed by scale.
+export type PerScaleMeasureCache = {
+  minWordWidths: Map<number, PerColumnMinWordWidths>;
+  naturalWidths: Map<number, number[]>;
+};
 
 export function measureTable(
   rc: RenderContext,
@@ -70,8 +84,7 @@ export function measureTable(
   const s = mergedStyle;
   // Label-resolution prelude — before ANY header-label read (the first is
   // hasRowGroupHeaders below, which feeds row-header width and hence column
-  // space). Mirrored in getMinComfortableWidth so the shared per-scale caches
-  // see identical labels from both entry points.
+  // space).
   const resolved = resolveTableHeadersTransformed(
     getTableDataTransformed(inputs.data),
     s,
@@ -145,7 +158,7 @@ export function measureTable(
   const colSpace = bodyRcd.rightX() - firstCellX;
   const colSpaceBetweenGridLines = colSpace -
     (nCols - 1) * s.gridLineWidth - s.borderWidth;
-  const colInnerWidths = resolveColumnWidths(
+  const { colInnerWidths, colsMinWidth } = resolveColumnWidths(
     rc,
     d,
     s,
@@ -153,16 +166,41 @@ export function measureTable(
     columnMinMax,
     inputs.columnWidths,
     nCols,
+    allColIndices,
     colSpaceBetweenGridLines,
     fitScale,
     cache,
+  );
+  const colStrips: TableColStrip[] = [];
+  const colGroupStrips: TableColStrip[] = [];
+  let colX = firstCellX;
+  for (const colGroup of colGroups) {
+    const x = colX;
+    let rightX = x;
+    for (const col of colGroup.cols) {
+      const w = colInnerWidths[col.index];
+      colStrips[col.index] = { x: colX, w };
+      rightX = colX + w;
+      colX += w + s.gridLineWidth;
+    }
+    colGroupStrips.push({ x, w: rightX - x });
+  }
+
+  const rowHeaderTotalWidth = firstCellX - rowHeadersInnerX;
+  const surroundsWidth = rcdWithSurrounds.w() - bodyRcd.w();
+  const colsTotalWidth = colsMinWidth + (nCols - 1) * s.gridLineWidth;
+  // A bottom legend spans the body, so the narrowest figure it lays out in
+  // unshrunk is in no rect of a layout at one width.
+  const minComfortableWidth = Math.max(
+    rowHeaderTotalWidth + colsTotalWidth + 2 * s.borderWidth + surroundsWidth,
+    estimateMinSurroundsWidth(rc, customFigureStyle, legend).bottomLegend,
   );
 
   const colGroupHeaderInfos = getColGroupHeaderInfos(
     rc,
     resolved,
     s,
-    colInnerWidths,
+    colGroupStrips,
   );
   const hasColGroupHeaders = colGroupHeaderInfos.some((cgh) => cgh.mText);
   const colGroupHeaderMaxHeight = Math.max(
@@ -237,19 +275,25 @@ export function measureTable(
     }
 
     return {
-      rowHeaderInfo: rhi,
-      cells,
-      rowContentHeight: maxCellHeight,
+      measuredRow: { rowHeaderInfo: rhi, cells },
+      alignRcdH: maxCellHeight,
     };
   });
+  const measuredRows: MeasuredRowInfo[] = naturalRows.map((row) =>
+    row.measuredRow
+  );
+  const rowAlignRcdHeights = naturalRows.map((row) => row.alignRcdH);
 
-  const naturalRowHeights = naturalRows.map((mr) =>
-    rowCellPaddingT + mr.rowContentHeight + rowCellPaddingB
+  const naturalRowHeights = rowAlignRcdHeights.map((alignRcdH) =>
+    rowCellPaddingT + alignRcdH + rowCellPaddingB
   );
   const maxY = firstCellY +
     sum(
       naturalRowHeights.map((h, index) =>
-        h + (index === naturalRows.length - 1 ? s.borderWidth : s.gridLineWidth)
+        h +
+        (index === naturalRowHeights.length - 1
+          ? s.borderWidth
+          : s.gridLineWidth)
       ),
     );
   const finalContentH = maxY - bodyRcd.y();
@@ -261,33 +305,62 @@ export function measureTable(
     naturalRowHeights,
     bodyRcd.h() - finalContentH,
   );
-  const measuredRows: MeasuredRowInfo[] = naturalRows.map((mr, i) => ({
-    ...mr,
-    extraPadding: rowExtraPaddings[i],
-  }));
+
+  const colGroupHeaderStrip: TableRowStrip | undefined = hasColGroupHeaders
+    ? {
+      y: colGroupHeadersInnerY,
+      h: colGroupHeaderMaxHeight + s.colHeaderPadding.pt() +
+        s.colHeaderPadding.pb(),
+      alignRcdY: colGroupHeadersInnerY + s.colHeaderPadding.pt(),
+      alignRcdH: colGroupHeaderMaxHeight,
+    }
+    : undefined;
+  const colHeaderStrip: TableRowStrip | undefined = hasColHeaders
+    ? {
+      y: colHeadersInnerY,
+      h: colHeaderMaxHeight + s.colHeaderPadding.pt() +
+        s.colHeaderPadding.pb(),
+      alignRcdY: colHeadersInnerY + s.colHeaderPadding.pt(),
+      alignRcdH: colHeaderMaxHeight,
+    }
+    : undefined;
+  // The header border beside the row headers lies past the strip, as the one
+  // under the column headers lies past theirs.
+  const rowHeaderStrip: TableColStrip | undefined = hasRowHeaders
+    ? {
+      x: rowHeadersInnerX,
+      w: s.rowHeaderPadding.totalPx() + rowHeaderMaxWidth,
+    }
+    : undefined;
+  const rowStrips: TableRowStrip[] = [];
+  let rowY = firstCellY;
+  rowAlignRcdHeights.forEach((alignRcdH, i) => {
+    const extraPadding = rowExtraPaddings[i];
+    const h = rowCellPaddingT + extraPadding / 2 + alignRcdH +
+      extraPadding / 2 + rowCellPaddingB;
+    rowStrips.push({
+      y: rowY,
+      h,
+      alignRcdY: rowY + rowCellPaddingT + extraPadding / 2,
+      alignRcdH,
+    });
+    rowY += h + s.gridLineWidth;
+  });
 
   const measuredInfo: TableMeasuredInfo = {
     bodyRcd,
-    rowCellPaddingT,
-    rowCellPaddingB,
-    maxY,
-    hasColGroupHeaders,
-    hasColHeaders,
-    colGroupHeaderInfos,
-    colGroupHeaderMaxHeight,
-    colGroupHeadersInnerY,
-    firstCellX,
-    colHeaderInfos,
-    colHeaderMaxHeight,
-    colInnerWidths,
-    colHeadersInnerY,
-    firstCellY,
-    hasRowHeaders,
-    measuredRows,
-    hasRowGroupHeaders,
-    rowHeadersInnerX,
-    colGroupHeaderGridLineY,
     finalContentH,
+    minComfortableWidth,
+    hasRowGroupHeaders,
+    colGroupHeaderInfos,
+    colHeaderInfos,
+    measuredRows,
+    colGroupHeaderStrip,
+    colHeaderStrip,
+    rowHeaderStrip,
+    rowStrips,
+    colStrips,
+    colGroupStrips,
   };
 
   const surroundsPrimitives = generateSurroundsPrimitives(measuredSurrounds);
@@ -313,54 +386,6 @@ export function measureTable(
   mTable.primitives = [...surroundsPrimitives, ...tablePrimitives];
 
   return mTable;
-}
-
-// Each row's share of the space the body has beyond its rows' heights, or
-// lacks: a surplus is shared evenly; a shortfall in proportion to each row's
-// height, as flex-shrink shares it, so that no row's height falls below 0 and
-// the rows end at the body's bottom wherever its headers leave them room.
-function shareRowSpace(rowHeights: number[], extraSpace: number): number[] {
-  if (extraSpace >= 0) {
-    return rowHeights.map(() => extraSpace / rowHeights.length);
-  }
-  const total = sum(rowHeights);
-  const shrink = total > 0 ? Math.min(1, -extraSpace / total) : 0;
-  return rowHeights.map((h) => -h * shrink);
-}
-
-// Shared cell-info builder so measureTable and getMinComfortableWidth derive
-// valueAsNumber / valueMin / valueMax identically. The autofit min-width path
-// must match the real measure exactly, or autofit silently corrupts.
-export function buildTableCellInfo(
-  value: string | number,
-  i_row: number,
-  i_col: number,
-  nRows: number,
-  nCols: number,
-  rowMember: DimensionMember | undefined,
-  colMember: DimensionMember | undefined,
-  rowGroupMember: DimensionMember | undefined,
-  colGroupMember: DimensionMember | undefined,
-  columnMinMax: Map<number, ValueRange>,
-  nMatrix: (number | undefined)[][] | undefined,
-): TableCellInfo {
-  const valueAsNumber = Number(value);
-  const mm = columnMinMax.get(i_col);
-  return {
-    value,
-    valueAsNumber: isNaN(valueAsNumber) ? undefined : valueAsNumber,
-    valueMin: mm?.valueMin ?? 0,
-    valueMax: mm?.valueMax ?? 0,
-    i_row,
-    i_col,
-    nRows,
-    nCols,
-    rowMember,
-    colMember,
-    rowGroupMember,
-    colGroupMember,
-    sampleN: normalizeN(nMatrix?.[i_row]?.[i_col]),
-  };
 }
 
 // Header items per row/column INDEX. The three cell-measuring passes address
@@ -398,7 +423,74 @@ export function buildColGroupMembersByColIndex(
   return byCol;
 }
 
-export function computeColumnMinMax(
+export function createPerScaleMeasureCache(): PerScaleMeasureCache {
+  return { minWordWidths: new Map(), naturalWidths: new Map() };
+}
+
+type PerColumnMinWordWidths = {
+  minColWidthByIndex: Map<number, number>;
+  // Widest word per col-group label, in col group order (0 when unlabelled):
+  // a label wraps within its own group's columns.
+  groupLabelWidestWordByGroup: number[];
+};
+
+// Small minimum so a near-empty "auto" column doesn't collapse to ~0 next to
+// a wide sibling; a DU value, scaled by fitScale like any other authored
+// size. Cap mirrors the existing 50%-of-content-width precedent already used
+// for row headers (see maxPossibleRowHeader above) — keeps one outlier cell
+// (e.g. a long URL) from starving its siblings down to nothing.
+const MIN_AUTO_COLUMN_WIDTH_FLOOR_DU = 20;
+const MAX_AUTO_COLUMN_WIDTH_FRACTION = 0.5;
+
+// Each row's share of the space the body has beyond its rows' heights, or
+// lacks: a surplus is shared evenly; a shortfall in proportion to each row's
+// height, as flex-shrink shares it, so that no row's height falls below 0 and
+// the rows end at the body's bottom wherever its headers leave them room.
+function shareRowSpace(rowHeights: number[], extraSpace: number): number[] {
+  if (extraSpace >= 0) {
+    return rowHeights.map(() => extraSpace / rowHeights.length);
+  }
+  const total = sum(rowHeights);
+  const shrink = total > 0 ? Math.min(1, -extraSpace / total) : 0;
+  return rowHeights.map((h) => -h * shrink);
+}
+
+// One cell-info builder for the cells measureTable draws and the passes that
+// measure their word and natural widths, so a column is sized by the strings
+// it draws.
+function buildTableCellInfo(
+  value: string | number,
+  i_row: number,
+  i_col: number,
+  nRows: number,
+  nCols: number,
+  rowMember: DimensionMember | undefined,
+  colMember: DimensionMember | undefined,
+  rowGroupMember: DimensionMember | undefined,
+  colGroupMember: DimensionMember | undefined,
+  columnMinMax: Map<number, ValueRange>,
+  nMatrix: (number | undefined)[][] | undefined,
+): TableCellInfo {
+  const valueAsNumber = Number(value);
+  const mm = columnMinMax.get(i_col);
+  return {
+    value,
+    valueAsNumber: isNaN(valueAsNumber) ? undefined : valueAsNumber,
+    valueMin: mm?.valueMin ?? 0,
+    valueMax: mm?.valueMax ?? 0,
+    i_row,
+    i_col,
+    nRows,
+    nCols,
+    rowMember,
+    colMember,
+    rowGroupMember,
+    colGroupMember,
+    sampleN: normalizeN(nMatrix?.[i_row]?.[i_col]),
+  };
+}
+
+function computeColumnMinMax(
   aoa: (string | number)[][],
   nRows: number,
   colIndices: number[],
@@ -431,20 +523,7 @@ export function computeColumnMinMax(
   return result;
 }
 
-// Small minimum so a near-empty "auto" column doesn't collapse to ~0 next to
-// a wide sibling; a DU value, scaled by fitScale like any other authored
-// size. Cap mirrors the existing 50%-of-content-width precedent already used
-// for row headers (see maxPossibleRowHeader above) — keeps one outlier cell
-// (e.g. a long URL) from starving its siblings down to nothing.
-const MIN_AUTO_COLUMN_WIDTH_FLOOR_DU = 20;
-const MAX_AUTO_COLUMN_WIDTH_FRACTION = 0.5;
-
-// Resolves a cell's display string via the configured textFormatter, or
-// undefined if no formatter applies to this value — callers decide the
-// fallback, since measureTable/measureNaturalColumnWidths need the actual
-// text that will render (raw value as fallback), while getMinComfortableWidth
-// only cares about formatted numeric strings for its legibility floor.
-export function resolveFormattedCellString(
+function resolveFormattedCellString(
   cellInfo: TableCellInfo,
   textFormatter: TableCellInfoFunc<string> | "none",
 ): string | undefined {
@@ -454,49 +533,10 @@ export function resolveFormattedCellString(
   return textFormatter(cellInfo) ?? "";
 }
 
-// Widest single word in a text (words can't wrap, so this is the narrowest
-// width at which the text renders without horizontal overflow). Shared by the
-// autofit legibility floor and the per-column width distribution — the two
-// MUST use the same measurement or the floor's promise ("at minWidth, nothing
-// overflows") silently breaks. The split matches the renderer's actual break
-// opportunities (measure_text.ts wraps only at "\n" and ASCII " "): NBSP /
-// narrow-NBSP / tab do NOT break there, so a locale-formatted number like
-// "123<NNBSP>456" (fr-FR toLocaleString) is one unbreakable token and must
-// be measured as one.
-// The optional memo is exact, not approximate (same string + same style →
-// same width); it must only be shared between calls that use the SAME
-// textStyle at the same scale.
-export function getWidestWord(
-  rc: RenderContext,
-  text: string | undefined,
-  textStyle: Parameters<RenderContext["mText"]>[1],
-  wordWidthMemo?: Map<string, number>,
-): number {
-  if (!text) {
-    return 0;
-  }
-  const words = text.split(/[\n ]+/);
-  let maxWidth = 0;
-  for (const word of words) {
-    if (word.length === 0) {
-      continue;
-    }
-    let w = wordWidthMemo?.get(word);
-    if (w === undefined) {
-      w = rc.mText(word, textStyle, Infinity).dims.w();
-      wordWidthMemo?.set(word, w);
-    }
-    maxWidth = Math.max(maxWidth, w);
-  }
-  return maxWidth;
-}
-
 // Resolves the authored columnWidths array to exactly nCols entries: numbers
 // are scaled by fitScale (DU, like every other authored size); missing
 // trailing entries resolve to "auto"; entries beyond nCols are ignored.
-// Shared by resolveColumnWidths and getMinComfortableWidth so the fit search
-// and the actual distribution can never disagree about what was authored.
-export function resolveColumnWidthEntries(
+function resolveColumnWidthEntries(
   columnWidths: (number | "auto")[],
   nCols: number,
   sf: number,
@@ -518,34 +558,7 @@ export function resolveColumnWidthEntries(
   return entries;
 }
 
-// Word-width and natural-width measurement is the expensive part of table
-// measurement, and under autofit the same numbers are needed several times
-// per candidate scale (getMinComfortableWidth + the measureTable behind
-// idealHeight, then the final measureTable at the chosen scale). The widths
-// genuinely change with font size, so they can't be reused ACROSS scales —
-// but within one autofit run they are identical AT a given scale. One cache
-// instance is created per autofit run (never shared between runs or items)
-// and keyed by scale.
-export type PerScaleMeasureCache = {
-  minWordWidths: Map<number, PerColumnMinWordWidths>;
-  naturalWidths: Map<number, number[]>;
-};
-
-export function createPerScaleMeasureCache(): PerScaleMeasureCache {
-  return { minWordWidths: new Map(), naturalWidths: new Map() };
-}
-
-type PerColumnMinWordWidths = {
-  minColWidthByIndex: Map<number, number>;
-  colGroupHeaderMaxWidth: number;
-  // Widest word per col-group label, in col group order (0 when unlabelled).
-  // A group label paints within ITS group's span, so the floor/distribution
-  // must reserve width inside that group — a table-wide max cannot see a
-  // narrow group with a wide label (it overflowed with autofit blind to it).
-  groupLabelWidestWordByGroup: number[];
-};
-
-export function getPerColumnMinWordWidthsCached(
+function getPerColumnMinWordWidthsCached(
   rc: RenderContext,
   d: TableDataTransformed,
   s: MergedTableStyle,
@@ -571,16 +584,12 @@ export function getPerColumnMinWordWidthsCached(
   return result;
 }
 
-// Per-column legibility floor inputs: the widest single word in each column
-// (header label + every cell's rendered string — the same `?? String(value)`
-// fallback measureTable itself renders with, so the floor sees exactly the
-// unbreakable content that will be drawn), plus the widest word in any
-// col-group label (spans multiple columns, so not attributable to one).
-// Shared by getMinComfortableWidth (the autofit fit-search floor) and
-// resolveColumnWidths (the distribution's per-column minimum) — the same
-// numbers on both sides is what makes "minWidth fits" equivalent to "every
-// column gets at least its floor".
-export function computePerColumnMinWordWidths(
+// Per-column legibility floor inputs: each column's widest word, of its
+// header and of every cell's rendered string (the same `?? String(value)`
+// fallback measureTable itself renders with), as the measurer breaks them,
+// plus the widest word of each col-group label (spans multiple columns, so
+// not attributable to one).
+function computePerColumnMinWordWidths(
   rc: RenderContext,
   d: TableDataTransformed,
   s: MergedTableStyle,
@@ -594,23 +603,18 @@ export function computePerColumnMinWordWidths(
   );
   const colGroupMembers = buildColGroupMembersByColIndex(colGroups);
 
-  let colGroupHeaderMaxWidth = 0;
   const groupLabelWidestWordByGroup: number[] = [];
   const minColWidthByIndex = new Map<number, number>();
   // All cell values share s.text.cells, so one memo is valid for the whole
-  // pass — real tables repeat words (and numeric fragments) heavily.
-  const cellWordWidthMemo = new Map<string, number>();
+  // pass, and real tables repeat their strings heavily.
+  const cellWidestWordByText = new Map<string, number>();
   for (const colGroup of colGroups) {
-    const groupLabelWidestWord = getWidestWord(
+    const groupLabelWidestWord = measureWidestWord(
       rc,
       colGroup.label,
       s.text.colGroupHeaders,
     );
     groupLabelWidestWordByGroup.push(groupLabelWidestWord);
-    colGroupHeaderMaxWidth = Math.max(
-      colGroupHeaderMaxWidth,
-      groupLabelWidestWord,
-    );
     for (const col of colGroup.cols) {
       // A header that will render rotated claims vertical space, not column
       // width (same reasoning as measureNaturalColumnWidths; the "auto"
@@ -618,7 +622,7 @@ export function computePerColumnMinWordWidths(
       // stays measured).
       let colMinWidth = s.verticalColHeaders === "always"
         ? 0
-        : getWidestWord(rc, col.label, s.text.colHeaders);
+        : measureWidestWord(rc, col.label, s.text.colHeaders);
       for (let i_row = 0; i_row < nRows; i_row++) {
         const value = d.aoa[i_row][col.index];
         const cellInfo = buildTableCellInfo(
@@ -637,27 +641,23 @@ export function computePerColumnMinWordWidths(
         const valueStr =
           resolveFormattedCellString(cellInfo, s.tableCells.textFormatter) ??
             String(cellInfo.value);
-        colMinWidth = Math.max(
-          colMinWidth,
-          getWidestWord(rc, valueStr, s.text.cells, cellWordWidthMemo),
-        );
+        let cellWidestWord = cellWidestWordByText.get(valueStr);
+        if (cellWidestWord === undefined) {
+          cellWidestWord = measureWidestWord(rc, valueStr, s.text.cells);
+          cellWidestWordByText.set(valueStr, cellWidestWord);
+        }
+        colMinWidth = Math.max(colMinWidth, cellWidestWord);
       }
       minColWidthByIndex.set(col.index, colMinWidth);
     }
   }
-  return {
-    minColWidthByIndex,
-    colGroupHeaderMaxWidth,
-    groupLabelWidestWordByGroup,
-  };
+  return { minColWidthByIndex, groupLabelWidestWordByGroup };
 }
 
 // The distribution's per-column minimum for an "auto" column: its legibility
 // floor (padding + widest word) or the small absolute floor, whichever is
-// larger. getMinComfortableWidth sums exactly this per auto column, so when
-// the fit search says the table fits, the distribution below can honor every
-// minimum.
-export function getAutoColumnMinWidth(
+// larger.
+function getAutoColumnMinWidth(
   widestWord: number,
   perColumnPadding: number,
   sf: number,
@@ -668,17 +668,29 @@ export function getAutoColumnMinWidth(
   );
 }
 
+// A group's label wraps across its columns and the grid lines between them,
+// inside the header's padding.
+function minColGroupColsWidth(
+  labelWidestWord: number,
+  nColsInGroup: number,
+  s: MergedTableStyle,
+): number {
+  return labelWidestWord > 0 && nColsInGroup > 0
+    ? s.colHeaderPadding.totalPx() + labelWidestWord -
+      (nColsInGroup - 1) * s.gridLineWidth
+    : 0;
+}
+
 // The complete per-auto-column minimums, INCLUDING group-label reservations:
-// each labelled col-group's columns must together be at least as wide as the
-// label's widest word (the label paints within the group's span), so any
-// deficit is split equally among the group's auto columns. Fixed columns are
-// authored and exempt — a group with no auto column keeps its authored
-// widths and a too-wide label overflows, same as any fixed-width content.
-// Shared VERBATIM by getMinComfortableWidth (fit search) and
-// resolveColumnWidths (distribution): the same numbers on both sides is the
-// floor contract.
-export function computeAutoColumnMins(
+// each labelled col-group's columns must together hold its label
+// (minColGroupColsWidth), so any deficit is split equally among the group's
+// auto columns. Fixed columns are authored and exempt: in a table with an
+// auto column, a group with no auto column keeps its authored widths, where
+// all-fixed columns stretch, and a too-wide label overflows, same as any
+// fixed-width content.
+function computeAutoColumnMins(
   d: TableDataTransformed,
+  s: MergedTableStyle,
   entries: (number | "auto")[],
   minWordWidths: PerColumnMinWordWidths,
   perColumnPadding: number,
@@ -705,9 +717,12 @@ export function computeAutoColumnMins(
         groupWidthSum += base;
       }
     }
-    const labelWidestWord = minWordWidths.groupLabelWidestWordByGroup[iGroup];
-    if (labelWidestWord > 0 && groupAutoColIndices.length > 0) {
-      const deficit = perColumnPadding + labelWidestWord - groupWidthSum;
+    if (groupAutoColIndices.length > 0) {
+      const deficit = minColGroupColsWidth(
+        minWordWidths.groupLabelWidestWordByGroup[iGroup],
+        colGroup.cols.length,
+        s,
+      ) - groupWidthSum;
       if (deficit > 0) {
         const bump = deficit / groupAutoColIndices.length;
         for (const i_col of groupAutoColIndices) {
@@ -720,8 +735,12 @@ export function computeAutoColumnMins(
 }
 
 // "equal"/undefined always divides evenly: a caller that never touches
-// columnWidths is immune to any change in what "auto" means.
-export function resolveColumnWidths(
+// columnWidths is immune to any change in what "auto" means. Beside the
+// widths, each branch returns the columns' term of the floor, the least its
+// columns sum to with every minimum it honours: one function measures the
+// word widths and resolves the per-column minimums for both, so the fit
+// search and the distribution cannot disagree about what fits.
+function resolveColumnWidths(
   rc: RenderContext,
   d: TableDataTransformed,
   s: MergedTableStyle,
@@ -729,62 +748,12 @@ export function resolveColumnWidths(
   columnMinMax: Map<number, ValueRange>,
   columnWidths: TableInputs["columnWidths"],
   nCols: number,
+  allColIndices: number[],
   colSpaceBetweenGridLines: number,
   fitScale: number | undefined,
   cache: PerScaleMeasureCache | undefined,
-): number[] {
-  if (columnWidths === undefined || columnWidths === "equal") {
-    return Array(nCols).fill(colSpaceBetweenGridLines / nCols);
-  }
-
+): { colInnerWidths: number[]; colsMinWidth: number } {
   const sf = fitScale ?? 1;
-  const entries = resolveColumnWidthEntries(columnWidths, nCols, sf);
-
-  // Authored entries are positional (final display order, per README), but
-  // widths are consumed by col.index (colInnerWidths[col.index]) — map
-  // explicitly. The JSON/markdown transforms assign index = display position,
-  // but hand-authored TableDataTransformed may not, and the authored width
-  // must land on the DISPLAYED column, not whichever column happens to carry
-  // that index.
-  const displayColIndices: number[] = [];
-  for (const colGroup of tableColGroups(d)) {
-    for (const col of colGroup.cols) {
-      displayColIndices.push(col.index);
-    }
-  }
-
-  const fixedColIndices: number[] = [];
-  const autoColIndices: number[] = [];
-  const widths = new Array<number>(nCols);
-  displayColIndices.forEach((i_col, pos) => {
-    const entry = entries[pos];
-    if (typeof entry === "number") {
-      widths[i_col] = entry;
-      fixedColIndices.push(i_col);
-    } else {
-      autoColIndices.push(i_col);
-    }
-  });
-  const sumFixed = sum(fixedColIndices.map((i) => widths[i]));
-
-  if (autoColIndices.length === 0) {
-    // No auto column to absorb slack: stretch fixed columns to fill a
-    // shortfall (preserving their ratios), or leave them as-is on overflow
-    // and let the existing shrink-to-fit autofit handle it.
-    if (sumFixed > 0 && sumFixed < colSpaceBetweenGridLines) {
-      const scale = colSpaceBetweenGridLines / sumFixed;
-      fixedColIndices.forEach((i) => {
-        widths[i] *= scale;
-      });
-    }
-    return widths;
-  }
-
-  // Only measure content when an "auto" column actually needs it — a table
-  // that never uses columnWidths (the early return above) never pays this
-  // cost. Under autofit the per-scale cache dedupes the repeats at the same
-  // candidate scale (widths genuinely change with font size, so they can't
-  // be reused across scales).
   const minWordWidths = getPerColumnMinWordWidthsCached(
     rc,
     d,
@@ -795,6 +764,105 @@ export function resolveColumnWidths(
     sf,
     cache,
   );
+  const perColumnPadding = Math.max(
+    s.cellPadding.totalPx(),
+    s.colHeaderPadding.totalPx(),
+  );
+
+  if (columnWidths === undefined || columnWidths === "equal") {
+    // Equal division gives every column the same width, so the table is only
+    // comfortable when that width holds every column's widest word and every
+    // column group's share of what its label needs.
+    const minEqualColWidth = Math.max(
+      perColumnPadding,
+      ...allColIndices.map((i) =>
+        perColumnPadding + (minWordWidths.minColWidthByIndex.get(i) ?? 0)
+      ),
+      ...tableColGroups(d).map((colGroup, iGroup) =>
+        colGroup.cols.length === 0 ? 0 : minColGroupColsWidth(
+          minWordWidths.groupLabelWidestWordByGroup[iGroup],
+          colGroup.cols.length,
+          s,
+        ) / colGroup.cols.length
+      ),
+    );
+    return {
+      colInnerWidths: Array(nCols).fill(colSpaceBetweenGridLines / nCols),
+      colsMinWidth: nCols * minEqualColWidth,
+    };
+  }
+
+  const entries = resolveColumnWidthEntries(columnWidths, nCols, sf);
+
+  // Authored entries are positional (final display order, per README), but
+  // widths are consumed by col.index (colInnerWidths[col.index]) — map
+  // explicitly through allColIndices, which is in display order. The
+  // JSON/markdown transforms assign index = display position, but
+  // hand-authored TableDataTransformed may not, and the authored width must
+  // land on the DISPLAYED column, not whichever column happens to carry that
+  // index.
+  const fixedColIndices: number[] = [];
+  const autoColIndices: number[] = [];
+  const widths = new Array<number>(nCols);
+  allColIndices.forEach((i_col, pos) => {
+    const entry = entries[pos];
+    if (typeof entry === "number") {
+      widths[i_col] = entry;
+      fixedColIndices.push(i_col);
+    } else {
+      autoColIndices.push(i_col);
+    }
+  });
+  // A fixed column counts in the floor at its authored width: its content is
+  // exempt, since the authored width and the text shrink together under
+  // autofit, so no scale can make a too-narrow fixed column comfortable.
+  const sumFixed = sum(fixedColIndices.map((i) => widths[i]));
+
+  if (autoColIndices.length === 0) {
+    // All-fixed columns stretch in proportion to their authored widths, so a
+    // group's columns hold its label once all the columns hold its need
+    // scaled by their sum over the group's.
+    const colsMinWidth = Math.max(
+      sumFixed,
+      ...tableColGroups(d).map((colGroup, iGroup) => {
+        const groupFixed = sum(colGroup.cols.map((col) => widths[col.index]));
+        return groupFixed > 0
+          ? minColGroupColsWidth(
+            minWordWidths.groupLabelWidestWordByGroup[iGroup],
+            colGroup.cols.length,
+            s,
+          ) * sumFixed / groupFixed
+          : 0;
+      }),
+    );
+    // No auto column to absorb slack: stretch fixed columns to fill a
+    // shortfall (preserving their ratios), or leave them as-is on overflow
+    // and let the existing shrink-to-fit autofit handle it.
+    if (sumFixed > 0 && sumFixed < colSpaceBetweenGridLines) {
+      const scale = colSpaceBetweenGridLines / sumFixed;
+      fixedColIndices.forEach((i) => {
+        widths[i] *= scale;
+      });
+    }
+    return { colInnerWidths: widths, colsMinWidth };
+  }
+
+  const minsByColIndex = computeAutoColumnMins(
+    d,
+    s,
+    entries,
+    minWordWidths,
+    perColumnPadding,
+    sf,
+  );
+  const colsMinWidth = sum(
+    entries.map((entry, i) =>
+      typeof entry === "number" ? entry : minsByColIndex.get(allColIndices[i])!
+    ),
+  );
+
+  // Natural widths are measured only when a column is "auto": they weight
+  // its share of the surplus.
   const naturalWidths = cache?.naturalWidths.get(sf) ??
     measureNaturalColumnWidths(
       rc,
@@ -806,27 +874,15 @@ export function resolveColumnWidths(
     );
   cache?.naturalWidths.set(sf, naturalWidths);
 
-  const perColumnPadding = Math.max(
-    s.cellPadding.totalPx(),
-    s.colHeaderPadding.totalPx(),
-  );
   const minFloor = MIN_AUTO_COLUMN_WIDTH_FLOOR_DU * sf;
   const remaining = Math.max(0, colSpaceBetweenGridLines - sumFixed);
 
   // Every auto column is guaranteed its minimum FIRST (padding + widest
-  // word, plus any group-label reservation — the same per-column mins
-  // getMinComfortableWidth feeds the autofit search, so "the fit search said
-  // it fits" implies every minimum is satisfiable here). Only the surplus
-  // beyond the minimums is divided proportionally to content — this is what
-  // keeps one column's huge natural width from starving a sibling below its
-  // own unbreakable content.
-  const minsByColIndex = computeAutoColumnMins(
-    d,
-    entries,
-    minWordWidths,
-    perColumnPadding,
-    sf,
-  );
+  // word, plus any group-label reservation), the minimums colsMinWidth sums,
+  // so at a width the fit search calls comfortable every one is satisfiable
+  // here. Only the surplus beyond the minimums is divided proportionally to
+  // content — this is what keeps one column's huge natural width from
+  // starving a sibling below its own unbreakable content.
   const mins = autoColIndices.map((i) => minsByColIndex.get(i)!);
   const sumMins = sum(mins);
 
@@ -838,7 +894,7 @@ export function resolveColumnWidths(
     autoColIndices.forEach((i, idx) => {
       widths[i] = mins[idx] * scale;
     });
-    return widths;
+    return { colInnerWidths: widths, colsMinWidth };
   }
 
   const surplus = remaining - sumMins;
@@ -853,7 +909,7 @@ export function resolveColumnWidths(
   autoColIndices.forEach((i, idx) => {
     widths[i] = mins[idx] + extras[idx];
   });
-  return widths;
+  return { colInnerWidths: widths, colsMinWidth };
 }
 
 // Distributes `total` across `weights` proportionally, but never gives item i

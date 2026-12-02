@@ -164,18 +164,9 @@ export function findHitTarget(
   y: number,
 ): PageHitTarget | undefined {
   for (const region of regions) {
-    if (isPointInRcd(region.rcd, x, y)) {
+    if (region.rcd.contains(x, y)) {
       return region;
     }
   }
   return undefined;
-}
-
-function isPointInRcd(rcd: RectCoordsDims, x: number, y: number): boolean {
-  return (
-    x >= rcd.x() &&
-    x <= rcd.x() + rcd.w() &&
-    y >= rcd.y() &&
-    y <= rcd.y() + rcd.h()
-  );
 }

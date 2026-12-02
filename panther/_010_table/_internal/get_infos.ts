@@ -3,7 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import { applyTextColorStrategy, sum } from "../deps.ts";
+import { applyTextColorStrategy } from "../deps.ts";
 import type {
   MergedTableStyle,
   RenderContext,
@@ -14,6 +14,7 @@ import type {
   ColHeaderInfo,
   ResolvedTableHeaders,
   RowHeaderInfo,
+  TableColStrip,
 } from "../types.ts";
 import { tableColGroups, tableRowGroups } from "../types.ts";
 
@@ -109,7 +110,7 @@ export function getColGroupHeaderInfos(
   rc: RenderContext,
   resolved: ResolvedTableHeaders,
   s: MergedTableStyle,
-  colInnerWidths: number[],
+  colGroupStrips: TableColStrip[],
 ): ColGroupHeaderInfo[] {
   const d = resolved.data;
   const nCols = tableColGroups(d).reduce(
@@ -117,24 +118,11 @@ export function getColGroupHeaderInfos(
     0,
   );
   return tableColGroups(d).map<ColGroupHeaderInfo>((colGroup, groupIndex) => {
-    const nColsInGroup = colGroup.cols.length;
-    // colInnerWidths is indexed by col.index (how every cell consumes it),
-    // not by display position — a positional slice mis-attributes widths
-    // when a hand-authored table's display order differs from index order.
-    const widthsThisGroup = colGroup.cols.map((col) =>
-      colInnerWidths[col.index]
-    );
-    const colGroupInnerWidth = sum(widthsThisGroup) +
-      (nColsInGroup - 1) * s.gridLineWidth;
-    const colGroupContentWidth = colGroupInnerWidth - s.colHeaderPadding.pl() -
-      s.colHeaderPadding.pr();
+    const colGroupContentWidth = colGroupStrips[groupIndex].w -
+      s.colHeaderPadding.pl() - s.colHeaderPadding.pr();
 
     if (colGroup.label === undefined) {
-      return {
-        mText: undefined,
-        colGroupInnerWidth,
-        headerStyle: DEFAULT_NONE_STYLE,
-      };
+      return { mText: undefined, headerStyle: DEFAULT_NONE_STYLE };
     }
 
     const info: TableHeaderInfo = {
@@ -149,12 +137,12 @@ export function getColGroupHeaderInfos(
     };
     const headerStyle = s.tableColHeaders.getStyle(info);
     const textStyle = applyTextColorStrategy(
-      s.text.colHeaders,
+      s.text.colGroupHeaders,
       headerStyle.backgroundColor,
       headerStyle.textColorStrategy,
     );
     const mText = rc.mText(colGroup.label, textStyle, colGroupContentWidth);
-    return { mText, colGroupInnerWidth, headerStyle };
+    return { mText, headerStyle };
   });
 }
 

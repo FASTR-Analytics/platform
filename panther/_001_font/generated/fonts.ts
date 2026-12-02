@@ -6,6 +6,13 @@
 import type { FontInfo } from "../types.ts";
 
 type PantherFontOption =
+  // Aeonik
+  | "Aeonik_700_Italic"
+  | "Aeonik_400_Italic"
+  | "Aeonik_300"
+  | "Aeonik_700"
+  | "Aeonik_400"
+  | "Aeonik_300_Italic"
   // Cambria
   | "Cambria_400_Italic"
   | "Cambria_400"
@@ -299,6 +306,10 @@ type PantherFontOption =
   | "Merriweather_900"
   | "Merriweather_400_Italic"
   | "Merriweather_300_Italic"
+  // NaN Serf A Headline
+  | "NaNSerfAHeadline_500"
+  // NaN Serf B Headline
+  | "NaNSerfBHeadline_500"
   // National 2
   | "National2_700_Italic"
   | "National2_800"
@@ -442,12 +453,12 @@ type PantherFontOption =
   // Söhne
   | "Söhne_400_Italic"
   | "Söhne_300_Italic"
+  | "Söhne_700"
   | "Söhne_500"
   | "Söhne_300"
   | "Söhne_400"
-  | "Söhne_500_Italic"
   | "Söhne_700_Italic"
-  | "Söhne_700"
+  | "Söhne_500_Italic"
   // Tiempos Headline
   | "TiemposHeadline_500_Italic"
   | "TiemposHeadline_600"
@@ -472,6 +483,38 @@ type PantherFontOption =
   | "TiemposText_400";
 
 export const PANTHER_FONTS: Record<PantherFontOption, FontInfo> = {
+  // Aeonik
+  Aeonik_700_Italic: {
+    fontFamily: "Aeonik",
+    weight: 700,
+    italic: true,
+  },
+  Aeonik_400_Italic: {
+    fontFamily: "Aeonik",
+    weight: 400,
+    italic: true,
+  },
+  Aeonik_300: {
+    fontFamily: "Aeonik",
+    weight: 300,
+    italic: false,
+  },
+  Aeonik_700: {
+    fontFamily: "Aeonik",
+    weight: 700,
+    italic: false,
+  },
+  Aeonik_400: {
+    fontFamily: "Aeonik",
+    weight: 400,
+    italic: false,
+  },
+  Aeonik_300_Italic: {
+    fontFamily: "Aeonik",
+    weight: 300,
+    italic: true,
+  },
+
   // Cambria
   Cambria_400_Italic: {
     fontFamily: "Cambria",
@@ -1835,6 +1878,20 @@ export const PANTHER_FONTS: Record<PantherFontOption, FontInfo> = {
     italic: true,
   },
 
+  // NaN Serf A Headline
+  NaNSerfAHeadline_500: {
+    fontFamily: "NaN Serf A Headline",
+    weight: 500,
+    italic: false,
+  },
+
+  // NaN Serf B Headline
+  NaNSerfBHeadline_500: {
+    fontFamily: "NaN Serf B Headline",
+    weight: 500,
+    italic: false,
+  },
+
   // National 2
   National2_700_Italic: {
     fontFamily: "National 2",
@@ -2510,6 +2567,11 @@ export const PANTHER_FONTS: Record<PantherFontOption, FontInfo> = {
     weight: 300,
     italic: true,
   },
+  "Söhne_700": {
+    fontFamily: "Söhne",
+    weight: 700,
+    italic: false,
+  },
   "Söhne_500": {
     fontFamily: "Söhne",
     weight: 500,
@@ -2525,20 +2587,15 @@ export const PANTHER_FONTS: Record<PantherFontOption, FontInfo> = {
     weight: 400,
     italic: false,
   },
-  "Söhne_500_Italic": {
-    fontFamily: "Söhne",
-    weight: 500,
-    italic: true,
-  },
   "Söhne_700_Italic": {
     fontFamily: "Söhne",
     weight: 700,
     italic: true,
   },
-  "Söhne_700": {
+  "Söhne_500_Italic": {
     fontFamily: "Söhne",
-    weight: 700,
-    italic: false,
+    weight: 500,
+    italic: true,
   },
 
   // Tiempos Headline

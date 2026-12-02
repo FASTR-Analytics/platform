@@ -6,6 +6,7 @@
 import {
   type LogosSizing,
   measureLogos,
+  measureWidestWord,
   RectCoordsDims,
   type RenderContext,
   type TextInfoUnkeyed,
@@ -54,7 +55,7 @@ export function allotLogoRow(
   const widestWords = texts.flatMap(({ id, text, textInfo }) => {
     const trimmed = text?.trim();
     return trimmed
-      ? [{ id, need: rc.mText(trimmed, textInfo, 0).dims.w() }]
+      ? [{ id, need: measureWidestWord(rc, trimmed, textInfo) }]
       : [];
   });
   const textMinW = Math.max(0, ...widestWords.map((w) => w.need));

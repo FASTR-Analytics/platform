@@ -20,7 +20,8 @@ function getTableDataConfigIssues(data: TableDataJson): DataConfigIssue[];
 
 ```typescript
 type TableInputs = FigureInputsBase & {
-  tableData: TableData; // TableDataJson | TableDataTransformed
+  figureType: "table";
+  data: TableData; // TableDataJson | TableDataTransformed
   columnWidths?: "equal" | (number | "auto")[];
 };
 ```
@@ -34,9 +35,9 @@ Positional, in **final (post-sort) column order**. Missing trailing entries are 
 
 - Omitted or `"equal"` — equal division (the default, unchanged forever).
 - `number` — absolute width in DU, scaled by autofit's fitScale like every other authored size. All-fixed shortfall stretches proportionally to fill.
-- `"auto"` — content-sized: proportional to measured natural width, with a guaranteed per-column legibility floor (padding + widest unbreakable word) and a 50%-of-table cap (not applied when it is the only auto column). The autofit legibility floor (`getMinComfortableWidth`) models this same distribution, so shrink-to-fit and width distribution never disagree.
+- `"auto"` — content-sized: proportional to measured natural width, with a guaranteed per-column legibility floor (padding + widest word) and a 50%-of-table cap (not applied when it is the only auto column). `measureTable` computes the autofit legibility floor (`measuredInfo.minComfortableWidth`) beside this distribution, from the same per-column minimums, so shrink-to-fit and width distribution never disagree.
 
-The floor considers every column's header label and every cell's **rendered** string (formatted or raw — the same `?? String(value)` fallback the measure itself uses), so an unbreakable token (URL, identifier, long number) always triggers shrink instead of silently overlapping its neighbor. "Unbreakable" matches the renderer's real wrap points — newline and ASCII space only, so NBSP/narrow-NBSP-joined locale numbers count as one token. A labelled col-group additionally reserves its label's widest word within **its own group's** auto columns, and row headers are modeled at their wrapped-phrase width (what layout actually grants them), not their widest word. Guarded by the committed `tests/table_autofit_floor_test.ts`.
+The floor counts every column's header label and every cell's **rendered** string (formatted or raw — the same `?? String(value)` fallback the measure itself uses) at its widest word, the widest run the measurer cannot break, measured by the measurer itself (`measureWidestWord`). So a word joined by hyphens or underscores counts at its widest part, as it wraps, a number counts whole with its minus sign, and an unbreakable token (URL, long number, NBSP-joined locale number) always triggers shrink instead of silently overlapping its neighbor. A labelled column group's columns hold its label's widest word together, across the grid lines between them, and the label is drawn in `text.colGroupHeaders`, the style it is measured in. Equal columns each take their share, auto columns split what they lack, and all-fixed columns stretch until the group's share holds it. Beside an auto column, a group of fixed columns keeps its authored widths. The row headers and the surrounds beside the body count at the width the layout gives them, read from the same measure, so a row header counts at its wrapped-phrase width, not its widest word. The floor is never less than a bottom legend needs. Guarded by the committed `tests/table_autofit_floor_test.ts`.
 
 Markdown tables default to all-`"auto"` (`_105_markdown`).
 

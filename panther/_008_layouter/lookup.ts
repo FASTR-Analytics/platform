@@ -48,7 +48,7 @@ export function findByPoint<U>(
   x: number,
   y: number,
 ): MeasuredLayoutNode<U> | undefined {
-  if (!isPointInNode(measured, x, y)) {
+  if (!measured.rcd.contains(x, y)) {
     return undefined;
   }
 
@@ -60,20 +60,6 @@ export function findByPoint<U>(
   }
 
   return measured;
-}
-
-function isPointInNode<U>(
-  node: MeasuredLayoutNode<U>,
-  x: number,
-  y: number,
-): boolean {
-  const rcd = node.rcd;
-  return (
-    x >= rcd.x() &&
-    x <= rcd.x() + rcd.w() &&
-    y >= rcd.y() &&
-    y <= rcd.y() + rcd.h()
-  );
 }
 
 export function getAllIds<U>(layout: LayoutNode<U>): LayoutNodeId[] {

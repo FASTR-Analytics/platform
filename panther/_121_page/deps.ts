@@ -9,6 +9,7 @@ export { deduplicateFonts } from "../_001_font/mod.ts";
 export type { FontInfo, TextInfoUnkeyed } from "../_001_font/mod.ts";
 export { isOverflow, Padding, RectCoordsDims } from "../_001_geometry/mod.ts";
 export type { AlignH, AlignV } from "../_001_geometry/mod.ts";
+export { measureWidestWord } from "../_001_render_system/mod.ts";
 export type {
   FigureOverflowCause,
   LineStyle,

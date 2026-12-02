@@ -11,14 +11,20 @@ import {
 } from "../../deps.ts";
 import { setCtxFont } from "./set_ctx_font.ts";
 
-// The chunks a line may break between: words, and within a word the pieces
-// after each "_" or "-", so a joined name like SMI_CPN_Numero wraps instead
-// of overflowing its width. A chunk keeps its own separator (the "_" or "-",
+// A line may break after a run of "_" or "-" inside a word, so a joined name
+// like SMI_CPN_Numero wraps instead of overflowing its width. Never where the
+// run starts the word, and never after a hyphen before a digit, so that a
+// number keeps its minus sign and a range like 2023-24 stays whole.
+const WORD_BREAK =
+  /(?<=[^_-][_-]*_)(?=[^_-])|(?<=[^_-][_-]*-)(?=[^_\-\p{Nd}])/u;
+
+// The chunks a line may break between: what stands between spaces, split
+// within at each WORD_BREAK. A chunk keeps its own separator (the "_" or "-",
 // or a trailing space) so joining chunks reproduces the text.
-export function splitIntoBreakableChunks(line: string): string[] {
+function splitIntoBreakableChunks(line: string): string[] {
   const chunks: string[] = [];
   for (const word of line.split(" ").map((t) => t.trim()).filter(Boolean)) {
-    const pieces = word.split(/(?<=[_-])/);
+    const pieces = word.split(WORD_BREAK);
     pieces.forEach((piece, i) => {
       chunks.push(i === pieces.length - 1 ? `${piece} ` : piece);
     });
@@ -29,9 +35,12 @@ export function splitIntoBreakableChunks(line: string): string[] {
 // As splitIntoBreakableChunks, but each word keeps the whitespace after it as
 // written, and a line's leading whitespace is a chunk of its own.
 function splitKeepingWhitespace(line: string): string[] {
-  return (line.match(/^\s+|\S+\s*/g) ?? []).flatMap((word) =>
-    word.split(/(?<=[_-])/)
-  );
+  return (line.match(/^\s+|\S+\s*/g) ?? []).flatMap((word) => {
+    const body = word.trimEnd();
+    const pieces = body.split(WORD_BREAK);
+    pieces[pieces.length - 1] += word.slice(body.length);
+    return pieces;
+  });
 }
 
 export function measureText(

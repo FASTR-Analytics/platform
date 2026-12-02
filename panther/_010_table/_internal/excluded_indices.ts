@@ -8,8 +8,8 @@
 // item itself OR on its GROUP (when the excluded dimension is displayed as
 // groups, every item in the group is the excluded dimension's data).
 // buildExcludedRowIndices feeds the per-column live min/max for cell style
-// funcs (measureTable + getMinComfortableWidth); both feed the perpendicular
-// exclusion in header sampleN digests (resolve_headers.ts).
+// funcs (measureTable); both feed the perpendicular exclusion in header
+// sampleN digests (resolve_headers.ts).
 
 export function buildExcludedRowIndices(
   rowGroups: { id?: string; rows: { index: number; id?: string }[] }[],

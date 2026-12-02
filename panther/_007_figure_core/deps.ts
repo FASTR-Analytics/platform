@@ -63,6 +63,7 @@ export {
   labelBoxRcd,
   lineExtent,
   lineWithArrowheadsCoords,
+  measureWidestWord,
   plotAreaOf,
   pointExtent,
   REFERENCE_LINE_ITEM_KEY,

@@ -55,11 +55,11 @@ function digestSlice(cells: SliceCell[]): TableHeaderSampleN | undefined {
   };
 }
 
-// The label-resolution prelude (plus sampleN digests) shared by BOTH measure
-// entry points (measureTable and getMinComfortableWidth) and by the public
-// resolveTableHeaders export. Must be pure and must NEVER mutate `d`:
-// pre-transformed data reaches here by reference and the pipeline runs many
-// times per autofit run — in-place resolution would re-apply the formatter.
+// The label-resolution prelude (plus sampleN digests) shared by measureTable
+// and the public resolveTableHeaders export. Must be pure and must NEVER
+// mutate `d`: pre-transformed data reaches here by reference and the pipeline
+// runs many times per autofit run — in-place resolution would re-apply the
+// formatter.
 export function resolveTableHeadersTransformed(
   d: TableDataTransformed,
   s: MergedTableStyle,

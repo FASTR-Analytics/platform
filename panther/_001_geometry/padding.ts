@@ -16,8 +16,7 @@ export type PaddingOptions =
   | [number]
   | [number, number]
   | [number, number, number, number]
-  | Padding
-  | undefined;
+  | Padding;
 
 export class Padding {
   private _pt: number;
@@ -25,7 +24,7 @@ export class Padding {
   private _pb: number;
   private _pl: number;
 
-  constructor(pad: PaddingOptions) {
+  constructor(pad: PaddingOptions | undefined) {
     if (pad === undefined) {
       this._pt = 0;
       this._pr = 0;
@@ -116,8 +115,8 @@ export class Padding {
 }
 
 export function mPadding(
-  cs: PaddingOptions,
-  gs: PaddingOptions,
+  cs: PaddingOptions | undefined,
+  gs: PaddingOptions | undefined,
   ds: PaddingOptions,
 ): Padding {
   return overlayPadding(overlayPadding(new Padding(ds), gs), cs);
@@ -125,8 +124,8 @@ export function mPadding(
 
 export function msPadding(
   sf: number,
-  cs: PaddingOptions,
-  gs: PaddingOptions,
+  cs: PaddingOptions | undefined,
+  gs: PaddingOptions | undefined,
   ds: PaddingOptions,
 ): Padding {
   return mPadding(cs, gs, ds).toScaled(sf);
@@ -134,7 +133,7 @@ export function msPadding(
 
 export function overlayPadding(
   base: Padding,
-  over: PaddingOptions,
+  over: PaddingOptions | undefined,
   overScale = 1,
 ): Padding {
   if (over === undefined) {

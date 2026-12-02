@@ -3,207 +3,41 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import { buildExcludedRowIndices } from "./_internal/excluded_indices.ts";
 import {
-  computeAutoColumnMins,
-  computeColumnMinMax,
   createPerScaleMeasureCache,
-  getPerColumnMinWordWidthsCached,
   measureTable,
   type PerScaleMeasureCache,
-  resolveColumnWidthEntries,
 } from "./_internal/measure_table.ts";
-import { resolveTableHeadersTransformed } from "./_internal/resolve_headers.ts";
 import { renderTable } from "./_internal/render_table.ts";
 import {
   buildFitReport,
   computeFloorScale,
   CustomFigureStyle,
-  estimateMinSurroundsWidth,
   findFitScaleWithFloor,
   memoizeByScale,
-  minWidthWithSurrounds,
   RectCoordsDims,
   type RenderContext,
   type Renderer,
   resolveFigureAutofitOptions,
   type SizeConstraints,
-  sum,
 } from "./deps.ts";
-import { getTableDataTransformed } from "./get_table_data.ts";
 import type { TableInputs } from "./mod.ts";
 import type { MeasuredTable } from "./types.ts";
-import { tableColGroups, tableRowGroups } from "./types.ts";
 
-function getMinComfortableWidth(
-  rc: RenderContext,
-  inputs: TableInputs,
-  availableW: number,
-  fitScale?: number,
-  cache?: PerScaleMeasureCache,
-): number {
-  const customFigureStyle = new CustomFigureStyle(
-    inputs.style,
-    fitScale,
-    inputs.autofitSurrounds,
-  );
-  const s = customFigureStyle.getMergedTableStyle();
-  // Same label-resolution prelude as measureTable: the shared per-scale
-  // caches key on sf alone, so both entry points must see identical labels.
-  const d = resolveTableHeadersTransformed(
-    getTableDataTransformed(inputs.data),
-    s,
-  ).data;
-
-  const nCols = sum(tableColGroups(d).map((cg) => cg.cols.length));
-  const hasRowGroupHeaders = tableRowGroups(d).some((rg) => rg.label);
-
-  // Calculate surrounds minimum width first (mainly right-positioned
-  // legends) — it also feeds the row-header cap below.
-  const surroundsMinWidth = estimateMinSurroundsWidth(
-    rc,
-    customFigureStyle,
-    inputs.legend,
-  );
-
-  // Model the row header exactly as measureTable lays it out: each label
-  // wrapped at the same 50%-of-content cap, taking the widest resulting
-  // line. A multi-word label that fits on one line claims its full phrase
-  // width — modeling it as its widest WORD under-reserved and let cells
-  // overflow at a fitScale the search called comfortable.
-  const approxContentW = Math.max(
-    0,
-    availableW - surroundsMinWidth.besideBody,
-  );
-  const maxPossibleRowHeader = 0.5 * approxContentW -
-    (s.rowHeaderPadding.totalPx() +
-      (hasRowGroupHeaders ? s.rowHeaderIndentIfRowGroups : 0));
-  let minRowHeaderWidth = 0;
-  for (const rowGroup of tableRowGroups(d)) {
-    if (rowGroup.label !== undefined) {
-      minRowHeaderWidth = Math.max(
-        minRowHeaderWidth,
-        rc.mText(rowGroup.label, s.text.rowGroupHeaders, maxPossibleRowHeader)
-          .dims.w(),
-      );
-    }
-    for (const row of rowGroup.rows) {
-      if (row.label !== undefined) {
-        const indent = hasRowGroupHeaders ? s.rowHeaderIndentIfRowGroups : 0;
-        minRowHeaderWidth = Math.max(
-          minRowHeaderWidth,
-          rc.mText(row.label, s.text.rowHeaders, maxPossibleRowHeader)
-            .dims.w() + indent,
-        );
-      }
-    }
-  }
-
-  // Shared helpers — same logic used by measureTable.
-  const nRows = d.aoa.length;
-  const allColIndices: number[] = [];
-  for (const colGroup of tableColGroups(d)) {
-    for (const col of colGroup.cols) {
-      allColIndices.push(col.index);
-    }
-  }
-  const excludedRowIndices = buildExcludedRowIndices(
-    tableRowGroups(d),
-    d.liveDomainExcludeIds,
-  );
-  const columnMinMax = computeColumnMinMax(
-    d.aoa,
-    nRows,
-    allColIndices,
-    excludedRowIndices,
-  );
-
-  // Per-column widest words — the SAME measurement resolveColumnWidths uses
-  // for its per-column minimums, so the fit search and the actual width
-  // distribution can never disagree about what "fits" means.
-  const minWordWidths = getPerColumnMinWordWidthsCached(
-    rc,
-    d,
-    s,
-    nRows,
-    nCols,
-    columnMinMax,
-    fitScale ?? 1,
-    cache,
-  );
-  const { minColWidthByIndex, colGroupHeaderMaxWidth } = minWordWidths;
-
-  // Build minimum width (indent is folded into minRowHeaderWidth above,
-  // mirroring measureTable's rowHeaderMaxWidth)
-  const rowHeaderTotalWidth = minRowHeaderWidth > 0
-    ? s.rowHeaderPadding.totalPx() +
-      minRowHeaderWidth +
-      s.headerBorderWidth
-    : 0;
-
-  const perColumnPadding = Math.max(
-    s.cellPadding.totalPx(),
-    s.colHeaderPadding.totalPx(),
-  );
-
-  // The floor must model the ACTUAL width distribution, or the fit search's
-  // promise ("at minWidth, nothing overflows") breaks.
-  let colsTotalWidth: number;
-  if (inputs.columnWidths === undefined || inputs.columnWidths === "equal") {
-    // Equal division gives every column the same width, so the table is
-    // only comfortable when EVERY column can hold the single widest word
-    // found anywhere (incl. group labels): nCols x the global max — the
-    // original formula, byte-identical for tables that never set
-    // columnWidths.
-    const globalMaxWord = Math.max(
-      colGroupHeaderMaxWidth,
-      ...allColIndices.map((i) => minColWidthByIndex.get(i) ?? 0),
-      0,
-    );
-    colsTotalWidth = nCols * (perColumnPadding + globalMaxWord) +
-      (nCols - 1) * s.gridLineWidth;
-  } else {
-    // Mirrors resolveColumnWidths exactly: a fixed column contributes its
-    // authored width (its content is exempt from the floor — the authored
-    // width and the text shrink together under autofit, so no scale can
-    // make a too-narrow fixed column comfortable); an auto column
-    // contributes the per-column minimum the distribution guarantees it,
-    // INCLUDING per-group label reservations (computeAutoColumnMins is the
-    // single source for both sides).
-    const sf = fitScale ?? 1;
-    const entries = resolveColumnWidthEntries(inputs.columnWidths, nCols, sf);
-    const minsByColIndex = computeAutoColumnMins(
-      d,
-      entries,
-      minWordWidths,
-      perColumnPadding,
-      sf,
-    );
-    const perColumn = entries.map((entry, i) =>
-      typeof entry === "number" ? entry : minsByColIndex.get(allColIndices[i])!
-    );
-    colsTotalWidth = Math.max(
-      sum(perColumn),
-      perColumnPadding + colGroupHeaderMaxWidth,
-    ) + (nCols - 1) * s.gridLineWidth;
-  }
-
-  return minWidthWithSurrounds(
-    rowHeaderTotalWidth + colsTotalWidth + s.borderWidth * 2,
-    surroundsMinWidth,
-  );
-}
-
-function getIdealHeightAtScale(
+function sizeAtScale(
   rc: RenderContext,
   width: number,
   inputs: TableInputs,
   scale: number,
   cache?: PerScaleMeasureCache,
-): number {
+): { minWidth: number; idealHeight: number } {
   const dummyRcd = new RectCoordsDims({ x: 0, y: 0, w: width, h: 9999 });
   const mTable = measureTable(rc, dummyRcd, inputs, scale, cache);
-  return mTable.measuredInfo!.finalContentH + mTable.extraHeightDueToSurrounds!;
+  return {
+    minWidth: mTable.measuredInfo.minComfortableWidth,
+    idealHeight: mTable.measuredInfo.finalContentH +
+      mTable.extraHeightDueToSurrounds,
+  };
 }
 
 function measureWithAutofit(
@@ -219,14 +53,12 @@ function measureWithAutofit(
 
   // shrink-to-fit for BOTH width and height, with a legibility floor + cramped.
   const baseFontSizeDu = new CustomFigureStyle(inputs.style).baseFontSize;
-  // One cache per autofit run: the expensive word/natural width measurements
-  // are needed by the floor, the ideal-height measure, and the final measure
-  // -- identical at a given scale, so measured once per scale.
+  // One cache per autofit run: the final measure at the chosen scale reads
+  // the word and natural widths its probe at that scale measured.
   const cache = createPerScaleMeasureCache();
-  const getSizeAtScale = memoizeByScale((scale: number) => ({
-    minWidth: getMinComfortableWidth(rc, inputs, bounds.w(), scale, cache),
-    idealHeight: getIdealHeightAtScale(rc, bounds.w(), inputs, scale, cache),
-  }));
+  const getSizeAtScale = memoizeByScale((scale: number) =>
+    sizeAtScale(rc, bounds.w(), inputs, scale, cache)
+  );
   const { fitScale, floorScale, cramped } = findFitScaleWithFloor(
     bounds.w(),
     bounds.h(),
@@ -284,16 +116,14 @@ export const TableRenderer: Renderer<TableInputs, MeasuredTable> = {
   ): SizeConstraints {
     const autofitOpts = resolveFigureAutofitOptions(inputs.autofit);
 
-    const cache = createPerScaleMeasureCache();
+    // Each scale is probed once through the memo, so no measure repeats
+    // another and a per-scale cache would never be read.
+    const getSizeAtScale = memoizeByScale((scale: number) =>
+      sizeAtScale(rc, width, inputs, scale)
+    );
 
     // Width-based scaling for optimizer scoring
-    const minComfortableWidth = getMinComfortableWidth(
-      rc,
-      inputs,
-      width,
-      1.0,
-      cache,
-    );
+    const minComfortableWidth = getSizeAtScale(1.0).minWidth;
     const neededScalingToFitWidth = width >= minComfortableWidth
       ? 1.0
       : width / minComfortableWidth;
@@ -301,7 +131,7 @@ export const TableRenderer: Renderer<TableInputs, MeasuredTable> = {
     const cs = new CustomFigureStyle(inputs.style);
 
     if (!autofitOpts) {
-      const idealH = getIdealHeightAtScale(rc, width, inputs, 1.0, cache);
+      const idealH = getSizeAtScale(1.0).idealHeight;
       return {
         minH: idealH,
         idealH,
@@ -326,10 +156,6 @@ export const TableRenderer: Renderer<TableInputs, MeasuredTable> = {
     // "how tall do you want to be at this width", so only the width constrains
     // the scale. Reporting the height at that scale makes the subsequent
     // measure into this very box settle on the same scale with zero leftover.
-    const getSizeAtScale = memoizeByScale((scale: number) => ({
-      minWidth: getMinComfortableWidth(rc, inputs, width, scale, cache),
-      idealHeight: getIdealHeightAtScale(rc, width, inputs, scale, cache),
-    }));
     const floorOpts = {
       minScale: autofitOpts.minScale,
       maxScale: autofitOpts.maxScale,
@@ -347,10 +173,7 @@ export const TableRenderer: Renderer<TableInputs, MeasuredTable> = {
 
     // With autofit - minH is the height at the (floor-aware) minimum scale
     const floorScale = computeFloorScale(floorOpts);
-    const minH = Math.min(
-      idealH,
-      getIdealHeightAtScale(rc, width, inputs, floorScale, cache),
-    );
+    const minH = Math.min(idealH, getSizeAtScale(floorScale).idealHeight);
 
     return {
       minH,
