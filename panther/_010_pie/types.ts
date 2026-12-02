@@ -11,6 +11,7 @@ import type {
   MeasuredChartBase,
   MemberSortConfig,
   MergedPieStyle,
+  UnpivotConfig,
   ValueSort,
 } from "./deps.ts";
 
@@ -33,18 +34,19 @@ export type PieDataJson = {
 export type PieTotal = number | "sum";
 
 export type PieJsonDataConfig = {
-  valueProps: string[];
+  unpivot?: UnpivotConfig;
+  valueProp: string;
   // The slice dimension. Parts-of-a-whole are series everywhere else in
   // panther (stacked bars stack series), and a pie is one stacked bar in polar
   // coordinates — so slices are series, and get the categorical legend and
   // id-stable swatch colors for free.
-  seriesProp?: string | "--v";
+  seriesProp?: string;
   // The repeat dimension: one pie per indicator, tiled inside each sub-chart.
   // Costs no disaggregation dimension — panes/tiers/lanes stay free.
-  indicatorProp?: string | "--v";
-  paneProp?: string | "--v";
-  tierProp?: string | "--v";
-  laneProp?: string | "--v";
+  indicatorProp?: string;
+  paneProp?: string;
+  tierProp?: string;
+  laneProp?: string;
   total?: PieTotal;
   labelReplacements?: Record<string, string>;
   sort?: {

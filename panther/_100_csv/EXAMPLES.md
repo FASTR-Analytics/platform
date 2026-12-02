@@ -72,7 +72,7 @@ csv.unique(["firstName", "lastName"]);
 
 ### pivot (long → wide)
 
-Transform long format data into wide format:
+Transform long format data into wide format, the inverse of `unpivot`: one row for each key of the `index` columns, and one column for each name in the `namesFrom` column, in sorted order, filled from the `valuesFrom` column:
 
 ```typescript
 // Input (long format):
@@ -84,8 +84,8 @@ Transform long format data into wide format:
 
 csv.pivot({
   index: "date",
-  columns: "metric",
-  values: "value",
+  namesFrom: "metric",
+  valuesFrom: "value",
 });
 
 // Output (wide format):
@@ -99,34 +99,35 @@ With aggregation:
 ```typescript
 csv.pivot({
   index: ["year", "region"],
-  columns: "product",
-  values: "revenue",
+  namesFrom: "product",
+  valuesFrom: "revenue",
   aggFunc: "sum", // sum, avg, count, min, max, first (default)
 });
 ```
 
 ### unpivot (wide → long)
 
-Transform wide format data into long format:
+Transform wide format data into long format, as a figure's `unpivot` does, under the same names: one row for each `from` column of each row, which holds the column's name in the `namesTo` column and its cell, unchanged, in the `valuesTo` column. Every column `from` does not name is carried to each of those rows, in the table's order, before the two made columns. Leave a column out with `dropCols` first.
 
 ```typescript
 // Input (wide format):
-// date,       jan,  feb,  mar
-// 2024,       100,  120,  90
+// region,  year,  jan,  feb,  mar
+// North,   2024,  100,  120,  90
 
 csv.unpivot({
-  index: "date",
-  valueColumns: ["jan", "feb", "mar"],
-  varName: "month",
-  valueName: "amount",
+  from: ["jan", "feb", "mar"],
+  namesTo: "month",
+  valuesTo: "amount",
 });
 
 // Output (long format):
-// date,  month,  amount
-// 2024,  jan,    100
-// 2024,  feb,    120
-// 2024,  mar,    90
+// region,  year,  month,  amount
+// North,   2024,  jan,    100
+// North,   2024,  feb,    120
+// North,   2024,  mar,    90
 ```
+
+`namesTo` and `valuesTo` default to `"variable"` and `"value"`. It throws when `from` names no column, names a column the table does not hold or names one twice, when `namesTo` and `valuesTo` are one name, and when either names a column the table already holds.
 
 ## Chaining Methods
 

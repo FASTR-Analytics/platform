@@ -49,3 +49,4 @@ export * from "./render_primitives.ts";
 export * from "./sub_chart_members.ts";
 export { subChartPlotArea } from "./sub_charts.ts";
 export * from "./types.ts";
+export * from "./unpivot.ts";

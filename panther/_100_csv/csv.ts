@@ -3,6 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
+import { getDuplicates } from "./deps.ts";
 import { parseCsv } from "./parse.ts";
 import { stringifyCsv } from "./stringify.ts";
 import type { CsvOptions } from "./types.ts";
@@ -585,47 +586,46 @@ export class Csv<T> {
 
   pivot(opts: {
     index: string | string[];
-    columns: string;
-    values: string;
+    namesFrom: string;
+    valuesFrom: string;
     aggFunc?: "sum" | "avg" | "count" | "min" | "max" | "first";
   }): Csv<string> {
     const indexCols = Array.isArray(opts.index) ? opts.index : [opts.index];
     const indexIndexes = indexCols.map((c) => this.getColIndex(c));
-    const columnsIndex = this.getColIndex(opts.columns);
-    const valuesIndex = this.getColIndex(opts.values);
+    const namesFromIndex = this.getColIndex(opts.namesFrom);
+    const valuesFromIndex = this.getColIndex(opts.valuesFrom);
     const aggFunc = opts.aggFunc ?? "first";
 
-    const uniqueColumnValues = [
-      ...new Set(this.aoa.map((row) => String(row[columnsIndex]))),
-    ];
-    uniqueColumnValues.sort();
+    const names = [
+      ...new Set(this.aoa.map((row) => String(row[namesFromIndex]))),
+    ].toSorted();
 
     const groups = new Map<string, Map<string, T[]>>();
 
     for (const row of this.aoa) {
       const indexKey = JSON.stringify(indexIndexes.map((i) => row[i]));
-      const columnValue = String(row[columnsIndex]);
-      const value = row[valuesIndex];
+      const name = String(row[namesFromIndex]);
+      const value = row[valuesFromIndex];
 
       if (!groups.has(indexKey)) {
         groups.set(indexKey, new Map());
       }
       const group = groups.get(indexKey)!;
-      if (!group.has(columnValue)) {
-        group.set(columnValue, []);
+      if (!group.has(name)) {
+        group.set(name, []);
       }
-      group.get(columnValue)!.push(value);
+      group.get(name)!.push(value);
     }
 
-    const resultColHeaders = [...indexCols, ...uniqueColumnValues];
+    const resultColHeaders = [...indexCols, ...names];
     const resultRows: string[][] = [];
 
-    for (const [indexKey, columnMap] of groups.entries()) {
+    for (const [indexKey, valuesByName] of groups.entries()) {
       const indexValues = JSON.parse(indexKey) as T[];
       const row: string[] = indexValues.map((v) => String(v));
 
-      for (const colVal of uniqueColumnValues) {
-        const values = columnMap.get(colVal) ?? [];
+      for (const name of names) {
+        const values = valuesByName.get(name) ?? [];
         row.push(this.aggregate(values, aggFunc));
       }
 
@@ -638,34 +638,60 @@ export class Csv<T> {
     });
   }
 
-  unpivot(opts: {
-    index: string | string[];
-    valueColumns: string[];
-    varName?: string;
-    valueName?: string;
-  }): Csv<string> {
-    const indexCols = Array.isArray(opts.index) ? opts.index : [opts.index];
-    const indexIndexes = indexCols.map((c) => this.getColIndex(c));
-    const valueColIndexes = opts.valueColumns.map((c) => this.getColIndex(c));
-    const varName = opts.varName ?? "variable";
-    const valueName = opts.valueName ?? "value";
-
-    const resultColHeaders = [...indexCols, varName, valueName];
-    const resultRows: string[][] = [];
-
-    for (const row of this.aoa) {
-      const indexValues = indexIndexes.map((i) => String(row[i]));
-
-      for (let i = 0; i < opts.valueColumns.length; i++) {
-        const colName = opts.valueColumns[i];
-        const value = String(row[valueColIndexes[i]]);
-        resultRows.push([...indexValues, colName, value]);
-      }
+  // The same operation as a figure's unpivot, under its names: it carries what
+  // that one carries and refuses what it refuses.
+  unpivot({ from, namesTo = "variable", valuesTo = "value" }: {
+    from: string[];
+    namesTo?: string;
+    valuesTo?: string;
+  }): Csv<T | string> {
+    if (from.length === 0) {
+      throw new Error("Cannot unpivot: from names no column");
+    }
+    const fromIndexes = from.map((c) => this.getColIndex(c));
+    const fromNamedTwice = getDuplicates(from);
+    if (fromNamedTwice.length > 0) {
+      throw new Error(
+        `Cannot unpivot: from names ${
+          fromNamedTwice.map((c) => `"${c}"`).join(", ")
+        } twice`,
+      );
+    }
+    if (namesTo === valuesTo) {
+      throw new Error(
+        `Cannot unpivot: namesTo and valuesTo both name "${namesTo}"`,
+      );
+    }
+    const heldMadeColumns = [namesTo, valuesTo].filter((c) =>
+      this.colHeaders.includes(c)
+    );
+    if (heldMadeColumns.length > 0) {
+      throw new Error(
+        `Cannot unpivot: the table already holds ${
+          heldMadeColumns.map((c) => `"${c}"`).join(" and ")
+        }, and a column the unpivot makes needs a name of its own`,
+      );
     }
 
-    return new Csv({
-      aoa: resultRows,
-      colHeaders: resultColHeaders,
+    const folded = new Set(fromIndexes);
+    const carriedIndexes = this.colHeaders.flatMap((_, i) =>
+      folded.has(i) ? [] : [i]
+    );
+
+    return new Csv<T | string>({
+      aoa: this.aoa.flatMap((row) => {
+        const carried = carriedIndexes.map((i) => row[i]);
+        return from.map((fromColumn, j) => [
+          ...carried,
+          fromColumn,
+          row[fromIndexes[j]],
+        ]);
+      }),
+      colHeaders: [
+        ...carriedIndexes.map((i) => this.colHeaders[i]),
+        namesTo,
+        valuesTo,
+      ],
     });
   }
 

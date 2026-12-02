@@ -48,7 +48,7 @@ getChartOVDataJsonTransformed(
 getChartOVDataConfigIssues(data: ChartOVDataJson): DataConfigIssue[]
 ```
 
-Transform raw data into chart-ready format. The JSON transform first checks the data config against its rows and throws a `DataConfigError` holding every issue; `getChartOVDataConfigIssues` returns them without the throw (DOC_FIGURE_ARCHITECTURE.md "Data config issues").
+Transform raw data into chart-ready format. The JSON transform first reads the rows through the data config's `unpivot`, if it states one, which folds rows of several value columns into rows of one, then checks the data config against those rows and throws a `DataConfigError` holding every issue; `getChartOVDataConfigIssues` returns them without the throw (DOC_FIGURE_ARCHITECTURE.md "Data config issues").
 
 ### Chart Types
 

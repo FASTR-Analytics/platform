@@ -8,41 +8,57 @@ import {
   type DataConfigIssue,
   getEveryRowBlankIssues,
   getEverySeriesOnSecondValueAxisIssues,
+  getFromNotAPeriodIssues,
   getNoRowsIssues,
   getNotAPeriodIssues,
+  getReadRowsCheck,
   getRowColumns,
-  getValuePropNotAPeriodIssues,
-  getValuePropsDataConfigIssues,
-  indexRows,
+  getValuePropDataConfigIssues,
   isBlankValue,
   isPeriodCell,
   type JsonArrayRow,
+  type ReadRows,
+  type ReadRowsCheck,
 } from "./deps.ts";
-import type { TimeseriesDataJson } from "./types.ts";
+import type { TimeseriesDataJson, TimeseriesJsonDataConfig } from "./types.ts";
 
 // A row with a blank period has no position on the time axis.
-export function hasBlankPeriod(
-  row: JsonArrayRow,
-  periodProp: string | "--v",
-): boolean {
-  return periodProp !== "--v" && isBlankValue(row[periodProp]);
+export function hasBlankPeriod(row: JsonArrayRow, periodProp: string): boolean {
+  return isBlankValue(row[periodProp]);
 }
 
 export function getTimeseriesDataConfigIssues(
   data: TimeseriesDataJson,
 ): DataConfigIssue[] {
+  return getTimeseriesReadRowsCheck(data).issues;
+}
+
+export function getTimeseriesReadRowsCheck(
+  data: TimeseriesDataJson,
+): ReadRowsCheck {
   const { jsonArray, jsonDataConfig } = data;
-  const { valueProps, periodProp, periodType } = jsonDataConfig;
-  const rows = indexRows(jsonArray);
+  return getReadRowsCheck(
+    jsonArray,
+    jsonDataConfig.unpivot,
+    (read) => getTimeseriesIssues(read, jsonDataConfig),
+  );
+}
+
+function getTimeseriesIssues(
+  read: ReadRows,
+  config: TimeseriesJsonDataConfig,
+): DataConfigIssue[] {
+  const { periodProp, periodType } = config;
+  const { rows, unpivot } = read;
   const periodField: DataConfigField = {
     path: ["periodProp"],
     column: periodProp,
   };
-  const periodIssues = periodProp === "--v"
-    ? getValuePropNotAPeriodIssues(valueProps, periodType)
-    : getRowColumns(jsonArray).includes(periodProp)
+  const periodIssues = unpivot?.namesTo === periodProp
+    ? getFromNotAPeriodIssues(unpivot, periodType)
+    : getRowColumns(rows.map(({ row }) => row)).includes(periodProp)
     ? [
-      ...getNotAPeriodIssues(rows, periodField, periodType),
+      ...getNotAPeriodIssues(read, periodField, periodType),
       ...getEveryRowBlankIssues(
         rows,
         (row) => hasBlankPeriod(row, periodProp),
@@ -52,29 +68,27 @@ export function getTimeseriesDataConfigIssues(
     ]
     : [];
   return [
-    ...getNoRowsIssues(jsonArray),
-    ...getValuePropsDataConfigIssues(
-      jsonArray,
+    ...getNoRowsIssues(rows),
+    ...getValuePropDataConfigIssues(
+      read,
       {
-        valueProps,
+        valueProp: config.valueProp,
         dimensionProps: {
           periodProp,
-          seriesProp: jsonDataConfig.seriesProp,
-          laneProp: jsonDataConfig.laneProp,
-          tierProp: jsonDataConfig.tierProp,
-          paneProp: jsonDataConfig.paneProp,
+          seriesProp: config.seriesProp,
+          laneProp: config.laneProp,
+          tierProp: config.tierProp,
+          paneProp: config.paneProp,
         },
-        uncertainty: jsonDataConfig.uncertainty,
+        uncertainty: config.uncertainty,
       },
-      (row) =>
-        periodProp === "--v" || isPeriodCell(row[periodProp], periodType),
+      (row) => isPeriodCell(row[periodProp], periodType),
     ),
     ...periodIssues,
     ...getEverySeriesOnSecondValueAxisIssues(
       rows.filter(({ row }) => !hasBlankPeriod(row, periodProp)),
-      jsonDataConfig.seriesProp,
-      valueProps,
-      jsonDataConfig.secondValueAxis,
+      config.seriesProp,
+      config.secondValueAxis,
     ),
   ];
 }

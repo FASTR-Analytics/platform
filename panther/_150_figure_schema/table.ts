@@ -21,11 +21,13 @@ import {
   zJsonArray,
   zMaybeString,
   zMemberSortConfig,
+  zUnpivotConfig,
   zValueCell,
 } from "./shared.ts";
 
 export const zTableJsonDataConfig = z.object({
-  valueProps: z.array(z.string()),
+  unpivot: zUnpivotConfig.optional(),
+  valueProp: z.string(),
   colProp: z.string().optional(),
   rowProp: z.string().optional(),
   colGroupProp: z.string().optional(),
@@ -40,7 +42,7 @@ export const zTableJsonDataConfig = z.object({
     })
     .optional(),
   liveDomainExcludeIds: z.array(z.string()).optional(),
-  nProps: z.record(z.string(), z.string()).optional(),
+  nProp: z.string().optional(),
 });
 const _zTableJsonDataConfigConforms: Conforms<
   z.infer<typeof zTableJsonDataConfig>,

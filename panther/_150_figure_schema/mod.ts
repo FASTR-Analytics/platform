@@ -16,6 +16,7 @@ export {
   zMemberSortConfig,
   zPeriodType,
   zUncertaintyConfig,
+  zUnpivotConfig,
 } from "./shared.ts";
 export type { Conforms, ConformsExactly } from "./shared.ts";
 export {

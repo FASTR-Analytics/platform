@@ -4,7 +4,6 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
-  assertNoDataConfigIssues,
   buildDataDimension,
   type ChartValues,
   compareBlankLast,
@@ -15,10 +14,12 @@ import {
   fillValues,
   getDimensionMembers,
   getMemberIndex,
+  getMemberIndices,
+  getReadRowsOrThrow,
   isBlankMember,
   type MemberSortConfig,
 } from "./deps.ts";
-import { getPieDataConfigIssues } from "./pie_data_config_issues.ts";
+import { getPieReadRowsCheck } from "./pie_data_config_issues.ts";
 import {
   isPieDataTransformed,
   type PieData,
@@ -34,9 +35,9 @@ export function getPieDataTransformed(d: PieData): PieDataTransformed {
 }
 
 function transformPieData(d: PieDataJson): PieDataTransformed {
-  const { jsonArray, jsonDataConfig } = d;
+  const { jsonDataConfig } = d;
   const {
-    valueProps,
+    valueProp,
     seriesProp,
     indicatorProp,
     paneProp,
@@ -48,19 +49,14 @@ function transformPieData(d: PieDataJson): PieDataTransformed {
     sortSeriesValues,
   } = jsonDataConfig;
 
-  assertNoDataConfigIssues(getPieDataConfigIssues(d));
+  const rows = getReadRowsOrThrow(getPieReadRowsCheck(d)).rows.map(({ row }) =>
+    row
+  );
 
   const buildDimension = (
     prop: string | undefined,
     sortConfig?: MemberSortConfig,
-  ) =>
-    buildDataDimension(
-      jsonArray,
-      prop,
-      valueProps,
-      labelReplacements,
-      sortConfig,
-    );
+  ) => buildDataDimension(rows, prop, labelReplacements, sortConfig);
   const sortsByValue = sortSeriesValues !== undefined &&
     sortSeriesValues !== "none";
   // sortSeriesValues reorders the global slice order by data, so a configured
@@ -83,15 +79,15 @@ function transformPieData(d: PieDataJson): PieDataTransformed {
   );
 
   const dimensions: DataDimensions = { series, lane, tier, pane };
+  const indicatorMembers = getMemberIndices(indicator);
 
   fillValues(
     values,
-    jsonArray,
-    valueProps,
-    valueProps,
+    rows,
+    valueProp,
     dimensions,
     // The last index is the indicator (repeat) dimension: one pie per entry.
-    (obj, valueProp) => getMemberIndex(indicator, valueProp, obj),
+    (row) => getMemberIndex(indicatorMembers, row),
   );
 
   const sorted = series && sortsByValue

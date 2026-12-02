@@ -11,19 +11,20 @@ import {
   type TableJsonDataConfig,
 } from "./types.ts";
 import {
-  assertNoDataConfigIssues,
   assertNotUndefined,
   createArray,
   createDimensionMember,
   type DimensionMember,
   getDimensionId,
+  getReadRowsOrThrow,
+  getValidNumberOrUndefined,
   isBlankValue,
   type JsonArray,
   type JsonArrayRow,
   type MemberSortConfig,
   sortDimensionMembers,
 } from "./deps.ts";
-import { getTableDataConfigIssues } from "./table_data_config_issues.ts";
+import { getTableReadRowsCheck } from "./table_data_config_issues.ts";
 
 export function getTableDataTransformed(d: TableData): TableDataTransformed {
   if (isTableDataJson(d)) {
@@ -40,7 +41,8 @@ function getTableDataJsonTransformed(
   jsonDataConfig: TableJsonDataConfig,
 ): TableDataTransformed {
   const {
-    valueProps,
+    valueProp,
+    nProp,
     colProp,
     rowProp,
     colGroupProp,
@@ -49,9 +51,9 @@ function getTableDataJsonTransformed(
     sort,
   } = jsonDataConfig;
 
-  assertNoDataConfigIssues(
-    getTableDataConfigIssues({ jsonArray, jsonDataConfig }),
-  );
+  const readRows = getReadRowsOrThrow(
+    getTableReadRowsCheck({ jsonArray, jsonDataConfig }),
+  ).rows.map(({ row }) => row);
 
   const col = promoteGroupPropIfNoMemberProp(
     colGroupProp,
@@ -68,15 +70,13 @@ function getTableDataJsonTransformed(
 
   // Build each side's structured dimensions from raw JSON
   const colDataDimensions = buildStructuredDataDimensions(
-    jsonArray,
-    valueProps,
+    readRows,
     col.groupProp,
     col.memberProp,
     labelReplacements,
   );
   const rowDataDimensions = buildStructuredDataDimensions(
-    jsonArray,
-    valueProps,
+    readRows,
     row.groupProp,
     row.memberProp,
     labelReplacements,
@@ -111,19 +111,17 @@ function getTableDataJsonTransformed(
     totalRows,
     () => createArray(totalCols, UNDEFINED_PLACEHOLDER),
   );
-  const nMatrix = jsonDataConfig.nProps
-    ? createArray(
-      totalRows,
-      () => createArray<number | undefined>(totalCols, () => undefined),
-    )
-    : undefined;
+  const nMatrix = nProp === undefined ? undefined : createArray(
+    totalRows,
+    () => createArray<number | undefined>(totalCols, () => undefined),
+  );
 
   fillDataArray(
     aoa,
     nMatrix,
-    jsonArray,
-    valueProps,
-    jsonDataConfig.nProps,
+    readRows,
+    valueProp,
+    nProp,
     col.groupProp,
     col.memberProp,
     row.groupProp,
@@ -137,7 +135,7 @@ function getTableDataJsonTransformed(
     row.map((cell) => (cell === UNDEFINED_PLACEHOLDER ? "." : cell))
   );
 
-  // An all-undefined matrix (nProps set but nothing resolved) carries no
+  // An all-undefined matrix (nProp set but nothing resolved) carries no
   // information and would serialize as a dense null grid — drop it.
   const hasAnyN = nMatrix?.some((row) => row.some((v) => v !== undefined));
 
@@ -179,8 +177,8 @@ type StructuredDataDimensionsGroup = {
 type StructuredDataDimensions = StructuredDataDimensionsGroup[];
 
 type PromotedDimensionProps = {
-  groupProp: string | "--v" | undefined;
-  memberProp: string | "--v" | undefined;
+  groupProp: string | undefined;
+  memberProp: string | undefined;
   groupSort: MemberSortConfig | undefined;
   memberSort: MemberSortConfig | undefined;
 };
@@ -197,8 +195,8 @@ const UNDEFINED_PLACEHOLDER = "___";
 // ordinary flat member dimension, carrying over whatever sort was configured for
 // the group.
 function promoteGroupPropIfNoMemberProp(
-  groupProp: string | "--v" | undefined,
-  memberProp: string | "--v" | undefined,
+  groupProp: string | undefined,
+  memberProp: string | undefined,
   groupSort: MemberSortConfig | undefined,
   memberSort: MemberSortConfig | undefined,
 ): PromotedDimensionProps {
@@ -214,8 +212,7 @@ function promoteGroupPropIfNoMemberProp(
 }
 
 function buildStructuredDataDimensions(
-  jsonArray: JsonArray,
-  valueProps: string[],
+  rows: JsonArrayRow[],
   groupProp: string | undefined,
   memberProp: string | undefined,
   labelReplacements: Record<string, string> | undefined,
@@ -226,18 +223,16 @@ function buildStructuredDataDimensions(
     Set<string | undefined>
   >();
 
-  for (const vp of valueProps) {
-    for (const obj of jsonArray) {
-      const groupId = resolveId(groupProp, vp, obj);
-      const memberId = resolveId(memberProp, vp, obj);
+  for (const row of rows) {
+    const groupId = resolveId(groupProp, row);
+    const memberId = resolveId(memberProp, row);
 
-      let memberIds = memberIdsByGroupId.get(groupId);
-      if (!memberIds) {
-        memberIds = new Set();
-        memberIdsByGroupId.set(groupId, memberIds);
-      }
-      memberIds.add(memberId);
+    let memberIds = memberIdsByGroupId.get(groupId);
+    if (!memberIds) {
+      memberIds = new Set();
+      memberIdsByGroupId.set(groupId, memberIds);
     }
+    memberIds.add(memberId);
   }
 
   // An undefined id is the lone position of a side with no member prop.
@@ -265,12 +260,9 @@ function toOptionalMember(
 
 function resolveId(
   prop: string | undefined,
-  valueProp: string,
-  obj: JsonArrayRow,
+  row: JsonArrayRow,
 ): string | undefined {
-  if (prop === "--v") return valueProp;
-  if (prop === undefined) return undefined;
-  return getDimensionId(obj, prop);
+  return prop === undefined ? undefined : getDimensionId(row, prop);
 }
 
 function sortStructuredDataDimensions(
@@ -352,9 +344,9 @@ function makeComboKey(
 function fillDataArray(
   aoa: string[][],
   nMatrix: (number | undefined)[][] | undefined,
-  jsonArray: JsonArray,
-  valueProps: string[],
-  nProps: Record<string, string> | undefined,
+  rows: JsonArrayRow[],
+  valueProp: string,
+  nProp: string | undefined,
   colGroupProp: string | undefined,
   colProp: string | undefined,
   rowGroupProp: string | undefined,
@@ -362,46 +354,36 @@ function fillDataArray(
   colComboToIndex: Map<string, number>,
   rowComboToIndex: Map<string, number>,
 ): void {
-  for (const vp of valueProps) {
-    for (const obj of jsonArray) {
-      if (isBlankValue(obj[vp])) {
-        continue;
-      }
+  for (const row of rows) {
+    if (isBlankValue(row[valueProp])) {
+      continue;
+    }
 
-      const colGroupId = resolveId(colGroupProp, vp, obj);
-      const colMemberId = resolveId(colProp, vp, obj);
-      const rowGroupId = resolveId(rowGroupProp, vp, obj);
-      const rowMemberId = resolveId(rowProp, vp, obj);
+    const colCombo = makeComboKey(
+      resolveId(colGroupProp, row),
+      resolveId(colProp, row),
+    );
+    const rowCombo = makeComboKey(
+      resolveId(rowGroupProp, row),
+      resolveId(rowProp, row),
+    );
 
-      const colCombo = makeComboKey(colGroupId, colMemberId);
-      const rowCombo = makeComboKey(rowGroupId, rowMemberId);
+    const i_col = colComboToIndex.get(colCombo);
+    const i_row = rowComboToIndex.get(rowCombo);
 
-      const i_col = colComboToIndex.get(colCombo);
-      const i_row = rowComboToIndex.get(rowCombo);
+    assertNotUndefined(
+      i_col,
+      `Missing col combo in index: ${colCombo}`,
+    );
+    assertNotUndefined(
+      i_row,
+      `Missing row combo in index: ${rowCombo}`,
+    );
 
-      assertNotUndefined(
-        i_col,
-        `Missing col combo in index: ${colCombo}`,
-      );
-      assertNotUndefined(
-        i_row,
-        `Missing row combo in index: ${rowCombo}`,
-      );
+    aoa[i_row][i_col] = String(row[valueProp]);
 
-      aoa[i_row][i_col] = String(obj[vp]);
-
-      const nProp = nProps?.[vp];
-      if (nMatrix && nProp !== undefined) {
-        // Numeric strings are accepted, mirroring the value path (JSON from
-        // CSV/SQL drivers routinely stringifies numbers); "" is not a number.
-        const nVal = obj[nProp];
-        const nNum = typeof nVal === "number"
-          ? nVal
-          : typeof nVal === "string" && nVal.trim() !== ""
-          ? Number(nVal)
-          : NaN;
-        nMatrix[i_row][i_col] = Number.isFinite(nNum) ? nNum : undefined;
-      }
+    if (nMatrix && nProp !== undefined) {
+      nMatrix[i_row][i_col] = getValidNumberOrUndefined(row[nProp]);
     }
   }
 }

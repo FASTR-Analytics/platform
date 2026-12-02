@@ -10,6 +10,7 @@ import type {
   MeasuredChartBase,
   MemberSortConfig,
   MergedMapStyle,
+  UnpivotConfig,
   ValueRange,
 } from "./deps.ts";
 import type {
@@ -36,12 +37,13 @@ export type MapGeoInput =
   | { type: "topojson"; topology: TopoJSONTopology; objectName: string };
 
 export type MapJsonDataConfig = {
+  unpivot?: UnpivotConfig;
   valueProp: string;
   mapAreaProp: string;
   mapAreaMatchProp: string;
-  paneProp?: string | "--v";
-  tierProp?: string | "--v";
-  laneProp?: string | "--v";
+  paneProp?: string;
+  tierProp?: string;
+  laneProp?: string;
   labelReplacements?: Record<string, string>;
   sort?: {
     pane?: MemberSortConfig;

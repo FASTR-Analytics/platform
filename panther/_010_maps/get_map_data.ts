@@ -4,18 +4,20 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
-  assertNoDataConfigIssues,
   buildDataDimension,
   getDimensionId,
   getDimensionMembers,
   getMemberIndex,
+  getMemberIndices,
+  getReadRowsOrThrow,
   getValidNumberOrUndefined,
+  type JsonArrayRow,
   type MemberSortConfig,
 } from "./deps.ts";
 import type { GeoJSONFeature } from "./_internal/geojson_types.ts";
 import { decodeTopojson } from "./_internal/topojson_decode.ts";
 import {
-  getMapDataConfigIssues,
+  getMapReadRowsCheck,
   hasBlankMapArea,
 } from "./map_data_config_issues.ts";
 import type { MapData, MapDataJson, MapDataTransformed } from "./types.ts";
@@ -26,28 +28,30 @@ export function getMapDataTransformed(mapData: MapData): MapDataTransformed {
 }
 
 function transformMapData(data: MapDataJson): MapDataTransformed {
-  assertNoDataConfigIssues(getMapDataConfigIssues(data));
+  const { rows } = getReadRowsOrThrow(getMapReadRowsCheck(data));
   const geoFeatures = resolveGeoFeatures(data);
   const config = data.jsonDataConfig;
 
-  const jsonArray = data.jsonArray.filter((row) =>
-    !hasBlankMapArea(row, config.mapAreaProp)
+  const isLeftOut = (row: JsonArrayRow) =>
+    hasBlankMapArea(row, config.mapAreaProp);
+  const placedRows = rows.map(({ row }) => row).filter((row) =>
+    !isLeftOut(row)
   );
-  // A "--v" prop splits by the map's one value prop, into one member.
+  // A given row is counted once, however many made rows it gives.
+  const nBlankRows = new Set(
+    rows.filter(({ row }) => isLeftOut(row)).map(({ index }) => index),
+  ).size;
   const buildDimension = (prop: string | undefined, sort?: MemberSortConfig) =>
-    buildDataDimension(
-      jsonArray,
-      prop,
-      [config.valueProp],
-      config.labelReplacements,
-      sort,
-    );
+    buildDataDimension(placedRows, prop, config.labelReplacements, sort);
   const pane = buildDimension(config.paneProp, config.sort?.pane);
   const tier = buildDimension(config.tierProp, config.sort?.tier);
   const lane = buildDimension(config.laneProp, config.sort?.lane);
   const nPanes = getDimensionMembers(pane).length;
   const nTiers = getDimensionMembers(tier).length;
   const nLanes = getDimensionMembers(lane).length;
+  const paneMembers = getMemberIndices(pane);
+  const tierMembers = getMemberIndices(tier);
+  const laneMembers = getMemberIndices(lane);
 
   const valueMaps: Record<string, number | undefined>[][][] = [];
   let globalMin = Infinity;
@@ -63,13 +67,13 @@ function transformMapData(data: MapDataJson): MapDataTransformed {
     }
   }
 
-  for (const row of jsonArray) {
+  for (const row of placedRows) {
     const mapAreaId = getDimensionId(row, config.mapAreaProp);
     const value = getValidNumberOrUndefined(row[config.valueProp]);
 
-    const ip = getMemberIndex(pane, config.valueProp, row);
-    const it = getMemberIndex(tier, config.valueProp, row);
-    const il = getMemberIndex(lane, config.valueProp, row);
+    const ip = getMemberIndex(paneMembers, row);
+    const it = getMemberIndex(tierMembers, row);
+    const il = getMemberIndex(laneMembers, row);
 
     valueMaps[ip][it][il][mapAreaId] = value;
     if (value !== undefined) {
@@ -87,7 +91,7 @@ function transformMapData(data: MapDataJson): MapDataTransformed {
     mapArea: {
       name: config.mapAreaProp,
       matchProp: config.mapAreaMatchProp,
-      nBlankRows: data.jsonArray.length - jsonArray.length,
+      nBlankRows,
     },
     pane,
     tier,

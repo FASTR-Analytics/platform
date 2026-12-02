@@ -24,6 +24,7 @@ import type {
   SecondValueAxisDataTransformed,
   SubChartTextDataConfig,
   UncertaintyConfig,
+  UnpivotConfig,
 } from "./deps.ts";
 
 export type TimeseriesInputs = FigureInputsBase & {
@@ -45,13 +46,14 @@ export type TimeseriesDataJson = {
 };
 
 export type TimeseriesJsonDataConfig = {
-  valueProps: string[];
-  periodProp: string | "--v";
+  unpivot?: UnpivotConfig;
+  valueProp: string;
+  periodProp: string;
   periodType: PeriodType;
-  seriesProp?: string | "--v";
-  laneProp?: string | "--v";
-  tierProp?: string | "--v";
-  paneProp?: string | "--v";
+  seriesProp?: string;
+  laneProp?: string;
+  tierProp?: string;
+  paneProp?: string;
   uncertainty?: UncertaintyConfig;
   //
   labelReplacements?: Record<string, string>;

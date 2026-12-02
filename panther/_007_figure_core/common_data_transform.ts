@@ -6,7 +6,6 @@
 // Transforms raw JSON data into a chart's values for rendering
 import { referenceLinesOn } from "./_axes/axis_configs.ts";
 import {
-  assert,
   BLANK_SENTINEL,
   compareBlankLast,
   createArray,
@@ -16,7 +15,6 @@ import {
   getDimensionMembers,
   getValidNumberOrUndefined,
   isBlankValue,
-  type JsonArray,
   type JsonArrayRow,
   type MemberSortConfig,
   sortDimensionMembers,
@@ -27,50 +25,53 @@ import {
   namesSubChart,
   type SubChartDimensions,
 } from "./sub_chart_members.ts";
-import type {
-  ChartValueAxisLimits,
-  ChartValueAxisPaneLimits,
-  ReferenceLine,
-  ReferenceLineDataConfig,
-  SecondValueAxisDataConfig,
-  SecondValueAxisDataTransformed,
-  SubChartTextDataConfig,
+import {
+  type ChartValueAxisLimits,
+  type ChartValueAxisPaneLimits,
+  isRowBasedUncertainty,
+  type ReferenceLine,
+  type ReferenceLineDataConfig,
+  type SecondValueAxisDataConfig,
+  type SecondValueAxisDataTransformed,
+  type SubChartTextDataConfig,
+  type UncertaintyConfig,
 } from "./types.ts";
 
+// A dimension's member indices by id, built once for each dimension, so a
+// row's member is found with no search of the members.
+export type MemberIndices = { name: string; indexById: Map<string, number> };
+
 // A dimension, named from its prop, or undefined when no prop is given.
-// Members come in first-seen row order (the value columns, for "--v") before
-// labelReplacements and the sort apply.
+// Members come in first-seen row order before labelReplacements and the sort
+// apply.
 export function buildDataDimension(
-  jsonArray: JsonArray,
+  rows: JsonArrayRow[],
   prop: string,
-  valueProps: string[],
   labelReplacements: Record<string, string> | undefined,
   sort: MemberSortConfig | undefined,
 ): DataDimension;
 export function buildDataDimension(
-  jsonArray: JsonArray,
+  rows: JsonArrayRow[],
   prop: string | undefined,
-  valueProps: string[],
   labelReplacements: Record<string, string> | undefined,
   sort: MemberSortConfig | undefined,
 ): DataDimension | undefined;
 export function buildDataDimension(
-  jsonArray: JsonArray,
+  rows: JsonArrayRow[],
   prop: string | undefined,
-  valueProps: string[],
   labelReplacements: Record<string, string> | undefined,
   sort: MemberSortConfig | undefined,
 ): DataDimension | undefined {
   if (prop === undefined) {
     return undefined;
   }
-  const ids = prop === "--v"
-    ? valueProps
-    : collectDimensionIds(jsonArray, prop);
   return {
     name: prop,
     members: sortDimensionMembers(
-      createDimensionMembers(ids, labelReplacements),
+      createDimensionMembers(
+        collectDimensionIds(rows, prop),
+        labelReplacements,
+      ),
       sort,
     ),
   };
@@ -81,20 +82,44 @@ export function getDimensionId(row: JsonArrayRow, prop: string): string {
   return isBlankValue(value) ? BLANK_SENTINEL : String(value);
 }
 
-function collectDimensionIds(jsonArray: JsonArray, prop: string): string[] {
-  return [...new Set(jsonArray.map((row) => getDimensionId(row, prop)))];
+export function getUncertaintyMemberId(
+  row: JsonArrayRow,
+  uncertaintyProp: string,
+): string {
+  return String(row[uncertaintyProp]);
 }
 
-export function getMemberIndex(
+function collectDimensionIds(rows: JsonArrayRow[], prop: string): string[] {
+  return [...new Set(rows.map((row) => getDimensionId(row, prop)))];
+}
+
+export function getMemberIndices(
   dimension: DataDimension | undefined,
-  valueProp: string,
-  obj: JsonArrayRow,
+): MemberIndices | undefined {
+  return dimension === undefined ? undefined : {
+    name: dimension.name,
+    indexById: new Map(dimension.members.map((member, i) => [member.id, i])),
+  };
+}
+
+// 0, the one position, for a dimension no prop gives.
+export function getMemberIndex(
+  members: MemberIndices | undefined,
+  row: JsonArrayRow,
 ): number {
-  if (!dimension) return 0;
-  const id = dimension.name === "--v"
-    ? valueProp
-    : getDimensionId(obj, dimension.name);
-  return dimension.members.findIndex((h) => h.id === id);
+  if (members === undefined) {
+    return 0;
+  }
+  const id = getDimensionId(row, members.name);
+  const index = members.indexById.get(id);
+  if (index === undefined) {
+    throw new Error(
+      `No member of dimension ${JSON.stringify(members.name)} has id ${
+        JSON.stringify(id)
+      }`,
+    );
+  }
+  return index;
 }
 
 type ChartValuesAndUncertainty = {
@@ -587,34 +612,54 @@ export function createEmptyChartValues(
   );
 }
 
-// columns[i] is read into the place of valueProps[i], so a bound column fills
-// its value column's member. Each place takes one row's cell: the data
-// config's check refuses two rows for one value before any fill.
+// Each place takes one row's cell: the data config's check refuses two rows
+// for one value before any fill.
 export function fillValues(
   values: ChartValues,
-  jsonArray: JsonArray,
-  valueProps: string[],
-  columns: string[],
+  rows: JsonArrayRow[],
+  column: string,
   dimensions: DataDimensions,
-  getLastDimensionIndex: (obj: JsonArrayRow, valueProp: string) => number,
+  getValueIndex: (row: JsonArrayRow) => number,
 ): void {
-  for (const obj of jsonArray) {
-    for (const [i, valueProp] of valueProps.entries()) {
-      const value = getValidNumberOrUndefined(obj[columns[i]]);
-
-      const i_value = getLastDimensionIndex(obj, valueProp);
-      const i_series = getMemberIndex(dimensions.series, valueProp, obj);
-      const i_lane = getMemberIndex(dimensions.lane, valueProp, obj);
-      const i_tier = getMemberIndex(dimensions.tier, valueProp, obj);
-      const i_pane = getMemberIndex(dimensions.pane, valueProp, obj);
-
-      assert(i_series >= 0);
-      assert(i_lane >= 0);
-      assert(i_tier >= 0);
-      assert(i_pane >= 0);
-      assert(i_value >= 0);
-
-      values[i_pane][i_tier][i_lane][i_series][i_value] = value;
-    }
+  const pane = getMemberIndices(dimensions.pane);
+  const tier = getMemberIndices(dimensions.tier);
+  const lane = getMemberIndices(dimensions.lane);
+  const series = getMemberIndices(dimensions.series);
+  for (const row of rows) {
+    values[getMemberIndex(pane, row)][getMemberIndex(tier, row)][
+      getMemberIndex(lane, row)
+    ][getMemberIndex(series, row)][getValueIndex(row)] =
+      getValidNumberOrUndefined(row[column]);
   }
+}
+
+// Each bound is read from the rows of its member with uncertainty in rows, or
+// from its bound column of every row.
+export function getUncertaintyValues(
+  rows: JsonArrayRow[],
+  uncertainty: UncertaintyConfig,
+  valueProp: string,
+  createValues: () => ChartValues,
+  dimensions: DataDimensions,
+  getValueIndex: (row: JsonArrayRow) => number,
+): ChartUncertaintyValues {
+  const fillBound = (boundRows: JsonArrayRow[], column: string) => {
+    const values = createValues();
+    fillValues(values, boundRows, column, dimensions, getValueIndex);
+    return values;
+  };
+  if (!isRowBasedUncertainty(uncertainty)) {
+    return {
+      ub: fillBound(rows, uncertainty.ubProp),
+      lb: fillBound(rows, uncertainty.lbProp),
+    };
+  }
+  const rowsOf = (memberId: string) =>
+    rows.filter((row) =>
+      getUncertaintyMemberId(row, uncertainty.uncertaintyProp) === memberId
+    );
+  return {
+    ub: fillBound(rowsOf(uncertainty.ubMemberId), valueProp),
+    lb: fillBound(rowsOf(uncertainty.lbMemberId), valueProp),
+  };
 }

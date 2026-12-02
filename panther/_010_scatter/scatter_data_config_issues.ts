@@ -6,58 +6,76 @@
 import {
   type DataConfigField,
   type DataConfigIssue,
-  getColumnDimensionFields,
+  getColumnNamedTwiceIssues,
   getColumnNotInRowsIssues,
   getDimensionFields,
-  getDimensionNamedTwiceIssues,
+  getNamesColumnNotPlacedIssues,
   getNoRowsIssues,
   getNotANumberIssues,
   getReadFields,
+  getReadRowsCheck,
   getRowColumns,
   getTwoRowsOneValueIssues,
-  indexRows,
+  type ReadRows,
+  type ReadRowsCheck,
 } from "./deps.ts";
-import type { ScatterDataJson } from "./types.ts";
+import type { ScatterDataJson, ScatterJsonDataConfig } from "./types.ts";
 
 export function getScatterDataConfigIssues(
   data: ScatterDataJson,
 ): DataConfigIssue[] {
+  return getScatterReadRowsCheck(data).issues;
+}
+
+export function getScatterReadRowsCheck(data: ScatterDataJson): ReadRowsCheck {
   const { jsonArray, jsonDataConfig } = data;
-  const dimensionFields = getDimensionFields({
-    indicatorProp: jsonDataConfig.indicatorProp,
-    seriesProp: jsonDataConfig.seriesProp,
-    laneProp: jsonDataConfig.laneProp,
-    tierProp: jsonDataConfig.tierProp,
-    paneProp: jsonDataConfig.paneProp,
-  });
-  const valueFields: DataConfigField[] = [
-    { path: ["xValueProp"], column: jsonDataConfig.xValueProp },
-    { path: ["yValueProp"], column: jsonDataConfig.yValueProp },
-  ];
-  const columns = getRowColumns(jsonArray);
-  // A dimension prop of "--v" splits by the value props on every figure that
-  // has them, and a scatter's two value props are its axes, so no row holds
-  // a column such a prop could name; refused here, it never reaches the
-  // transform's dimensions.
-  const dimensionColumns = columns.filter((column) => column !== "--v");
-  const dimensionsHeld = new Set(dimensionColumns);
-  const dimensionNamedTwice = getDimensionNamedTwiceIssues(
-    getColumnDimensionFields(dimensionFields),
+  return getReadRowsCheck(
+    jsonArray,
+    jsonDataConfig.unpivot,
+    (read) => getScatterIssues(read, jsonDataConfig),
   );
-  const issues = [...getNoRowsIssues(jsonArray), ...dimensionNamedTwice];
-  if (jsonArray.length === 0) {
+}
+
+function getScatterIssues(
+  read: ReadRows,
+  config: ScatterJsonDataConfig,
+): DataConfigIssue[] {
+  const dimensionProps = {
+    indicatorProp: config.indicatorProp,
+    seriesProp: config.seriesProp,
+    laneProp: config.laneProp,
+    tierProp: config.tierProp,
+    paneProp: config.paneProp,
+  };
+  const dimensionFields = getDimensionFields(dimensionProps);
+  const valueFields: DataConfigField[] = [
+    { path: ["xValueProp"], column: config.xValueProp },
+    { path: ["yValueProp"], column: config.yValueProp },
+  ];
+  const dimensionNamedTwice = getColumnNamedTwiceIssues(dimensionFields);
+  const namesColumnNotPlaced = getNamesColumnNotPlacedIssues(
+    read.unpivot,
+    dimensionProps,
+  );
+  const { rows } = read;
+  const issues = [
+    ...getNoRowsIssues(rows),
+    ...dimensionNamedTwice,
+    ...namesColumnNotPlaced,
+  ];
+  if (rows.length === 0) {
     return issues;
   }
-  const rows = indexRows(jsonArray);
+  const columns = getRowColumns(rows.map(({ row }) => row));
+  const held = new Set(columns);
   issues.push(
-    ...getColumnNotInRowsIssues(dimensionFields, dimensionColumns),
-    ...getColumnNotInRowsIssues(valueFields, columns),
+    ...getColumnNotInRowsIssues([...dimensionFields, ...valueFields], columns),
   );
-  for (const field of getReadFields(valueFields, new Set(columns))) {
-    issues.push(...getNotANumberIssues(rows, field));
+  for (const field of getReadFields(valueFields, held)) {
+    issues.push(...getNotANumberIssues(read, field));
   }
   const canKeyRows = dimensionNamedTwice.length === 0 &&
-    dimensionFields.every((field) => dimensionsHeld.has(field.column));
+    dimensionFields.every((field) => held.has(field.column));
   if (canKeyRows) {
     issues.push(
       ...getTwoRowsOneValueIssues(
@@ -65,6 +83,7 @@ export function getScatterDataConfigIssues(
         dimensionFields,
         new Set([...valueFields, ...dimensionFields].map((f) => f.column)),
         undefined,
+        namesColumnNotPlaced.length === 0,
       ),
     );
   }

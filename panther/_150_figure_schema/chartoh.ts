@@ -29,13 +29,15 @@ import {
   zSecondValueAxisDataTransformed,
   zSubChartTextDataConfig,
   zUncertaintyConfig,
+  zUnpivotConfig,
   zVisibleByPane,
   zVisibleByPaneTierOrLane,
 } from "./shared.ts";
 import { zValueSort } from "./leaves.ts";
 
 export const zChartOHJsonDataConfig = z.object({
-  valueProps: z.array(z.string()),
+  unpivot: zUnpivotConfig.optional(),
+  valueProp: z.string(),
   indicatorProp: z.string(),
   seriesProp: z.string().optional(),
   laneProp: z.string().optional(),

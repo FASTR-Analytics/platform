@@ -7,20 +7,22 @@ import {
   BLANK_SENTINEL,
   type DataConfigField,
   type DataConfigIssue,
-  getColumnDimensionFields,
+  getColumnNamedTwiceIssues,
   getColumnNotInRowsIssues,
   getDimensionFields,
   getDimensionId,
-  getDimensionNamedTwiceIssues,
   getEveryRowBlankIssues,
+  getNamesColumnNotPlacedIssues,
   getNoRowsIssues,
   getNotANumberIssues,
+  getReadRowsCheck,
   getRowColumns,
   getTwoRowsOneValueIssues,
-  indexRows,
   type JsonArrayRow,
+  type ReadRows,
+  type ReadRowsCheck,
 } from "./deps.ts";
-import type { MapDataJson } from "./types.ts";
+import type { MapDataJson, MapJsonDataConfig } from "./types.ts";
 
 // A row whose map area is the blank member has nothing to colour.
 export function hasBlankMapArea(
@@ -30,17 +32,34 @@ export function hasBlankMapArea(
   return getDimensionId(row, mapAreaProp) === BLANK_SENTINEL;
 }
 
+export function getMapDataConfigIssues(data: MapDataJson): DataConfigIssue[] {
+  return getMapReadRowsCheck(data).issues;
+}
+
+export function getMapReadRowsCheck(data: MapDataJson): ReadRowsCheck {
+  const { jsonArray, jsonDataConfig } = data;
+  return getReadRowsCheck(
+    jsonArray,
+    jsonDataConfig.unpivot,
+    (read) => getMapIssues(read, jsonDataConfig),
+  );
+}
+
 // A map's areas come from its geography, so a map with no row draws them with
 // no value; only a map that a prop splits needs a row, since the split has no
 // member without one.
-export function getMapDataConfigIssues(data: MapDataJson): DataConfigIssue[] {
-  const { jsonArray, jsonDataConfig } = data;
-  const { mapAreaProp, valueProp } = jsonDataConfig;
-  const splitFields = getColumnDimensionFields(getDimensionFields({
-    paneProp: jsonDataConfig.paneProp,
-    tierProp: jsonDataConfig.tierProp,
-    laneProp: jsonDataConfig.laneProp,
-  }));
+function getMapIssues(
+  read: ReadRows,
+  config: MapJsonDataConfig,
+): DataConfigIssue[] {
+  const { mapAreaProp, valueProp } = config;
+  const splitProps = {
+    paneProp: config.paneProp,
+    tierProp: config.tierProp,
+    laneProp: config.laneProp,
+  };
+  const dimensionProps = { mapAreaProp, ...splitProps };
+  const splitFields = getDimensionFields(splitProps);
   const splitField = splitFields.at(0);
   const mapAreaField: DataConfigField = {
     path: ["mapAreaProp"],
@@ -50,34 +69,32 @@ export function getMapDataConfigIssues(data: MapDataJson): DataConfigIssue[] {
     path: ["valueProp"],
     column: valueProp,
   };
-  const dimensionNamedTwice = getDimensionNamedTwiceIssues(
-    getDimensionFields({
-      mapAreaProp,
-      paneProp: jsonDataConfig.paneProp,
-      tierProp: jsonDataConfig.tierProp,
-      laneProp: jsonDataConfig.laneProp,
-    }),
+  const dimensionNamedTwice = getColumnNamedTwiceIssues(
+    getDimensionFields(dimensionProps),
   );
-  if (jsonArray.length === 0) {
+  const namesColumnNotPlaced = getNamesColumnNotPlacedIssues(
+    read.unpivot,
+    dimensionProps,
+  );
+  const { rows } = read;
+  if (rows.length === 0) {
     return [
-      ...(splitField === undefined
-        ? []
-        : getNoRowsIssues(jsonArray, splitField)),
+      ...(splitField === undefined ? [] : getNoRowsIssues(rows, splitField)),
       ...dimensionNamedTwice,
+      ...namesColumnNotPlaced,
     ];
   }
-  const rows = indexRows(jsonArray);
-  const columns = getRowColumns(jsonArray);
+  const columns = getRowColumns(rows.map(({ row }) => row));
   const held = new Set(columns);
   const keyFields = [mapAreaField, ...splitFields];
   const isLeftOut = (row: JsonArrayRow) => hasBlankMapArea(row, mapAreaProp);
-  const mapAreaHeld = held.has(mapAreaProp);
   const placedRows = rows.filter(({ row }) => !isLeftOut(row));
   return [
     ...dimensionNamedTwice,
+    ...namesColumnNotPlaced,
     ...getColumnNotInRowsIssues([...keyFields, valueField], columns),
-    ...(held.has(valueProp) ? getNotANumberIssues(rows, valueField) : []),
-    ...(splitField !== undefined && mapAreaHeld
+    ...(held.has(valueProp) ? getNotANumberIssues(read, valueField) : []),
+    ...(splitField !== undefined && held.has(mapAreaProp)
       ? getEveryRowBlankIssues(
         rows,
         isLeftOut,
@@ -93,6 +110,7 @@ export function getMapDataConfigIssues(data: MapDataJson): DataConfigIssue[] {
         keyFields,
         new Set([valueProp, ...keyFields.map((field) => field.column)]),
         undefined,
+        namesColumnNotPlaced.length === 0,
       )
       : []),
   ];

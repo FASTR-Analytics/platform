@@ -23,6 +23,7 @@ import {
   zMemberSortConfig,
   zReferenceLineShape,
   zSubChartTextDataConfig,
+  zUnpivotConfig,
 } from "./shared.ts";
 
 export const zScatterReferenceLineDataConfig = z.strictObject({
@@ -35,6 +36,7 @@ const _zScatterReferenceLineDataConfigConforms: ConformsExactly<
 > = true;
 
 export const zScatterJsonDataConfig = z.object({
+  unpivot: zUnpivotConfig.optional(),
   xValueProp: z.string(),
   yValueProp: z.string(),
   indicatorProp: z.string().optional(),

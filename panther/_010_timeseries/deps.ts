@@ -6,7 +6,6 @@
 export {
   assert,
   getTimeFromPeriodId,
-  getValidNumberOrUndefined,
   isBlankValue,
 } from "../_000_utils/mod.ts";
 export type { JsonArray, JsonArrayRow, PeriodType } from "../_000_utils/mod.ts";
@@ -24,7 +23,6 @@ export type {
 export { CustomFigureStyle } from "../_003_figure_style/mod.ts";
 export type { MergedTimeseriesStyle } from "../_003_figure_style/mod.ts";
 export {
-  assertNoDataConfigIssues,
   buildCategoryAndValueLegendSeries,
   buildDataDimension,
   buildSecondValueAxisConfig,
@@ -36,17 +34,19 @@ export {
   estimateMinSurroundsWidth,
   estimateMinYValueAxesWidth,
   estimateTierHeaderAndLabelGapWidth,
+  fillValues,
   getChartSizeConstraintsByMeasure,
   getEveryRowBlankIssues,
   getEverySeriesOnSecondValueAxisIssues,
-  getMemberIndex,
+  getFromNotAPeriodIssues,
   getNoRowsIssues,
   getNotAPeriodIssues,
+  getReadRowsCheck,
+  getReadRowsOrThrow,
   getRowColumns,
   getUncertaintyMemberId,
-  getValuePropNotAPeriodIssues,
-  getValuePropsDataConfigIssues,
-  indexRows,
+  getUncertaintyValues,
+  getValuePropDataConfigIssues,
   isPeriodCell,
   isRowBasedUncertainty,
   measureChart,
@@ -76,10 +76,13 @@ export type {
   MeasuredSurrounds,
   PaneGrid,
   PaneLayout,
+  ReadRows,
+  ReadRowsCheck,
   ReferenceLineDataConfig,
   SecondValueAxisDataConfig,
   SecondValueAxisDataTransformed,
   SimplifiedChartConfig,
   SubChartTextDataConfig,
   UncertaintyConfig,
+  UnpivotConfig,
 } from "../_007_figure_core/mod.ts";

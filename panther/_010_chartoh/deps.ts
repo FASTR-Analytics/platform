@@ -67,5 +67,6 @@ export type {
   SimplifiedChartConfig,
   SubChartTextDataConfig,
   UncertaintyConfig,
+  UnpivotConfig,
   ValueSort,
 } from "../_007_figure_core/mod.ts";

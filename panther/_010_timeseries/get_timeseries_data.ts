@@ -5,28 +5,25 @@
 
 import {
   assert,
-  assertNoDataConfigIssues,
   buildDataDimension,
   calculateChartValueAxes,
-  type ChartUncertaintyValues,
-  type ChartValues,
   createEmptyChartValues,
   type DataDimensions,
+  fillValues,
   getDimensionMembers,
-  getMemberIndex,
+  getReadRowsOrThrow,
   getTimeFromPeriodId,
   getUncertaintyMemberId,
-  getValidNumberOrUndefined,
+  getUncertaintyValues,
   isRowBasedUncertainty,
   type JsonArray,
   type JsonArrayRow,
   type MemberSortConfig,
-  type PeriodType,
   trimReferenceLineLabels,
   trimSubChartTexts,
 } from "./deps.ts";
 import {
-  getTimeseriesDataConfigIssues,
+  getTimeseriesReadRowsCheck,
   hasBlankPeriod,
 } from "./timeseries_data_config_issues.ts";
 import {
@@ -58,52 +55,13 @@ export function getTimeseriesDataTransformed(
   throw new Error(`Unhandled timeseries data type: ${_exhaustive}`);
 }
 
-// columns[i] is read into the place of valueProps[i], so a bound column fills
-// its value column's member and, under periodProp "--v", its period.
-function fillTimeseriesValues(
-  target: ChartValues,
-  rows: JsonArray,
-  valueProps: string[],
-  columns: string[],
-  periodProp: string | "--v",
-  periodType: PeriodType,
-  timeMin: number,
-  dimensions: DataDimensions,
-): void {
-  for (const obj of rows) {
-    for (const [i, valueProp] of valueProps.entries()) {
-      const value = getValidNumberOrUndefined(obj[columns[i]]);
-
-      const period = periodProp === "--v"
-        ? Number(valueProp)
-        : Number(obj[periodProp]);
-
-      const time = getTimeFromPeriodId(period, periodType);
-      const i_time = time - timeMin;
-      assert(i_time >= 0);
-
-      const i_series = getMemberIndex(dimensions.series, valueProp, obj);
-      const i_lane = getMemberIndex(dimensions.lane, valueProp, obj);
-      const i_tier = getMemberIndex(dimensions.tier, valueProp, obj);
-      const i_pane = getMemberIndex(dimensions.pane, valueProp, obj);
-
-      assert(i_series >= 0);
-      assert(i_lane >= 0);
-      assert(i_tier >= 0);
-      assert(i_pane >= 0);
-
-      target[i_pane][i_tier][i_lane][i_series][i_time] = value;
-    }
-  }
-}
-
 export function getTimeseriesDataJsonTransformed(
   jsonArray: JsonArray,
   jsonDataConfig: TimeseriesJsonDataConfig,
   stacked: boolean,
 ): TimeseriesDataTransformed {
   const {
-    valueProps,
+    valueProp,
     periodProp,
     periodType,
     seriesProp,
@@ -115,166 +73,76 @@ export function getTimeseriesDataJsonTransformed(
     sort,
   } = jsonDataConfig;
 
-  assertNoDataConfigIssues(
-    getTimeseriesDataConfigIssues({ jsonArray, jsonDataConfig }),
+  const { rows } = getReadRowsOrThrow(
+    getTimeseriesReadRowsCheck({ jsonArray, jsonDataConfig }),
   );
 
-  const placedRows = jsonArray.filter((obj) =>
-    !hasBlankPeriod(obj, periodProp)
-  );
-
-  const isPointEstimate = (obj: JsonArrayRow) =>
+  const isPointEstimate = (row: JsonArrayRow) =>
     !uncertainty || !isRowBasedUncertainty(uncertainty) ||
-    getUncertaintyMemberId(obj, uncertainty.uncertaintyProp) ===
+    getUncertaintyMemberId(row, uncertainty.uncertaintyProp) ===
       uncertainty.peMemberId;
-  const nBlankRows =
-    jsonArray.filter((obj) =>
-      hasBlankPeriod(obj, periodProp) && isPointEstimate(obj)
-    ).length;
+  // A given row is counted once, however many made rows it gives.
+  const nBlankRows = new Set(
+    rows.filter(({ row }) =>
+      hasBlankPeriod(row, periodProp) && isPointEstimate(row)
+    ).map(({ index }) => index),
+  ).size;
 
-  const sourceRows = placedRows.filter(isPointEstimate);
-
-  const membersSource = uncertainty && isRowBasedUncertainty(uncertainty)
-    ? placedRows
-    : sourceRows;
+  const placedRows = rows.map(({ row }) => row).filter((row) =>
+    !hasBlankPeriod(row, periodProp)
+  );
 
   const buildDimension = (
     prop: string | undefined,
     sortConfig?: MemberSortConfig,
-  ) =>
-    buildDataDimension(
-      membersSource,
-      prop,
-      valueProps,
-      labelReplacements,
-      sortConfig,
-    );
+  ) => buildDataDimension(placedRows, prop, labelReplacements, sortConfig);
   const series = buildDimension(seriesProp, sort?.series);
   const lane = buildDimension(laneProp, sort?.lane);
   const tier = buildDimension(tierProp, sort?.tier);
   const pane = buildDimension(paneProp, sort?.pane);
 
-  let periodIdMin: number = Number.POSITIVE_INFINITY;
-  let periodIdMax: number = Number.NEGATIVE_INFINITY;
-
-  if (periodProp === "--v") {
-    for (const periodStr of valueProps) {
-      const period = Number(periodStr);
-      periodIdMin = Math.min(periodIdMin, period);
-      periodIdMax = Math.max(periodIdMax, period);
-    }
-  } else {
-    // Every row with a period, bounds included, so a bound row at a period
-    // no point estimate holds still has a time point.
-    for (const obj of placedRows) {
-      const period = Number(obj[periodProp]);
-      periodIdMin = Math.min(periodIdMin, period);
-      periodIdMax = Math.max(periodIdMax, period);
-    }
-  }
-
-  const timeMin: number = getTimeFromPeriodId(periodIdMin, periodType);
-  const nTimePoints = getTimeFromPeriodId(periodIdMax, periodType) - timeMin +
-    1;
+  // Every row with a period, bounds included, so a bound row at a period no
+  // point estimate holds still has a time point.
+  const times = placedRows.map((row) =>
+    getTimeFromPeriodId(Number(row[periodProp]), periodType)
+  );
+  const timeMin = times.reduce((a, b) => Math.min(a, b), Infinity);
+  const nTimePoints = times.reduce((a, b) => Math.max(a, b), -Infinity) -
+    timeMin + 1;
   assert(nTimePoints >= 1);
 
   const nPanes = getDimensionMembers(pane).length;
   const nTiers = getDimensionMembers(tier).length;
   const nLanes = getDimensionMembers(lane).length;
   const nSerieses = getDimensionMembers(series).length;
+  const createValues = () =>
+    createEmptyChartValues(nPanes, nTiers, nLanes, nSerieses, nTimePoints);
   const dimensions: DataDimensions = { series, lane, tier, pane };
+  const getTimeIndex = (row: JsonArrayRow) => {
+    const i_time = getTimeFromPeriodId(Number(row[periodProp]), periodType) -
+      timeMin;
+    assert(i_time >= 0);
+    return i_time;
+  };
 
-  const values = createEmptyChartValues(
-    nPanes,
-    nTiers,
-    nLanes,
-    nSerieses,
-    nTimePoints,
-  );
-
-  fillTimeseriesValues(
+  const values = createValues();
+  fillValues(
     values,
-    sourceRows,
-    valueProps,
-    valueProps,
-    periodProp,
-    periodType,
-    timeMin,
+    placedRows.filter(isPointEstimate),
+    valueProp,
     dimensions,
+    getTimeIndex,
   );
-
-  let uncertaintyValues: ChartUncertaintyValues | undefined;
-
-  if (uncertainty) {
-    const ubValues = createEmptyChartValues(
-      nPanes,
-      nTiers,
-      nLanes,
-      nSerieses,
-      nTimePoints,
+  const uncertaintyValues = uncertainty === undefined
+    ? undefined
+    : getUncertaintyValues(
+      placedRows,
+      uncertainty,
+      valueProp,
+      createValues,
+      dimensions,
+      getTimeIndex,
     );
-    const lbValues = createEmptyChartValues(
-      nPanes,
-      nTiers,
-      nLanes,
-      nSerieses,
-      nTimePoints,
-    );
-
-    if (isRowBasedUncertainty(uncertainty)) {
-      const ubRows = placedRows.filter((obj) =>
-        getUncertaintyMemberId(obj, uncertainty.uncertaintyProp) ===
-          uncertainty.ubMemberId
-      );
-      const lbRows = placedRows.filter((obj) =>
-        getUncertaintyMemberId(obj, uncertainty.uncertaintyProp) ===
-          uncertainty.lbMemberId
-      );
-      fillTimeseriesValues(
-        ubValues,
-        ubRows,
-        valueProps,
-        valueProps,
-        periodProp,
-        periodType,
-        timeMin,
-        dimensions,
-      );
-      fillTimeseriesValues(
-        lbValues,
-        lbRows,
-        valueProps,
-        valueProps,
-        periodProp,
-        periodType,
-        timeMin,
-        dimensions,
-      );
-    } else {
-      fillTimeseriesValues(
-        ubValues,
-        placedRows,
-        valueProps,
-        uncertainty.ubValueProps,
-        periodProp,
-        periodType,
-        timeMin,
-        dimensions,
-      );
-      fillTimeseriesValues(
-        lbValues,
-        placedRows,
-        valueProps,
-        uncertainty.lbValueProps,
-        periodProp,
-        periodType,
-        timeMin,
-        dimensions,
-      );
-    }
-
-    uncertaintyValues = { ub: ubValues, lb: lbValues };
-  }
 
   const valueAxes = calculateChartValueAxes(
     { values, uncertaintyValues },

@@ -17,8 +17,8 @@ export type DataDimension = {
   members: DimensionMember[];
 };
 
-// Dimension names for data whose author named none: `--` marks a name panther
-// supplies, as `--v` names the dimension of value columns.
+// Dimension names for a markdown table, whose author named none: `--` marks a
+// name panther supplies.
 export const MARKDOWN_TABLE_ROW_DIMENSION = "--row";
 export const MARKDOWN_TABLE_COLUMN_DIMENSION = "--column";
 

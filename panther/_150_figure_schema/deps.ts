@@ -48,6 +48,7 @@ export type {
   SecondValueAxisDataTransformed,
   SubChartTextDataConfig,
   UncertaintyConfig,
+  UnpivotConfig,
   ValueSort,
 } from "../_007_figure_core/mod.ts";
 export type {

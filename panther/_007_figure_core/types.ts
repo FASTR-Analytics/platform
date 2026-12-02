@@ -170,8 +170,8 @@ export type UncertaintyConfig =
     lbMemberId: string;
   }
   | {
-    ubValueProps: string[];
-    lbValueProps: string[];
+    ubProp: string;
+    lbProp: string;
   };
 
 export function isRowBasedUncertainty(

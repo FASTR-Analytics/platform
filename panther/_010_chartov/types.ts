@@ -24,6 +24,7 @@ import type {
   SecondValueAxisDataTransformed,
   SubChartTextDataConfig,
   UncertaintyConfig,
+  UnpivotConfig,
   ValueSort,
 } from "./deps.ts";
 
@@ -46,12 +47,13 @@ export type ChartOVDataJson = {
 };
 
 export type ChartOVJsonDataConfig = {
-  valueProps: string[];
-  indicatorProp: string | "--v";
-  seriesProp?: string | "--v";
-  laneProp?: string | "--v";
-  tierProp?: string | "--v";
-  paneProp?: string | "--v";
+  unpivot?: UnpivotConfig;
+  valueProp: string;
+  indicatorProp: string;
+  seriesProp?: string;
+  laneProp?: string;
+  tierProp?: string;
+  paneProp?: string;
   uncertainty?: UncertaintyConfig;
   // Raggedness is allowed only along the categorical (x-text) direction:
   // indicators (slots) and lanes both stack along x. "tier" carries

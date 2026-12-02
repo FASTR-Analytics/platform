@@ -36,7 +36,7 @@ getChartOHDataJsonTransformed(
 getChartOHDataConfigIssues(data: ChartOHDataJson): DataConfigIssue[];
 ```
 
-The JSON transform first checks the data config against its rows and throws a `DataConfigError` holding every issue; `getChartOHDataConfigIssues` returns them without the throw (DOC_FIGURE_ARCHITECTURE.md "Data config issues").
+The JSON transform first reads the rows through the data config's `unpivot`, if it states one, which folds rows of several value columns into rows of one, then checks the data config against those rows and throws a `DataConfigError` holding every issue; `getChartOHDataConfigIssues` returns them without the throw (DOC_FIGURE_ARCHITECTURE.md "Data config issues").
 
 ## Usage
 
@@ -52,7 +52,7 @@ const inputs = {
       { category: "Beta", series: "2025", value: 110 },
     ],
     jsonDataConfig: {
-      valueProps: ["value"],
+      valueProp: "value",
       indicatorProp: "category",
       seriesProp: "series",
       xValueAxisLabel: "Revenue (USD)",

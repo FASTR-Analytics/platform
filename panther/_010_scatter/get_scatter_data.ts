@@ -4,20 +4,20 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
-  assertNoDataConfigIssues,
   buildDataDimension,
   calculateChartValueAxisLimits,
   createArray,
   createEmptyChartValues,
-  type DataDimension,
   getDimensionMembers,
   getMemberIndex,
+  getMemberIndices,
+  getReadRowsOrThrow,
   getValidNumberOrUndefined,
   type MemberSortConfig,
   trimReferenceLineLabels,
   trimSubChartTexts,
 } from "./deps.ts";
-import { getScatterDataConfigIssues } from "./scatter_data_config_issues.ts";
+import { getScatterReadRowsCheck } from "./scatter_data_config_issues.ts";
 import {
   isScatterDataTransformed,
   type ScatterData,
@@ -33,15 +33,17 @@ export function getScatterDataTransformed(
 }
 
 function transformScatterData(d: ScatterDataJson): ScatterDataTransformed {
-  const { jsonArray, jsonDataConfig } = d;
+  const { jsonDataConfig } = d;
   const { xValueProp, yValueProp, labelReplacements, sort } = jsonDataConfig;
 
-  assertNoDataConfigIssues(getScatterDataConfigIssues(d));
+  const rows = getReadRowsOrThrow(getScatterReadRowsCheck(d)).rows.map((
+    { row },
+  ) => row);
 
   const buildDimension = (
     prop: string | undefined,
     sortConfig: MemberSortConfig | undefined,
-  ) => buildDataDimension(jsonArray, prop, [], labelReplacements, sortConfig);
+  ) => buildDataDimension(rows, prop, labelReplacements, sortConfig);
   const indicator = buildDimension(
     jsonDataConfig.indicatorProp,
     sort?.indicator,
@@ -68,20 +70,23 @@ function transformScatterData(d: ScatterDataJson): ScatterDataTransformed {
     );
   const xValues = emptyValues();
   const yValues = emptyValues();
+  const paneMembers = getMemberIndices(pane);
+  const tierMembers = getMemberIndices(tier);
+  const laneMembers = getMemberIndices(lane);
+  const seriesMembers = getMemberIndices(series);
+  const indicatorMembers = getMemberIndices(indicator);
 
-  for (const row of jsonArray) {
+  for (const row of rows) {
     const x = getValidNumberOrUndefined(row[xValueProp]);
     const y = getValidNumberOrUndefined(row[yValueProp]);
     if (x === undefined || y === undefined) {
       continue;
     }
-    const indexIn = (dimension: DataDimension | undefined) =>
-      getMemberIndex(dimension, xValueProp, row);
-    const i_pane = indexIn(pane);
-    const i_tier = indexIn(tier);
-    const i_lane = indexIn(lane);
-    const i_series = indexIn(series);
-    const i_indicator = indexIn(indicator);
+    const i_pane = getMemberIndex(paneMembers, row);
+    const i_tier = getMemberIndex(tierMembers, row);
+    const i_lane = getMemberIndex(laneMembers, row);
+    const i_series = getMemberIndex(seriesMembers, row);
+    const i_indicator = getMemberIndex(indicatorMembers, row);
     xValues[i_pane][i_tier][i_lane][i_series][i_indicator] = x;
     yValues[i_pane][i_tier][i_lane][i_series][i_indicator] = y;
   }

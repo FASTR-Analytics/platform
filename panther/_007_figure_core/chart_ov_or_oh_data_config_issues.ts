@@ -13,16 +13,24 @@ import {
   getEverySeriesOnSecondValueAxisIssues,
   getNoRowsIssues,
   getProportionalConflictIssues,
-  getValuePropsDataConfigIssues,
-  indexRows,
+  getValuePropDataConfigIssues,
 } from "./data_config_issues.ts";
 import type { JsonArray } from "./deps.ts";
+import { getReadRowsCheck, type ReadRowsCheck } from "./unpivot.ts";
 
 export function getChartOVOrOHDataConfigIssues(
   jsonArray: JsonArray,
   cfg: ChartOVOrOHJsonConfigCore,
   spec: ChartOVOrOHTransformSpec,
 ): DataConfigIssue[] {
+  return getChartOVOrOHReadRowsCheck(jsonArray, cfg, spec).issues;
+}
+
+export function getChartOVOrOHReadRowsCheck(
+  jsonArray: JsonArray,
+  cfg: ChartOVOrOHJsonConfigCore,
+  spec: ChartOVOrOHTransformSpec,
+): ReadRowsCheck {
   const dimensionProps = {
     indicatorProp: cfg.indicatorProp,
     seriesProp: cfg.seriesProp,
@@ -30,12 +38,12 @@ export function getChartOVOrOHDataConfigIssues(
     tierProp: cfg.tierProp,
     paneProp: cfg.paneProp,
   };
-  return [
-    ...getNoRowsIssues(jsonArray),
-    ...getValuePropsDataConfigIssues(
-      jsonArray,
+  return getReadRowsCheck(jsonArray, cfg.unpivot, (read) => [
+    ...getNoRowsIssues(read.rows),
+    ...getValuePropDataConfigIssues(
+      read,
       {
-        valueProps: cfg.valueProps,
+        valueProp: cfg.valueProp,
         dimensionProps,
         uncertainty: cfg.uncertainty,
       },
@@ -46,10 +54,9 @@ export function getChartOVOrOHDataConfigIssues(
       getTierOrLaneKey(spec.tierOrLaneDimension),
     ),
     ...getEverySeriesOnSecondValueAxisIssues(
-      indexRows(jsonArray),
+      read.rows,
       cfg.seriesProp,
-      cfg.valueProps,
       cfg.secondValueAxis,
     ),
-  ];
+  ]);
 }

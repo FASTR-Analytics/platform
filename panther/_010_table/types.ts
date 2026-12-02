@@ -19,6 +19,7 @@ import type {
   TableCellStyle,
   TableHeaderSampleN,
   TableHeaderStyle,
+  UnpivotConfig,
   ValueRange,
 } from "./deps.ts";
 
@@ -46,11 +47,12 @@ export type TableDataJson = {
 };
 
 export type TableJsonDataConfig = {
-  valueProps: string[];
-  colProp?: string | "--v";
-  rowProp?: string | "--v";
-  colGroupProp?: string | "--v";
-  rowGroupProp?: string | "--v";
+  unpivot?: UnpivotConfig;
+  valueProp: string;
+  colProp?: string;
+  rowProp?: string;
+  colGroupProp?: string;
+  rowGroupProp?: string;
   //
   labelReplacements?: Record<string, string>;
   sort?: {
@@ -64,9 +66,8 @@ export type TableJsonDataConfig = {
   // stretch auto color-scale domains). Header sampleN digests additionally
   // apply this on BOTH sides (perpendicular exclusion) — see TableHeaderSampleN.
   liveDomainExcludeIds?: string[];
-  // Maps each valueProp to the prop holding its sample size (n). Explicit map,
-  // no naming magic; per-value entries cover multi-value / --v tables.
-  nProps?: Record<string, string>;
+  // The column of each value's sample size (n).
+  nProp?: string;
 };
 
 ///////////////////////

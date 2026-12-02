@@ -29,6 +29,7 @@ import type {
   SecondValueAxisDataTransformed,
   SubChartTextDataConfig,
   UncertaintyConfig,
+  UnpivotConfig,
   ValueSort,
 } from "./deps.ts";
 import type {
@@ -156,10 +157,24 @@ export const zUncertaintyConfig: z.ZodType<UncertaintyConfig> = z.union([
     lbMemberId: z.string(),
   }),
   z.object({
-    ubValueProps: z.array(z.string()),
-    lbValueProps: z.array(z.string()),
+    ubProp: z.string(),
+    lbProp: z.string(),
   }),
 ]);
+
+// strict: a mistyped key must error, not be silently stripped, since the
+// unpivot reads only the keys of its type.
+export const zUnpivotConfig = z.strictObject({
+  from: z.array(z.string()),
+  namesTo: z.string(),
+  valuesTo: z.string(),
+  companions: z.record(z.string(), z.record(z.string(), z.string()))
+    .optional(),
+});
+const _zUnpivotConfigConforms: ConformsExactly<
+  z.infer<typeof zUnpivotConfig>,
+  UnpivotConfig
+> = true;
 
 export const zDimensionMembership = z.enum(["balanced", "unbalanced"]);
 const _zDimensionMembershipConforms: Conforms<

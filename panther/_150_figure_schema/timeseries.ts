@@ -28,10 +28,12 @@ import {
   zSecondValueAxisDataTransformed,
   zSubChartTextDataConfig,
   zUncertaintyConfig,
+  zUnpivotConfig,
 } from "./shared.ts";
 
 export const zTimeseriesJsonDataConfig = z.object({
-  valueProps: z.array(z.string()),
+  unpivot: zUnpivotConfig.optional(),
+  valueProp: z.string(),
   periodProp: z.string(),
   periodType: zPeriodType,
   seriesProp: z.string().optional(),

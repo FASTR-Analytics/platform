@@ -16,20 +16,23 @@ import {
 import {
   type ChartOVOrOHProportional,
   getDimensionId,
+  getUncertaintyMemberId,
 } from "./common_data_transform.ts";
 import {
   isRowBasedUncertainty,
   type SecondValueAxisDataConfig,
   type UncertaintyConfig,
 } from "./types.ts";
+import type { ReadRows, UnpivotConfig } from "./unpivot.ts";
 
 export type DataConfigIssueCode =
   | "no-rows"
-  | "no-value-props"
+  | "no-from-columns"
   | "column-not-in-rows"
   | "column-named-twice"
-  | "value-props-not-split"
-  | "bound-props-length"
+  | "companion-not-in-from"
+  | "made-column-in-rows"
+  | "names-column-not-placed"
   | "member-not-in-rows"
   | "not-a-number"
   | "negative-value"
@@ -63,8 +66,6 @@ export function assertNoDataConfigIssues(issues: DataConfigIssue[]): void {
   }
 }
 
-// A field of a data config and the column it names, or "--v" for a dimension
-// prop that splits by the value props.
 export type DataConfigField = {
   path: (string | number)[];
   column: string;
@@ -94,10 +95,6 @@ export function getDimensionFields(
   );
 }
 
-export function getValuePropFields(valueProps: string[]): DataConfigField[] {
-  return valueProps.map((column, i) => ({ path: ["valueProps", i], column }));
-}
-
 // The fields whose cells a rule reads: one field for each column some row
 // holds, so a column two fields name is read once.
 export function getReadFields(
@@ -114,23 +111,137 @@ export function getReadFields(
   });
 }
 
-export function getColumnDimensionFields(
-  dimensionFields: DataConfigField[],
-): DataConfigField[] {
-  return dimensionFields.filter((field) => field.column !== "--v");
-}
-
 ///////////////////////////////////////////////////////////////////////////////
 // The rules every figure's check composes
 ///////////////////////////////////////////////////////////////////////////////
 
+// The unpivot's rules, read on the given rows. A column it folds or fills a
+// companion from is looked for only where there are rows to fold.
+export function getUnpivotIssues(
+  jsonArray: JsonArray,
+  unpivot: UnpivotConfig,
+): DataConfigIssue[] {
+  const companions = Object.entries(unpivot.companions ?? {});
+  const fromFields = unpivot.from.map((column, i): DataConfigField => ({
+    path: ["unpivot", "from", i],
+    column,
+  }));
+  const givenCompanionFields = companions.flatMap(([companionColumn, byFrom]) =>
+    Object.entries(byFrom).map(([fromColumn, column]): DataConfigField => ({
+      path: ["unpivot", "companions", companionColumn, fromColumn],
+      column,
+    }))
+  );
+  const madeFields: DataConfigField[] = [
+    { path: ["unpivot", "namesTo"], column: unpivot.namesTo },
+    { path: ["unpivot", "valuesTo"], column: unpivot.valuesTo },
+    ...companions.map(([companionColumn]) => ({
+      path: ["unpivot", "companions", companionColumn],
+      column: companionColumn,
+    })),
+  ];
+  const columns = getRowColumns(jsonArray);
+  return [
+    ...getNoFromColumnsIssues(unpivot.from),
+    ...(jsonArray.length === 0 ? [] : getColumnNotInRowsIssues(
+      [...fromFields, ...givenCompanionFields],
+      columns,
+    )),
+    ...getColumnNamedTwiceIssues(fromFields),
+    ...getColumnNamedTwiceIssues(madeFields),
+    ...getCompanionNotInFromIssues(unpivot),
+    ...getMadeColumnInRowsIssues(madeFields, columns),
+  ];
+}
+
+export function getNoFromColumnsIssues(from: string[]): DataConfigIssue[] {
+  return from.length === 0
+    ? [{
+      code: "no-from-columns",
+      path: ["unpivot", "from"],
+      message:
+        "unpivot.from names no column, and an unpivot folds at least one.",
+    }]
+    : [];
+}
+
+export function getCompanionNotInFromIssues(
+  unpivot: UnpivotConfig,
+): DataConfigIssue[] {
+  const from = new Set(unpivot.from);
+  const fromText = unpivot.from.length === 0
+    ? "unpivot.from names no column."
+    : `unpivot.from names ${listMemberIds(unpivot.from)}.`;
+  return Object.entries(unpivot.companions ?? {}).flatMap((
+    [companionColumn, byFrom],
+  ) =>
+    Object.keys(byFrom).filter((key) => !from.has(key)).map((key) => {
+      const path = ["unpivot", "companions", companionColumn, key];
+      return {
+        code: "companion-not-in-from" as const,
+        path,
+        message: `${formatPath(path)} fills companion column ${
+          quote(companionColumn)
+        } for column ${
+          quote(key)
+        }, which unpivot.from does not name. ${fromText}`,
+      };
+    })
+  );
+}
+
+// A made column never takes the name of a column a given row holds, folded
+// and companion columns among them, so the rule has no case to explain; a
+// carried one would put two cells under one name.
+export function getMadeColumnInRowsIssues(
+  madeFields: DataConfigField[],
+  columns: string[],
+): DataConfigIssue[] {
+  const held = new Set(columns);
+  return madeFields.filter((field) => held.has(field.column)).map((field) => ({
+    code: "made-column-in-rows",
+    path: field.path,
+    message: `${formatPath(field.path)} names column ${
+      quote(field.column)
+    }, which the rows already hold, and a column the unpivot makes needs a name of its own.`,
+  }));
+}
+
+// The made rows of one given row differ only in the cells the unpivot makes,
+// so with two or more from columns some field splits by the names column, or
+// they give one value.
+export function getNamesColumnNotPlacedIssues(
+  unpivot: UnpivotConfig | undefined,
+  dimensionProps: Record<string, string | undefined>,
+  uncertainty?: UncertaintyConfig,
+): DataConfigIssue[] {
+  if (unpivot === undefined || unpivot.from.length < 2) {
+    return [];
+  }
+  const placing = [
+    ...Object.values(dimensionProps),
+    uncertainty !== undefined && isRowBasedUncertainty(uncertainty)
+      ? uncertainty.uncertaintyProp
+      : undefined,
+  ];
+  return placing.includes(unpivot.namesTo) ? [] : [{
+    code: "names-column-not-placed",
+    path: ["unpivot", "namesTo"],
+    message: `unpivot.namesTo names column ${
+      quote(unpivot.namesTo)
+    }, which no field splits by, and unpivot.from names ${unpivot.from.length} columns, so one of ${
+      listWithOr(Object.keys(dimensionProps))
+    } must name it to split them.`,
+  }];
+}
+
 // With a split field, the rows are refused only because the split has no
 // member: a map draws its areas from its geography with no rows.
 export function getNoRowsIssues(
-  jsonArray: JsonArray,
+  rows: IndexedRow[],
   splitField?: DataConfigField,
 ): DataConfigIssue[] {
-  if (jsonArray.length > 0) {
+  if (rows.length > 0) {
     return [];
   }
   return [{
@@ -142,17 +253,6 @@ export function getNoRowsIssues(
         formatPath(splitField.path)
       } has no member to lay out.`,
   }];
-}
-
-export function getNoValuePropsIssues(valueProps: string[]): DataConfigIssue[] {
-  return valueProps.length === 0
-    ? [{
-      code: "no-value-props",
-      path: ["valueProps"],
-      message:
-        "valueProps names no column, and a figure draws at least one value column.",
-    }]
-    : [];
 }
 
 // A field that names a column no row holds is a misspelling, never a column
@@ -174,61 +274,29 @@ export function getColumnNotInRowsIssues(
   }));
 }
 
-// Each dimension is named from its prop, so two props never name one column,
-// and one prop at most splits by the value props.
-export function getDimensionNamedTwiceIssues(
-  dimensionFields: DataConfigField[],
+// Two fields never name one column: each dimension is named from its prop, an
+// unpivot folds a column once, and each column it makes takes a name of its
+// own.
+export function getColumnNamedTwiceIssues(
+  fields: DataConfigField[],
 ): DataConfigIssue[] {
   const issues: DataConfigIssue[] = [];
   const firstByColumn = new Map<string, DataConfigField>();
-  for (const field of dimensionFields) {
+  for (const field of fields) {
     const first = firstByColumn.get(field.column);
     if (first === undefined) {
       firstByColumn.set(field.column, field);
       continue;
     }
-    const later = formatPath(field.path);
-    const earlier = formatPath(first.path);
     issues.push({
       code: "column-named-twice",
       path: field.path,
-      message: field.column === "--v"
-        ? `${later} is "--v", as ${earlier} is, and one prop splits by valueProps.`
-        : `${later} names column ${
-          quote(field.column)
-        }, which ${earlier} names too.`,
+      message: `${formatPath(field.path)} names column ${
+        quote(field.column)
+      }, which ${formatPath(first.path)} names too.`,
     });
   }
   return issues;
-}
-
-export function getValuePropNamedTwiceIssues(
-  valueProps: string[],
-): DataConfigIssue[] {
-  return valueProps.flatMap((column, i) => {
-    const first = valueProps.indexOf(column);
-    return first === i ? [] : [{
-      code: "column-named-twice" as const,
-      path: ["valueProps", i],
-      message: `valueProps[${i}] names column ${
-        quote(column)
-      }, which valueProps[${first}] names too.`,
-    }];
-  });
-}
-
-export function getValuePropsNotSplitIssues(
-  valueProps: string[],
-  dimensionProps: Record<string, string | undefined>,
-): DataConfigIssue[] {
-  const splits = Object.values(dimensionProps).some((prop) => prop === "--v");
-  return splits || valueProps.length < 2 ? [] : [{
-    code: "value-props-not-split",
-    path: ["valueProps"],
-    message: `valueProps names ${valueProps.length} columns, so one of ${
-      listWithOr(Object.keys(dimensionProps))
-    } must be "--v" to split them.`,
-  }];
 }
 
 export function isNumberCell(value: unknown): boolean {
@@ -236,10 +304,10 @@ export function isNumberCell(value: unknown): boolean {
 }
 
 export function getNotANumberIssues(
-  rows: IndexedRow[],
+  read: ReadRows,
   field: DataConfigField,
 ): DataConfigIssue[] {
-  const cells = getCells(rows, field.column).filter((cell) =>
+  const cells = getCells(read, field.column).filter((cell) =>
     !isNumberCell(cell.value)
   );
   return cells.length === 0 ? [] : [{
@@ -254,10 +322,10 @@ export function getNotANumberIssues(
 }
 
 export function getNegativeValueIssues(
-  rows: IndexedRow[],
+  read: ReadRows,
   field: DataConfigField,
 ): DataConfigIssue[] {
-  const cells = getCells(rows, field.column).filter((cell) =>
+  const cells = getCells(read, field.column).filter((cell) =>
     (getValidNumberOrUndefined(cell.value) ?? 0) < 0
   );
   return cells.length === 0 ? [] : [{
@@ -287,11 +355,11 @@ export function isPeriodCell(value: unknown, periodType: PeriodType): boolean {
 // A blank period leaves its row out, so only a cell that holds something is
 // read as a period.
 export function getNotAPeriodIssues(
-  rows: IndexedRow[],
+  read: ReadRows,
   field: DataConfigField,
   periodType: PeriodType,
 ): DataConfigIssue[] {
-  const cells = getCells(rows, field.column).filter((cell) =>
+  const cells = getCells(read, field.column).filter((cell) =>
     !isBlankValue(cell.value) && !isPeriodCell(cell.value, periodType)
   );
   const describe = (value: unknown) => {
@@ -317,22 +385,27 @@ export function getNotAPeriodIssues(
   }];
 }
 
-// Under periodProp "--v", each value column's name is its period.
-export function getValuePropNotAPeriodIssues(
-  valueProps: string[],
+// Where periodProp names the names column, each from column's name is the
+// period of its made rows, so a name is read as a period once, whatever the
+// rows.
+export function getFromNotAPeriodIssues(
+  unpivot: UnpivotConfig,
   periodType: PeriodType,
 ): DataConfigIssue[] {
-  return valueProps.flatMap((valueProp, i) =>
-    isPeriodCell(valueProp, periodType) ? [] : [{
+  return unpivot.from.flatMap((fromColumn, i) => {
+    const path = ["unpivot", "from", i];
+    return isPeriodCell(fromColumn, periodType) ? [] : [{
       code: "not-a-period" as const,
-      path: ["valueProps", i],
-      message: `valueProps[${i}] is ${
-        quote(valueProp)
+      path,
+      message: `${formatPath(path)} is ${
+        quote(fromColumn)
       }, which is not a ${periodType} period (${
         PERIOD_FORMAT[periodType]
-      }), and periodProp "--v" reads each value column's name as its period.`,
-    }]
-  );
+      }), and periodProp names the names column ${
+        quote(unpivot.namesTo)
+      }, which holds each from column's name as its period.`,
+    }];
+  });
 }
 
 // A row whose period or map area is blank is left out; with every row left
@@ -360,16 +433,20 @@ export function getEveryRowBlankIssues(
 }
 
 // One row per value, whatever its cells hold: a row's key is its member id
-// under each key field, so two rows with one key give the same values.
+// under each key field, so two rows with one key give the same values. Rows
+// are counted and named as given. Where no field splits by the names column,
+// every made row of a given row shares its key, which names-column-not-placed
+// reports, so only made rows of two given rows are a pair.
 export function getTwoRowsOneValueIssues(
   rows: IndexedRow[],
   keyFields: DataConfigField[],
   namedColumns: Set<string>,
   rowsLabel: string | undefined,
+  namesColumnSplits: boolean,
 ): DataConfigIssue[] {
   const firstByKey = new Map<string, IndexedRow>();
+  const repeated = new Set<number>();
   let pair: [IndexedRow, IndexedRow] | undefined;
-  let nRepeated = 0;
   for (const indexed of rows) {
     const key = JSON.stringify(
       keyFields.map((field) => getDimensionId(indexed.row, field.column)),
@@ -379,13 +456,17 @@ export function getTwoRowsOneValueIssues(
       firstByKey.set(key, indexed);
       continue;
     }
-    nRepeated++;
+    if (!namesColumnSplits && first.index === indexed.index) {
+      continue;
+    }
+    repeated.add(indexed.index);
     pair ??= [first, indexed];
   }
   if (pair === undefined) {
     return [];
   }
   const [a, b] = pair;
+  const nRepeated = repeated.size;
   const given = keyFields.length === 0
     ? "give every value, since no prop splits the rows"
     : `both hold ${
@@ -432,31 +513,22 @@ export function getProportionalConflictIssues(
 }
 
 // The series members are the ones the transform builds: the ids of the series
-// column in the rows the figure places, or the value props under "--v". An id
-// that names no member assigns nothing, and a second value axis that assigns
-// none is not drawn, so only one that leaves the first value axis no series
-// is an issue.
+// column in the rows the figure places. An id that names no member assigns
+// nothing, and a second value axis that assigns none is not drawn, so only
+// one that leaves the first value axis no series is an issue.
 export function getEverySeriesOnSecondValueAxisIssues(
   rows: IndexedRow[],
   seriesProp: string | undefined,
-  valueProps: string[],
   secondValueAxis: SecondValueAxisDataConfig | undefined,
 ): DataConfigIssue[] {
   if (secondValueAxis === undefined || seriesProp === undefined) {
     return [];
   }
-  if (
-    seriesProp !== "--v" &&
-    !getRowColumns(rows.map(({ row }) => row)).includes(seriesProp)
-  ) {
+  if (!getRowColumns(rows.map(({ row }) => row)).includes(seriesProp)) {
     return [];
   }
   const members = [
-    ...new Set(
-      seriesProp === "--v"
-        ? valueProps
-        : rows.map(({ row }) => getDimensionId(row, seriesProp)),
-    ),
+    ...new Set(rows.map(({ row }) => getDimensionId(row, seriesProp))),
   ];
   const assigned = new Set(secondValueAxis.seriesMemberIds);
   return members.length === 0 || !members.every((id) => assigned.has(id))
@@ -487,13 +559,6 @@ type RowBasedUncertainty = Extract<
   { uncertaintyProp: string }
 >;
 
-export function getUncertaintyMemberId(
-  row: JsonArrayRow,
-  uncertaintyProp: string,
-): string {
-  return String(row[uncertaintyProp]);
-}
-
 export function getUncertaintyColumnFields(
   uncertainty: UncertaintyConfig | undefined,
 ): DataConfigField[] {
@@ -506,52 +571,31 @@ export function getUncertaintyColumnFields(
       column: uncertainty.uncertaintyProp,
     }];
   }
-  return getBoundFields(uncertainty);
+  return [
+    { path: ["uncertainty", "ubProp"], column: uncertainty.ubProp },
+    { path: ["uncertainty", "lbProp"], column: uncertainty.lbProp },
+  ];
 }
 
-function getBoundFields(
-  uncertainty: { ubValueProps: string[]; lbValueProps: string[] },
-): DataConfigField[] {
-  return (["ubValueProps", "lbValueProps"] as const).flatMap((key) =>
-    uncertainty[key].map((column, i) => ({
-      path: ["uncertainty", key, i],
-      column,
-    }))
-  );
-}
-
-// What an uncertainty config gets wrong without its rows: a bound list that
-// does not pair with valueProps, and an uncertaintyProp that is a dimension.
+// What an uncertainty config gets wrong without its rows: an uncertaintyProp
+// that is a dimension.
 export function getUncertaintyConfigIssues(
   uncertainty: UncertaintyConfig | undefined,
-  valueProps: string[],
   dimensionFields: DataConfigField[],
 ): DataConfigIssue[] {
-  if (uncertainty === undefined) {
+  if (uncertainty === undefined || !isRowBasedUncertainty(uncertainty)) {
     return [];
   }
-  if (isRowBasedUncertainty(uncertainty)) {
-    const dimension = dimensionFields.find((field) =>
-      field.column === uncertainty.uncertaintyProp
-    );
-    return dimension === undefined ? [] : [{
-      code: "column-named-twice",
-      path: ["uncertainty", "uncertaintyProp"],
-      message: `uncertainty.uncertaintyProp names column ${
-        quote(uncertainty.uncertaintyProp)
-      }, which ${formatPath(dimension.path)} splits by.`,
-    }];
-  }
-  return (["ubValueProps", "lbValueProps"] as const).flatMap((key) => {
-    const n = uncertainty[key].length;
-    return n === valueProps.length ? [] : [{
-      code: "bound-props-length" as const,
-      path: ["uncertainty", key],
-      message: `uncertainty.${key} names ${
-        countOf(n, "column", "columns")
-      } and valueProps names ${valueProps.length}, and each value column needs its bound column, in the same order.`,
-    }];
-  });
+  const dimension = dimensionFields.find((field) =>
+    field.column === uncertainty.uncertaintyProp
+  );
+  return dimension === undefined ? [] : [{
+    code: "column-named-twice",
+    path: ["uncertainty", "uncertaintyProp"],
+    message: `uncertainty.uncertaintyProp names column ${
+      quote(uncertainty.uncertaintyProp)
+    }, which ${formatPath(dimension.path)} splits by.`,
+  }];
 }
 
 export function getMemberNotInRowsIssues(
@@ -597,53 +641,55 @@ function getRowsByUncertaintyMember(
 }
 
 ///////////////////////////////////////////////////////////////////////////////
-// The figures with value props
+// Chart-ov, chart-oh, the timeseries and the pie
 ///////////////////////////////////////////////////////////////////////////////
 
-// Every issue of the dimension props, the value props and the uncertainty
+// Every issue of the dimension props, the value prop and the uncertainty
 // that chart-ov, chart-oh, the timeseries and the pie share; the rows a
 // figure leaves out (isPlaced false) give no value. The rows can be keyed
-// when every dimension prop splits them by a column of its own, and with
-// uncertainty in rows its member column is held and is no dimension.
-export function getValuePropsDataConfigIssues(
-  jsonArray: JsonArray,
+// when every dimension prop names a column they hold and no two name one,
+// and with uncertainty in rows its member column is held and is no
+// dimension.
+export function getValuePropDataConfigIssues(
+  read: ReadRows,
   config: {
-    valueProps: string[];
+    valueProp: string;
     dimensionProps: Record<string, string | undefined>;
     uncertainty?: UncertaintyConfig;
   },
   isPlaced: (row: JsonArrayRow) => boolean,
 ): DataConfigIssue[] {
-  const { valueProps, dimensionProps, uncertainty } = config;
+  const { valueProp, dimensionProps, uncertainty } = config;
   const dimensionFields = getDimensionFields(dimensionProps);
-  const dimensionNamedTwice = getDimensionNamedTwiceIssues(dimensionFields);
+  const dimensionNamedTwice = getColumnNamedTwiceIssues(dimensionFields);
+  const namesColumnNotPlaced = getNamesColumnNotPlacedIssues(
+    read.unpivot,
+    dimensionProps,
+    uncertainty,
+  );
   const uncertaintyConfigIssues = getUncertaintyConfigIssues(
     uncertainty,
-    valueProps,
     dimensionFields,
   );
   const issues = [
-    ...getNoValuePropsIssues(valueProps),
     ...dimensionNamedTwice,
-    ...getValuePropNamedTwiceIssues(valueProps),
-    ...getValuePropsNotSplitIssues(valueProps, dimensionProps),
+    ...namesColumnNotPlaced,
     ...uncertaintyConfigIssues,
   ];
-  if (jsonArray.length === 0) {
+  const { rows } = read;
+  if (rows.length === 0) {
     return issues;
   }
-  const rows = indexRows(jsonArray);
-  const columns = getRowColumns(jsonArray);
+  const columns = getRowColumns(rows.map(({ row }) => row));
   const held = new Set(columns);
-  const columnDimensionFields = getColumnDimensionFields(dimensionFields);
-  const valueFields = getValuePropFields(valueProps);
+  const valueField: DataConfigField = {
+    path: ["valueProp"],
+    column: valueProp,
+  };
+  const uncertaintyFields = getUncertaintyColumnFields(uncertainty);
   issues.push(
     ...getColumnNotInRowsIssues(
-      [
-        ...columnDimensionFields,
-        ...valueFields,
-        ...getUncertaintyColumnFields(uncertainty),
-      ],
+      [...dimensionFields, valueField, ...uncertaintyFields],
       columns,
     ),
   );
@@ -654,15 +700,13 @@ export function getValuePropsDataConfigIssues(
   if (rowBased !== undefined && held.has(rowBased.uncertaintyProp)) {
     issues.push(...getMemberNotInRowsIssues(rows, rowBased));
   }
-  const numberFields = uncertainty !== undefined &&
-      !isRowBasedUncertainty(uncertainty)
-    ? [...valueFields, ...getBoundFields(uncertainty)]
-    : valueFields;
+  const numberFields = rowBased === undefined
+    ? [valueField, ...uncertaintyFields]
+    : [valueField];
   for (const field of getReadFields(numberFields, held)) {
-    issues.push(...getNotANumberIssues(rows, field));
+    issues.push(...getNotANumberIssues(read, field));
   }
-  const canKeyRows =
-    columnDimensionFields.every((field) => held.has(field.column)) &&
+  const canKeyRows = dimensionFields.every((field) => held.has(field.column)) &&
     dimensionNamedTwice.length === 0 &&
     (rowBased === undefined ||
       (held.has(rowBased.uncertaintyProp) &&
@@ -679,9 +723,10 @@ export function getValuePropsDataConfigIssues(
       issues.push(
         ...getTwoRowsOneValueIssues(
           memberRows,
-          columnDimensionFields,
+          dimensionFields,
           namedColumns,
           label,
+          namesColumnNotPlaced.length === 0,
         ),
       );
     }
@@ -693,13 +738,13 @@ export function getValuePropsDataConfigIssues(
 // apart by the columns no field names.
 function getNamedColumns(
   config: {
-    valueProps: string[];
+    valueProp: string;
     dimensionProps: Record<string, string | undefined>;
     uncertainty?: UncertaintyConfig;
   },
 ): Set<string> {
   return new Set([
-    ...config.valueProps,
+    config.valueProp,
     ...getDimensionFields(config.dimensionProps).map((field) => field.column),
     ...getUncertaintyColumnFields(config.uncertainty).map((field) =>
       field.column
@@ -713,16 +758,67 @@ function getNamedColumns(
 
 const N_CELLS_NAMED = 3;
 
-type Cell = { index: number; value: unknown };
+// A cell is named by its given row, and a cell the unpivot made also by the
+// given column it came from.
+type Cell = { index: number; value: unknown; givenColumn: string | undefined };
 
-function getCells(rows: IndexedRow[], column: string): Cell[] {
-  return rows.map(({ index, row }) => ({ index, value: row[column] }));
+// A carried column's cell is one cell of its given row, however many made
+// rows repeat it.
+function getCells(read: ReadRows, column: string): Cell[] {
+  const getGivenColumn = getGivenColumnReader(read.unpivot, column);
+  if (getGivenColumn === undefined) {
+    const named = new Set<number>();
+    return read.rows.flatMap(({ index, row }) => {
+      if (named.has(index)) {
+        return [];
+      }
+      named.add(index);
+      return [{ index, value: row[column], givenColumn: undefined }];
+    });
+  }
+  return read.rows.map(({ index, row }) => ({
+    index,
+    value: row[column],
+    givenColumn: getGivenColumn(row),
+  }));
 }
 
+// A made row's names cell is its from column's name, so it tells which given
+// column each of its made cells came from; undefined for a column the unpivot
+// carries.
+function getGivenColumnReader(
+  unpivot: UnpivotConfig | undefined,
+  column: string,
+): ((row: JsonArrayRow) => string | undefined) | undefined {
+  if (unpivot === undefined) {
+    return undefined;
+  }
+  const fromColumnOf = (row: JsonArrayRow) => String(row[unpivot.namesTo]);
+  if (column === unpivot.namesTo || column === unpivot.valuesTo) {
+    return fromColumnOf;
+  }
+  const byFrom = unpivot.companions?.[column];
+  if (byFrom === undefined) {
+    return undefined;
+  }
+  const givenByFrom = new Map(Object.entries(byFrom));
+  return (row) => givenByFrom.get(fromColumnOf(row));
+}
+
+// A key that is not an identifier, as a column's name under
+// unpivot.companions may be, is written in brackets, so it reads as one key.
+const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
+
 function formatPath(path: (string | number)[]): string {
-  return path.map((part, i) =>
-    typeof part === "number" ? `[${part}]` : i === 0 ? part : `.${part}`
-  ).join("");
+  return path.map((part, i) => {
+    if (typeof part === "number") {
+      return `[${part}]`;
+    }
+    if (!IDENTIFIER.test(part)) {
+      return `[${quote(part)}]`;
+    }
+    return i === 0 ? part : `.${part}`;
+  }).join("");
 }
 
 function quote(text: string): string {
@@ -765,10 +861,6 @@ function listWithOr(items: string[]): string {
     : `${items.slice(0, -1).join(", ")} or ${items[items.length - 1]}`;
 }
 
-function countOf(n: number, singular: string, plural: string): string {
-  return `${n} ${n === 1 ? singular : plural}`;
-}
-
 function countCells(n: number, isWhat: string, areWhat: string): string {
   return n === 1 ? `1 of its cells ${isWhat}` : `${n} of its cells ${areWhat}`;
 }
@@ -778,7 +870,11 @@ function describeCells(
   describe: (value: unknown) => string = formatCell,
 ): string {
   const named = cells.slice(0, N_CELLS_NAMED).map((cell) =>
-    `${describe(cell.value)} in row ${cell.index}`
+    `${describe(cell.value)} in ${
+      cell.givenColumn === undefined
+        ? ""
+        : `column ${quote(cell.givenColumn)} of `
+    }row ${cell.index}`
   );
   const nMore = cells.length - named.length;
   return nMore > 0

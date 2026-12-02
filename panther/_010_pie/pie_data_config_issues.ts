@@ -4,40 +4,58 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
+  type DataConfigField,
   type DataConfigIssue,
   getNegativeValueIssues,
   getNoRowsIssues,
-  getReadFields,
+  getReadRowsCheck,
   getRowColumns,
-  getValuePropFields,
-  getValuePropsDataConfigIssues,
-  indexRows,
+  getValuePropDataConfigIssues,
+  type ReadRows,
+  type ReadRowsCheck,
 } from "./deps.ts";
-import type { PieDataJson } from "./types.ts";
+import type { PieDataJson, PieJsonDataConfig } from "./types.ts";
 
 export function getPieDataConfigIssues(data: PieDataJson): DataConfigIssue[] {
+  return getPieReadRowsCheck(data).issues;
+}
+
+export function getPieReadRowsCheck(data: PieDataJson): ReadRowsCheck {
   const { jsonArray, jsonDataConfig } = data;
-  const { valueProps } = jsonDataConfig;
-  const rows = indexRows(jsonArray);
-  const held = new Set(getRowColumns(jsonArray));
+  return getReadRowsCheck(
+    jsonArray,
+    jsonDataConfig.unpivot,
+    (read) => getPieIssues(read, jsonDataConfig),
+  );
+}
+
+function getPieIssues(
+  read: ReadRows,
+  config: PieJsonDataConfig,
+): DataConfigIssue[] {
+  const valueField: DataConfigField = {
+    path: ["valueProp"],
+    column: config.valueProp,
+  };
+  const held = getRowColumns(read.rows.map(({ row }) => row));
   return [
-    ...getNoRowsIssues(jsonArray),
-    ...getValuePropsDataConfigIssues(
-      jsonArray,
+    ...getNoRowsIssues(read.rows),
+    ...getValuePropDataConfigIssues(
+      read,
       {
-        valueProps,
+        valueProp: config.valueProp,
         dimensionProps: {
-          seriesProp: jsonDataConfig.seriesProp,
-          indicatorProp: jsonDataConfig.indicatorProp,
-          paneProp: jsonDataConfig.paneProp,
-          tierProp: jsonDataConfig.tierProp,
-          laneProp: jsonDataConfig.laneProp,
+          seriesProp: config.seriesProp,
+          indicatorProp: config.indicatorProp,
+          paneProp: config.paneProp,
+          tierProp: config.tierProp,
+          laneProp: config.laneProp,
         },
       },
       () => true,
     ),
-    ...getReadFields(getValuePropFields(valueProps), held).flatMap((field) =>
-      getNegativeValueIssues(rows, field)
-    ),
+    ...(held.includes(config.valueProp)
+      ? getNegativeValueIssues(read, valueField)
+      : []),
   ];
 }

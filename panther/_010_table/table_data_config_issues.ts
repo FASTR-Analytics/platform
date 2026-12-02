@@ -6,79 +6,85 @@
 import {
   type DataConfigField,
   type DataConfigIssue,
-  getColumnDimensionFields,
+  getColumnNamedTwiceIssues,
   getColumnNotInRowsIssues,
   getDimensionFields,
-  getDimensionNamedTwiceIssues,
+  getNamesColumnNotPlacedIssues,
   getNoRowsIssues,
   getNotANumberIssues,
-  getNoValuePropsIssues,
   getReadFields,
+  getReadRowsCheck,
   getRowColumns,
   getTwoRowsOneValueIssues,
-  getValuePropFields,
-  getValuePropNamedTwiceIssues,
-  getValuePropsNotSplitIssues,
-  indexRows,
+  type ReadRows,
+  type ReadRowsCheck,
 } from "./deps.ts";
-import type { TableDataJson } from "./types.ts";
+import type { TableDataJson, TableJsonDataConfig } from "./types.ts";
 
-// A table's cells show text as it is, so only its n columns are read as
-// numbers.
 export function getTableDataConfigIssues(
   data: TableDataJson,
 ): DataConfigIssue[] {
+  return getTableReadRowsCheck(data).issues;
+}
+
+export function getTableReadRowsCheck(data: TableDataJson): ReadRowsCheck {
   const { jsonArray, jsonDataConfig } = data;
-  const { valueProps, nProps } = jsonDataConfig;
+  return getReadRowsCheck(
+    jsonArray,
+    jsonDataConfig.unpivot,
+    (read) => getTableIssues(read, jsonDataConfig),
+  );
+}
+
+// A table's cells show text as it is, so only its n column is read as
+// numbers.
+function getTableIssues(
+  read: ReadRows,
+  config: TableJsonDataConfig,
+): DataConfigIssue[] {
   const dimensionProps = {
-    colProp: jsonDataConfig.colProp,
-    rowProp: jsonDataConfig.rowProp,
-    colGroupProp: jsonDataConfig.colGroupProp,
-    rowGroupProp: jsonDataConfig.rowGroupProp,
+    colProp: config.colProp,
+    rowProp: config.rowProp,
+    colGroupProp: config.colGroupProp,
+    rowGroupProp: config.rowGroupProp,
   };
   const dimensionFields = getDimensionFields(dimensionProps);
-  const dimensionNamedTwice = getDimensionNamedTwiceIssues(dimensionFields);
-  const configIssues = [
-    ...getNoValuePropsIssues(valueProps),
-    ...dimensionNamedTwice,
-    ...getValuePropNamedTwiceIssues(valueProps),
-    ...getValuePropsNotSplitIssues(valueProps, dimensionProps),
-  ];
-  if (jsonArray.length === 0) {
-    return [...getNoRowsIssues(jsonArray), ...configIssues];
+  const dimensionNamedTwice = getColumnNamedTwiceIssues(dimensionFields);
+  const namesColumnNotPlaced = getNamesColumnNotPlacedIssues(
+    read.unpivot,
+    dimensionProps,
+  );
+  const configIssues = [...dimensionNamedTwice, ...namesColumnNotPlaced];
+  const { rows } = read;
+  if (rows.length === 0) {
+    return [...getNoRowsIssues(rows), ...configIssues];
   }
-  const rows = indexRows(jsonArray);
-  const columns = getRowColumns(jsonArray);
+  const columns = getRowColumns(rows.map(({ row }) => row));
   const held = new Set(columns);
-  const keyFields = getColumnDimensionFields(dimensionFields);
-  const valueFields = getValuePropFields(valueProps);
-  const nFields: DataConfigField[] = [...new Set(valueProps)].flatMap((
-    valueProp,
-  ) => {
-    const column = nProps?.[valueProp];
-    return column === undefined
-      ? []
-      : [{ path: ["nProps", valueProp], column }];
-  });
-  const twoRowsOneValue = keyFields.every((field) => held.has(field.column)) &&
+  const valueField: DataConfigField = {
+    path: ["valueProp"],
+    column: config.valueProp,
+  };
+  const nFields: DataConfigField[] = config.nProp === undefined
+    ? []
+    : [{ path: ["nProp"], column: config.nProp }];
+  const namedFields = [...dimensionFields, valueField, ...nFields];
+  const twoRowsOneValue =
+    dimensionFields.every((field) => held.has(field.column)) &&
       dimensionNamedTwice.length === 0
-    ? getTwoRowsOneValueIssues(
-      rows,
-      keyFields,
-      new Set(
-        [...keyFields, ...valueFields, ...nFields].map((field) => field.column),
-      ),
-      undefined,
-    )
-    : [];
+      ? getTwoRowsOneValueIssues(
+        rows,
+        dimensionFields,
+        new Set(namedFields.map((field) => field.column)),
+        undefined,
+        namesColumnNotPlaced.length === 0,
+      )
+      : [];
   return [
     ...configIssues,
-    ...getColumnNotInRowsIssues(
-      [...keyFields, ...valueFields, ...nFields],
-      columns,
-    ),
+    ...getColumnNotInRowsIssues(namedFields, columns),
     ...getReadFields(nFields, held).flatMap((field) =>
-      getNotANumberIssues(rows, field)
+      getNotANumberIssues(read, field)
     ),
     ...twoRowsOneValue,
   ];

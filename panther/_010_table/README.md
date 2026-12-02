@@ -14,7 +14,7 @@ function getTableDataTransformed(d: TableData): TableDataTransformed;
 function getTableDataConfigIssues(data: TableDataJson): DataConfigIssue[];
 ```
 
-`TableRenderer` implements the standard renderer pattern (`measure()`, `render()`, `measureAndRender()`, `getIdealHeight()`), with shrink-to-fit autofit built into `measure()`. The JSON transform first checks the data config against its rows and throws a `DataConfigError` holding every issue; `getTableDataConfigIssues` returns them without the throw (DOC_FIGURE_ARCHITECTURE.md "Data config issues").
+`TableRenderer` implements the standard renderer pattern (`measure()`, `render()`, `measureAndRender()`, `getIdealHeight()`), with shrink-to-fit autofit built into `measure()`. The JSON transform first reads the rows through the data config's `unpivot`, if it states one, then checks the data config against those rows and throws a `DataConfigError` holding every issue; `getTableDataConfigIssues` returns them without the throw (DOC_FIGURE_ARCHITECTURE.md "Data config issues").
 
 ## Inputs
 
@@ -26,7 +26,7 @@ type TableInputs = FigureInputsBase & {
 };
 ```
 
-- **`TableDataJson`** — `{ jsonArray, jsonDataConfig }`: rows of objects plus a config mapping props to col/row/group dimensions, with `labelReplacements` and per-dimension `sort` (see `DOC_FIGURE_ARCHITECTURE.md`).
+- **`TableDataJson`** — `{ jsonArray, jsonDataConfig }`: rows of objects plus a config naming the value column (`valueProp`), the col/row/group dimensions and each value's sample size column (`nProp`), with `labelReplacements`, per-dimension `sort`, and an optional `unpivot` that folds rows of several value columns into rows of one, so a dimension prop on its names column makes a column or row of each value column (see `DOC_FIGURE_ARCHITECTURE.md`).
 - **`TableDataTransformed`** — `{ cols?, rows?, aoa }` built directly (this is what markdown tables produce). Each side names its `dimension` (and `groupDimension` when grouped) and holds its `groups`; an absent dimension is one column or row without a header.
 
 ### Column widths (`columnWidths`)

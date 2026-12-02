@@ -14,6 +14,7 @@ import type {
   MergedScatterStyle,
   ReferenceLine,
   SubChartTextDataConfig,
+  UnpivotConfig,
 } from "./deps.ts";
 
 export type ScatterInputs = FigureInputsBase & {
@@ -40,9 +41,8 @@ export function scatterReferenceLinesOn(
   return (referenceLines ?? []).filter((line) => line.valueAxis === valueAxis);
 }
 
-// Every dimension prop names a column: the two value props are the two axes,
-// never a dimension's members, so no prop splits by them.
 export type ScatterJsonDataConfig = {
+  unpivot?: UnpivotConfig;
   xValueProp: string;
   yValueProp: string;
   indicatorProp?: string;

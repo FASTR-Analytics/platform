@@ -16,6 +16,7 @@ import {
   zDataDimension,
   zJsonArray,
   zMemberSortConfig,
+  zUnpivotConfig,
 } from "./shared.ts";
 import { zValueSort } from "./leaves.ts";
 
@@ -24,7 +25,8 @@ import { zValueSort } from "./leaves.ts";
 const zPieTotal = z.union([z.number(), z.literal("sum")]);
 
 export const zPieJsonDataConfig = z.object({
-  valueProps: z.array(z.string()),
+  unpivot: zUnpivotConfig.optional(),
+  valueProp: z.string(),
   seriesProp: z.string().optional(),
   indicatorProp: z.string().optional(),
   paneProp: z.string().optional(),
