@@ -1,7 +1,7 @@
 {
-  "timestamp": "2026-12-03T06:44:29.897Z",
-  "sourceCommit": "072ef16",
-  "sourceSubject": "A look sets the headings' colour, alignment and scale",
+  "timestamp": "2026-12-03T07:21:19.500Z",
+  "sourceCommit": "b34531f",
+  "sourceSubject": "The page check lays a body out by the editor's rules",
   "sourceDirty": false,
   "target": "platform"
 }

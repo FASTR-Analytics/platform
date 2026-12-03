@@ -20,6 +20,7 @@ export * from "./fastr_markdown_spec.ts";
 export * from "./fastr_page_template_edits.ts";
 export * from "./fastr_page_templates.ts";
 export * from "./fastr_paragraph_align.ts";
+export * from "./fastr_print_layout.ts";
 export * from "./fastr_report_page_map.ts";
 export * from "./line_ranges.ts";
 export * from "./report_document_shell.ts";

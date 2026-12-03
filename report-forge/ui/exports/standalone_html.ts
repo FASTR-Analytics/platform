@@ -123,6 +123,10 @@ export type StandaloneReportOptions = {
     // The block heights alone: the runner without Paged.js, which never
     // paginates (fastrPagedRunnerJs).
     measureOnly?: boolean;
+    // With measureOnly: each block's layout detail too (its gap, margin,
+    // rows), which the editor's page rules lay a document out from
+    // (engine/fastr_print_layout.ts).
+    layoutDetail?: boolean;
   };
   // The editor's pages: rasters from the host's content-keyed cache (blob
   // URLs, the same pixels the export draws) instead of a fresh render per
@@ -315,7 +319,12 @@ function pagedDocumentParts(
       fastrGapStretchCss(opts.paged.gapStretches ?? []),
     bodyPrefixHtml: fastrPrintTitleHtml(doc.title),
     bodySuffixHtml: opts.layoutOnly?.measureOnly
-      ? `<script>${fastrPagedRunnerJs({ measureOnly: true })}</script>`
+      ? `<script>${
+        fastrPagedRunnerJs({
+          measureOnly: true,
+          layout: opts.layoutOnly.layoutDetail === true,
+        })
+      }</script>`
       : pagedScriptsHtml(),
   };
 }

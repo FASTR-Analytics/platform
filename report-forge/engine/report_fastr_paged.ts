@@ -151,6 +151,11 @@ export type FastrPagedPage = {
   // at its printed height from the first scroll rather than growing as it
   // is measured.
   contentHeight: number;
+  // The height, px, of what opens the page of a paragraph that runs on from
+  // the page before (the editor's split, cut by the runner: its tail is a
+  // paragraph with no source line of its own). Absent when the page opens
+  // on a block of its own.
+  carried?: number;
 };
 
 export type FastrPagedSplit = {
@@ -171,6 +176,26 @@ export type FastrPagedBlock = {
   // offset from the block's top, px, ascending. The editor's layout of a
   // block it has not rendered continues it where print would.
   inner?: { line: number; top: number }[];
+  // With the runner's `layout` option only: what the editor's page rules
+  // take beyond a height (fastr_print_layout.ts lays the pages out from
+  // them as the editor would, for a document no editor holds).
+  layout?: FastrPagedBlockLayout;
+};
+
+export type FastrPagedBlockLayout = {
+  // The element: its tag, lower case, and its class attribute.
+  tag: string;
+  cls: string;
+  // The space between the block before it and this one in the flow, px
+  // (their margins, collapsed), and this block's own top margin, px, which
+  // print keeps whole when the block opens a page.
+  gap: number;
+  marginTop: number;
+  // A paragraph of even rows: how many it wraps to, and a row's height, px.
+  rows?: number;
+  rowHeight?: number;
+  // A table's header rows, px: repeated on every page it continues on to.
+  repeat?: number;
 };
 
 // A measure-only run (fastrPagedRunnerJs) carries blocks alone: total 0, an
@@ -430,6 +455,13 @@ thead { display: table-header-group; break-inside: avoid; }
 /* The tail of a paragraph the editor ran on to the next page (the runner
    cuts it off its head): it opens the page, with no margin of its own. */
 p[data-fm-cont] { break-before: page; margin-top: 0 !important; }
+/* Paged.js rewrites an of-type selector as an attribute it stamps on the
+   element, at an attribute's specificity, so the theme sheet's
+   .fm-quote > p:last-of-type { margin-bottom: 0 } lost to .fm-quote > p
+   under pagination: a quote with a cite printed a paragraph's margin
+   (about 10px) taller than the editor draws it and than every layout that
+   decides the pages counts it. Important, the stamped rule wins. */
+.fm-quote > p:last-of-type { margin-bottom: 0 !important; }
 
 /* ── Numbered sections under pagination ───────────────────────────────────── */
 /* The theme sheet numbers body > .fm-numbered--sec. Paged.js applies counter declarations
@@ -554,13 +586,15 @@ export function fastrPrintTitleHtml(title: string): string {
 // script text on purpose: it is inlined into a document, not bundled.
 // measureOnly: the block heights alone (the editor's layout hints), measured
 // before pagination would start; needs no polyfill and never paginates.
+// layout: each block's FastrPagedBlockLayout too.
 export function fastrPagedRunnerJs(
-  opts: { measureOnly?: boolean } = {},
+  opts: { measureOnly?: boolean; layout?: boolean } = {},
 ): string {
   const atomic = JSON.stringify(FASTR_PAGED_ATOMIC_SELECTORS.join(", "));
   return `(function () {
   var G = ${JSON.stringify(FASTR_PAGED_GLOBAL)};
   var MEASURE_ONLY = ${opts.measureOnly === true};
+  var LAYOUT = ${opts.layout === true};
   var ATOMIC = ${atomic};
   // The same blocks, minus the ones the pre-pass released as taller than a page.
   var ATOMIC_WHOLE = ATOMIC.split(", ").map(function (s) { return s + ":not([data-fm-overflow])"; }).join(", ");
@@ -610,12 +644,39 @@ export function fastrPagedRunnerJs(
     }
     // Every top-level block's height at this width, for the editor's own
     // page layout (the blocks it has not rendered take these).
+    var prevFlow = null;
     for (var t = 0; t < body.children.length; t++) {
       var tb = body.children[t];
       var tl = parseInt(tb.getAttribute("data-line"), 10);
       if (isNaN(tl)) continue;
       var tbr = tb.getBoundingClientRect();
       var entry = { line: tl, height: Math.round(tbr.height * 100) / 100 };
+      if (LAYOUT) {
+        var tcs = window.getComputedStyle(tb);
+        var lay = {
+          tag: tb.tagName.toLowerCase(),
+          cls: tb.getAttribute("class") || "",
+          gap: 0,
+          marginTop: Math.round((parseFloat(tcs.marginTop) || 0) * 100) / 100
+        };
+        // Out of the flow (the page break's marker): it stands between no
+        // two blocks, and the next block's gap is to the block before it.
+        if (tcs.position !== "absolute" && tcs.position !== "fixed" && tcs.display !== "none") {
+          if (prevFlow) lay.gap = Math.round((tbr.top - prevFlow.getBoundingClientRect().bottom) * 100) / 100;
+          prevFlow = tb;
+        }
+        if (tb.tagName === "P") {
+          var rowH = parseFloat(tcs.lineHeight);
+          var rowN = rowH > 0 ? Math.round(tbr.height / rowH) : 0;
+          if (rowN >= 1 && Math.abs(rowN * rowH - tbr.height) <= 1.5) {
+            lay.rows = rowN;
+            lay.rowHeight = rowH;
+          }
+        }
+        var thead = tb.tagName === "TABLE" ? tb.querySelector(":scope > thead") : tb.querySelector(":scope > table > thead");
+        if (thead) lay.repeat = Math.round(thead.getBoundingClientRect().height * 100) / 100;
+        entry.layout = lay;
+      }
       // A block taller than half a page: where it may continue (its
       // anchored descendants' tops, one per position, the outer element
       // first), for the editor's layout of a block it has not rendered.
@@ -722,6 +783,13 @@ export function fastrPagedRunnerJs(
         tail.appendChild(cut.extractContents());
         para.parentNode.insertBefore(tail, para.nextSibling);
         if (justified) para.style.textAlignLast = "justify";
+        // The part above a cut ends its page there: it keeps with nothing
+        // after it. A section's lead-in (kept with the figure it introduces,
+        // afterParsed) that the editor ran on to the next page otherwise
+        // held its own tail back, the break climbed to the heading above,
+        // and Paged.js printed the heading alone and dropped the rest of
+        // the document.
+        para.setAttribute("data-fm-release-after", "");
       }
     }
     body.style.width = prev.width;
@@ -1000,6 +1068,7 @@ export function fastrPagedRunnerJs(
       var flow = el.querySelector(".pagedjs_page_content > div");
       var contentHeight = 0;
       var flushTop = false;
+      var carried = 0;
       if (flow) {
         var flowTop = flow.getBoundingClientRect().top;
         var top = flowTop;
@@ -1029,6 +1098,11 @@ export function fastrPagedRunnerJs(
         }
         flushTop = !!firstBlock && firstBlock.classList.contains("fm-cover") &&
           !firstBlock.classList.contains("fm-cover--fill");
+        // The tail of a paragraph the editor ran on from the page before.
+        while (firstBlock && firstBlock.matches("p[data-fm-cont]")) {
+          carried += firstBlock.getBoundingClientRect().height;
+          firstBlock = firstBlock.nextElementSibling;
+        }
       }
       // A page template on a ground of its own: that ground is the sheet's,
       // and the footer takes the ground's muted ink. Here, once the page
@@ -1064,7 +1138,8 @@ export function fastrPagedRunnerJs(
     JSON.stringify(COVER_PAGE_NAME)
   } + "_page"),
         flushTop: flushTop,
-        contentHeight: contentHeight
+        contentHeight: contentHeight,
+        carried: carried > 0 ? Math.round(carried * 100) / 100 : undefined
       });
     }
     publish({ total: boxes.length, sheet: sheet, pages: pages, splits: splits, blocks: blockHeights });

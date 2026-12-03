@@ -22,7 +22,10 @@ import {
   readFastrDocumentSettings,
 } from "./fastr_markdown_blocks.ts";
 import { findReportEmbeds } from "./embeds.ts";
-import { fastrPageArea } from "./fastr_markdown_pages.ts";
+import {
+  FASTR_OPENING_LEAD_BLOCKS,
+  fastrPageArea,
+} from "./fastr_markdown_pages.ts";
 import { fastrPageTemplate } from "./fastr_page_templates.ts";
 import type { FastrPagedResult } from "./report_fastr_paged.ts";
 import {
@@ -161,11 +164,19 @@ export function fastrPageMapText(
   const designed = regions.some((r) =>
     r.fence !== undefined && r.fence.name !== "report"
   );
+  // The first source line of each page's own blocks. A page that holds
+  // nothing but the tail of a paragraph from the page before has no line of
+  // its own: it starts where the next page does, and owns no block.
+  const startOf: number[] = new Array(pages.length).fill(lines.length);
+  for (let i = pages.length - 1; i >= 0; i--) {
+    startOf[i] = pages[i].firstLine ??
+      (i === 0 ? 0 : i + 1 < pages.length ? startOf[i + 1] : lines.length);
+  }
   for (let i = 0; i < pages.length; i++) {
     const page = pages[i];
     const next = pages[i + 1];
-    const from = page.firstLine ?? 0;
-    const to = next?.firstLine ?? lines.length;
+    const from = startOf[i];
+    const to = next === undefined ? lines.length : startOf[i + 1];
     const area = fastrPageArea(geometry, {
       cover: page.cover,
       flushTop: page.flushTop,
@@ -173,6 +184,36 @@ export function fastrPageMapText(
     const fill = pct(page.contentHeight, area);
     const last = next === undefined;
     const own = blocks.filter((b) => b.line >= from && b.line < to);
+    // A paragraph that runs on across the page's foot or from the page
+    // before (the editor's split): each page is given the part it holds.
+    const carriedOut = next?.carried ?? 0;
+    if (carriedOut > 0) {
+      for (let k = own.length - 1; k >= 0; k--) {
+        if (!own[k].label.startsWith("paragraph ")) continue;
+        own[k] = {
+          ...own[k],
+          height: Math.max(0, own[k].height - carriedOut),
+          label: `${own[k].label}, runs on to page ${page.number + 1}`,
+        };
+        break;
+      }
+    }
+    if ((page.carried ?? 0) > 0) {
+      let source: MapBlock | undefined;
+      for (const b of blocks) {
+        if (b.line >= from) break;
+        if (b.label.startsWith("paragraph ")) source = b;
+      }
+      own.unshift({
+        line: source?.line ?? from,
+        height: page.carried ?? 0,
+        label: `paragraph continued from page ${page.number - 1}${
+          source === undefined
+            ? ""
+            : ` (${source.label.slice("paragraph ".length)})`
+        }`,
+      });
+    }
     // Runs of blank lines read as one.
     const rows: string[] = [];
     let blanks = 0;
@@ -225,7 +266,7 @@ export function fastrPageMapText(
     // Whether the page holds a section's own start, or only what the section
     // overran the page before by.
     const opensFresh = i === 0 || template || pages[i - 1].cover ||
-      endsAtPageBreak(lines, pages[i - 1].firstLine ?? 0, from) ||
+      endsAtPageBreak(lines, startOf[i - 1], from) ||
       opensTemplate(lines, owner, pages[i - 1].firstLine) ||
       opensContents(lines, owner, pages[i - 1].firstLine) ||
       own.find((b) => b.label !== "blank line")?.label.startsWith(
@@ -289,8 +330,40 @@ export function fastrPageMapText(
         culprit !== undefined && /^(section )?heading /.test(culprit.label)
           ? blocks[at + 1]
           : undefined;
+      // A section's opening moves for the figure or table it introduces
+      // (the heading and a lead-in of up to FASTR_OPENING_LEAD_BLOCKS
+      // paragraphs or lists travel with it): name that block, not the
+      // lead-in's first paragraph, which would have fitted.
+      let introducedAt = -1;
+      if (kept !== undefined) {
+        let j = at + 1;
+        const skip = (re: RegExp) => {
+          let n = 0;
+          while (
+            blocks[j] !== undefined &&
+            (blocks[j].label === "blank line" || re.test(blocks[j].label))
+          ) {
+            if (blocks[j].label !== "blank line") n++;
+            j++;
+          }
+          return n;
+        };
+        skip(/^(section )?heading /);
+        const lead = skip(/^(paragraph|list) /);
+        if (
+          lead >= 1 && lead <= FASTR_OPENING_LEAD_BLOCKS &&
+          blocks[j] !== undefined &&
+          /^(figure "|image "|table \()/.test(blocks[j].label)
+        ) introducedAt = j;
+      }
       const why = culprit !== undefined
-        ? kept !== undefined
+        ? introducedAt >= 0
+          ? `the next block did not fit and moved whole to page ${
+            page.number + 1
+          }: ${blocks[introducedAt].label} (${
+            pct(blocks[introducedAt].height, area)
+          }%), with the ${culprit.label} and its lead-in above it`
+          : kept !== undefined
           ? `the next block did not fit and moved whole to page ${
             page.number + 1
           }: ${kept.label} (${
@@ -333,10 +406,12 @@ export function fastrPageMapText(
     const introduced = next === undefined
       ? undefined
       : blocks.find((b) =>
-        b.line >= (next.firstLine ?? 0) && b.label !== "blank line"
+        b.line >= startOf[i + 1] && b.label !== "blank line"
       );
+    // Never where the lead-in itself runs on across the page's foot: the
+    // reader follows it over, and the figure does not open the next page.
     if (
-      !last && !template && opening.length >= 2 &&
+      !last && !template && carriedOut === 0 && opening.length >= 2 &&
       opening.length <= 1 + FASTR_OPENING_MAX_BLOCKS &&
       opening.slice(1).every((b) => /^(paragraph|list) /.test(b.label)) &&
       pct(opening.reduce((sum, b) => sum + b.height, 0), area) <=
@@ -438,7 +513,7 @@ export function fastrPageMapText(
     // A last page that a break opened holds a whole section of its own,
     // which is not a stub however short it is; nor is a page template.
     const ownSection = template || i > 0 &&
-        endsAtPageBreak(lines, pages[i - 1].firstLine ?? 0, from) &&
+        endsAtPageBreak(lines, startOf[i - 1], from) &&
         own.some((b) => b.label.startsWith("section heading "));
     if (
       last && pages.length > 1 && !ownSection &&
@@ -464,7 +539,9 @@ export function fastrPageMapText(
   // reading of the first.
   const pageOf = (line: number) => {
     let n = 1;
-    for (const p of pages) if ((p.firstLine ?? 0) <= line) n = p.number;
+    for (let k = 0; k < pages.length; k++) {
+      if (startOf[k] <= line) n = pages[k].number;
+    }
     return n;
   };
   const solid = blocks.filter((b) => b.label !== "blank line");

@@ -585,6 +585,65 @@ Deno.test({
   },
 });
 
+// A section's lead-in keeps with the figure it introduces (the runner's
+// afterParsed). When the editor runs that lead-in on to the next page, the
+// part left above the cut must keep with nothing: it held its own tail back,
+// the break climbed to the heading, and Paged.js printed the heading alone
+// and dropped everything after it (a 14-page report printed 6 pages).
+Deno.test({
+  name: "a lead-in the editor ran on to the next page drops nothing after it",
+  ignore: CHROME_PATH === undefined,
+  sanitizeOps: false,
+  sanitizeResources: false,
+  async fn() {
+    const lorem =
+      "Lorem ipsum dolor sit amet consectetur adipiscing elit. Quisque faucibus ex sapien vitae pellentesque sem placerat. In id cursus mi pretium tellus duis convallis. Tempus leo eu aenean sed diam urna tempor. Pulvinar vivamus fringilla lacus nec metus bibendum egestas. Iaculis massa nisl malesuada lacinia integer nunc posuere. Ut hendrerit semper vel class aptent taciti sociosqu. Ad litora torquent per conubia nostra inceptos himenaeos.";
+    const lines = ["# Lead-in test", ""];
+    for (let k = 0; k < 4; k++) lines.push(`(${k + 1}) ${lorem}`, "");
+    // Line 10: the heading; 12: its lead-in; 14: the figure it introduces.
+    lines.push("## Section", "", `(lead) ${lorem}`, "");
+    lines.push("![A chart](figure:f1)", "", "The last paragraph.", "");
+    const body = lines.join("\n");
+    const html = (await buildDocument(body, "default", "T")).replace(
+      "</head>",
+      `<style>${
+        fastrParagraphSplitsCss([{ line: 12, rows: [2] }])
+      }</style></head>`,
+    );
+    const browser = await launchChrome(CHROME_PATH!);
+    try {
+      let texts: string[] = [];
+      const { result } = await printPagedDocument(browser, html, {
+        timeoutMs: 60_000,
+        inspect: async (page) => {
+          texts = await page.evaluate(() =>
+            Array.from(document.querySelectorAll(".pagedjs_page_content")).map((
+              el,
+            ) => (el as HTMLElement).innerText.replace(/\s+/g, " ").trim())
+          );
+        },
+      });
+      assertEquals(result.total, 2);
+      // Page 1 ends on the lead-in's first two rows, under its heading.
+      assert(
+        / Section \(lead\) Lorem ipsum [^(]*$/.test(texts[0]),
+        `page 1 ends: ${texts[0].slice(-80)}`,
+      );
+      assert(
+        !texts[1].includes("Section"),
+        `page 2 starts: ${texts[1].slice(0, 60)}`,
+      );
+      // Nothing after the cut is lost.
+      assert(
+        texts[1].endsWith("The last paragraph."),
+        `page 2 ends: ${texts[1].slice(-60)}`,
+      );
+    } finally {
+      await browser.close();
+    }
+  },
+});
+
 // The regression this pins (2026-10-14): a figure shaped taller than the page
 // (a stack of small multiples) under a section heading. The image's ceiling
 // left room for its caption but not for the heading, so the two could not

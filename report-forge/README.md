@@ -203,7 +203,12 @@ The host object is small. `figureIds` and `imageIds` list what the body may
 embed; a body that names any other id is refused. `describePages(body)` is
 optional and adds the pages tool: lay the body out with `createReportPaginator`
 and return `fastrPageMapText(result, body)`. The brief tells the model to check
-its pages with that tool, so supply it when you can.
+its pages with that tool, so supply it when you can. Give the paginator
+`rules: "editor"`: the pages are then the ones the editor shows for that body
+(a paragraph runs on across a page's foot, a few px stay free under it),
+whether or not an editor holds it. Left to Paged.js alone the breaks are
+print's, which move such a paragraph whole and report short pages the author
+never sees.
 
 A host with its own tool layer skips the ready-made tools and calls the
 operations under them, which are pure functions: `readReportText`,
@@ -368,6 +373,13 @@ npm run typecheck
   compares the screenshots pixel by pixel. The themes load their typefaces from
   Google Fonts, so the numbers hold only with a network. It needs a Chrome:
   `CHROME_PATH`, or one Playwright has downloaded.
+- **Page check.** With the playground running, `npm run page-check` lays every
+  fixture out in the editor, scrolls it through so every block is measured, and
+  checks that the page check a host's assistant runs (`createReportPaginator`
+  with `rules: "editor"`, or with the editor's own `layout`) reports those
+  same pages. It also prints where Paged.js's own breaks differ.
+  `npm run page-check -- [baseUrl] <file.md | file.json ...>` checks other
+  documents.
 - **Tests.** `deno test -A tests/` from a project whose import map has the
   dependencies.
 
