@@ -1,12 +1,12 @@
 # PLAN: a DHIS2 import run pulls from the level-1 org units that hold its facilities
 
-A DHIS2 import run names every level-1 org unit of the DHIS2 server in every dataValueSets request. Where the server has a level-1 unit that the stored account may not view, DHIS2 refuses each request whole, so no pair of any run succeeds. That is `malawi` today (nine runs since 2026-10-30: eight failed every pair with this refusal, 2,252 pairs, and one stopped on a 401) and `haiti` at its first run. This plan makes a run pull from the level-1 units that hold its facilities, makes the split of an oversize pull cover exactly what the pull covered, records what each run pulled from, and deletes a root list nothing reads.
+A DHIS2 import run names every level-1 org unit of the DHIS2 server in every dataValueSets request. Where the server has a level-1 unit that the stored account may not view, DHIS2 refuses each request whole, so no pair of any run succeeds. That is `malawi` today (nine runs since 2026-10-30: eight failed every pair with this refusal, 2,252 pairs, and one stopped on a 401) and `haiti` at its first run. This plan makes a run pull from the level-1 units that hold its facilities, makes the split of an oversize pull cover exactly what the pull covered, records what each run pulled from, and deletes a second reader of the level-1 units.
 
 **Next step: Do 1.** Last step: 3.
 
 Repos touched: this app only. Written against `d80e71191`; no step 0.
 
-Read first: [CLAUDE.md](CLAUDE.md), [SYSTEMS.md](SYSTEMS.md), [SYSTEM_06_ingestion.md](SYSTEM_06_ingestion.md) (the dispatcher bullet under the HMIS DHIS2 import), [SYSTEM_07_dhis2.md](SYSTEM_07_dhis2.md) ("Data value sets", "Retry"), [PROTOCOL_APP_PLANS.md](PROTOCOL_APP_PLANS.md).
+Read first: [CLAUDE.md](CLAUDE.md), [SYSTEMS.md](SYSTEMS.md), [SYSTEM_06_ingestion.md](SYSTEM_06_ingestion.md) (the dispatcher bullet under the HMIS DHIS2 import), [SYSTEM_07_dhis2.md](SYSTEM_07_dhis2.md) ("Data value sets", "Retry"), [PROTOCOL_APP_PLANS.md](PROTOCOL_APP_PLANS.md), [PROTOCOL_APP_WORKER_ROUTINES.md](PROTOCOL_APP_WORKER_ROUTINES.md) for step 1, [PROTOCOL_APP_UI_CONVENTIONS.md](PROTOCOL_APP_UI_CONVENTIONS.md) for step 2.
 
 ---
 
@@ -20,16 +20,20 @@ Read first: [CLAUDE.md](CLAUDE.md), [SYSTEMS.md](SYSTEMS.md), [SYSTEM_06_ingesti
   - _Level-1 unit:_ an org unit DHIS2 reports at hierarchy level 1.
   - _Pull root:_ a level-1 unit the run pulls from.
   - _Left out:_ a level-1 unit the run does not pull from.
-  - _Pull:_ one dataValueSets request for one selector and one month.
-  - _Split:_ the requests that replace a pull refused for its size or its time.
+  - _Pull:_ the values of one selector and one month, for the run's pull roots.
+  - _Scope:_ the org units one dataValueSets request names, and whether it includes their descendants.
+  - _Split:_ the requests that replace a pull's one request when DHIS2 refuses it for its size or its time.
 - **No step calls a production DHIS2 or a production database.** §1's fleet facts are the evidence. The pure tests need no server; the live test of step 1 runs against a public DHIS2 play server.
-- **The close commit also edits [PLAN_WAIT_CLEANUP_DHIS2_ID_REPAIR.md](PLAN_WAIT_CLEANUP_DHIS2_ID_REPAIR.md):** in its state paragraph, `malawi`'s sentence says the import worker's root selection is fixed in the code and that its `backfill` reruns once `malawi` runs a release carrying it.
 
 ## 1. The problem
 
 **What the worker sends.** `server/worker_routines/import_hmis_data_dhis2/worker.ts:521` reads every level-1 unit (`getOrgUnitIdsAtLevel(1)`), and `worker.ts:649-655` passes them all to each pull. `getDataValueSetsFromDHIS2` (`server/dhis2/goal5_data_value_sets/get_data_value_sets_from_dhis2.ts:87-90`) appends each as `orgUnit=` with `children=true`.
 
-**What DHIS2 does with it.** The dataValueSets export checks each named org unit against the account and refuses the whole request on the first one outside its hierarchy. In dhis2-core 2.40.3 that is `DefaultDataValueSetService.decideAccess`: `isInUserDataViewHierarchy(unit)` per unit, error E2012, where the hierarchy is the account's data-view org units, or its capture org units when it has no data-view units. The answer is `409 User is not allowed to view org unit`.
+**What DHIS2 does with it.** The dataValueSets export checks each named org unit against the account and refuses the whole request when one is outside its hierarchy, with `409 User is not allowed to view org unit`. It never checks descendants, and `children` does not change the check. Which hierarchy depends on the release, read in dhis2-core:
+
+- 2.33.6 (`DefaultDataValueSetService.decideAccess`, `isInUserHierarchy`): the account's capture org units, with no error code.
+- 2.38.7 to 2.42 (`decideAccess`, `isInUserDataViewHierarchy`, error E2012): its data-view org units, or its capture org units when it has none.
+- 2.43.1 and 2.43.2 (`DefaultDataExportService.validateAccess`, `HibernateDataExportStore.getOrgUnitsNotInUserHierarchy`, E2012): its capture org units, and an account holding the `ALL` authority is not checked.
 
 **Two instances have a second level-1 unit** (read on 2026-12-03 with each instance's stored account, GET only):
 
@@ -42,9 +46,17 @@ Read first: [CLAUDE.md](CLAUDE.md), [SYSTEMS.md](SYSTEMS.md), [SYSTEM_06_ingesti
 
 On `malawi`, the same account, element and month answer 409 with both units named and 200 with 786 values under `lZsCb6y0KDX` alone. On `haiti`, a pull under `GmA5Jycmr6y` alone answers 409.
 
-**The split has the same defect and two more.** On the size cap or the timeout, `worker.ts:612-628` replaces the pull with one request per level-2 unit of the whole server (`worker.ts:530`). `malawi`'s 27 level-2 units include the 21 under `vrfUHK4h2lL`, so a split there is refused too. The split never asks for a level-1 unit itself, so values reported at one are dropped by a split and kept by the pull. And when no level-2 unit exists the split is skipped.
+**The split has the same defect and four more.** On the size cap or the timeout, `worker.ts:612-628` replaces the pull with one request per level-2 unit of the whole server (`worker.ts:530`).
 
-**A fix was written and reverted on 2026-10-30** (`fea4e5c96`). It took the pull roots from the account's own org units (`/api/me`). Reviewed against the code, it would have deleted the rows of every in-scope facility outside the account's units, because a pair's delete covers every in-scope facility and the pull would have covered fewer; it would have counted values twice where the account's units nest; and it dropped a childless root's values in a split.
+- `malawi`'s 27 level-2 units include the 21 under `vrfUHK4h2lL`, so a split there is refused too.
+- The split never asks for a level-1 unit itself, so values reported at one are dropped by a split and kept by the pull.
+- When no level-2 unit exists the split is skipped.
+- A level-2 read that fails is kept for the run (`worker.ts:527-533` holds the rejected promise), so every later split fails at once with that stale error.
+- `all.push(...part)` (`worker.ts:626`) throws `RangeError: Maximum call stack size exceeded` when a part holds about 150,000 values (120,000 pass), well under the 100 MB cap.
+
+**A fix was written and reverted on 2026-10-30** (`fea4e5c96`). It took the pull roots from the account's own org units (`/api/me`). Reviewed against the code, it would have deleted the rows of every in-scope facility outside the account's units, because a pair's delete covers every in-scope facility and the pull would have covered fewer; its split would have counted values twice where the account's units nest; and that split dropped a childless root's values.
+
+**Nothing tests or compiles the worker.** `worker.ts` touches worker globals at module scope, so no test imports it; `dispatch.ts:1-3` exists to hold what tests pin. The typecheck task (`deno.json:67`) names `main.ts`, the root scripts and the tests, and no file imports a worker entry file: `server/worker_routines/instantiate_worker_generic.ts:12` builds the worker URL at run time. So logic left in `worker.ts` is held by no test and compiled by no gate.
 
 **The fleet, 2026-12-03.** 23 instances store a DHIS2 connection, to 22 servers: `guinee-v2-test` shares `guinee`'s and was not read separately.
 
@@ -52,42 +64,56 @@ On `malawi`, the same account, element and month answer 409 with both units name
 - Every account's capture and data-view org units are a single level-1 unit: the server's only one, or on `malawi` and `haiti` the one that holds the facilities (`demo`'s account has capture units only).
 - Some in-scope facilities are unknown to their DHIS2: `guinee` 409 of 1,185, `nigeria` 35 of 49,473, `mali` 15, `somalia` 2, `madagascar` 1, `mozambique` 1, `rca` 1, and all 957 of `demo`, whose connection is a public play server.
 - No in-scope facility is a level-1 unit. Some are level-2 units: `mozambique` 11, `somalia` 8.
-- `fields=id&filter=path:like:<id>&paging=false` lists the units at or under `<id>`. On all 22 servers (2.33.6, 2.38.7, 2.39.1.2, 2.40.x, 2.41.x, 2.43.x, 2.44-SNAPSHOT) the lists under the level-1 units sum to the server's unit count, and the same request with `filter=level:eq:2` added sums to its level-2 count. The largest list is `nigeria`'s: 61,145 units, 1.25 MB. `ethiopia`'s first attempt dropped the connection and its second answered in 11 s (42,316 units).
+- `fields=id&filter=path:like:<id>&paging=false` lists the units at or under `<id>`, the unit itself among them. All 22 servers answer it, and so answer the same request with `filter=level:eq:2` added. The largest list is `nigeria`'s: 61,145 units, 1.25 MB. `ethiopia`'s first attempt dropped the connection and its second answered in 11 s (42,316 units).
 
-**A root list nothing reads.** `getRootOrgUnits` (`server/dhis2/goal1_org_units_v2/get_metadata.ts:84`) fetches every level-1 unit with its children for `OrgUnitMetadata.rootOrgUnits`, which the structure route returns as `StructureDhis2OrgUnitMetadata.rootOrgUnits` (`lib/types/structure.ts:214`). No code reads the field.
+**What shows the listing is exact.** On a server with one level-1 unit the list under it equals the whole server whether or not the filter works, so the 20 one-root servers prove nothing. The evidence is:
+
+- On `malawi` (2.40.3) and `haiti` (2.33.6) the lists under the two level-1 units are disjoint and together are every unit of the server, the list under the unit the account may not view included.
+- On the public play servers 2.41.11, 2.42.7.1, 2.43.2.1 and 2.44-SNAPSHOT, the list under each of the 13 level-2 units is exactly the ids whose path holds it, and a split's scopes return the pull's values with none twice.
+- In dhis2-core at every fleet release from 2.33.6 to 2.44-SNAPSHOT: `like` is a case-sensitive substring match run in the database on the stored `path`; a filter on an unknown property or operator is refused with 400, never ignored; two filters are ANDed; `paging=false` is not capped; the list is not narrowed by the account's org units or by sharing; and a `children=true` export selects by the same stored `path` prefix, so what a pull returns under a unit is always within that unit's list.
+
+**A second reader of the level-1 units.** `getRootOrgUnits` (`server/dhis2/goal1_org_units_v2/get_metadata.ts:84`) reads every level-1 unit with its children on every `getOrgUnitMetadata` call, a third DHIS2 request each time the structure wizard or the map wizard lists levels (`server/routes/instance/structure.ts:558`, `server/routes/instance/geojson_maps.ts:365`). Its result travels to the client as `StructureDhis2OrgUnitMetadata.rootOrgUnits` (`lib/types/structure.ts:214`). Both wizards choose levels and neither has a root to choose, and goal 1 already reads the units of a level with `getOrgUnitNamesAtLevel`.
 
 ## 2. The model
 
-**Choosing the pull roots**, once per run, after classification:
+**Choosing the pull roots**, once per run that has at least one pull to make, after classification:
 
 1. The run reads the level-1 units, each with its id and name.
 2. With one level-1 unit, that unit is the pull root, and nothing more is read.
-3. With several, the run lists the ids at or under each one. A level-1 unit is a pull root when its list holds at least one in-scope facility, and is left out otherwise.
-4. A run with pairs to pull and no pull root fails before any pair is fetched or integrated.
+3. With several, the run lists the ids at or under each one. A list that does not hold the unit itself is not that list, and fails the run. A level-1 unit is a pull root when its list holds at least one in-scope facility, and is left out otherwise.
+4. With no pull root the run fails before any pair is fetched or integrated, and its error names the level-1 units.
 
-**A pull** names every pull root, with descendants.
+**A pull** makes one request whose scope is every pull root, with descendants.
 
-**A split** of a pull is, for each pull root in order: one request for the root alone, without descendants, then one request for each level-2 unit under it, with descendants. Those requests cover exactly the units the pull covered, each once. The level-2 units under the pull roots are read once per run, at the first split.
+**A split** replaces that request, for each pull root in order:
 
-**What the run records.** `run_stats` carries the pull roots and the units left out, each as an id and a name. The classification log line names them. The run detail states them when a unit was left out.
+- a pull root with level-2 units under it: the root alone, without descendants, then each of those level-2 units, with descendants;
+- a pull root with none: the root, with descendants.
 
-**What does not change.** A pull root the account may not view still fails every pair with DHIS2's 409, a permanent error. An in-scope facility DHIS2 does not know is under no level-1 unit: no pull returns values for it, and each pair's delete still covers it. Selectors, periods, the reduce, the integrate step and the retry rules are as they are.
+Those scopes cover exactly the units the pull's scope covered, each once. When no pull root has a level-2 unit there is no split and the pull's error stands. No request of a split is split again, and an error in one fails the pull. The level-2 units under the pull roots are read at the run's first split and kept for the run; a read that fails is not kept, so the next split reads again.
 
-**The readers.** Goal 5 has one org-unit id reader, `getOrgUnitIds(where: { level?: number; under?: string }, options)`, in place of `getOrgUnitIdsAtLevel`. `getDataValueSetsFromDHIS2` takes whether to include descendants. Goal 1 no longer fetches or returns `rootOrgUnits`.
+**What the run records.** `run_stats` holds the classification from the moment classification ends, so a run that fails while choosing keeps it. It carries the pull roots and the units left out, each as an id and a name, once they are chosen. A log line names them. The run detail states them when a unit was left out.
+
+**Where the logic lives.** `dispatch.ts` holds the choice, the split and the pull's control flow, and takes each DHIS2 read as a function. `worker.ts` supplies the reads. Each of the two query strings is built by one pure function.
+
+**What does not change.** A pull root outside the account's org units, as its DHIS2 release checks them (§1), still fails every pair with DHIS2's 409, a permanent error. An in-scope facility DHIS2 does not know is under no level-1 unit: no pull returns values for it, and each pair's delete still covers it. Selectors, periods, the reduce, the integrate step, the retry rules and the request accounting are as they are.
+
+**The readers.** Goal 1 has the org-unit id reader `getOrgUnitIds(where: { level?: number; under?: string }, options)` beside `getOrgUnitNamesAtLevel`. Goal 5 reads no org units, and `getDataValueSetsFromDHIS2` takes whether to include descendants. Goal 1 no longer fetches or returns `rootOrgUnits`.
 
 ## 3. Rulings
 
 1. **Pull roots come from the facilities, never from the account.** The run asks for what its facilities need and DHIS2 enforces access. The 2026-10-30 fix asked for what the account could see, which made the pull narrower than the delete.
-2. **A level-1 unit is left out only when DHIS2's own list shows no in-scope facility at or under it.** With one level-1 unit there is nothing to leave out, so nothing is listed: 20 of the 22 servers get no new request, and no run against them depends on a listing of the whole hierarchy.
-3. **A pull root the account may not view is not worked around.** It is an access fault on the DHIS2 side, and the pair's permanent 409 names the unit.
+2. **A level-1 unit is left out only when DHIS2's own list shows no in-scope facility at or under it**, and a list counts only when it holds the unit itself. With one level-1 unit there is nothing to leave out, so nothing is listed: 20 of the 22 servers get no new request, and no run against them depends on a listing of the whole hierarchy.
+3. **A pull root outside the account's org units is not worked around.** It is an access fault on the DHIS2 side, and the pair's permanent 409 names the unit.
 4. **An in-scope facility DHIS2 does not know does not fail the run.** Eight of the 22 servers lack some. A run that failed on them would stop imports that work today.
-5. **No pull root, with pairs to pull, fails the run.** There is nothing to name in a request, and naming a unit shown to hold no in-scope facility would return nothing while the delete still ran.
-6. **A split covers exactly what its pull covered:** each pull root alone, then each level-2 unit under it. No fleet instance has a facility at level 1 today; the split is exact anyway.
-7. **The listing is `fields=id`, `filter=path:like:<id>`, and `filter=level:eq:2` for the level-2 units, unpaged.** §1 records where it was checked.
-8. **`run_stats` gains one optional field.** Runs recorded before it lack it, as they lack `dhis2Version`. No migration, and no cache holds the run detail.
-9. **The run detail says what was left out, and says nothing when nothing was.**
-10. **Nothing ships in this plan.** Releases are Tim's. `malawi`'s backfill rerun stays with [PLAN_WAIT_CLEANUP_DHIS2_ID_REPAIR.md](PLAN_WAIT_CLEANUP_DHIS2_ID_REPAIR.md).
-11. **`rootOrgUnits` is deleted in a step of its own.**
+5. **No pull root, with a pull to make, fails the run.** There is nothing to name in a request, and naming a unit shown to hold no in-scope facility would return nothing while the delete still ran. A run with no pull to make chooses nothing and reads no org unit.
+6. **A split covers exactly what its pull covered.** No fleet instance has a facility at level 1 today; the split is exact anyway. A pull root with no level-2 unit listed is asked whole, so an empty level-2 list can cost a second refusal and never a value.
+7. **The listing is `fields=id`, `filter=path:like:<id>`, and `filter=level:eq:2` for the level-2 units, unpaged.** SYSTEM_07 records what shows it exact when step 1 lands.
+8. **`run_stats` gains one optional field, `level1Units`.** It is absent when the run had no pull to make or ended before it chose, which covers every run recorded before the field. No migration: the stored text is read by a cast, and no cache holds the run detail.
+9. **The run detail says what was left out when values were pulled, and nothing otherwise.** A run with no pull root says so in its error.
+10. **The choice, the split and the pull's control flow live in `dispatch.ts` under pure tests**, and step 1's gates compile `worker.ts`.
+11. **Nothing ships in this plan.** Releases are Tim's. `malawi`'s backfill rerun stays with [PLAN_WAIT_CLEANUP_DHIS2_ID_REPAIR.md](PLAN_WAIT_CLEANUP_DHIS2_ID_REPAIR.md), which step 1 brings up to date.
+12. **`rootOrgUnits` is deleted in a step of its own.**
 
 ## 4. Steps
 
@@ -95,51 +121,106 @@ On `malawi`, the same account, element and month answer 409 with both units name
 
 **Surface**
 
+- `lib/types/dhis2.ts`
+- `lib/types/dataset_hmis_import.ts`
+- `server/dhis2/mod.ts`
+- `server/dhis2/goal1_org_units_v2/types.ts`
+- `server/dhis2/goal1_org_units_v2/fetch_org_units.ts`
+- `server/dhis2/goal1_org_units_v2/mod.ts`
 - `server/dhis2/goal5_data_value_sets/get_data_value_sets_from_dhis2.ts`
 - `server/dhis2/goal5_data_value_sets/mod.ts`
 - `server/worker_routines/import_hmis_data_dhis2/dispatch.ts`
 - `server/worker_routines/import_hmis_data_dhis2/worker.ts`
-- `lib/types/dataset_hmis_import.ts`
 - `server/tests/dhis2_pull_route_test.ts`
 - `server/tests/dhis2_org_unit_ids_test.ts` (new)
 - `SYSTEM_06_ingestion.md`
 - `SYSTEM_07_dhis2.md`
+- `PLAN_WAIT_CLEANUP_DHIS2_ID_REPAIR.md`
 
 **Deliverable**
 
-- **Goal 5.** `getOrgUnitIds(where: { level?: number; under?: string }, options)` replaces `getOrgUnitIdsAtLevel`: `fields=id`, one `filter=level:eq:<level>` when `level` is given, one `filter=path:like:<under>` when `under` is given, `paging=false`, and it returns the ids present. `getDataValueSetsFromDHIS2` takes `children: boolean` beside `orgUnits` and sends it as `children=`.
-- **The choice** (`dispatch.ts`). `choosePullRoots(level1Units, facilitySet, listUnitIdsUnder)` returns `{ pullRoots, leftOut }`, each a list of `{ id, name }` in the order DHIS2 gave. With no or one level-1 unit it returns them as the pull roots and never calls `listUnitIdsUnder`. With several it calls `listUnitIdsUnder` once per unit, and a unit is a pull root when one of its ids is in `facilitySet`.
-- **The split** (`dispatch.ts`). A pure function returns the split's requests from the pull root ids and the level-2 ids under each: per pull root in order, the root with `children: false`, then each level-2 unit under it with `children: true`.
+- **The types.**
+  - `Dhis2OrgUnitName` (`{ id: string; name: string }`) moves, with its comment, from goal 1's `types.ts` to `lib/types/dhis2.ts`. Goal 1's files import it from `lib`, and goal 1's `mod.ts` no longer exports it.
+  - `Dhis2Level1Units = { pullRoots: Dhis2OrgUnitName[]; leftOut: Dhis2OrgUnitName[] }`, in `lib/types/dataset_hmis_import.ts`, is what the choice returns and what the run stores.
+  - `DatasetHmisImportRunStats` gains `level1Units?: Dhis2Level1Units`, commented: "The level-1 org units the run chose between. Absent when the run had no pull to make or ended before it chose."
+- **Goal 1** (`fetch_org_units.ts`, exported from goal 1's `mod.ts`).
+  - `orgUnitIdsSearchParams(where: { level?: number; under?: string }): URLSearchParams` is pure: `fields=id`, one appended `filter=level:eq:<level>` when `level` is given, one appended `filter=path:like:<under>` when `under` is given, `paging=false`.
+  - `getOrgUnitIds(where, options): Promise<string[]>` makes that request and returns the ids present.
+  - The comment on `getOrgUnitNamesAtLevel` no longer says it is for parent-name resolution.
+- **Goal 5.**
+  - `getOrgUnitIdsAtLevel` is gone.
+  - `dataValueSetsSearchParams(params: { selector: Dhis2ValueSelector; orgUnits: string[]; children: boolean; period: string }): URLSearchParams` is pure and is the only place that query string is built: the selector, one `orgUnit` per id, `children` as `true` or `false`, `period`. `getDataValueSetsFromDHIS2` takes the same params and sends it.
+  - The header comment of goal 5's `mod.ts` no longer names org-unit helpers, and line 5 of `server/dhis2/mod.ts` no longer says goal 1 is for the structure import only.
+- **The choice** (`dispatch.ts`). `choosePullRoots(level1Units: Dhis2OrgUnitName[], facilitySet: ReadonlySet<string>, listUnitIdsUnder: (unitId: string) => Promise<string[]>): Promise<Dhis2Level1Units>`.
+  - With no or one level-1 unit it returns them as `pullRoots`, with `leftOut` empty, and never calls `listUnitIdsUnder`.
+  - With several it awaits `listUnitIdsUnder` once per unit, in the order given. A list that lacks the unit's own id throws the third message below. Otherwise the unit is a pull root when one of the list's ids is in `facilitySet`, and is left out when none is. Both lists keep the order given.
+- **The split** (`dispatch.ts`). `PullScope = { orgUnits: string[]; children: boolean }`. `splitScopes(roots: { id: string; level2Ids: string[] }[]): PullScope[]` is pure: per root in order, with level-2 ids `{ orgUnits: [id], children: false }` then one `{ orgUnits: [level2Id], children: true }` per level-2 id, and with none `{ orgUnits: [id], children: true }`.
+- **The pull** (`dispatch.ts`). `createPuller(level1Units: Dhis2Level1Units, level2IdsUnder: (rootId: string) => Promise<string[]>)` returns `(fetchScope: (scope: PullScope) => Promise<DHIS2DataValue[]>) => Promise<DHIS2DataValue[]>`, one puller per run, called once per pull.
+  - It calls `fetchScope({ orgUnits: <the pull root ids>, children: true })` and returns its values.
+  - When that rejects with a message `isSplittableDvsError` accepts, it takes the level-2 ids under each pull root, calling `level2IdsUnder` once per pull root. Once every read has resolved the puller keeps them for its later pulls; a read that rejects is not kept and rejects this pull.
+  - When no pull root has a level-2 id it rethrows the pull's own error. Otherwise it calls `fetchScope` for each scope of `splitScopes`, in order, one at a time, and returns their values in that order, joined without passing a part as call arguments.
+  - Any other rejection of the first request, and any rejection of a split's request, is rethrown. Nothing is split again.
 - **The worker.**
-  - It reads the level-1 units with goal 1's `getOrgUnitNamesAtLevel(1, …)` and chooses the pull roots with `choosePullRoots`, listing with `getOrgUnitIds({ under })`.
-  - With pairs to pull and no pull root it throws before the fetch phase. The message says DHIS2 has no level-1 unit, or gives the count of level-1 units and of in-scope facilities and says none of the units holds any of them.
-  - Each pull names the pull roots with `children: true`.
-  - On the size cap or the timeout it runs the split's requests in order, each once and never split again, and concatenates their values. The level-2 units come from `getOrgUnitIds({ level: 2, under })` per pull root, read once per run. The `level2.length > 0` condition is gone: a split always has the root-alone request.
-  - The classification log line names the pull roots and the units left out.
-  - `run_stats` carries them.
-- **The type.** `DatasetHmisImportRunStats` gains `orgUnits?: { pulledFrom: { id: string; name: string }[]; leftOut: { id: string; name: string }[] }`, commented as absent on runs recorded before the field existed.
-- **Pure tests**, in `dhis2_pull_route_test.ts`:
-  - one level-1 unit is the pull root, the lister is never called, and that holds when the unit has no in-scope facility;
-  - two level-1 units where one holds every in-scope facility: that one is the pull root and the other is left out;
-  - two that each hold some: both are pull roots;
-  - several that hold none: no pull root, all left out;
-  - a level-1 unit that is itself an in-scope facility is a pull root;
-  - an in-scope facility under no listed unit changes nothing;
-  - the split of one root with two level-2 units is three requests, the root without descendants first;
-  - the split of a root with no level-2 unit is the root alone;
-  - the split of two roots keeps the roots' order and names no unit twice.
-- **Live test**, in `dhis2_org_unit_ids_test.ts`, run when `DHIS2_TEST_URL`, `DHIS2_TEST_USERNAME` and `DHIS2_TEST_PASSWORD` are set and ignored otherwise, as `dhis2_dataset_links_test.ts` does: the ids under every level-1 unit, taken together, are exactly the server's org unit ids, none twice; the level-2 ids under every level-1 unit are exactly the server's level-2 ids; and every id under a level-1 unit has that unit first in its `path`.
-- **Docs.** SYSTEM_06's dispatcher bullet states the model: how the pull roots are chosen, the failed-run case, the split, the 409 on a pull root the account may not view, and `run_stats.orgUnits`. SYSTEM_07's goal table, "Data value sets" paragraph and consumer line name `getOrgUnitIds` and the `children` parameter, and its manifest claims the new test file.
+  - `statsInputs` is assigned as soon as `noMonthlyDataSetIds` is computed. The classification log line and the refused ids' ledger writes stay where they are.
+  - The pull tasks are built next. With at least one, and only then: the level-1 units are read with goal 1's `getOrgUnitNamesAtLevel(1, metadataFetchOptions)`; `choosePullRoots` runs, listing with `getOrgUnitIds({ under }, metadataFetchOptions)`; its result is set on `statsInputs`, which `run_stats.level1Units` is written from; a log line names the pull roots and the units left out; and with no pull root the run throws the first or second message below.
+  - One puller is made for the run with `createPuller`, reading level-2 ids with `getOrgUnitIds({ level: 2, under }, metadataFetchOptions)`.
+  - Each task's values come from the puller, given a `fetchScope` that makes one `getDataValueSetsFromDHIS2` call for the task's selector and period and the scope it is handed, with today's timeout, size cap, retry options and request accounting. `fetchDvsValues`, `allowOrgSplit`, `rootOrgUnitIds` and `getLevel2OrgUnitIds` are gone.
+- **The messages.** Each unit is written `labelWithId(name || id, id)`, and units are joined by ", ".
+  - No level-1 unit: "DHIS2 has no top-level org unit, so there is nothing to pull values from."
+  - No pull root among several: "None of the top-level org units in DHIS2 holds any of this platform's facilities ({count} in total), so there is nothing to pull values from. The top-level org units in DHIS2 are: {units}. Check that the stored DHIS2 connection is for the server these facilities came from."
+  - A list without its own unit: "DHIS2's list of {unit} and the org units under it does not include {unit} itself, so the list cannot be trusted. The import stopped before pulling any values."
+- **Pure tests**, in `dhis2_pull_route_test.ts`.
+  - The choice:
+    - no level-1 unit gives no pull root, and the lister is never called;
+    - one level-1 unit is the pull root, the lister is never called, and that holds when no in-scope facility is under it;
+    - two level-1 units where one holds every in-scope facility: that one is the pull root and the other is left out, and the lister was called once for each;
+    - two that each hold some: both are pull roots;
+    - three that hold none: no pull root, all left out, in the order given;
+    - a level-1 unit that is itself an in-scope facility, whose list holds only its own id, is a pull root;
+    - an in-scope facility in no list changes nothing;
+    - a list that lacks its own unit throws, whatever the other lists hold.
+  - The split:
+    - one root with two level-2 units gives three scopes, the root without descendants first;
+    - a root with no level-2 unit gives the root with descendants;
+    - two roots, one with level-2 units and one without, keep the roots' order and name no unit twice.
+  - The pull:
+    - a first request that resolves is the only request, its scope is every pull root with descendants and no left-out unit, and no level-2 id is read;
+    - a size or timeout rejection reads the level-2 ids once per pull root and for no other unit, makes the split's requests in order, and returns their values in that order;
+    - a second refused pull of the same puller reads no level-2 id again;
+    - a level-2 read that rejects rejects the pull, and the next refused pull reads again;
+    - a rejection of a split's request is rethrown, whatever its message, and no further request is made;
+    - any other rejection of the first request is rethrown and no level-2 id is read;
+    - when no pull root has a level-2 id the pull's own error is rethrown and no further request is made;
+    - a split part of 200,000 values is returned whole.
+  - The query strings:
+    - `dataValueSetsSearchParams` sends one `orgUnit` per id and `children=false` when told so;
+    - `orgUnitIdsSearchParams` sends `fields=id`, `paging=false` and one `filter` per given field, for none, `level`, `under` and both.
+- **Live test**, in `dhis2_org_unit_ids_test.ts`, run when `DHIS2_TEST_URL`, `DHIS2_TEST_USERNAME` and `DHIS2_TEST_PASSWORD` are set and ignored otherwise, as `dhis2_dataset_links_test.ts` does. It reads every unit's `id` and `path` in one unpaged request and asserts the server has at least two level-2 units. Then, for each level-1 and each level-2 unit U, at level n: `getOrgUnitIds({ under: U })` is exactly the ids whose `path` has U as a segment, none twice; and `getOrgUnitIds({ level: n + 1, under: U })` is exactly those of them whose `path` has n + 1 segments.
+- **Docs.**
+  - SYSTEM_06's dispatcher bullet states the model: how the pull roots are chosen, the failed-run cases, the split, the 409 on a pull root outside the account's org units with which org units each release checks, and that `dispatch.ts` holds the choice, the split and the pull. Its sentence listing what `run_stats` holds names `level1Units`.
+  - SYSTEM_07: the goal table gives `getOrgUnitIds` to goal 1 and takes `getOrgUnitIdsAtLevel` from goal 5; "Data value sets" names the `children` parameter and `dataValueSetsSearchParams`; the S6 consumer line names goal 1's `getOrgUnitNamesAtLevel` and `getOrgUnitIds`; a sentence records the `path:like` listing, that it holds the unit itself, and §1's three points of evidence that it is exact, dated 2026-12-03; and the manifest claims the new test file.
+- **The waiting repair plan** ([PLAN_WAIT_CLEANUP_DHIS2_ID_REPAIR.md](PLAN_WAIT_CLEANUP_DHIS2_ID_REPAIR.md)).
+  - Its state paragraph's `malawi` sentence reads: "`malawi` is applied; its backfill failed because the import worker named a level-1 org unit the stored account may not view, and Tim chose not to roll back, so its four EPI Sums hold no rows until `backfill` reruns from `rollout_logs/dhis2_ids_malawi_cleanup.json`. The worker now pulls from the level-1 units that hold the instance's facilities; the rerun waits for an image that has that (step 1's table). `backfill` exits 0 on any completed run, so the rerun is done when the run's succeeded pairs equal its total pairs."
+  - Its step 1 `malawi` row waits on "an image whose import worker chooses its pull roots", and its gate holds when `ssh wb-server 'docker exec malawi grep -c choosePullRoots server/worker_routines/import_hmis_data_dhis2/dispatch.ts'` prints 1 or more.
+  - A dated note row in its §8: "The 2026-10-30 note's list was met differently: pull roots are the level-1 units that hold the instance's facilities, never the account's units, so no in-scope facility DHIS2 knows lies outside them and there is no guard and no reduction by path; a split asks each pull root alone, then each level-2 unit under it; `run_stats` records the units pulled from and left out. `backfill`'s exit code is unchanged."
 
-**Not in this step:** the run detail (step 2); `rootOrgUnits` (step 3); anything read from `/api/me` (ruling 1); a check or a count of the facilities DHIS2 does not know (ruling 4); the repair's `backfill` exit code (§5).
+**Not in this step:** the run detail (step 2); `rootOrgUnits` (step 3); anything read from `/api/me` (ruling 1); a check or a count of the facilities DHIS2 does not know (ruling 4); the repair's `backfill` exit code and the typecheck task's reach (§5).
 
-**Gates:** `deno task test:files server/tests/dhis2_pull_route_test.ts server/tests/dhis2_org_unit_ids_test.ts`, and the live test once against a public play server:
+**Gates**
 
-```
-DHIS2_TEST_URL=https://play.im.dhis2.org/stable-2-40-12 \
-DHIS2_TEST_USERNAME=admin DHIS2_TEST_PASSWORD=district \
-deno task test:files server/tests/dhis2_org_unit_ids_test.ts
-```
+- `deno check -c deno.json server/worker_routines/import_hmis_data_dhis2/worker.ts`, because the typecheck task does not reach a worker entry file.
+- `deno task test:files server/tests/dhis2_pull_route_test.ts server/tests/dhis2_org_unit_ids_test.ts`.
+- The live test once against each of two public play servers, one before and one after DHIS2 rewrote its org unit list in 2.42. The servers that exist are listed at `https://api.im.dhis2.org/instances/public`; on 2026-12-03 they include `stable-2-41-11` and `stable-2-43-2-1`:
+
+  ```bash
+  DHIS2_TEST_URL=https://play.im.dhis2.org/stable-2-41-11 \
+  DHIS2_TEST_USERNAME=admin DHIS2_TEST_PASSWORD=district \
+  deno task test:files server/tests/dhis2_org_unit_ids_test.ts
+
+  DHIS2_TEST_URL=https://play.im.dhis2.org/stable-2-43-2-1 \
+  DHIS2_TEST_USERNAME=admin DHIS2_TEST_PASSWORD=district \
+  deno task test:files server/tests/dhis2_org_unit_ids_test.ts
+  ```
 
 **Ends with:** one commit.
 
@@ -152,8 +233,11 @@ deno task test:files server/tests/dhis2_org_unit_ids_test.ts
 
 **Deliverable**
 
-- Under the line that states the DHIS2 version and the selector, when `runStats.orgUnits.leftOut` is not empty, one line in en, fr and pt that names the units the values were pulled from and the units left out, each as `name (id)`, and says the left-out units hold none of this instance's facilities. English: "DHIS2 has more than one top-level org unit. Values were pulled from: <pulled from>. Left out, because none of this instance's facilities is under it: <left out>."
-- No line when `orgUnits` is absent or `leftOut` is empty.
+- Under the line that states the DHIS2 version and the selector, when `runStats.level1Units` has at least one pull root and at least one unit left out, one line. Each unit is `labelWithId(name || id, id)`, and units are joined by ", ".
+  - en: "DHIS2 has more than one top-level org unit. Values were pulled from: {pull roots}. Top-level org units that hold none of this platform's facilities were left out: {left out}."
+  - fr: "DHIS2 a plus d'une unité d'organisation de premier niveau. Les valeurs ont été récupérées depuis : {pull roots}. Les unités d'organisation de premier niveau qui ne contiennent aucun établissement de cette plateforme ont été laissées de côté : {left out}."
+  - pt: "O DHIS2 tem mais de uma unidade organizacional de topo. Os valores foram obtidos de: {pull roots}. As unidades organizacionais de topo que não contêm nenhum estabelecimento desta plataforma foram deixadas de fora: {left out}."
+- No line when `level1Units` is absent, when nothing was left out, or when there is no pull root.
 - SYSTEM_06's sentence on the run detail's version line names the new line.
 
 **Not in this step:** the run list, the import wizard, the scheduled-imports views.
@@ -162,7 +246,7 @@ deno task test:files server/tests/dhis2_org_unit_ids_test.ts
 
 **Ends with:** one commit.
 
-### Step 3: delete the root list nothing reads
+### Step 3: delete the second reader of the level-1 units
 
 **Surface**
 
@@ -177,15 +261,16 @@ deno task test:files server/tests/dhis2_org_unit_ids_test.ts
 - `getRootOrgUnits`, `Dhis2RootOrgUnit`, the response type only it uses, and the `rootOrgUnits` field of `OrgUnitMetadata` and of `StructureDhis2OrgUnitMetadata` are gone. `getOrgUnitMetadata` makes two requests.
 - SYSTEM_07's goal table says `getOrgUnitMetadata` returns levels and counts.
 
-**Not in this step:** the `_v2` suffix of the goal 1 folder; `getOrgUnitCountsByLevel`'s unpaged read. Both are SYSTEM_07 open items.
+**Not in this step:** the `_v2` suffix of the goal 1 folder, a SYSTEM_07 open item; `getOrgUnitCountsByLevel`'s unpaged read, a SYSTEM_07 trap.
 
 **Gates:** `git grep -n -e rootOrgUnits -e getRootOrgUnits -e Dhis2RootOrgUnit -- server lib client SYSTEM_07_dhis2.md` finds nothing.
 
-**Ends with:** one commit. Then the plan's review, the fix, the re-review, `deno task test`, and the close.
+**Ends with:** one commit.
 
 ## 5. Out of scope
 
-- **The repair's `backfill` exit code.** `fix_dhis2_ids.ts` exits 0 on a completed run whose pairs all failed. [PLAN_WAIT_CLEANUP_DHIS2_ID_REPAIR.md](PLAN_WAIT_CLEANUP_DHIS2_ID_REPAIR.md) records it (its 2026-10-30 note) and retires the script.
+- **The repair's `backfill` exit code.** `fix_dhis2_ids.ts` exits 0 on a completed run whose pairs all failed. [PLAN_WAIT_CLEANUP_DHIS2_ID_REPAIR.md](PLAN_WAIT_CLEANUP_DHIS2_ID_REPAIR.md) records it and retires the script; step 1 writes the rerun's pass rule into that plan.
+- **The typecheck task's reach.** It compiles none of the six `server/worker_routines/*/worker.ts` files. Step 1 compiles the one it edits.
 - **Facilities DHIS2 does not know.** Their rows for a pair are deleted by each run of that pair and nothing replaces them. That is today's behaviour against eight servers and this plan leaves it.
 - **Accounts assigned below level 1.** An account that may view every facility through several lower units, and not the level-1 unit, is refused. No fleet account is set up that way.
 - **Any change on a DHIS2 server.** Neither `malawi`'s "Malawi" unit nor `haiti`'s "Water body" needs one.
