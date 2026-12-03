@@ -218,19 +218,18 @@ export function getNamesColumnNotPlacedIssues(
   if (unpivot === undefined || unpivot.from.length < 2) {
     return [];
   }
-  const placing = [
-    ...Object.values(dimensionProps),
+  const uncertaintyField: [string, string][] =
     uncertainty !== undefined && isRowBasedUncertainty(uncertainty)
-      ? uncertainty.uncertaintyProp
-      : undefined,
-  ];
-  return placing.includes(unpivot.namesTo) ? [] : [{
+      ? [["uncertainty.uncertaintyProp", uncertainty.uncertaintyProp]]
+      : [];
+  const placing = [...Object.entries(dimensionProps), ...uncertaintyField];
+  return placing.some(([, column]) => column === unpivot.namesTo) ? [] : [{
     code: "names-column-not-placed",
     path: ["unpivot", "namesTo"],
     message: `unpivot.namesTo names column ${
       quote(unpivot.namesTo)
     }, which no field splits by, and unpivot.from names ${unpivot.from.length} columns, so one of ${
-      listWithOr(Object.keys(dimensionProps))
+      listWithOr(placing.map(([field]) => field))
     } must name it to split them.`,
   }];
 }
@@ -759,7 +758,7 @@ function getNamedColumns(
 const N_CELLS_NAMED = 3;
 
 // A cell is named by its given row, and a cell the unpivot made also by the
-// given column it came from.
+// given column it came from, but a names cell by its row alone.
 type Cell = { index: number; value: unknown; givenColumn: string | undefined };
 
 // A carried column's cell is one cell of its given row, however many made
@@ -785,7 +784,8 @@ function getCells(read: ReadRows, column: string): Cell[] {
 
 // A made row's names cell is its from column's name, so it tells which given
 // column each of its made cells came from; undefined for a column the unpivot
-// carries.
+// carries. A names cell itself is a column's name, which no given cell holds,
+// so it is named by its row alone.
 function getGivenColumnReader(
   unpivot: UnpivotConfig | undefined,
   column: string,
@@ -793,8 +793,11 @@ function getGivenColumnReader(
   if (unpivot === undefined) {
     return undefined;
   }
+  if (column === unpivot.namesTo) {
+    return () => undefined;
+  }
   const fromColumnOf = (row: JsonArrayRow) => String(row[unpivot.namesTo]);
-  if (column === unpivot.namesTo || column === unpivot.valuesTo) {
+  if (column === unpivot.valuesTo) {
     return fromColumnOf;
   }
   const byFrom = unpivot.companions?.[column];
