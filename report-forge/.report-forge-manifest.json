@@ -1,7 +1,7 @@
 {
-  "timestamp": "2026-12-03T02:46:51.055Z",
-  "sourceCommit": "222811f",
-  "sourceSubject": "fixed page jumping error with cover pages in some cases",
+  "timestamp": "2026-12-03T06:44:29.897Z",
+  "sourceCommit": "072ef16",
+  "sourceSubject": "A look sets the headings' colour, alignment and scale",
   "sourceDirty": false,
   "target": "platform"
 }

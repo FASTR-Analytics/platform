@@ -16,6 +16,7 @@ import {
   buildFastrReportCss,
   buildReportEmbedToken,
   coverLogosSnippet,
+  FASTR_HEADING_OUTSIDE_COVER_RE,
   fastrChartPalette,
   type FastrCoverLogoPosition,
   fastrDocumentOutline,
@@ -51,6 +52,7 @@ import {
   type ReportEditorApi,
 } from "../editor/body_editor.tsx";
 import type { ReportImage } from "../editor/embed_resolver.ts";
+import { headingHighlightResetCss } from "../editor/heading_highlight.ts";
 import {
   FM_LIVE_SCOPE_CLASS,
   type PageBoxGeometry,
@@ -316,7 +318,9 @@ function ReportForgeScreen(p: ReportForgeProps): JSX.Element {
     const escaped = scope.replaceAll(".", "\\.");
     const retargeted = (themed.match(/[^{}]+\{[^}]*\}/g) ?? [])
       .map((rule) => {
-        let out = rule;
+        // A look's heading rule leaves covers out with a suffix on each
+        // selector; a heading line is never in a cover, so it goes.
+        let out = rule.replace(FASTR_HEADING_OUTSIDE_COVER_RE, "");
         for (let n = 1; n <= 6; n++) {
           out = out.replace(
             new RegExp(
@@ -357,6 +361,8 @@ ${scope} .cm-line.cm-fm-h4, ${scope} .cm-line.cm-fm-h5, ${scope} .cm-line.cm-fm-
 }
 ${scope} .cm-fm-h1 *, ${scope} .cm-fm-h2 *, ${scope} .cm-fm-h3 * { text-decoration: none !important; }
 ${scope} .cm-fm-h1 .fm-mark--u, ${scope} .cm-fm-h2 .fm-mark--u, ${scope} .cm-fm-h3 .fm-mark--u { text-decoration: underline !important; }`,
+      // A heading's text takes its line's weight, not CodeMirror's bold.
+      headingHighlightResetCss(scope),
     ].join("\n");
   });
 

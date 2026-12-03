@@ -25,6 +25,7 @@ export * from "./line_ranges.ts";
 export * from "./report_document_shell.ts";
 export * from "./report_fastr_css.ts";
 export * from "./report_fastr_looks.ts";
+export * from "./report_fastr_look_notes.ts";
 export * from "./report_fastr_markdown.ts";
 export * from "./report_fastr_paged.ts";
 export * from "./report_fastr_template_css.ts";

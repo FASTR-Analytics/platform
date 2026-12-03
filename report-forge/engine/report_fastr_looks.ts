@@ -4,8 +4,8 @@
 
 // =============================================================================
 // A report's own LOOK: a few choices laid over a theme (its four colours, a
-// typeface pairing, the headings' case and weight, its corners) without a
-// theme of its own. A look belongs to one document and is resolved on the
+// typeface pairing, the headings' case, weight, colour, alignment and scale,
+// its corners) without a theme of its own. A look belongs to one document and is resolved on the
 // fly into the theme's tokens, so it never enters the registry (which is read
 // once, at module load) and a document on a look still names its base theme.
 //
@@ -18,12 +18,22 @@
 // and the report wraps where the default theme wraps. A type choice with no
 // measured fit is dropped, never set unfitted (fastrLookProblems says so to a
 // host or a tool before it is stored).
+//
+// The headings' colour and alignment move nothing either. Their SCALE does,
+// and is the one choice here that is meant to: "compact" re-cuts the section
+// headings near the body size (a Word-style bulletin), so a report set on it
+// re-paginates, as a switch to or from a theme on its own body does. It needs
+// no measured fit: a fit is a ratio of widths at one size, and a width is
+// linear in the size, so the fits measured at the default cut hold at any.
 // =============================================================================
 
 import type { ReportForgeText } from "./i18n.ts";
 import { FASTR_LOOK_FITS, type FastrLookFit } from "./report_fastr_look_fits.ts";
 import {
   deriveFastrThemeColors,
+  FASTR_HEADING_TAGS,
+  type FastrHeadingStyle,
+  type FastrHeadingTag,
   type FastrReportTheme,
   type FastrThemePalette,
   type FastrThemeTokens,
@@ -175,6 +185,17 @@ export const FASTR_FONT_PAIR_IDS = Object.keys(
 export const FASTR_LOOK_HEADING_CASES = ["none", "uppercase"] as const;
 export const FASTR_LOOK_HEADING_WEIGHTS = ["regular", "bold"] as const;
 export const FASTR_LOOK_CORNERS = ["sharp", "soft", "round"] as const;
+// The headings' colour: the page's ink, or the accent (as legible on the
+// ground the heading stands on: --fm-accent-text, the colour a numbered
+// document's section numbers already take).
+export const FASTR_LOOK_HEADING_COLORS = ["ink", "accent"] as const;
+export const FASTR_LOOK_HEADING_ALIGNS = ["left", "center"] as const;
+// The headings' size: the theme's cut, or section headings a little over the
+// body text (FASTR_LOOK_COMPACT_HEADINGS).
+export const FASTR_LOOK_HEADING_SCALES = ["normal", "compact"] as const;
+export type FastrLookHeadingColor = (typeof FASTR_LOOK_HEADING_COLORS)[number];
+export type FastrLookHeadingAlign = (typeof FASTR_LOOK_HEADING_ALIGNS)[number];
+export type FastrLookHeadingScale = (typeof FASTR_LOOK_HEADING_SCALES)[number];
 export type FastrLookHeadingCase = (typeof FASTR_LOOK_HEADING_CASES)[number];
 export type FastrLookHeadingWeight =
   (typeof FASTR_LOOK_HEADING_WEIGHTS)[number];
@@ -189,6 +210,13 @@ const CORNER_CSS: Record<FastrLookCorners, string> = {
   soft: "4px",
   round: "10px",
 };
+// The compact cut, in em of the body text (the default is 2.15, 1.55, 1.2):
+// at the house body, 12pt, a section heading of about 16pt, a subsection of
+// 14pt and a sub-subsection of 13pt. Levels four to six are the body's size
+// on every cut. A level keeps its weight and its leading.
+export const FASTR_LOOK_COMPACT_HEADINGS: Readonly<
+  Partial<Record<FastrHeadingTag, string>>
+> = { h1: "1.35em", h2: "1.18em", h3: "1.06em" };
 
 // Every field optional: an absent one is the base theme's own.
 export type FastrLook = {
@@ -197,6 +225,11 @@ export type FastrLook = {
   fonts?: FastrFontPairId;
   headingCase?: FastrLookHeadingCase;
   headingWeight?: FastrLookHeadingWeight;
+  // Every heading outside a cover: its colour, its alignment (a heading's
+  // own {align=…} still wins) and its size. Absent, the theme's own.
+  headingColor?: FastrLookHeadingColor;
+  headingAlign?: FastrLookHeadingAlign;
+  headingScale?: FastrLookHeadingScale;
   corners?: FastrLookCorners;
 };
 
@@ -235,6 +268,15 @@ export function normalizeFastrLook(v: unknown): FastrLook | undefined {
   if (isOneOf(FASTR_LOOK_HEADING_WEIGHTS, o.headingWeight)) {
     out.headingWeight = o.headingWeight;
   }
+  if (isOneOf(FASTR_LOOK_HEADING_COLORS, o.headingColor)) {
+    out.headingColor = o.headingColor;
+  }
+  if (isOneOf(FASTR_LOOK_HEADING_ALIGNS, o.headingAlign)) {
+    out.headingAlign = o.headingAlign;
+  }
+  if (isOneOf(FASTR_LOOK_HEADING_SCALES, o.headingScale)) {
+    out.headingScale = o.headingScale;
+  }
   if (isOneOf(FASTR_LOOK_CORNERS, o.corners)) out.corners = o.corners;
   return Object.keys(out).length > 0 ? out : undefined;
 }
@@ -252,6 +294,9 @@ export function fastrLookKey(look: FastrLook | undefined): string {
     n.headingCase ?? null,
     n.headingWeight ?? null,
     n.corners ?? null,
+    n.headingColor ?? null,
+    n.headingAlign ?? null,
+    n.headingScale ?? null,
   ]);
 }
 
@@ -404,6 +449,24 @@ export function fastrResolveThemeTokens(
     }
   }
   if (n.corners !== undefined) spec.radius = CORNER_CSS[n.corners];
+  if (n.headingScale === "compact") {
+    const headings: Partial<
+      Record<FastrHeadingTag, Partial<FastrHeadingStyle>>
+    > = { ...spec.headings };
+    for (const tag of FASTR_HEADING_TAGS) {
+      const size = FASTR_LOOK_COMPACT_HEADINGS[tag];
+      if (size !== undefined) headings[tag] = { ...headings[tag], size };
+    }
+    spec.headings = headings;
+  }
+  if (n.headingColor !== undefined || n.headingAlign !== undefined) {
+    spec.headingColor = n.headingColor;
+    spec.headingAlign = n.headingAlign;
+    const rules = headingLookCss(n.headingColor, n.headingAlign);
+    spec.extraCss = spec.extraCss.trim().length === 0
+      ? rules
+      : `${spec.extraCss.trimEnd()}\n${rules}`;
+  }
   if (n.palette !== undefined) {
     const palette = { ...base.palette, ...n.palette };
     // Which way the tints run follows the page the look actually sets.
@@ -417,6 +480,39 @@ export function fastrResolveThemeTokens(
   }
   resolved.set(memo, spec);
   return spec;
+}
+
+// Where a look's heading rules do not reach: a cover's title is its layout's
+// (its colour the cover ground's ink, its alignment the composition's). The
+// suffix adds no specificity (:where), so the rule ranks as a theme's own
+// `h1 { … }` does: after it in the sheet, and under a class (a heading's own
+// {align=…}, a section bar). The editor's heading LINES are never in a
+// cover: the live surface drops the suffix when it re-targets the rule at
+// them (FASTR_HEADING_OUTSIDE_COVER_RE).
+function outsideCover(tag: FastrHeadingTag): string {
+  return `${tag}:where(:not(.fm-cover ${tag}))`;
+}
+export const FASTR_HEADING_OUTSIDE_COVER_RE =
+  /:where\(:not\(\.fm-cover h[1-6]\)\)/g;
+
+// The rules a look's heading colour and alignment are drawn with, written as
+// a theme's extraCss is (one selector list per line, unscoped) and appended
+// to it, so they follow the theme's own heading rules in every sheet.
+function headingLookCss(
+  color: FastrLookHeadingColor | undefined,
+  align: FastrLookHeadingAlign | undefined,
+): string {
+  const sel = FASTR_HEADING_TAGS.map(outsideCover).join(", ");
+  const out: string[] = [];
+  if (color !== undefined) {
+    out.push(
+      `${sel} { color: var(${
+        color === "accent" ? "--fm-accent-text" : "--fm-ink"
+      }); }`,
+    );
+  }
+  if (align !== undefined) out.push(`${sel} { text-align: ${align}; }`);
+  return out.join("\n");
 }
 
 // The font import a look's document needs (the pair's, or the theme's).

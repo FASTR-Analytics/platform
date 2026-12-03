@@ -58,7 +58,8 @@ export type ReportDocument = {
   // A palette that overrides the theme's own.
   colors?: FastrThemeColorOverride;
   // The document's own look over the theme (engine/report_fastr_looks.ts):
-  // colours, faces, heading case and weight, corners. A look's palette and
+  // colours, faces, the headings' case, weight, colour, alignment and scale,
+  // corners. A look's palette and
   // `colors` are not meant together; a host passes one or the other.
   look?: FastrLook;
   images: Record<string, ReportImage>;

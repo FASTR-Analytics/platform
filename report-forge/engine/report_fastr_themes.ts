@@ -348,6 +348,12 @@ export type FastrThemeSpec = {
   // built-in theme re-cuts a level (the geometry rule at FASTR_THEME_SPECS); a host
   // theme that must reproduce another document's look may.
   headings?: Partial<Record<FastrHeadingTag, Partial<FastrHeadingStyle>>>;
+  // The headings' colour and alignment where a document's LOOK names them
+  // (report_fastr_looks.ts sets these two, with the rules that draw them
+  // appended to extraCss; the Word export reads them here). No theme names
+  // either: a theme colours or centres a heading in its own extraCss.
+  headingColor?: "ink" | "accent";
+  headingAlign?: "left" | "center";
   // How much wider than the default theme's this theme's headings set at the
   // same cut, per level: its face, weight, case and tracking, measured on a
   // corpus of report headings (harness/theme_fit.ts writes the numbers).
