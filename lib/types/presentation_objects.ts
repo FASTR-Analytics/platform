@@ -217,13 +217,13 @@ export const VIZ_TYPE_CONFIG: Record<
     },
   },
   pie: {
-    // NOT "indicator", even though `--v` on the indicator axis tiles pies
-    // without spending a disaggregation axis: getDisaggregatorDisplayProp
-    // returns "--v" for a slot the values claim and never reaches the
+    // NOT "indicator", even though the value props on the indicator axis tile
+    // pies without spending a disaggregation axis: getDisaggregatorDisplayProp
+    // returns VALUE_PROPS for a slot the values claim and never reaches the
     // disaggregation loop, so a dimension the user then puts on Pies would
-    // land on NO axis and its rows would collapse into panther's "Duplicate
-    // values" throw. Defaulting the values to Grid keeps the Pies slot free
-    // for the dimension the user actually wants repeated. NOT "series"
+    // land on NO axis and its rows would collapse into panther's
+    // two-rows-one-value issue. Defaulting the values to Grid keeps the Pies
+    // slot free for the dimension the user actually wants repeated. NOT "series"
     // either: convertVisualizationType seeds usedOpts with this slot before
     // remapping, so a "series" default would collide with the mapArea →
     // series fallback below and shunt the converted dimension onward.

@@ -99,7 +99,7 @@ export function groupedDims(config: FigureConfigBody): Dim[] {
   return out;
 }
 
-export type AxisProp = Dim | "--v";
+export type AxisProp = Dim | typeof VALUE_PROPS;
 export type FigureAxes = Partial<Record<AxisSlot, AxisProp>>;
 
 // What each slot draws. Two or more value props shown are drawn on the slot
@@ -122,7 +122,7 @@ export function figureAxes(
   const axes: FigureAxes = {};
   for (const { slot, holds } of entries) {
     if (holds === VALUE_PROPS) {
-      if (multi) axes[slot] = "--v";
+      if (multi) axes[slot] = VALUE_PROPS;
       continue;
     }
     const laidOut = slot === "period" || slot === "mapArea" ||
@@ -132,10 +132,10 @@ export function figureAxes(
   }
   if (shown.length === 1) {
     if (config.type === "timeseries" && axes.series === undefined) {
-      axes.series = "--v";
+      axes.series = VALUE_PROPS;
     }
     if (config.type === "chart" && axes.indicator === undefined) {
-      axes.indicator = "--v";
+      axes.indicator = VALUE_PROPS;
     }
   }
   return axes;

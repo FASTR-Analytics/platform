@@ -8,6 +8,7 @@ globs:
   - client/src/generate_visualization/**
   - client/src/state/products/t2_images.ts
   - lib/brand_presets.ts
+  - lib/figure_unpivot.ts
   - lib/indicator_format_metrics.ts
   - lib/indicator_value_scale.ts
   - lib/key_colors.ts
@@ -18,6 +19,7 @@ globs:
   - lib/types/_slide_fonts.ts
   - server/tests/figure_bundle_schema_test.ts
   - server/tests/figure_staleness_test.ts
+  - server/tests/figure_unpivot_test.ts
 docs_absorbed:
 ---
 
@@ -27,7 +29,7 @@ Pure transforms from data+config to pixels and files: a stored **FigureBundle** 
 
 ## Scope
 
-The `globs:` frontmatter above is the lint-enforced manifest (`lint_systems.ts`); sub-file custody exceptions are in SYSTEMS.md §4.1. `client/src/generate_visualization/**` (`buildFigureInputs`, the bundle resolver `resolve_figure_from_metric.ts` + `resolve_bundle_from_metric_and_config.ts`, the stale predicate `figure_staleness.ts`, special chart modes, the conditional-formatting compile path, `GLOBAL_STYLE_OPTIONS`); `generate_slide_deck/**` (`convertSlideToPageInputs`); `generate_report/**` (the app's half of report rendering: figure rasters and their ink, below; the document builder itself is Report Forge's, S12); `client/src/exports/**` (incl. `get_table_export_aoa.ts`); lib render contracts (`_figure_bundle.ts`, `brand_presets.ts`, `key_colors.ts`, slide-font types); `state/products/t2_images.ts`; the two schema and predicate pins under `server/tests/` (`figure_bundle_schema_test.ts`, `figure_staleness_test.ts`). Non-lint assets reviewed here: `client/src/font-map.json` and `client/public/fonts/` (102 font files plus `fonts.css`, `font-preload.html` and `font-map.json`).
+The `globs:` frontmatter above is the lint-enforced manifest (`lint_systems.ts`); sub-file custody exceptions are in SYSTEMS.md §4.1. `client/src/generate_visualization/**` (`buildFigureInputs`, the bundle resolver `resolve_figure_from_metric.ts` + `resolve_bundle_from_metric_and_config.ts`, the stale predicate `figure_staleness.ts`, special chart modes, the conditional-formatting compile path, `GLOBAL_STYLE_OPTIONS`); `generate_slide_deck/**` (`convertSlideToPageInputs`); `generate_report/**` (the app's half of report rendering: figure rasters and their ink, below; the document builder itself is Report Forge's, S12); `client/src/exports/**` (incl. `get_table_export_aoa.ts`); lib render contracts (`_figure_bundle.ts`, `figure_unpivot.ts`, `brand_presets.ts`, `key_colors.ts`, slide-font types); `state/products/t2_images.ts`; the three pins under `server/tests/` (`figure_bundle_schema_test.ts`, `figure_staleness_test.ts`, `figure_unpivot_test.ts`). Non-lint assets reviewed here: `client/src/font-map.json` and `client/public/fonts/` (102 font files plus `fonts.css`, `font-preload.html` and `font-map.json`).
 
 ## Contract
 
@@ -118,6 +120,17 @@ The elegant consequence the whole design turns on:
 
 So the live editor and every stored figure run **identical code**, and a figure renders identically to the draft it was captured from when the two pairs match: the stored bundle carries the scope it was resolved under, and the live editor's transient bundle carries the host product's, so the same `buildFigureInputs` path labels both the same way. `deckStyle?` is the deck-level theme; slides pass it, the others omit it.
 
+### Values: wide rows and the unpivot
+
+A bundle's `items` are the query's wide rows: one row for each group, with a column for each value prop and, for an HFA facility-level fetch, a `__n_<valueProp>` sample-size column beside each. They stay wide, because the CSV download, the grid encoding and the AI's data tool read one row for each group. Every data config the app builds, the five builders behind `buildFigureInputs`, the map's and the two HMIS dataset figures, reads its values through one function, `figureValueColumns` ([lib/figure_unpivot.ts](lib/figure_unpivot.ts)), which takes the effective value props, the figure type, whether a slot holds the value props, whether sample sizes are shown and the rows:
+
+- **A slot holds the value props** where `getDisaggregatorDisplayProp` returns `VALUE_PROPS` (`"valueProps"`, the figure config's name for the value props as a slot's holder): a slot `valuesDisDisplayOpt` names while two or more are shown. A timeseries with nothing on `series`, a chart with nothing on `indicator` and a table showing two or more with nothing on `col` place them there too.
+- **Wherever a slot holds them, or two or more are shown,** the data config states panther's `unpivot`: `from` the effective value props in the metric's order (a map's first alone, since a map draws one value), `namesTo` `VALUE_PROPS`, `valuesTo` `"__value"`, which is then the `valueProp`. Each member of `VALUE_PROPS` is a value prop's name, so the metric's `valueLabelReplacements` label it. The axis takes no sort and no custom order (`getAxisSort`): the module's order is the natural one, and the disruptions V2 chart pairs its series by position. No effective value prop gives an empty `from`, which panther refuses ("unpivot.from names no column, and an unpivot folds at least one."), except on a map, which then reads `"value"`: a map stored before bundles named its value prop in the map's own `valueProp`, which the backfill did not read, so its bundle has no value props, and it draws where its rows hold `"value"`, the commonest first value prop. Two or more shown with no slot holding them are refused as a names column not placed.
+- **Otherwise** `valueProp` is the one value prop shown, and there is no unpivot.
+- **Sample sizes** (a table with `s.showNValues`) are read from each value prop's `__n_` column only where a row holds it, since panther refuses a column no row holds: as `nProp` with no unpivot, else as the unpivot's companion column `"__n"`, which is then the `nProp`.
+
+The module loader refuses a value prop named `valueProps`, `__value` or `__n` (`UNPIVOT_MADE_COLUMNS`), since panther refuses a made column that a row already holds. `server/tests/figure_unpivot_test.ts` holds each rule of `figureValueColumns`, and `server/tests/figure_config_render_test.ts` draws every preset and Explore config through it and holds that wherever a slot holds the value props they are the members of `VALUE_PROPS`, in the metric's order.
+
 ### The four invariants (load-bearing)
 
 1. **Render never re-queries.** A figure renders only from its baked `items`; `metricId` exists _solely_ for the explicit (future) "Update data" action.
@@ -180,7 +193,7 @@ A figure is stale when what its bundle records differs from what its container s
 
 ### Sample sizes in table headers (`s.showNValues`)
 
-v1 display policy for the `__n_*` columns S9 emits. The data half is `nProps` on the table data config ([get_data_config_from_po.ts](client/src/generate_visualization/get_data_config_from_po.ts)): `{ <valueProp>: __n_<valueProp> }` whenever the toggle is on. The display half is `getTableColHeadersContent` in `_0_common.ts`, wired into `_1_standard.ts` (every table renders through it).
+v1 display policy for the `__n_*` columns S9 emits. The data half is `nProp` on the table data config ([get_data_config_from_po.ts](client/src/generate_visualization/get_data_config_from_po.ts)) whenever the toggle is on: each value's `__n_<valueProp>` column, read through `figureValueColumns` ("Values: wide rows and the unpivot" above). The display half is `getTableColHeadersContent` in `_0_common.ts`, wired into `_1_standard.ts` (every table renders through it).
 
 - **Column item headers only.** panther fires the header `textFormatter` for col-GROUP headers as well, with a span-wide digest, so the formatter gates on `info.isGroupHeader`. Without it a group label reports the largest n beneath it as its own. Rows and cells stay undecorated (panther supports both; `TableCellInfo.sampleN` is available for a later per-cell policy).
 - **`(n=max)` over the header's slice.** A column whose n is constant shows exactly that n, since max equals it. `n=0` is suppressed: it is a finite number to panther and would render.
@@ -310,7 +323,8 @@ The email exits are the only non-download paths: `ShareSlideDeck` → `exportSli
 - Deck PDF loads only the deck family's font variants: a figure styled with another family hits "Font not found in map".
 - The figure editor's multi-replicant download is disabled (`allReplicants` hard-coded false in `_shared/figure_editor/download_presentation_object.tsx`, its selector commented out, and the editor has no multi-replicant branch). Revive or delete.
 - The editor PNG honors transparency only in the no-padding branch (`getFigureAsCanvas` fills white); blocked on a panther transparent flag.
-- **5,424 stored figures have no value prop to draw: repair needs a ruling.** The boot backfill of pre-bundle figures wrote their value columns under labels or the synthetic `__v__` into the rows and `resultsValue.valueProps` (`server/db/migrations/data_transforms/_figure_block.ts:527`, `:684-690`), while `d.valuesFilter` kept the metric's ids, so `getFilteredValueProps` leaves no value prop and panther throws "Need at least one valueProp" (counted over 29 instances on 2026-11-20; afghanistan slide `2r3` is one). The two repairs are a figure-block transform that drops a value filter sharing nothing with the bundle's own value props, so the frozen rows draw, or a refetch of each figure from its package.
+- **5,424 stored figures have no value prop to draw: repair needs a ruling.** The boot backfill of pre-bundle figures wrote their value columns under labels or the synthetic `__v__` into the rows and `resultsValue.valueProps` (`server/db/migrations/data_transforms/_figure_block.ts:527`, `:684-690`), while `d.valuesFilter` kept the metric's ids, so `getFilteredValueProps` leaves no value prop and panther refuses the figure's unpivot, whose `from` is then empty: "unpivot.from names no column, and an unpivot folds at least one." (counted over 29 instances on 2026-11-20; afghanistan slide `2r3` is one). A backfilled map has no value props at all, since `:527` reads `valueProps` and a map's stored data config named its one as `valueProp`: the map builder (`get_data_config_for_map.ts`) then reads its rows' `"value"` column, so a map of a metric whose value prop has another name is refused for a column no row holds. The two repairs are a figure-block transform that drops a value filter sharing nothing with the bundle's own value props, so the frozen rows draw, or a refetch of each figure from its package.
+- **A backfilled map draws a missing value as 0.** The backfill wrote a missing cell as `""` (`server/db/migrations/data_transforms/_figure_block.ts:539`), and the map branch of `buildFigureInputs` parses its value column with `Number`, which reads `""` as 0 (`client/src/generate_visualization/build_figure_inputs.ts:405-420`), where panther's map transform and every other figure type read a blank cell as no value. Delete the parse: panther reads a numeric string itself, so the area then draws as no data.
 
 - **Deck-themed SERIES colors** (deferred half of the deck-colors work). Structural figure colors (grid lines, borders, data-label backgrounds, strokes) now resolve against the deck's `colorPreset` when a figure renders inside a deck (`structuralColor()` in [get_style_from_po/_0_common.ts](client/src/generate_visualization/get_style_from_po/_0_common.ts)); outside a deck they stay `{ key }` against the global palette, so standalone visualizations, editor previews and exports are unchanged. Series colors were deliberately left out: the next step is a `"deck-primary"` color scale that returns `deckStyle.colorPreset.primary`. Note the semantic colors in `_2_coverage`/`_3_percent_change`/`_4_disruptions`/`_6_disruptions_v2` (good/bad/neutral, survey/projected) are intentionally NOT theme-routed: they carry meaning.
 

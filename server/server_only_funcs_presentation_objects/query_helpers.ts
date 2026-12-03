@@ -527,7 +527,7 @@ function buildAggregateColumns(
 
 // The single n column a post-aggregation fetch emits from the inner query. The
 // wrapper renames it to `__n_<target>` (applyPostAggregationExpression), which
-// is the name the client's nProps map looks for.
+// is the name the client reads a value's sample size from.
 const SAMPLE_N_PAE_COLUMN = `${SAMPLE_N_PREFIX}all`;
 
 /**

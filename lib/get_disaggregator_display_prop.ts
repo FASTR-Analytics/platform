@@ -5,6 +5,8 @@ import {
 } from "./types/presentation_objects.ts";
 import type { PresentationObjectConfig } from "./types/_presentation_object_config.ts";
 import type { ResultsValueForVisualization } from "./types/modules.ts";
+import { VALUE_PROPS } from "./figure_config/schema.ts";
+import type { AxisProp } from "./figure_config/derive.ts";
 
 // `getReplicateByProp` below is filter-aware (it consults hasOnlyOneFilteredValue),
 // so it is the single source of truth for "is there an active replicant" and is
@@ -36,10 +38,10 @@ export function getDisaggregatorDisplayProp(
   config: PresentationObjectConfig,
   props: DisaggregationDisplayOption[],
   effectiveValueProps: string[],
-): DisaggregationOption | "--v" | undefined {
+): AxisProp | undefined {
   if (effectiveValueProps.length > 1) {
     if (props.includes(config.d.valuesDisDisplayOpt)) {
-      return "--v";
+      return VALUE_PROPS;
     }
   }
   for (const dis of config.d.disaggregateBy) {

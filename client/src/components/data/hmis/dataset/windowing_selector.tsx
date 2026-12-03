@@ -1,6 +1,7 @@
 import {
   _KEY_COLORS_DANGER,
   type DatasetHmisWindowing,
+  figureValueColumns,
   getCalendar,
   type StructureSchema,
   t3,
@@ -95,10 +96,18 @@ export function WindowingSelector(p: Props) {
             if (items.length === 0) {
               return undefined;
             }
+            const { unpivot, valueProp } = figureValueColumns({
+              type: "timeseries",
+              valueProps: ["count"],
+              valuePropsOnSlot: false,
+              showSampleSizes: false,
+              rows: items,
+            });
             return getTimeseriesDataJsonTransformed(
-              filteredVizItems(),
+              items,
               {
-                valueProps: ["count"],
+                unpivot,
+                valueProp,
                 periodProp: "period_id",
                 periodType: "year-month",
                 seriesProp: "indicator_common_id",

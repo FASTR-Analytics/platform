@@ -29,6 +29,7 @@ import {
   selectCf,
   shownValueProps,
   validateFigureConfig,
+  VALUE_PROPS,
 } from "lib";
 
 // A stored config converted, checked against the schema and the validator,
@@ -192,7 +193,7 @@ export function compareWithToday(figure: FigureUnderComparison): Comparison {
 
   const today = todayAxes(config, metric, singleValueDims);
   const valuePropsOnTwoAxes =
-    Object.values(today).filter((p) => p === "--v").length > 1;
+    Object.values(today).filter((p) => p === VALUE_PROPS).length > 1;
   differ(
     "axes",
     today,
@@ -275,7 +276,7 @@ function todayAxes(
     case "timeseries":
       return {
         period: config.d.timeseriesGrouping,
-        series: at("series") ?? "--v",
+        series: at("series") ?? VALUE_PROPS,
         pane: at("cell"),
         tier: at("row", "rowGroup"),
         lane: at("col", "colGroup"),
@@ -283,13 +284,14 @@ function todayAxes(
     case "table":
       return {
         row: at("row"),
-        col: at("col") ?? (effectiveValueProps.length > 1 ? "--v" : undefined),
+        col: at("col") ??
+          (effectiveValueProps.length > 1 ? VALUE_PROPS : undefined),
         rowGroup: at("rowGroup"),
         colGroup: at("colGroup"),
       };
     case "chart":
       return {
-        indicator: at("indicator") ?? "--v",
+        indicator: at("indicator") ?? VALUE_PROPS,
         series: at("series"),
         pane: at("cell"),
         tier: at("row", "rowGroup"),

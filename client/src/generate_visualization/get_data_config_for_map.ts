@@ -1,9 +1,11 @@
-import type { MapJsonDataConfig } from "panther";
+import type { JsonArrayRow, MapJsonDataConfig } from "panther";
 import {
   type FigureLocalization,
+  figureValueColumns,
   getDisaggregatorDisplayProp,
   type PresentationObjectConfig,
   type ResultsValueForVisualization,
+  VALUE_PROPS,
 } from "lib";
 import {
   getAxisSort,
@@ -17,12 +19,11 @@ export function getMapJsonDataConfigFromPresentationObjectConfig(
   indicatorLabelReplacements: Record<string, string>,
   catalogIdOrder: string[],
   localization: Pick<FigureLocalization, "language">,
+  jsonArray: JsonArrayRow[],
 ): MapJsonDataConfig {
   if (config.d.type !== "map") {
     throw new Error("Bad config type");
   }
-
-  const valueProp = effectiveValueProps[0] ?? "value";
 
   const mapAreaProp = getDisaggregatorDisplayProp(
     resultsValue,
@@ -49,8 +50,21 @@ export function getMapJsonDataConfigFromPresentationObjectConfig(
     ["row"],
     effectiveValueProps,
   );
+  // A map stored before bundles named its value prop in its own `valueProp`,
+  // which the bundle backfill did not read, so its bundle has no value props;
+  // it draws its rows' "value" column, the commonest first value prop.
+  const { unpivot, valueProp } = figureValueColumns({
+    type: "map",
+    valueProps: effectiveValueProps.length > 0
+      ? effectiveValueProps
+      : ["value"],
+    valuePropsOnSlot: [paneProp, laneProp, tierProp].includes(VALUE_PROPS),
+    showSampleSizes: false,
+    rows: jsonArray,
+  });
 
   const dataConfig: MapJsonDataConfig = {
+    unpivot,
     valueProp,
     mapAreaProp,
     mapAreaMatchProp: "area_id",

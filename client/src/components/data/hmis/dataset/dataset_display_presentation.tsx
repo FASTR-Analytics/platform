@@ -1,4 +1,5 @@
 import {
+  figureValueColumns,
   getAbcQualScale,
   getCalendar,
   ItemsHolderDatasetHmisDisplay,
@@ -89,12 +90,20 @@ export function DatasetDisplayPresentation(p: Props) {
       },
     });
 
+    const { unpivot, valueProp } = figureValueColumns({
+      type: "timeseries",
+      valueProps: [value],
+      valuePropsOnSlot: false,
+      showSampleSizes: false,
+      rows: jsonArray,
+    });
     const figureData: FigureInputs = {
       figureType: "timeseries",
       data: {
         jsonArray,
         jsonDataConfig: {
-          valueProps: [value],
+          unpivot,
+          valueProp,
           periodProp: "period_id",
           periodType: "year-month",
           seriesProp: "indicator_common_id",

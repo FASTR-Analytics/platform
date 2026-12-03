@@ -3,17 +3,19 @@ import {
   BLANK_SENTINEL,
   ChartOHJsonDataConfig,
   ChartOVJsonDataConfig,
+  type JsonArrayRow,
   MemberSortConfig,
   PieJsonDataConfig,
   TableJsonDataConfig,
   TimeseriesJsonDataConfig,
 } from "panther";
 import {
+  type AxisProp,
   CATALOG_ORDERED_DISAGGREGATION_OPTIONS,
   CountryCodes,
-  type DisaggregationOption,
   FigureLocalization,
   type FigureScope,
+  figureValueColumns,
   formatNigeriaAdminAreaLabel,
   getDisaggregatorDisplayProp,
   getRollupDimension,
@@ -30,8 +32,8 @@ import {
   PresentationObjectConfig,
   ResultsValueForVisualization,
   ROLLUP_PIN_IDS,
-  sampleNProp,
   TC,
+  VALUE_PROPS,
 } from "lib";
 import { getDateLabelReplacements } from "./get_date_label_replacements";
 import { getNigeriaAdminAreaLabelReplacements } from "./format_admin_area_labels";
@@ -41,9 +43,9 @@ import { getNigeriaAdminAreaLabelReplacements } from "./format_admin_area_labels
 
 function getNigeriaLabelReplacements(
   countryIso3: string | undefined,
-  jsonArray?: any[],
+  jsonArray: JsonArrayRow[],
 ): Record<string, string> {
-  if (countryIso3 === CountryCodes.Nigeria && jsonArray) {
+  if (countryIso3 === CountryCodes.Nigeria) {
     return getNigeriaAdminAreaLabelReplacements(jsonArray);
   }
   return {};
@@ -73,7 +75,7 @@ function buildLabelReplacements(
   dateLabelReplacements: Record<string, string>,
   localization: Pick<FigureLocalization, "language" | "countryIso3">,
   scope: FigureScope,
-  jsonArray?: any[],
+  jsonArray: JsonArrayRow[],
 ): Record<string, string> {
   const base = {
     ...getBlankLabelReplacements(localization.language),
@@ -177,13 +179,13 @@ function getRollupAwareSort(
 
 // User-defined order for the dimension occupying an axis
 // (config.s.customValueOrder: style layer, never in the fetch config or
-// cache hash). "--v" axes carry the module-defined valueProps order and are
-// never custom-ordered.
+// cache hash). The value props' axis carries the module-defined valueProps
+// order and is never custom-ordered.
 function getCustomOrderForAxis(
   config: PresentationObjectConfig,
-  axisProp: DisaggregationOption | "--v" | undefined,
+  axisProp: AxisProp | undefined,
 ): string[] | undefined {
-  if (!axisProp || axisProp === "--v") {
+  if (!axisProp || axisProp === VALUE_PROPS) {
     return undefined;
   }
   const entry = config.s.customValueOrder?.find((o) => o.disOpt === axisProp);
@@ -201,7 +203,7 @@ function getCustomOrderForAxis(
 function getCustomOrderSort(
   config: PresentationObjectConfig,
   customOrder: string[],
-  axisProp: DisaggregationOption | "--v" | undefined,
+  axisProp: AxisProp | undefined,
 ): MemberSortConfig {
   if (isRollupActive(config) && getRollupDimension(config) === axisProp) {
     return getRollupPosition(config) === "top"
@@ -260,9 +262,11 @@ function getPeriodAxisSort(
 //   1. An absent axis gets NO sort. Load-bearing for tables: panther's group
 //      promotion carries `memberSort ?? groupSort`, so a sort supplied for an
 //      absent member axis would discard the group's own sort.
-//   2. "--v" gets NO sort: panther emits value props in declared order, and
-//      the module author's declared order IS the natural order of the
-//      value-props dimension.
+//   2. The value props' axis (VALUE_PROPS) gets NO sort: the unpivot makes
+//      its members in declared order, and the module author's declared order
+//      IS the natural order of the value-props dimension. The band chart also
+//      pairs its series by position, so a sort there would pair the wrong
+//      series without an error.
 //   3. The user's customValueOrder wins (an explicit choice beats every rule,
 //      chronology included), with the roll-up sentinel folded in by
 //      getCustomOrderSort.
@@ -283,10 +287,10 @@ function getPeriodAxisSort(
 // catalog, so there is no fallback.
 export function getAxisSort(
   config: PresentationObjectConfig,
-  axisProp: DisaggregationOption | "--v" | undefined,
+  axisProp: AxisProp | undefined,
   catalogIdOrder: string[],
 ): MemberSortConfig | undefined {
-  if (axisProp === undefined || axisProp === "--v") {
+  if (axisProp === undefined || axisProp === VALUE_PROPS) {
     return undefined;
   }
   const customOrder = getCustomOrderForAxis(config, axisProp);
@@ -314,7 +318,7 @@ export function getTimeseriesJsonDataConfigFromPresentationObjectConfig(
   catalogIdOrder: string[],
   localization: Pick<FigureLocalization, "language" | "countryIso3">,
   scope: FigureScope,
-  jsonArray?: any[],
+  jsonArray: JsonArrayRow[],
 ): TimeseriesJsonDataConfig {
   if (config.d.type !== "timeseries") {
     throw new Error("Bad config type");
@@ -327,7 +331,7 @@ export function getTimeseriesJsonDataConfigFromPresentationObjectConfig(
 
   const seriesProp = getDisaggregatorDisplayProp(resultsValue, config, [
     "series",
-  ], effectiveValueProps);
+  ], effectiveValueProps) ?? VALUE_PROPS;
   const paneProp = getDisaggregatorDisplayProp(
     resultsValue,
     config,
@@ -342,12 +346,22 @@ export function getTimeseriesJsonDataConfigFromPresentationObjectConfig(
     "row",
     "rowGroup",
   ], effectiveValueProps);
+  const { unpivot, valueProp } = figureValueColumns({
+    type: "timeseries",
+    valueProps: effectiveValueProps,
+    valuePropsOnSlot: [seriesProp, paneProp, laneProp, tierProp].includes(
+      VALUE_PROPS,
+    ),
+    showSampleSizes: false,
+    rows: jsonArray,
+  });
 
   return {
-    valueProps: effectiveValueProps,
+    unpivot,
+    valueProp,
     periodProp: config.d.timeseriesGrouping,
     periodType,
-    seriesProp: seriesProp ?? "--v",
+    seriesProp,
     paneProp,
     laneProp,
     tierProp,
@@ -377,7 +391,7 @@ export function getTableJsonDataConfigFromPresentationObjectConfig(
   catalogIdOrder: string[],
   localization: FigureLocalization,
   scope: FigureScope,
-  jsonArray?: any[],
+  jsonArray: JsonArrayRow[],
 ): TableJsonDataConfig {
   if (config.d.type !== "table") {
     throw new Error("Bad config type");
@@ -392,7 +406,7 @@ export function getTableJsonDataConfigFromPresentationObjectConfig(
     ["col"],
     effectiveValueProps,
   ) ??
-    (effectiveValueProps.length > 1 ? "--v" : undefined);
+    (effectiveValueProps.length > 1 ? VALUE_PROPS : undefined);
   const rowProp = getDisaggregatorDisplayProp(
     resultsValue,
     config,
@@ -406,31 +420,33 @@ export function getTableJsonDataConfigFromPresentationObjectConfig(
     "rowGroup",
   ], effectiveValueProps);
 
-  const dateLabelReplacements = jsonArray
-    ? getDateLabelReplacements(jsonArray, [
-      colProp,
-      rowProp,
-      colGroupProp,
-      rowGroupProp,
-    ], localization.calendar)
-    : {};
-
-  // No eligibility check: the server only emits __n_* for HFA facility-level
-  // fetches, and panther drops the matrix when nothing resolves. Stored figures
-  // from before the feature therefore render exactly as they did.
-  const nProps = config.s.showNValues
-    ? Object.fromEntries(
-      effectiveValueProps.map((prop) => [prop, sampleNProp(prop)]),
-    )
-    : undefined;
-
-  return {
-    valueProps: effectiveValueProps,
+  const dateLabelReplacements = getDateLabelReplacements(jsonArray, [
     colProp,
     rowProp,
     colGroupProp,
     rowGroupProp,
-    nProps,
+  ], localization.calendar);
+
+  // No eligibility check: the server only emits __n_* for HFA facility-level
+  // fetches, and the sample sizes are read only from the n columns the rows
+  // hold. Stored figures from before the feature therefore render exactly as
+  // they did.
+  const valueColumns = figureValueColumns({
+    type: "table",
+    valueProps: effectiveValueProps,
+    valuePropsOnSlot: [colProp, rowProp, colGroupProp, rowGroupProp].includes(
+      VALUE_PROPS,
+    ),
+    showSampleSizes: config.s.showNValues === true,
+    rows: jsonArray,
+  });
+
+  return {
+    ...valueColumns,
+    colProp,
+    rowProp,
+    colGroupProp,
+    rowGroupProp,
     sort: {
       colGroup: getAxisSort(config, colGroupProp, catalogIdOrder),
       col: getAxisSort(config, colProp, catalogIdOrder),
@@ -459,16 +475,15 @@ function getChartJsonDataConfig(
   catalogIdOrder: string[],
   localization: FigureLocalization,
   scope: FigureScope,
-  jsonArray?: any[],
+  jsonArray: JsonArrayRow[],
 ): ChartOVJsonDataConfig {
   if (config.d.type !== "chart") {
     throw new Error("Bad config type");
   }
 
-  const indicatorPropRaw = getDisaggregatorDisplayProp(resultsValue, config, [
+  const indicatorProp = getDisaggregatorDisplayProp(resultsValue, config, [
     "indicator",
-  ], effectiveValueProps);
-  const indicatorProp = indicatorPropRaw ?? "--v";
+  ], effectiveValueProps) ?? VALUE_PROPS;
   const seriesProp = getDisaggregatorDisplayProp(resultsValue, config, [
     "series",
   ], effectiveValueProps);
@@ -487,25 +502,32 @@ function getChartJsonDataConfig(
     "rowGroup",
   ], effectiveValueProps);
 
-  const dateLabelReplacements = jsonArray
-    ? getDateLabelReplacements(jsonArray, [
-      indicatorProp,
-      seriesProp,
-      paneProp,
-      laneProp,
-      tierProp,
-    ], localization.calendar)
-    : {};
+  const dateLabelReplacements = getDateLabelReplacements(jsonArray, [
+    indicatorProp,
+    seriesProp,
+    paneProp,
+    laneProp,
+    tierProp,
+  ], localization.calendar);
+  const { unpivot, valueProp } = figureValueColumns({
+    type: "chart",
+    valueProps: effectiveValueProps,
+    valuePropsOnSlot: [indicatorProp, seriesProp, paneProp, laneProp, tierProp]
+      .includes(VALUE_PROPS),
+    showSampleSizes: false,
+    rows: jsonArray,
+  });
 
   return {
-    valueProps: effectiveValueProps,
+    unpivot,
+    valueProp,
     indicatorProp,
     seriesProp,
     paneProp,
     laneProp,
     tierProp,
     sort: {
-      indicator: getAxisSort(config, indicatorPropRaw, catalogIdOrder),
+      indicator: getAxisSort(config, indicatorProp, catalogIdOrder),
       series: getAxisSort(config, seriesProp, catalogIdOrder),
       lane: getAxisSort(config, laneProp, catalogIdOrder),
       tier: getAxisSort(config, tierProp, catalogIdOrder),
@@ -532,7 +554,7 @@ export function getChartOVJsonDataConfigFromPresentationObjectConfig(
   catalogIdOrder: string[],
   localization: FigureLocalization,
   scope: FigureScope,
-  jsonArray?: any[],
+  jsonArray: JsonArrayRow[],
 ): ChartOVJsonDataConfig {
   return {
     ...getChartJsonDataConfig(
@@ -557,10 +579,10 @@ export function getChartOVJsonDataConfigFromPresentationObjectConfig(
 // pie, so plain sorts suffice) and no date label replacements (time dims are
 // never offered for pie). Slot lookups are single-slot: pie's slot set has no
 // group slots and convertVisualizationType remaps rowGroup/colGroup on the way
-// in. No "--v" fallback on seriesProp: with values defaulting to "cell", that
-// would put "--v" on two axes; an empty Slices slot rendering one full circle
-// per pie is the accepted degenerate case, and the normal one in completion
-// mode.
+// in. No value-props fallback on seriesProp: with values defaulting to "cell",
+// that would put the value props on two axes; an empty Slices slot rendering
+// one full circle per pie is the accepted degenerate case, and the normal one
+// in completion mode.
 //
 // `total` is set only in completion mode: panther otherwise defaults to "sum",
 // normalizing each pie by its own slice sum.
@@ -573,7 +595,7 @@ export function getPieJsonDataConfigFromPresentationObjectConfig(
   localization: Pick<FigureLocalization, "language" | "countryIso3">,
   scope: FigureScope,
   effectiveFormatAs: IndicatorFormat,
-  jsonArray?: any[],
+  jsonArray: JsonArrayRow[],
 ): PieJsonDataConfig {
   if (config.d.type !== "pie") {
     throw new Error("Bad config type");
@@ -602,8 +624,17 @@ export function getPieJsonDataConfigFromPresentationObjectConfig(
     ["row"],
     effectiveValueProps,
   );
-  return {
+  const { unpivot, valueProp } = figureValueColumns({
+    type: "pie",
     valueProps: effectiveValueProps,
+    valuePropsOnSlot: [seriesProp, indicatorProp, paneProp, laneProp, tierProp]
+      .includes(VALUE_PROPS),
+    showSampleSizes: false,
+    rows: jsonArray,
+  });
+  return {
+    unpivot,
+    valueProp,
     seriesProp,
     indicatorProp,
     paneProp,
@@ -652,7 +683,7 @@ export function getChartOHJsonDataConfigFromPresentationObjectConfig(
   catalogIdOrder: string[],
   localization: FigureLocalization,
   scope: FigureScope,
-  jsonArray?: any[],
+  jsonArray: JsonArrayRow[],
 ): ChartOHJsonDataConfig {
   return {
     ...getChartJsonDataConfig(

@@ -14,6 +14,7 @@ import {
   type ResultsObjectDefinition,
   type ResultsObjectDefinitionGithub,
   SAMPLE_N_PREFIX,
+  UNPIVOT_MADE_COLUMNS,
 } from "lib";
 import { z } from "zod";
 import { githubFetch, stripFrontmatter } from "../github/fetch_module.ts";
@@ -149,6 +150,19 @@ function validateDefinition(
       `Invalid definition for module "${moduleId}": value props may not start with "${SAMPLE_N_PREFIX}" (reserved for sample sizes): ${
         reservedProps.join(", ")
       }`,
+    );
+  }
+
+  // A figure that splits by its value props unpivots its rows into these
+  // columns, and panther refuses a made column that a row already holds.
+  const madeColumnProps = result.data.metrics.flatMap((m) =>
+    m.valueProps.filter((prop) => UNPIVOT_MADE_COLUMNS.includes(prop))
+  );
+  if (madeColumnProps.length > 0) {
+    throw new Error(
+      `Invalid definition for module "${moduleId}": value props may not be named ${
+        UNPIVOT_MADE_COLUMNS.map((column) => `"${column}"`).join(", ")
+      } (the columns a figure's unpivot makes): ${madeColumnProps.join(", ")}`,
     );
   }
 

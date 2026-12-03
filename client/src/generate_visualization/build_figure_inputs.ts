@@ -158,9 +158,9 @@ function buildInputs(
     );
   }
 
-  // The V2 chart's diff pairs address series by POSITION, which under "--v" is
-  // the effective value-props order: a filtered subset would silently pair
-  // the wrong series. Require the full m011 shape exactly.
+  // The V2 chart's diff pairs address series by POSITION, which on the value
+  // props' axis is the effective value-props order: a filtered subset would
+  // silently pair the wrong series. Require the full m011 shape exactly.
   if (isSpecialDisruptionsChartV2Active(config)) {
     const required = ["observed", "expected", "ppi_lwr", "ppi_upr"];
     if (
@@ -400,15 +400,20 @@ function buildInputs(
       indicatorLabelReplacements,
       catalogIdOrder,
       localization,
+      items,
     );
-    // panther expects numeric values for the color scale; items are string-typed
-    // in the bundle, so parse numeric strings to numbers here.
+    // A backfilled bundle holds its values as strings, a missing one as "".
+    // panther reads a numeric string itself, so this parse changes only "",
+    // which Number reads as 0 and panther as no value (SYSTEM_10 Open items).
+    // It reads the given column, which the unpivot copies unchanged.
+    const valueColumn = mapDataConfig.unpivot?.from.at(0) ??
+      mapDataConfig.valueProp;
     const mapItems: JsonArrayRow[] = items.map((row) => {
-      const raw = row[mapDataConfig.valueProp];
+      const raw = row[valueColumn];
       if (raw !== undefined && raw !== null) {
         const num = Number(raw);
         if (!isNaN(num)) {
-          return { ...row, [mapDataConfig.valueProp]: num };
+          return { ...row, [valueColumn]: num };
         }
       }
       return row;
