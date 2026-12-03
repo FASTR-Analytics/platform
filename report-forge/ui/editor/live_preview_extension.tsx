@@ -627,6 +627,10 @@ class RegionWidget extends WidgetType {
     // (fastr_figure_captions.ts): a slice cannot see the `:::report` header
     // or the figures before it, so it is told.
     readonly figures: FastrFigureRenderContext | undefined = undefined,
+    // The height last measured for this region before its source changed
+    // (buildLiveState): what estimatedHeight falls back to until the new
+    // source is measured.
+    readonly heightHint: number | undefined = undefined,
   ) {
     super();
   }
@@ -1133,6 +1137,13 @@ class RegionWidget extends WidgetType {
   override get estimatedHeight(): number {
     const seen = measuredBlockHeights.get(blockKey("r", this.source));
     if (seen !== undefined) return seen;
+    // Typing in a block changes its source on every key, so the lookup
+    // above misses until the next layout measures it. Falling back to a
+    // line count instead would shrink a cover (one page) to a few lines
+    // for that moment, and CodeMirror's scroll anchor, re-picked below the
+    // shrunken block, would scroll the view down by the difference once
+    // the real height came back.
+    if (this.heightHint !== undefined) return this.heightHint;
     if (this.kind === "embed") return 260;
     const lines = this.endLine - this.startLine + 1;
     return Math.max(40, Math.min(1200, 28 * lines));
@@ -3924,7 +3935,9 @@ type LiveState = {
   // its key across any transaction (a caret move must never rebuild the
   // island being typed in); an island's own live commit keeps it even though
   // the source changed.
-  keys: Map<number, { key: string; source: string }>;
+  // `height` is the region's height hint (RegionWidget.heightHint): carried
+  // along while typing outruns the layout's measuring.
+  keys: Map<number, { key: string; source: string; height?: number }>;
   // Bumped by rebuildRegions: it is part of every ACTIVE region's key, which
   // is what makes a closing island's region re-render even when the text it
   // committed equals the text it started with (an Escape).
@@ -3990,7 +4003,10 @@ function buildLiveState(
   const ranges = cached ?? regionRanges(state);
   const firstLine = firstVisibleLine(state);
   const rhythm = docRhythmOf(state, state.field(printMetricsField, false));
-  const keys = new Map<number, { key: string; source: string }>();
+  const keys = new Map<
+    number,
+    { key: string; source: string; height?: number }
+  >();
   const builder = new RangeSetBuilder<Decoration>();
   const protectedLines: ProtectedLine[] = [];
   const boxes: BoxInfo[] = [];
@@ -4041,7 +4057,17 @@ function buildLiveState(
     const sourceKey = redraw?.(source)
       ? `${rev}\u0000${source}`
       : carried ?? (touched ? `${rev}\u0000${source}` : source);
-    keys.set(r.region.startLine, { key: sourceKey, source });
+    // The previous entry is found by start line, so it is this region only
+    // when its opening line is unchanged (typing inside the block); after
+    // lines are added above, it may be another block's.
+    const sameBlock = before !== undefined &&
+      before.source.split("\n", 1)[0] === source.split("\n", 1)[0];
+    const height = measuredBlockHeights.get(blockKey("r", source)) ??
+      (sameBlock
+        ? measuredBlockHeights.get(blockKey("r", before.source)) ??
+          before.height
+        : undefined);
+    keys.set(r.region.startLine, { key: sourceKey, source, height });
     const gapTop = rhythm.gapTop.get(r.region.startLine) ?? 0;
     const widget = isPageSetup
       ? new PageSetupWidget(source, r.region.startLine)
@@ -4067,6 +4093,7 @@ function buildLiveState(
         sourceKey,
         gapTop,
         figureContextOf(state, r.region.startLine),
+        height,
       );
     builder.add(r.from, r.to, Decoration.replace({ widget, block: true }));
   }

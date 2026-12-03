@@ -1,7 +1,7 @@
 {
-  "timestamp": "2026-12-03T02:14:26.825Z",
-  "sourceCommit": "a91d761",
-  "sourceSubject": "Added selectable fonts",
+  "timestamp": "2026-12-03T02:46:51.055Z",
+  "sourceCommit": "222811f",
+  "sourceSubject": "fixed page jumping error with cover pages in some cases",
   "sourceDirty": false,
   "target": "platform"
 }
