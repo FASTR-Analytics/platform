@@ -44,6 +44,7 @@ export async function buildReportWordBlob(
     title: doc.title,
     theme: doc.theme,
     colors: doc.colors,
+    look: doc.look,
     footer: fastrPagedFooter(doc.title),
   };
   // Each figure is drawn in the ink of the ground it stands on in the Word
@@ -56,7 +57,7 @@ export async function buildReportWordBlob(
     (id) => dark.has(id),
     (v) => progress(0.05 + v * 0.75),
   );
-  const fonts = await loadThemeFontsForWord(doc.theme);
+  const fonts = await loadThemeFontsForWord(doc.theme, doc.look);
   progress(0.85);
 
   const images = new Map<string, FastrWordFigure>();

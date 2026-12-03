@@ -91,6 +91,10 @@ import {
   fastrAccentTextFor,
   fastrDerivedColorsFor,
 } from "./report_fastr_css.ts";
+import {
+  type FastrLook,
+  fastrResolveThemeTokens,
+} from "./report_fastr_looks.ts";
 import type { FastrPagedFooter } from "./report_fastr_paged.ts";
 import {
   FASTR_HEADING_SPACE,
@@ -103,7 +107,6 @@ import {
   type FastrReportTheme,
   type FastrThemeColorOverride,
   type FastrThemeSemantic,
-  fastrThemeTokens,
   mixFastrColor,
 } from "./report_fastr_themes.ts";
 
@@ -319,6 +322,8 @@ export type FastrWordBuildInput = {
   title: string;
   theme: FastrReportTheme;
   colors?: FastrThemeColorOverride;
+  // The document's own look over the theme (report_fastr_looks.ts).
+  look?: FastrLook;
   footer: FastrPagedFooter;
   figure: (id: string) => FastrWordFigure | undefined;
   image: (id: string) => FastrWordFigure | undefined;
@@ -486,7 +491,7 @@ class Builder {
   constructor(input: FastrWordBuildInput) {
     this.tokens = input.tokens;
     this.input = input;
-    const tokens = fastrThemeTokens(input.theme);
+    const tokens = fastrResolveThemeTokens(input.theme, input.look);
     const body = fastrBodyType(tokens);
     this.bodyPx = body.sizePx;
     // Word's "auto" line rule counts 240ths of the font's own line.

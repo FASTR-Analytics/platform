@@ -5,6 +5,8 @@
 import {
   buildFastrReportCss,
   fastrAllFontImportsCss,
+  type FastrLook,
+  fastrLookFontImport,
   type FastrReportTheme,
   fastrThemeIds,
 } from "../../engine/mod.ts";
@@ -55,14 +57,25 @@ const TILE_SHELL_CSS = `
 // (skinned by its stored palette). Mounted once by the picker.
 // Only a style's id and palette matter here, so a report's stored style
 // snapshot serves as well as a library row.
+// The document's own look (FastrLook) gets one tile of its own: the base
+// theme's sheet with the look laid over it.
+const LOOK_SCOPE = "fmt-look";
+
 export function FastrThemeMockStyles(p: {
   customStyles: Pick<ReportPalette, "id" | "colors">[];
+  look?: { theme: FastrReportTheme; look: FastrLook };
 }) {
+  const lookImport = () => {
+    if (p.look === undefined) return "";
+    const imp = fastrLookFontImport(p.look.theme, p.look.look);
+    return fastrAllFontImportsCss().includes(imp) ? "" : imp;
+  };
   return (
     <style>
       {[
         // @import must lead the sheet or the browser drops it.
         fastrAllFontImportsCss(),
+        lookImport(),
         TILE_SHELL_CSS,
         ...fastrThemeIds().map((t) =>
           buildFastrReportCss(t, undefined, `.${scopeFor(t)}`, {
@@ -77,6 +90,12 @@ export function FastrThemeMockStyles(p: {
             { omitFontImport: true },
           )
         ),
+        p.look === undefined
+          ? ""
+          : buildFastrReportCss(p.look.theme, undefined, `.${LOOK_SCOPE}`, {
+            omitFontImport: true,
+            look: p.look.look,
+          }),
       ].join("\n")}
     </style>
   );
@@ -156,5 +175,18 @@ export function FastrCustomThemeMock(p: { style: ReportPalette }) {
         <MockContent />
       </div>
     </Show>
+  );
+}
+
+// The document's own look, as FastrThemeMockStyles' `look` paints it.
+export function FastrLookMock() {
+  return (
+    <div
+      class={`fmt-tile ${LOOK_SCOPE}`}
+      style={{ "font-size": `${TILE_FONT_PX}px` }}
+      aria-hidden="true"
+    >
+      <MockContent />
+    </div>
   );
 }

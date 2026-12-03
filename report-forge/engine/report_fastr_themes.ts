@@ -1204,8 +1204,13 @@ export function fastrChartPalette(
   // A creation-time style's colours: its accent leads the series cycle, its
   // ink and page tune the derived pair. Any subset may be given.
   colors?: { accent?: string; page?: string; ink?: string } | null,
+  // The document's own look, already resolved over the theme
+  // (fastrResolveThemeTokens): its colours replace the theme's throughout.
+  // Never its face: figures are drawn on the host's canvas, which only has
+  // the faces the host loaded itself (FastrThemeSpec.chartFont).
+  resolved?: FastrThemeTokens,
 ): FastrChartPalette {
-  const tokens = fastrThemeTokens(theme);
+  const tokens = resolved ?? fastrThemeTokens(theme);
   const chart = tokens.chart;
   const accent = colors?.accent?.toLowerCase();
   const series = accent

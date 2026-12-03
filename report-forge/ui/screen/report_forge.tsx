@@ -32,7 +32,10 @@ import {
   type FastrReportTheme,
   fastrSheetPx,
   fastrThemeIds,
-  fastrThemeTokens,
+  type FastrLook,
+  fastrLookKey,
+  fastrResolveThemeTokens,
+  normalizeFastrLook,
   findReportEmbeds,
   isFastrEmbedLine,
   logosSnippet,
@@ -164,12 +167,27 @@ function ReportForgeScreen(p: ReportForgeProps): JSX.Element {
   const canEdit = createMemo(() => p.canEdit !== false);
   const title = createMemo(() => p.title ?? "");
   const theme = createMemo((): FastrReportTheme => p.settings.theme);
-  const colors = createMemo(() => p.settings.colors, undefined, {
-    equals: (a, b) =>
-      a === b ||
-      (a !== undefined && b !== undefined && a.page === b.page &&
-        a.ink === b.ink && a.accent === b.accent),
-  });
+  // The document's own look over the theme (FastrLook), normalized, and
+  // compared by what it says.
+  const look = createMemo(
+    (): FastrLook | undefined => normalizeFastrLook(p.settings.look),
+    undefined,
+    { equals: (a, b) => fastrLookKey(a) === fastrLookKey(b) },
+  );
+  // A look's palette wins over a host palette's colours.
+  const colors = createMemo(
+    () => look()?.palette !== undefined ? undefined : p.settings.colors,
+    undefined,
+    {
+      equals: (a, b) =>
+        a === b ||
+        (a !== undefined && b !== undefined && a.page === b.page &&
+          a.ink === b.ink && a.accent === b.accent),
+    },
+  );
+  const themeTokens = createMemo(() =>
+    fastrResolveThemeTokens(theme(), look())
+  );
   const images = createMemo(
     (): Record<string, ReportImage> => p.images ?? {},
     undefined,
@@ -186,7 +204,7 @@ function ReportForgeScreen(p: ReportForgeProps): JSX.Element {
   // The ink a figure takes: the palette's own on a light ground, a light ink
   // where the ground behind it is dark.
   const palette = createMemo(() => {
-    const tok = fastrThemeTokens(theme());
+    const tok = themeTokens();
     return colors() ?? { page: tok.page, ink: tok.ink, accent: tok.accent };
   });
   const lightInk = createMemo(() => figureLightInkForColors(palette()));
@@ -195,7 +213,9 @@ function ReportForgeScreen(p: ReportForgeProps): JSX.Element {
     isDarkGroundBehind(el) ? (lightInk() ?? GENERIC_LIGHT_INK) : darkInk();
   // The theme's series palette for every figure the document embeds; a
   // custom palette's accent leads it.
-  const chartPalette = createMemo(() => fastrChartPalette(theme(), colors()));
+  const chartPalette = createMemo(() =>
+    fastrChartPalette(theme(), colors(), themeTokens())
+  );
 
   // Where the caret is, structurally: pushed by the editor on cursor moves
   // and edits, and read only by the toolbar.
@@ -261,7 +281,9 @@ function ReportForgeScreen(p: ReportForgeProps): JSX.Element {
     // grounds; a dark-app caret is white and vanishes on the light sheet),
     // so every live rule matches that specificity and wins on order.
     const scope = `:root .${FM_LIVE_SCOPE_CLASS}`;
-    const themed = buildFastrReportCss(theme(), colors(), scope);
+    const themed = buildFastrReportCss(theme(), colors(), scope, {
+      look: look(),
+    });
     // The measure, at the IFRAME's scale (16px root) — the app's own root
     // font-size differs, and a rem-resolved measure would shear the whole
     // sheet geometry away from View. width=wide/full mirror the sheet's
@@ -382,6 +404,7 @@ ${scope} .cm-fm-h1 .fm-mark--u, ${scope} .cm-fm-h2 .fm-mark--u, ${scope} .cm-fm-
     body: p.body,
     theme: theme(),
     colors: colors(),
+    look: look(),
     images: images(),
     figureIds: figureIds(),
   });
@@ -448,7 +471,7 @@ ${scope} .cm-fm-h1 .fm-mark--u, ${scope} .cm-fm-h2 .fm-mark--u, ${scope} .cm-fm-
   createEffect(
     on(sizeTick, () => editorApi?.refreshEmbedSizes(), { defer: true }),
   );
-  createEffect(on([theme, colors, title, furnitureKey], () => {
+  createEffect(on([theme, colors, look, title, furnitureKey], () => {
     editorApi?.setPagination(emptyPagination());
     paginator.requestNow();
   }));
@@ -628,9 +651,11 @@ ${scope} .cm-fm-h1 .fm-mark--u, ${scope} .cm-fm-h2 .fm-mark--u, ${scope} .cm-fm-
   }
 
   // ── Theme ─────────────────────────────────────────────────────────────────
+  // A theme from the toolbar's flyout replaces the document's own look, so
+  // the look's base theme is a real choice too (back to the plain theme).
   function changeTheme(next: FastrReportTheme) {
-    if (next === theme()) return;
-    void saveSettings({ ...p.settings, theme: next });
+    if (next === theme() && look() === undefined) return;
+    void saveSettings({ ...p.settings, theme: next, look: undefined });
   }
 
   // The document's look, from inside the document. A host's palette editor
@@ -644,6 +669,7 @@ ${scope} .cm-fm-h1 .fm-mark--u, ${scope} .cm-fm-h2 .fm-mark--u, ${scope} .cm-fm-
           documentTitle: title(),
           themes: fastrThemeIds(),
           theme: theme(),
+          look: look(),
           paletteId: p.settings.paletteId,
           listPalettes: p.palettes?.list,
           canEditPalettes: p.palettes?.edit !== undefined,
@@ -654,8 +680,16 @@ ${scope} .cm-fm-h1 .fm-mark--u, ${scope} .cm-fm-h2 .fm-mark--u, ${scope} .cm-fm-
             await p.onSettingsChange({
               ...p.settings,
               theme: choice.theme,
-              paletteId: choice.palette?.id,
-              colors: choice.palette?.colors ?? undefined,
+              // Keeping the look keeps the style it came with too.
+              paletteId: choice.keepLook
+                ? p.settings.paletteId
+                : choice.palette?.id,
+              colors: choice.keepLook
+                ? p.settings.colors
+                : choice.palette?.colors ?? undefined,
+              // Choosing a theme or a palette replaces the document's own
+              // look; keeping it re-applies the look as it stands.
+              look: choice.keepLook ? look() : undefined,
               themeChosen: true,
             });
           },
@@ -965,6 +999,7 @@ ${scope} .cm-fm-h1 .fm-mark--u, ${scope} .cm-fm-h2 .fm-mark--u, ${scope} .cm-fm-
             context={blockContext}
             theme={theme}
             colors={colors}
+            look={look}
             pageSetup={pageSetupFence}
             onPatchPageSetup={patchPageSetup}
             onSelectTheme={changeTheme}

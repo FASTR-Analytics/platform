@@ -15,8 +15,10 @@ import {
   fastrParagraphSplitsCss,
   fastrPrintTitleHtml,
   type FastrReportTheme,
+  type FastrLook,
+  fastrLookFontImport,
+  fastrResolveThemeTokens,
   type FastrThemeColorOverride,
-  fastrThemeTokens,
   FIGURE_EXPORT_WIDTH_PX,
   pagedDocumentScriptsHtml,
   readFastrDocumentSettings,
@@ -55,6 +57,10 @@ export type ReportDocument = {
   theme: FastrReportTheme;
   // A palette that overrides the theme's own.
   colors?: FastrThemeColorOverride;
+  // The document's own look over the theme (engine/report_fastr_looks.ts):
+  // colours, faces, heading case and weight, corners. A look's palette and
+  // `colors` are not meant together; a host passes one or the other.
+  look?: FastrLook;
   images: Record<string, ReportImage>;
   // The figures the document has; a token naming any other id reads
   // "Missing visualization".
@@ -152,7 +158,7 @@ export async function loadReportEmbeds(
   figures: Map<string, FigureRasterState>;
   images: Map<string, string>;
 }> {
-  const tokens = fastrThemeTokens(doc.theme);
+  const tokens = fastrResolveThemeTokens(doc.theme, doc.look);
   const palette = doc.colors ?? {
     page: tokens.page,
     ink: tokens.ink,
@@ -160,7 +166,7 @@ export async function loadReportEmbeds(
   };
   const lightInk = figureLightInkForColors(palette) ?? GENERIC_LIGHT_INK;
   const darkInk = figureDarkInkForColors(palette);
-  const chartPalette = fastrChartPalette(doc.theme, doc.colors);
+  const chartPalette = fastrChartPalette(doc.theme, doc.colors, tokens);
   const rasters = new Map<string, FigureRasterState>();
   let done = 0;
   for (const id of doc.figureIds) {
@@ -215,10 +221,11 @@ export async function buildStandaloneReportHtml(
     "",
     {
       omitPrintRules: paged,
+      look: doc.look,
     },
   );
   if (opts.inlineFonts) {
-    const fontImport = fastrThemeTokens(fastrTheme).fontImport;
+    const fontImport = fastrLookFontImport(fastrTheme, doc.look);
     if (fontImport.length > 0) {
       themeCss = themeCss.replace(
         fontImport,

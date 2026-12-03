@@ -36,7 +36,8 @@ export function App() {
   // ?doc picks a fixture (the harness uses them), `templates` every page
   // template's example, or, with `new`, a document
   // nobody has chosen a look for; ?reader mounts read-only; ?lang=fr|pt
-  // sets the interface language.
+  // sets the interface language; ?look= a document look as JSON
+  // ({"fonts":"office","corners":"sharp"}, engine/report_fastr_looks.ts).
   const doc = params.get("doc");
   const [body, setBody] = createSignal(
     doc === "sink"
@@ -60,6 +61,7 @@ export function App() {
   const [settings, setSettings] = createSignal<ReportForgeSettings>({
     theme: (params.get("theme") as ReportForgeSettings["theme"]) ?? "default",
     ...(doc === "new" ? { themeChosen: false } : {}),
+    ...(params.get("look") ? { look: JSON.parse(params.get("look")!) } : {}),
   });
   const [images, setImages] = createSignal<
     Record<string, { type: "image"; imgFile: string }>

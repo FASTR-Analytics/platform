@@ -9,6 +9,7 @@
 // theme's own sheet with its web fonts loaded.
 //
 //   CHROME_PATH=... deno run -A -c deno.json report-forge/harness/theme_fit.ts
+//   ... theme_fit.ts --looks [--write]   (every look on every skin theme)
 //
 // The corpus is real report text: every heading in tests/fixtures and the
 // page templates' examples, and their paragraphs, set on one unwrapped line
@@ -29,7 +30,13 @@ import {
   fastrHeadingFit,
   type FastrTextRole,
   fastrTextFit,
+  type FastrLook,
+  type FastrLookFit,
+  fastrLookFitKey,
+  fastrLookMatrix,
+  fastrResolveThemeTokens,
   fastrThemeHasOwnGeometry,
+  type FastrThemeTokens,
   fastrThemeTokens,
   renderFastrMarkdownToHtml,
   wrapReportDocument,
@@ -107,20 +114,44 @@ const NOWRAP = `<style>[data-fit], ${
 } { white-space: nowrap !important; }</style>`;
 
 type Measured = { width: number; chars: number; fontPx: number };
-const browser = await launchChrome(chromePath);
-const measured: Record<string, Record<string, Measured>> = {};
-try {
-  for (const theme of FASTR_REPORT_THEMES) {
-    const html = wrapReportDocument({
-      title: "fit",
-      themeCss: buildFastrReportCss(theme, undefined, "", {
-        omitPrintRules: true,
-      }),
-      bodyHtml: NOWRAP + headingHtml + roleHtml,
-      documentClass: "",
-      documentStyle: "",
-    });
-    const page = await browser.newPage();
+
+// `--looks`: measure every look (report_fastr_looks.ts) on every skin theme
+// instead of the themes themselves; `--write` then rewrites
+// engine/report_fastr_look_fits.ts with the numbers. A look is measured with
+// its current fits applied, exactly as a theme is, so a second run prints
+// (and writes) the same numbers: that is the check the table is current.
+// Roles inherit the body tracking as an absolute length (letter-spacing in
+// em is computed where it is declared), so a role's width is not exactly
+// inverse to its fit and each pass only closes most of the gap: after adding
+// a pair, run --looks --write until two passes agree (about five; every fit
+// settles within 0.2%). Broadsheet's table headers never quite settle: its
+// small caps are synthesized for faces without real ones, which steps with
+// the size, so they wobble a few percent pass to pass.
+const LOOKS = Deno.args.includes("--looks");
+const WRITE = Deno.args.includes("--write");
+// Pages measured at once.
+const CONCURRENCY = 6;
+
+const selectors: Record<string, string> = { ...ROLE_SELECTOR };
+for (const tag of FASTR_HEADING_TAGS) {
+  selectors[tag] = `[data-fit="${tag}"]`;
+}
+
+type Job = { label: string; css: string };
+
+async function measure(
+  browser: Awaited<ReturnType<typeof launchChrome>>,
+  job: Job,
+): Promise<Record<string, Measured>> {
+  const html = wrapReportDocument({
+    title: "fit",
+    themeCss: job.css,
+    bodyHtml: NOWRAP + headingHtml + roleHtml,
+    documentClass: "",
+    documentStyle: "",
+  });
+  const page = await browser.newPage();
+  try {
     await page.setContent(html);
     // Every face the samples ask for, loaded: a fallback face measures a fit
     // for a font nobody sees.
@@ -137,12 +168,8 @@ try {
       });
       if (!loaded) await new Promise((r) => setTimeout(r, 250));
     }
-    if (!loaded) throw new Error(`${theme}: its fonts never loaded`);
-    const selectors: Record<string, string> = { ...ROLE_SELECTOR };
-    for (const tag of FASTR_HEADING_TAGS) {
-      selectors[tag] = `[data-fit="${tag}"]`;
-    }
-    measured[theme] = await page.evaluate((sel: Record<string, string>) => {
+    if (!loaded) throw new Error(`${job.label}: its fonts never loaded`);
+    return await page.evaluate((sel: Record<string, string>) => {
       const out: Record<string, Measured> = {};
       for (const [key, s] of Object.entries(sel)) {
         let width = 0;
@@ -159,22 +186,73 @@ try {
       }
       return out;
     }, { args: [selectors] });
+  } finally {
     await page.close();
   }
+}
+
+// A theme on its own body is its own geometry: nothing to fit it to.
+const skins = FASTR_REPORT_THEMES.filter((t) =>
+  !fastrThemeHasOwnGeometry(fastrThemeTokens(t))
+);
+type Subject = { label: string; tokens: FastrThemeTokens; job: Job };
+const subjects: Subject[] = [];
+const themeCss = (theme: string, look?: FastrLook) =>
+  buildFastrReportCss(theme, undefined, "", {
+    omitPrintRules: true,
+    look,
+    measuringLook: true,
+  });
+const baseJob: Job = { label: "default", css: themeCss("default") };
+if (LOOKS) {
+  for (const theme of skins) {
+    for (const look of fastrLookMatrix(theme)) {
+      const label = fastrLookFitKey(theme, look) ?? theme;
+      subjects.push({
+        label,
+        tokens: fastrResolveThemeTokens(theme, look, { measuring: true }),
+        job: { label, css: themeCss(theme, look) },
+      });
+    }
+  }
+} else {
+  for (const theme of skins) {
+    subjects.push({
+      label: theme,
+      tokens: fastrThemeTokens(theme),
+      job: { label: theme, css: themeCss(theme) },
+    });
+  }
+}
+
+const browser = await launchChrome(chromePath);
+const measured: Record<string, Record<string, Measured>> = {};
+try {
+  measured["default"] = await measure(browser, baseJob);
+  let next = 0;
+  let done = 0;
+  const worker = async () => {
+    while (next < subjects.length) {
+      const s = subjects[next++];
+      measured[s.label] = await measure(browser, s.job);
+      done++;
+      if (LOOKS && done % 20 === 0) {
+        console.error(`  measured ${done} / ${subjects.length}`);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: CONCURRENCY }, worker));
 } finally {
   await browser.close();
 }
 
 const base = measured["default"];
-// A theme on its own body is its own geometry: nothing to fit it to.
-const fitted = FASTR_REPORT_THEMES.filter((t) =>
-  !fastrThemeHasOwnGeometry(fastrThemeTokens(t))
-);
 const round = (n: number) => Number(n.toFixed(3));
 console.log(`${headings.length} headings, ${prose.length} paragraphs`);
-for (const theme of fitted) {
-  const tokens = fastrThemeTokens(theme);
-  const m = measured[theme];
+const fits: Record<string, FastrLookFit> = {};
+for (const s of subjects) {
+  const { tokens } = s;
+  const m = measured[s.label];
   const ratio = (key: string) => m[key].width / base[key].width;
   const headingFit = FASTR_HEADING_TAGS.map((tag) =>
     round(fastrHeadingFit(tokens, tag) * ratio(tag))
@@ -187,7 +265,16 @@ for (const theme of fitted) {
   const b = m.body;
   const tracking = (Number.parseFloat(tokens.bodyTracking ?? "0") || 0) +
     (base.body.width - b.width) / (b.chars * b.fontPx);
-  console.log(`${theme}:`);
+  fits[s.label] = {
+    headingFit: Object.fromEntries(
+      FASTR_HEADING_TAGS.map((t, i) => [t, headingFit[i]]),
+    ),
+    textFit: Object.fromEntries(
+      FASTR_TEXT_ROLES.map((r, i) => [r, textFit[i]]),
+    ),
+    bodyTracking: `${round(tracking)}em`,
+  };
+  console.log(`${s.label}:`);
   console.log(
     `    headingFit: { ${
       FASTR_HEADING_TAGS.map((t, i) => `${t}: ${headingFit[i]}`).join(", ")
@@ -199,4 +286,18 @@ for (const theme of fitted) {
     } },`,
   );
   console.log(`    bodyTracking: "${round(tracking)}em",`);
+}
+
+if (LOOKS && WRITE) {
+  const out = join(here, "..", "engine", "report_fastr_look_fits.ts");
+  const src = Deno.readTextFileSync(out);
+  const head = src.slice(0, src.indexOf("export const FASTR_LOOK_FITS"));
+  const entries = Object.keys(fits).sort().map((k) =>
+    `  ${JSON.stringify(k)}: ${JSON.stringify(fits[k])},`
+  ).join("\n");
+  Deno.writeTextFileSync(
+    out,
+    `${head}export const FASTR_LOOK_FITS: Readonly<Record<string, FastrLookFit>> = {\n${entries}\n};\n`,
+  );
+  console.error(`wrote ${Object.keys(fits).length} fits to ${out}`);
 }

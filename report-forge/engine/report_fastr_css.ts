@@ -48,6 +48,10 @@ import {
   type FastrThemeTokens,
   fastrThemeTokens,
 } from "./report_fastr_themes.ts";
+import {
+  type FastrLook,
+  fastrResolveThemeTokens,
+} from "./report_fastr_looks.ts";
 
 // Scope "" = the whole report document; anything else (a picker tile) roots the
 // same rules at that selector.
@@ -1614,9 +1618,18 @@ export function buildFastrReportCss(
   theme: FastrReportTheme,
   colors?: FastrThemeColorOverride,
   scope = "",
-  opts?: { omitFontImport?: boolean; omitPrintRules?: boolean },
+  opts?: {
+    omitFontImport?: boolean;
+    omitPrintRules?: boolean;
+    // The document's own look over the theme (report_fastr_looks.ts).
+    look?: FastrLook | null;
+    // The width-fit harness only: set a look's type before it has fits.
+    measuringLook?: boolean;
+  },
 ): string {
-  const tokens = fastrThemeTokens(theme);
+  const tokens = fastrResolveThemeTokens(theme, opts?.look, {
+    measuring: opts?.measuringLook,
+  });
   const { d } = selectors(scope);
   const extra = tokens.extraCss.trim().length === 0
     ? ""
