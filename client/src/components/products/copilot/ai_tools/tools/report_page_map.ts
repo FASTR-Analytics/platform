@@ -11,9 +11,10 @@ import {
   fastrChartPalette,
   type FastrPagedResult,
   fastrPageMapText,
+  fastrResolveThemeTokens,
   getFastrReportTheme,
   getReportBackbone,
-  getReportCustomStyle,
+  getReportLookParts,
   reportBackbonePageLimits,
   type ReportDetail,
 } from "lib";
@@ -71,9 +72,11 @@ export async function describeReportPages(
   // left that figure a zero-height box on the page.
   let sizeLanded: (() => void) | undefined;
   // Its theme's chart face changes a figure's box, so sizes take its palette.
+  const look = getReportLookParts(detail.config);
   const palette = fastrChartPalette(
-    getFastrReportTheme(detail.config),
-    getReportCustomStyle(detail.config)?.colors ?? undefined,
+    look.theme,
+    look.colors,
+    fastrResolveThemeTokens(look.theme, look.look),
   );
   const figureSizes = figureSizesFor(palette);
   const onSize = () => sizeLanded?.();

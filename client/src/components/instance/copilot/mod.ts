@@ -39,6 +39,7 @@ export type {
   ReportEditorSelection,
   ReportEditProposal,
   ReportEditProposalResult,
+  ReportLookProposalResult,
 } from "./types.ts";
 export { getClientToolsForModules } from "./tools/mod.ts";
 export { guardCopilotTools } from "./tool_guard.ts";

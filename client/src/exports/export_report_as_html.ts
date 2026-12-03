@@ -1,9 +1,4 @@
-import {
-  type FigureBlock,
-  getFastrReportTheme,
-  getReportCustomStyle,
-  type ReportDetail,
-} from "lib";
+import { type FigureBlock, getReportLookParts, type ReportDetail } from "lib";
 import {
   buildStandaloneReportHtml as buildStandaloneDocument,
   FIGURE_EXPORT_WIDTH_PX,
@@ -35,8 +30,7 @@ export function reportDocumentOf(detail: ReportDetail): ReportDocument {
   return {
     title: detail.label,
     body: detail.body,
-    theme: getFastrReportTheme(detail.config),
-    colors: getReportCustomStyle(detail.config)?.colors ?? undefined,
+    ...getReportLookParts(detail.config),
     images: detail.images,
     figureIds: Object.keys(detail.figures),
   };

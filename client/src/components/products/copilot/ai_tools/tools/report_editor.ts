@@ -11,9 +11,13 @@ import {
 import { AIToolFailure, createAITool } from "panther";
 import {
   type AiFigureFromMetric,
+  backboneFromDraft,
   buildReportEmbedToken,
   collapseFastrBlankRuns,
   copilotToolContract,
+  describeReportBackboneForBrief,
+  type FastrLook,
+  fastrLookProblems,
   fastrPageTemplatesLookup,
   type FastrReportTheme,
   type FigureBlock,
@@ -24,9 +28,11 @@ import {
   getReplicateByProp,
   insertAfterReportHeading,
   type MetricWithStatus,
+  normalizeFastrLook,
   type PeriodBounds,
   periodFilterHasBounds,
   replaceReportEmbedTokens,
+  reportBackboneTheme,
   reportLiveFigures,
   resolveFigureMetric,
   type ResultsValueInfoForPresentationObject,
@@ -459,7 +465,7 @@ export function getClientToolsForReportEditor(
           : [`## Figures: none`];
         return readReportText(ctx.getBody(), {
           title: ctx.getLabel(),
-          figureLines: figureSection,
+          figureLines: [describeLookLine(ctx), "", ...figureSection],
           // The ids a PROPOSED body may embed, which is the full registry,
           // not the index above: `figureLines` is what the model reads.
           embeds: embedIdsOf(ctx),
@@ -730,7 +736,12 @@ export function getClientToolsForReportEditor(
             ...Object.fromEntries(added),
           }),
           images: ctx.getImages(),
-          config: { ...res.data.config, fastrTheme: theme },
+          // Another theme laid out drops the report's own look (it belongs
+          // to its base theme); looks never move a break anyway.
+          config: input.theme === undefined ? res.data.config : (() => {
+            const { fastrLook: _look, ...rest } = res.data.config;
+            return { ...rest, fastrTheme: theme };
+          })(),
         };
         const pages = await describeReportPages(
           detail,
@@ -1098,5 +1109,196 @@ export function getClientToolsForReportEditor(
       }),
       successMessage: t3(REPORT_UNCHANGED_LABEL),
     }),
+
+    createAITool({
+      viewRegistry: copilotViews,
+      ...copilotToolContract("set_report_look"),
+      approval: {
+        propose: (input, view) => {
+          const ctx = view.context;
+          const theme = input.theme ?? ctx.getTheme();
+          const base: FastrLook = input.reset ? {} : { ...ctx.getLook() };
+          const palette = { ...base.palette, ...input.colors };
+          const next: FastrLook = {
+            ...base,
+            ...(Object.keys(palette).length > 0 ? { palette } : {}),
+            ...(input.headingCase ? { headingCase: input.headingCase } : {}),
+            ...(input.headingWeight
+              ? { headingWeight: input.headingWeight }
+              : {}),
+            ...(input.corners ? { corners: input.corners } : {}),
+          };
+          if (input.fonts === "theme") delete next.fonts;
+          else if (input.fonts !== undefined) next.fonts = input.fonts;
+          const look = normalizeFastrLook(next);
+          const problems = look ? fastrLookProblems(theme, look) : [];
+          if (problems.length > 0) {
+            throw new AIToolFailure(problems.join(" "));
+          }
+          const prep = ctx.proposeLook({ theme, look, summary: input.summary });
+          if ("skip" in prep) return prep;
+          return {
+            preview: prep.preview,
+            customProposalUI: prep.customProposalUI,
+            stillValid: prep.stillValid,
+            commit: async () => {
+              await prep.commit();
+              copilotViewController.markAIEdit(
+                `product:${view.params.reportId}`,
+              );
+              return `The user KEPT the new look; the report is now on the "${theme}" theme${
+                look ? ` with its own look: ${describeLook(look)}` : ""
+              }.`;
+            },
+          };
+        },
+      },
+      inProgressLabel: t3({
+        en: "Proposing a new look...",
+        fr: "Proposition d'un nouveau style...",
+        pt: "A propor um novo estilo...",
+      }),
+      successMessage: t3({
+        en: "Look proposed",
+        fr: "Style proposé",
+        pt: "Estilo proposto",
+      }),
+    }),
+
+    createAITool({
+      viewRegistry: copilotViews,
+      ...copilotToolContract("adopt_example_report"),
+      approval: {
+        propose: (input, view) => {
+          const ctx = view.context;
+          const drafted = backboneFromDraft(input);
+          const b = drafted.backbone;
+          const theme = reportBackboneTheme(b) ?? ctx.getTheme();
+          const details = [
+            `Theme: ${theme}${
+              b.look.style ? `, ${describeLook(b.look.style)}` : ""
+            }`,
+            ...(b.look.report && Object.keys(b.look.report).length > 0
+              ? [
+                `Page: ${
+                  Object.entries(b.look.report).map(([k, v]) => `${k}=${v}`)
+                    .join(", ")
+                }`,
+              ]
+              : []),
+            ...(b.cover?.layout ? [`Cover: ${b.cover.layout}`] : []),
+            ...(b.length?.pagesMin !== undefined
+              ? [`Length: ${b.length.pagesMin}-${b.length.pagesMax} pages`]
+              : []),
+            ...(b.structure?.outline?.length
+              ? [
+                `Sections: ${
+                  b.structure.outline.map((o) => o.role).join(", ")
+                }`,
+              ]
+              : []),
+          ];
+          const prep = ctx.proposeBackbone({
+            label: drafted.label,
+            colors: drafted.colors,
+            backbone: b,
+            summary: `the style of "${drafted.label}"`,
+            details,
+          });
+          if ("skip" in prep) return prep;
+          return {
+            preview: prep.preview,
+            customProposalUI: prep.customProposalUI,
+            stillValid: prep.stillValid,
+            commit: async () => {
+              await prep.commit();
+              copilotViewController.markAIEdit(
+                `product:${view.params.reportId}`,
+              );
+              return [
+                `The user KEPT the example's style: it is now this report's (theme "${theme}"${
+                  b.look.style ? `, ${describeLook(b.look.style)}` : ""
+                }), and its :::report line is in the body. Write the report to this house style:`,
+                describeReportBackboneForBrief(drafted.label, b),
+                ...(drafted.warnings.length > 0
+                  ? [
+                    `Parts of your reading did not fit and were left out: ${
+                      drafted.warnings.join(" ")
+                    }`,
+                  ]
+                  : []),
+                "Once the report is written, offer to save this style as a report backbone (save_report_backbone) so other reports can use it.",
+              ].join("\n\n");
+            },
+          };
+        },
+      },
+      inProgressLabel: t3({
+        en: "Reading the example's style...",
+        fr: "Lecture du style de l'exemple...",
+        pt: "A ler o estilo do exemplo...",
+      }),
+      successMessage: t3({
+        en: "Example style proposed",
+        fr: "Style de l'exemple proposé",
+        pt: "Estilo do exemplo proposto",
+      }),
+    }),
+
+    createAITool({
+      viewRegistry: copilotViews,
+      ...copilotToolContract("save_report_backbone"),
+      handler: async (input, view) => {
+        try {
+          const saved = await view.context.saveBackbone({
+            name: input.name,
+            description: input.description,
+            onlyThisReport: input.onlyThisReport,
+          });
+          return `Saved as the report backbone "${saved.label}" (${
+            input.onlyThisReport
+              ? "offered to this report only"
+              : "offered to every report on the instance"
+          }); the report now uses it. Others pick it in the theme picker under Report backbones.`;
+        } catch (e) {
+          throw new AIToolFailure(e instanceof Error ? e.message : String(e));
+        }
+      },
+      inProgressLabel: t3({
+        en: "Saving the report backbone...",
+        fr: "Enregistrement de l'ossature de rapport...",
+        pt: "A guardar a estrutura de relatório...",
+      }),
+      successMessage: t3({
+        en: "Report backbone saved",
+        fr: "Ossature de rapport enregistrée",
+        pt: "Estrutura de relatório guardada",
+      }),
+    }),
   ];
+}
+
+// A look in words, for the model: what it sets over the theme.
+function describeLook(look: FastrLook): string {
+  const parts: string[] = [];
+  if (look.palette) {
+    parts.push(
+      `colours ${
+        Object.entries(look.palette).map(([k, v]) => `${k} ${v}`).join(", ")
+      }`,
+    );
+  }
+  if (look.fonts) parts.push(`fonts ${look.fonts}`);
+  if (look.headingCase) parts.push(`headings ${look.headingCase}`);
+  if (look.headingWeight) parts.push(`heading weight ${look.headingWeight}`);
+  if (look.corners) parts.push(`corners ${look.corners}`);
+  return parts.length > 0 ? parts.join("; ") : "nothing over the theme";
+}
+
+// get_report_editor's look line: the theme and the report's own look.
+function describeLookLine(ctx: EditingReportContext): string {
+  const look = ctx.getLook();
+  return `## Look: theme "${ctx.getTheme()}"${
+    look ? `; its own look: ${describeLook(look)}` : ""
+  } (change it with set_report_look)`;
 }

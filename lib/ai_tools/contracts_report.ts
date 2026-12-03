@@ -1,10 +1,21 @@
 import { IMAGE_LIMITS } from "@timroberton/panther";
 import { z } from "zod";
 import {
+  FASTR_FONT_PAIR_IDS,
+  FASTR_LOOK_CORNERS,
+  FASTR_LOOK_HEADING_CASES,
+  FASTR_LOOK_HEADING_WEIGHTS,
   FASTR_MD_SYNTAX_DOC,
   FASTR_PAGE_TEMPLATE_TOOL_DESCRIPTION,
   fastrThemeIds,
 } from "../../report-forge/engine/mod.ts";
+import {
+  fontLines,
+  reportBackboneDraftFieldsDoc,
+  reportBackboneDraftToolSchema,
+  reportThemeLinesForAI,
+  reportThemesOfferedToAI,
+} from "../report_backbone_draft.ts";
 // Registers this app's `legacy` theme, which get_report_pages's theme enum
 // reads from the registry as this module loads.
 import "../report_legacy_theme.ts";
@@ -35,7 +46,74 @@ const draftEditsSchema = z.array(z.strictObject({
   occurrenceIndex: z.number().int().positive().optional(),
 })).optional();
 
+const lookHex = z.string().regex(/^#[0-9a-fA-F]{6}$/).describe("#rrggbb");
+
 export const REPORT_TOOL_CONTRACTS = {
+  set_report_look: {
+    description:
+      `Propose a new LOOK for the report: its base theme, its four colours, its typefaces, how its headings are set and the corners of its boxes. The look is not in the body: it never changes the text, and the report keeps its page breaks whatever look it takes. The report repaints in the proposed look on screen and the user chooses Keep or Discard; nothing is saved before Keep. Only the fields you give change; the rest stay as the report has them (reset: true first drops the report's own look back to its theme's). Use it when the user asks to change the style, colours, fonts or feel of the report, names colours (a brand, a flag), or asks for a report to look like another document; never restyle unprompted. Page furniture (frame, header, footer, numbered figures) and cover colours are written in the body (the :::report line and the cover's attributes) with the text tools, not here.
+
+Themes (the base design: how headings are ruled, how boxes and figures are framed):
+${reportThemeLinesForAI()}
+
+Typeface pairings (fonts): ${fontLines()}; "theme" goes back to the theme's own faces. The "assessment" theme keeps its own typeface, heading case and weight: on it only colours and corners change.
+
+Colours: paper is the page, ink the text, accent the theme's colour (headings' rules, the good news in charts), warm the second colour (warnings, the bad news, a second series). Choose readable pairs: dark ink on a light paper, or the reverse.`,
+    kind: "write",
+    inputSchema: z.strictObject({
+      summary: z.string().describe(
+        "One line for the user saying what changes, e.g. 'Navy and gold, Calibri-style type, square corners'.",
+      ),
+      theme: z.enum(
+        reportThemesOfferedToAI() as [string, ...string[]],
+      ).optional(),
+      colors: z.strictObject({
+        paper: lookHex.optional(),
+        ink: lookHex.optional(),
+        accent: lookHex.optional(),
+        warm: lookHex.optional(),
+      }).optional(),
+      fonts: z.enum([...FASTR_FONT_PAIR_IDS, "theme"]).optional(),
+      headingCase: z.enum(FASTR_LOOK_HEADING_CASES).optional().describe(
+        "uppercase sets headings in capitals.",
+      ),
+      headingWeight: z.enum(FASTR_LOOK_HEADING_WEIGHTS).optional(),
+      corners: z.enum(FASTR_LOOK_CORNERS).optional().describe(
+        "sharp: square boxes (most office documents); soft: slightly rounded; round: rounded.",
+      ),
+      reset: z.boolean().optional().describe(
+        "Drop the report's own look (colours, faces, headings, corners) back to the theme's before applying the rest.",
+      ),
+    }),
+  },
+
+  adopt_example_report: {
+    description:
+      `Adopt the house style of an EXAMPLE report the user attached to this conversation (a PDF document you can see) for this report: read it and fill every field below, exactly as a person describing its style would. The report then repaints in the example's look (theme, colours, typefaces, headings, corners) and the user chooses Keep or Discard. On Keep, the style is this report's: its page furniture and figure conventions go into the body's :::report line, and the result gives you its HOUSE STYLE brief (cover, length, structure, blocks, voice), which you then write the report to. Call it once per example, before drafting; it changes no text but that header line. Describe how the example is BUILT, never what it says: no finding, number, person or place-specific fact goes into the fields, except the word-for-word lines a field asks for. Measure, do not guess. "" or 0 or [] means the example has none of it, or it cannot be told.
+
+Fields:
+${reportBackboneDraftFieldsDoc()}`,
+    kind: "write",
+    inputSchema: reportBackboneDraftToolSchema,
+  },
+
+  save_report_backbone: {
+    description:
+      "Save this report's style to the report backbone library, so other reports can pick it in the theme picker and the AI writes them to it: the backbone adopted from an example, or (when it has none) the report's own look and structure measured from it. Ask the user first, with ask_user_questions, for its name and whether every report on the instance or only this one may use it. The report is then bound to the saved backbone.",
+    kind: "write",
+    inputSchema: z.strictObject({
+      name: z.string().min(1).max(80).describe(
+        "A short name, in the report's language.",
+      ),
+      description: z.string().max(200).describe(
+        "One line on what kind of report it is.",
+      ),
+      onlyThisReport: z.boolean().describe(
+        "true: only this report may use it; false: every report on the instance.",
+      ),
+    }),
+  },
+
   get_report_editor: {
     description:
       "Get the report's current body (FASTR Markdown), a headings index (each heading's line and the exact section range rewrite_section would replace), a one-line index of each embedded figure (id, metric, type, caption, active replicant), and the embedded image ids (live editor state, including unsaved changes). ALWAYS call this first before proposing edits. For a figure's full config (the active replicant and the count of its values, slots, filters) call get_report_figure.",

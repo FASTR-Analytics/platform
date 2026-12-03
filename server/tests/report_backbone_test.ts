@@ -247,6 +247,8 @@ const DRAFT: ReportBackboneDraftOutput = {
   pageColor: "#FFFFFF",
   inkColor: "#222222",
   accentColor: "#15225e",
+  warmColor: "",
+  fonts: "office",
   theme: "no-such-theme",
   sourceLine: "Source : DHIS2 SNIS",
   headerText: "",
@@ -353,6 +355,61 @@ Deno.test("a draft becomes a checked backbone, and what does not fit is said", (
   assert(d.warnings.some((w) => w.includes('"bad"')));
 });
 
+Deno.test("a draft carries the example's look: colours, faces, headings, corners", () => {
+  const d = backboneFromDraft({
+    ...DRAFT,
+    theme: "default",
+    warmColor: "#C0392B",
+    traits: [...DRAFT.traits, "headingsCapitals"],
+  });
+  assertEquals(d.backbone.look.style, {
+    palette: {
+      paper: "#ffffff",
+      ink: "#222222",
+      accent: "#15225e",
+      warm: "#c0392b",
+    },
+    fonts: "office",
+    headingCase: "uppercase",
+    headingWeight: "bold",
+    corners: "sharp",
+  });
+  // A theme on its own body takes no typefaces: the colours and corners stay
+  // and the reviewer is told.
+  const own = backboneFromDraft({
+    ...DRAFT,
+    theme: "assessment",
+    traits: [...DRAFT.traits, "roundedCorners", "headingsLight"],
+  });
+  assertEquals(own.backbone.look.style?.fonts, undefined);
+  assertEquals(own.backbone.look.style?.headingWeight, undefined);
+  assertEquals(own.backbone.look.style?.corners, "round");
+  assert(own.warnings.some((w) => w.includes("assessment")));
+  // A stored backbone whose look no longer parses keeps the rest.
+  const parsed = reportBackboneSchema.parse({
+    ...d.backbone,
+    look: { ...d.backbone.look, style: { fonts: "retired-pair" } },
+  });
+  assertEquals(parsed.look.style, undefined);
+  assertEquals(parsed.look.report?.frame, "heavy");
+});
+
+Deno.test("tokens named in the example's language become the brief's own", () => {
+  const d = backboneFromDraft({
+    ...DRAFT,
+    coverIssue: "N° : {Numéro}-DPS-{Place}-{Année}",
+    coverDate: "{Mois} {Année}",
+    headerText: "Bulletin de {Préfecture} · {Période} · {Autre}",
+  });
+  assertEquals(d.backbone.cover?.issue, "N° : {Issue}-DPS-{Place}-{Year}");
+  assertEquals(d.backbone.cover?.date, "{Period} {Year}");
+  // A name it does not know is left for the reviewer to see.
+  assertEquals(
+    d.backbone.look.report?.header,
+    "Bulletin de {Place} · {Period} · {Autre}",
+  );
+});
+
 Deno.test("a bulletin with no headings is briefed as one", () => {
   const b = backboneFromDraft({ ...DRAFT, frameColor: "#000080 #0070C0" })
     .backbone;
@@ -419,11 +476,13 @@ Deno.test("a FASTR report is measured into a backbone", () => {
     body,
     theme: "ministry",
     colors: null,
+    look: { fonts: "times", corners: "soft" },
     figureTypes: ["chart"],
     pages: 2,
   });
   const b = m.backbone;
   assertEquals(b.look.theme, "ministry");
+  assertEquals(b.look.style, { fonts: "times", corners: "soft" });
   assertEquals(b.look.report, { figures: "numbered", frame: "line" });
   assertEquals(b.structure?.numberedSections, true);
   assertEquals(b.cover?.layout, "bulletin");

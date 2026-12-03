@@ -19,6 +19,11 @@ import {
 import "../report_legacy_theme.ts";
 import { reportStyleColorsSchema } from "./report_styles.ts";
 import {
+  type FastrLook,
+  normalizeFastrLook,
+} from "../../report-forge/engine/report_fastr_looks.ts";
+import { fastrLookSchema } from "./report_look.ts";
+import {
   type ReportBackbone,
   reportBackboneSchema,
 } from "./report_backbone.ts";
@@ -74,6 +79,10 @@ export type ReportConfig = {
   // Changeable at any time: a FASTR Markdown body carries no CSS, so
   // re-theming can never invalidate it.
   fastrTheme?: FastrReportTheme;
+  // The report's own look over that theme (lib/types/report_look.ts): set by
+  // the AI's set_report_look, or carried in by a report backbone. Picking a
+  // theme or a style drops it. Its palette wins over customStyle.colors.
+  fastrLook?: FastrLook;
   // False ONLY on a report minted since the theme modal existed and never
   // answered: the editor opens the modal once on that report and sets it
   // true. Absent on every older report, so none of them is interrupted by a
@@ -99,6 +108,7 @@ export const reportConfigSchema = z
     format: z.string().optional(),
     customStyle: reportCustomStyleSnapshotSchema.optional(),
     fastrTheme: fastrReportThemeSchema.optional(),
+    fastrLook: fastrLookSchema.optional(),
     themeChosen: z.boolean().optional(),
   })
   .passthrough();
@@ -154,6 +164,27 @@ export function getFastrReportTheme(
 ): FastrReportTheme {
   const v = config?.fastrTheme;
   return isFastrReportTheme(v) ? v : "default";
+}
+
+// What the report editor and every export are told of the report's look:
+// its theme, its own look (normalized: a stored look that says nothing is
+// none), and a style's colours only when the look names no palette of its
+// own. Total over any stored config.
+export function getReportLookParts(
+  config: ReportConfig | null | undefined,
+): {
+  theme: FastrReportTheme;
+  look: FastrLook | undefined;
+  colors: { page: string; ink: string; accent: string } | undefined;
+} {
+  const look = normalizeFastrLook(config?.fastrLook);
+  return {
+    theme: getFastrReportTheme(config),
+    look,
+    colors: look?.palette !== undefined
+      ? undefined
+      : getReportCustomStyle(config)?.colors ?? undefined,
+  };
 }
 
 // A new report starts with just its title.

@@ -2,6 +2,7 @@ import { Sql } from "postgres";
 import {
   type APIResponseWithData,
   type AuthorRun,
+  type FastrLook,
   type FastrReportTheme,
   type FigureBlock,
   getReportCustomStyle,
@@ -225,10 +226,14 @@ export async function updateReportConfig(
   });
 }
 
-/** LOAD-BEARING: a report's look is the ONE part of its style a write after
- *  creation may change, and it changes only through here. The style is
- *  a resolved snapshot, never a client-supplied blob: the route checks the
- *  library row's visibility first (see reports.ts `setReportStyle`). */
+/** LOAD-BEARING: a report's style is changed after creation only through
+ *  here. A LIBRARY style is a snapshot resolved server-side, never a
+ *  client-supplied blob: the route checks the library row's visibility first
+ *  (see reports.ts `setReportStyle`). The one client-supplied style is a
+ *  backbone DRAFT in no library (id REPORT_STYLE_UNSAVED_ID): it is
+ *  validated content of this report alone, as its body is, and claims no
+ *  library row. `fastrLook` is the style's look (its backbone's look.style),
+ *  or null to clear the report's own look: a style replaces it. */
 export const REPORT_NOT_FASTR =
   "A report in a retired format cannot be re-themed";
 
@@ -237,6 +242,7 @@ export async function setReportStyle(
   productId: string,
   fastrTheme: FastrReportTheme,
   customStyle: ReportCustomStyleSnapshot | null,
+  fastrLook: FastrLook | null,
 ): Promise<APIResponseWithData<{ lastUpdated: string; config: ReportConfig }>> {
   return await tryCatchDatabaseAsync(async () => {
     const lastUpdated = new Date().toISOString();
@@ -264,6 +270,11 @@ export async function setReportStyle(
         next.customStyle = customStyle;
       } else {
         delete next.customStyle;
+      }
+      if (fastrLook) {
+        next.fastrLook = fastrLook;
+      } else {
+        delete next.fastrLook;
       }
       written = reportConfigSchema.parse(next) as ReportConfig;
       await carryDocCrdtStamps(sql, [productId], lastUpdated);
