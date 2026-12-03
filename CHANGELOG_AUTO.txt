@@ -1,3 +1,9 @@
+[TBD] [user] [fixed] - Sample sizes now correctly appear on their matching table cells
+[TBD] [admin] [changed] - Figures now display multiple value columns using a unified unpivot approach
+[TBD] [admin] [fixed] - Sample sizes in tables now appear on the correct cells when multiple indicators are shown
+[TBD] [admin] [fixed] - Older saved map figures now render correctly even if originally created before data bundling
+[TBD] [admin] [added] - Module definitions are now validated to prevent reserved column name conflicts
+[TBD] [admin] [fixed] - Windowing selector chart now uses correct data rows for rendering
 [TBD] [user] [fixed] - HMIS dataset visualization now shows "No data" instead of crashing when no data exists
 [TBD] [user] [changed] - Copilot blueprint status messages are now translated into French and Portuguese
 [TBD] [admin] [fixed] - HMIS dataset visualization now shows "No data" instead of crashing when no data exists
