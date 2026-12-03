@@ -1,12 +1,12 @@
 # PLAN: a DHIS2 import run pulls from the level-1 org units that hold its facilities
 
-A DHIS2 import run names every level-1 org unit of the DHIS2 server in every dataValueSets request. Where the server has a level-1 unit that the stored account may not view, DHIS2 refuses each request whole, so no pair of any run succeeds. That is `malawi` today (nine runs since 2026-10-30: eight failed every pair with this refusal, 2,252 pairs, and one stopped on a 401) and `haiti` at its first run. This plan makes a run pull from the level-1 units that hold its facilities, makes the split of an oversize pull cover exactly what the pull covered, records what each run pulled from, and deletes a second reader of the level-1 units.
+A DHIS2 import run names every level-1 org unit of the DHIS2 server in every dataValueSets request. Where the server has a level-1 unit that the stored account may not view, DHIS2 refuses each request whole, so no pair of any run succeeds. That is `malawi` today (nine runs since 2026-10-30: eight failed every pair with this refusal, 2,252 pairs, and one stopped on a 401) and `haiti` at its first run. This plan makes a run pull from the level-1 units that hold its facilities, makes the split of an oversize pull cover exactly what the pull covered, records what each run pulled from, deletes a second reader of the level-1 units, and makes the DHIS2 id repair's `backfill` exit 0 only when every pair of its run succeeded.
 
-**Next step: Do 1.** Last step: 3.
+**Next step: Do 1.** Last step: 4.
 
 Repos touched: this app only. Written against `d80e71191`; no step 0.
 
-Read first: [CLAUDE.md](CLAUDE.md), [SYSTEMS.md](SYSTEMS.md), [SYSTEM_06_ingestion.md](SYSTEM_06_ingestion.md) (the dispatcher bullet under the HMIS DHIS2 import), [SYSTEM_07_dhis2.md](SYSTEM_07_dhis2.md) ("Data value sets", "Retry"), [PROTOCOL_APP_PLANS.md](PROTOCOL_APP_PLANS.md), [PROTOCOL_APP_WORKER_ROUTINES.md](PROTOCOL_APP_WORKER_ROUTINES.md) for step 1, [PROTOCOL_APP_UI_CONVENTIONS.md](PROTOCOL_APP_UI_CONVENTIONS.md) for step 2.
+Read first: [CLAUDE.md](CLAUDE.md), [SYSTEMS.md](SYSTEMS.md), [SYSTEM_06_ingestion.md](SYSTEM_06_ingestion.md) (the dispatcher bullet under the HMIS DHIS2 import), [SYSTEM_07_dhis2.md](SYSTEM_07_dhis2.md) ("Data value sets", "Retry"), [PROTOCOL_APP_PLANS.md](PROTOCOL_APP_PLANS.md), [PROTOCOL_APP_WORKER_ROUTINES.md](PROTOCOL_APP_WORKER_ROUTINES.md) for step 1, [PROTOCOL_APP_UI_CONVENTIONS.md](PROTOCOL_APP_UI_CONVENTIONS.md) for step 2, [SYSTEM_05_facilities_indicators.md](SYSTEM_05_facilities_indicators.md) ("The DHIS2 id repair") for step 4.
 
 ---
 
@@ -74,6 +74,8 @@ On `malawi`, the same account, element and month answer 409 with both units name
 
 **A second reader of the level-1 units.** `getRootOrgUnits` (`server/dhis2/goal1_org_units_v2/get_metadata.ts:84`) reads every level-1 unit with its children on every `getOrgUnitMetadata` call, a third DHIS2 request each time the structure wizard or the map wizard lists levels (`server/routes/instance/structure.ts:558`, `server/routes/instance/geojson_maps.ts:365`). Its result travels to the client as `StructureDhis2OrgUnitMetadata.rootOrgUnits` (`lib/types/structure.ts:214`). Both wizards choose levels and neither has a root to choose, and goal 1 already reads the units of a level with `getOrgUnitNamesAtLevel`.
 
+**The repair's `backfill` reports a failed run as done.** `fix_dhis2_ids.ts:106` sets the exit code from the run's status alone, so `malawi`'s backfill run exited 0 with none of its 1,584 pairs succeeded. The failed count cannot stand in for the check: the worker writes `failed_pairs` in a transaction whose failure it only logs (`worker.ts:333-351`). The waiting repair plan runs `backfill` again, on `malawi` first, once this plan's step 1 is in an image.
+
 ## 2. The model
 
 **Choosing the pull roots**, once per run that has at least one pull to make, after classification:
@@ -100,6 +102,8 @@ Those scopes cover exactly the units the pull's scope covered, each once. When n
 
 **The readers.** Goal 1 has the org-unit id reader `getOrgUnitIds(where: { level?: number; under?: string }, options)` beside `getOrgUnitNamesAtLevel`. Goal 5 reads no org units, and `getDataValueSetsFromDHIS2` takes whether to include descendants. Goal 1 no longer fetches or returns `rootOrgUnits`.
 
+**The repair's backfill.** `backfill` exits 0 only when its run completed and its succeeded pairs equal its total pairs, and it prints the two counts.
+
 ## 3. Rulings
 
 1. **Pull roots come from the facilities, never from the account.** The run asks for what its facilities need and DHIS2 enforces access. The 2026-10-30 fix asked for what the account could see, which made the pull narrower than the delete.
@@ -112,8 +116,9 @@ Those scopes cover exactly the units the pull's scope covered, each once. When n
 8. **`run_stats` gains one optional field, `level1Units`.** It is absent when the run had no pull to make or ended before it chose, which covers every run recorded before the field. No migration: the stored text is read by a cast, and no cache holds the run detail.
 9. **The run detail says what was left out when values were pulled, and nothing otherwise.** A run with no pull root says so in its error.
 10. **The choice, the split and the pull's control flow live in `dispatch.ts` under pure tests**, and step 1's gates compile `worker.ts`.
-11. **Nothing ships in this plan.** Releases are Tim's. `malawi`'s backfill rerun stays with [PLAN_WAIT_CLEANUP_DHIS2_ID_REPAIR.md](PLAN_WAIT_CLEANUP_DHIS2_ID_REPAIR.md), which step 1 brings up to date.
+11. **Nothing ships in this plan.** Releases are Tim's. `malawi`'s backfill rerun stays with [PLAN_WAIT_CLEANUP_DHIS2_ID_REPAIR.md](PLAN_WAIT_CLEANUP_DHIS2_ID_REPAIR.md), which steps 1 and 4 bring up to date.
 12. **`rootOrgUnits` is deleted in a step of its own.**
+13. **The repair's `backfill` succeeds on succeeded pairs equal to total pairs, never on the failed count,** which the worker writes best-effort. The rule is a pure function in `server/dhis2_id_fix/backfill.ts`, so a test holds it.
 
 ## 4. Steps
 
@@ -200,11 +205,11 @@ Those scopes cover exactly the units the pull's scope covered, each once. When n
   - SYSTEM_06's dispatcher bullet states the model: how the pull roots are chosen, the failed-run cases, the split, the 409 on a pull root outside the account's org units with which org units each release checks, and that `dispatch.ts` holds the choice, the split and the pull. Its sentence listing what `run_stats` holds names `level1Units`.
   - SYSTEM_07: the goal table gives `getOrgUnitIds` to goal 1 and takes `getOrgUnitIdsAtLevel` from goal 5; "Data value sets" names the `children` parameter and `dataValueSetsSearchParams`; the S6 consumer line names goal 1's `getOrgUnitNamesAtLevel` and `getOrgUnitIds`; a sentence records the `path:like` listing, that it holds the unit itself, and §1's three points of evidence that it is exact, dated 2026-12-03; and the manifest claims the new test file.
 - **The waiting repair plan** ([PLAN_WAIT_CLEANUP_DHIS2_ID_REPAIR.md](PLAN_WAIT_CLEANUP_DHIS2_ID_REPAIR.md)).
-  - Its state paragraph's `malawi` sentence reads: "`malawi` is applied; its backfill failed because the import worker named a level-1 org unit the stored account may not view, and Tim chose not to roll back, so its four EPI Sums hold no rows until `backfill` reruns from `rollout_logs/dhis2_ids_malawi_cleanup.json`. The worker now pulls from the level-1 units that hold the instance's facilities; the rerun waits for an image that has that (step 1's table). `backfill` exits 0 on any completed run, so the rerun is done when the run's succeeded pairs equal its total pairs."
+  - Its state paragraph's `malawi` sentence reads: "`malawi` is applied; its backfill failed because the import worker named a level-1 org unit the stored account may not view, and Tim chose not to roll back, so its four EPI Sums hold no rows until `backfill` reruns from `rollout_logs/dhis2_ids_malawi_cleanup.json`. The worker now pulls from the level-1 units that hold the instance's facilities; the rerun waits for an image that has that (step 1's table)."
   - Its step 1 `malawi` row waits on "an image whose import worker chooses its pull roots", and its gate holds when `ssh wb-server 'docker exec malawi grep -c choosePullRoots server/worker_routines/import_hmis_data_dhis2/dispatch.ts'` prints 1 or more.
-  - A dated note row in its §8: "The 2026-10-30 note's list was met differently: pull roots are the level-1 units that hold the instance's facilities, never the account's units, so no in-scope facility DHIS2 knows lies outside them and there is no guard and no reduction by path; a split asks each pull root alone, then each level-2 unit under it; `run_stats` records the units pulled from and left out. `backfill`'s exit code is unchanged."
+  - A dated note row in its §8: "The 2026-10-30 note's list was met differently: pull roots are the level-1 units that hold the instance's facilities, never the account's units, so no in-scope facility DHIS2 knows lies outside them and there is no guard and no reduction by path; a split asks each pull root alone, then each level-2 unit under it; `run_stats` records the units pulled from and left out."
 
-**Not in this step:** the run detail (step 2); `rootOrgUnits` (step 3); anything read from `/api/me` (ruling 1); a check or a count of the facilities DHIS2 does not know (ruling 4); the repair's `backfill` exit code and the typecheck task's reach (§5).
+**Not in this step:** the run detail (step 2); `rootOrgUnits` (step 3); anything read from `/api/me` (ruling 1); a check or a count of the facilities DHIS2 does not know (ruling 4); the repair's `backfill` exit code (step 4); the typecheck task's reach (§5).
 
 **Gates**
 
@@ -267,9 +272,39 @@ Those scopes cover exactly the units the pull's scope covered, each once. When n
 
 **Ends with:** one commit.
 
+### Step 4: the repair's backfill exits 0 only when every pair succeeded
+
+**Surface**
+
+- `server/dhis2_id_fix/backfill.ts`
+- `fix_dhis2_ids.ts`
+- `server/tests/dhis2_id_fix_backfill_test.ts`
+- `SYSTEM_05_facilities_indicators.md`
+- `PLAN_WAIT_CLEANUP_DHIS2_ID_REPAIR.md`
+
+**Deliverable**
+
+- **The rule** (`backfill.ts`). `backfillRunSucceeded(run: Pick<DatasetHmisImportRunDetail, "status" | "totalPairs" | "succeededPairs">): boolean` is pure and exported: true when `status` is `complete` and `succeededPairs` equals `totalPairs`. Its comment says why it does not read `failedPairs`: the worker writes that count best-effort.
+- **The script** (`fix_dhis2_ids.ts`). The `backfill` command exits 0 when `backfillRunSucceeded(run)` and 1 otherwise. The line it prints states the succeeded pairs of the total pairs, in place of the succeeded and failed counts.
+- **Tests**, in `dhis2_id_fix_backfill_test.ts`:
+  - a completed run whose every pair succeeded has succeeded;
+  - a completed run one pair short has not;
+  - a completed run with no pair succeeded has not, which is `malawi`'s run of 2026-10-30;
+  - an errored run and a cancelled run have not, whatever their counts.
+- **Docs.** SYSTEM_05's repair paragraph says `backfill` prints the run's status and its succeeded pairs of its total, and exits 1 unless the run completed with every pair succeeded.
+- **The waiting repair plan** ([PLAN_WAIT_CLEANUP_DHIS2_ID_REPAIR.md](PLAN_WAIT_CLEANUP_DHIS2_ID_REPAIR.md)).
+  - Its step 1 item 6 ends: "it queues one import run, waits for it, and exits 0 only when every pair of the run succeeded."
+  - Its step 1 `malawi` row's gate also needs `ssh wb-server 'docker exec malawi grep -c backfillRunSucceeded fix_dhis2_ids.ts'` to print 1 or more.
+  - The §8 note row that step 1 added gains: "`backfill` exits 1 unless the run completed with succeeded pairs equal to total pairs."
+
+**Not in this step:** any other command of the repair; retiring the repair, which is the waiting repair plan's step 3.
+
+**Gates:** `deno task test:files server/tests/dhis2_id_fix_backfill_test.ts`.
+
+**Ends with:** one commit.
+
 ## 5. Out of scope
 
-- **The repair's `backfill` exit code.** `fix_dhis2_ids.ts` exits 0 on a completed run whose pairs all failed. [PLAN_WAIT_CLEANUP_DHIS2_ID_REPAIR.md](PLAN_WAIT_CLEANUP_DHIS2_ID_REPAIR.md) records it and retires the script; step 1 writes the rerun's pass rule into that plan.
 - **The typecheck task's reach.** It compiles none of the six `server/worker_routines/*/worker.ts` files. Step 1 compiles the one it edits.
 - **Facilities DHIS2 does not know.** Their rows for a pair are deleted by each run of that pair and nothing replaces them. That is today's behaviour against eight servers and this plan leaves it.
 - **Accounts assigned below level 1.** An account that may view every facility through several lower units, and not the level-1 unit, is refused. No fleet account is set up that way.
