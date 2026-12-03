@@ -1248,21 +1248,57 @@ export function getClientToolsForReportEditor(
     createAITool({
       viewRegistry: copilotViews,
       ...copilotToolContract("save_report_backbone"),
-      handler: async (input, view) => {
-        try {
-          const saved = await view.context.saveBackbone({
-            name: input.name,
-            description: input.description,
-            onlyThisReport: input.onlyThisReport,
-          });
-          return `Saved as the report backbone "${saved.label}" (${
-            input.onlyThisReport
-              ? "offered to this report only"
-              : "offered to every report on the instance"
-          }); the report now uses it. Others pick it in the theme picker under Report backbones.`;
-        } catch (e) {
-          throw new AIToolFailure(e instanceof Error ? e.message : String(e));
-        }
+      // Asks first, as every write does: a saved backbone is offered to
+      // other reports (the whole instance unless onlyThisReport), so the
+      // user sees its name and reach and confirms before the row is made.
+      approval: {
+        presentation: "modal",
+        propose: (input, view) => ({
+          preview: {
+            title: t3({
+              en: `Save the report backbone "${input.name}"`,
+              fr: `Enregistrer l'ossature de rapport « ${input.name} »`,
+              pt: `Guardar a estrutura de relatório "${input.name}"`,
+            }),
+            description: [
+              input.description,
+              input.onlyThisReport
+                ? t3({
+                  en: "Offered to this report only.",
+                  fr: "Proposée à ce rapport uniquement.",
+                  pt: "Disponível apenas para este relatório.",
+                })
+                : t3({
+                  en: "Offered to every report on this instance.",
+                  fr: "Proposée à tous les rapports de cette instance.",
+                  pt: "Disponível para todos os relatórios desta instância.",
+                }),
+            ].filter((l) => l.trim() !== "").join("\n\n"),
+            confirmLabel: t3({
+              en: "Save backbone",
+              fr: "Enregistrer l'ossature",
+              pt: "Guardar estrutura",
+            }),
+          },
+          commit: async () => {
+            try {
+              const saved = await view.context.saveBackbone({
+                name: input.name,
+                description: input.description,
+                onlyThisReport: input.onlyThisReport,
+              });
+              return `Saved as the report backbone "${saved.label}" (${
+                input.onlyThisReport
+                  ? "offered to this report only"
+                  : "offered to every report on the instance"
+              }); the report now uses it. Others pick it in the theme picker under Report backbones.`;
+            } catch (e) {
+              throw new AIToolFailure(
+                e instanceof Error ? e.message : String(e),
+              );
+            }
+          },
+        }),
       },
       inProgressLabel: t3({
         en: "Saving the report backbone...",
