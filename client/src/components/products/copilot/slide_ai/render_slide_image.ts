@@ -9,10 +9,7 @@ import {
 import type { Slide, SlideDeckConfig } from "lib";
 import { PAGE_HEIGHT_DU, PAGE_WIDTH_DU } from "lib";
 import { encodeToolImage, type ToolImage } from "../_shared/mod.ts";
-import {
-  buildSlidePage,
-  toSlideOverflowError,
-} from "./measure_slide_overflow.ts";
+import { buildSlidePage, toSlideMeasureError } from "./measure_slide.ts";
 
 // A page paints its own ground. White is what shows where it paints none, as
 // on the canvas.
@@ -35,7 +32,7 @@ export async function renderSlideImage(
       await buildSlidePage(slide, deckConfig),
     );
   } catch (err) {
-    return toSlideOverflowError(err);
+    return toSlideMeasureError(err);
   }
   return encodeToolImage((widthPx) => {
     const pxPerDu = widthPx / PAGE_WIDTH_DU;

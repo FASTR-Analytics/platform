@@ -55,7 +55,7 @@ Deno.test("get_slides and get_slide_images read slides through the same function
 Deno.test("the slide look draws the page the editor canvas and the PDF draw", () => {
   const renderPath = SLIDE_AI + "render_slide_image.ts";
   assertCalls(renderPath, source(renderPath), "buildSlidePage");
-  const pagePath = SLIDE_AI + "measure_slide_overflow.ts";
+  const pagePath = SLIDE_AI + "measure_slide.ts";
   assertCalls(
     `buildSlidePage in ${pagePath}`,
     functionBody(source(pagePath), "buildSlidePage"),
@@ -81,7 +81,7 @@ Deno.test("a slide whose text panther cannot draw is refused before its page is 
     assert(at >= 0, `${where} no longer builds the page`);
     return body.slice(0, at);
   };
-  const pagePath = SLIDE_AI + "measure_slide_overflow.ts";
+  const pagePath = SLIDE_AI + "measure_slide.ts";
   const pageWhere = `buildSlidePage in ${pagePath}`;
   const page = beforePage(
     pageWhere,
@@ -151,7 +151,7 @@ Deno.test("every slide write that takes a text block refuses a table or an image
 
 // The model is told how a slide fits the page in one description whichever
 // tool reads the slide in full, so no tool may word it itself.
-Deno.test("every slide tool states how a slide fits through describeSlideOverflow", () => {
+Deno.test("every slide tool states how a slide fits through describeSlideFit", () => {
   for (
     const path of [
       TOOLS + "slide_write_result.ts",
@@ -160,14 +160,30 @@ Deno.test("every slide tool states how a slide fits through describeSlideOverflo
       SLIDE_AI + "simplify_slide_for_ai.ts",
     ]
   ) {
-    assertCalls(path, source(path), "describeSlideOverflow");
+    assertCalls(path, source(path), "describeSlideFit");
   }
   // It is panther's description of the measured page, under the slide
   // fields the model writes with.
-  const pagePath = SLIDE_AI + "measure_slide_overflow.ts";
-  const describe = functionBody(source(pagePath), "describeSlideOverflow");
+  const pagePath = SLIDE_AI + "measure_slide.ts";
+  const describe = functionBody(source(pagePath), "describeSlideFit");
   for (const fn of ["describeSlideFitForAI", "slideTextField"]) {
-    assertCalls(`describeSlideOverflow in ${pagePath}`, describe, fn);
+    assertCalls(`describeSlideFit in ${pagePath}`, describe, fn);
+  }
+  // The deck outline says only whether each slide fits, in lib's words.
+  const outlinePath = SLIDE_AI + "get_deck_summary.ts";
+  assertCalls(outlinePath, source(outlinePath), "describeSlideFitInOutline");
+});
+
+// An image cannot say what was shrunk or what does not fit, so each figure
+// look tells the model in panther's description of the measure it drew.
+Deno.test("every figure look states how its figure fits through describeFigureFit", () => {
+  for (
+    const path of [
+      TOOLS + "get_report_figure_images.ts",
+      TOOLS + "get_figure_editor_image.ts",
+    ]
+  ) {
+    assertCalls(path, source(path), "describeFigureFit");
   }
 });
 
@@ -178,7 +194,7 @@ Deno.test("every fit the model is told comes from the page measurement", () => {
   assertCalls(
     `prepareSlideWriteResult in ${writePath}`,
     functionBody(source(writePath), "prepareSlideWriteResult"),
-    "measureSlideOverflow",
+    "measureSlide",
   );
   for (
     const path of [
@@ -187,12 +203,12 @@ Deno.test("every fit the model is told comes from the page measurement", () => {
       SLIDE_AI + "simplify_slide_for_ai.ts",
     ]
   ) {
-    assertCalls(path, source(path), "measureSlideOverflow");
+    assertCalls(path, source(path), "measureSlide");
   }
-  const pagePath = SLIDE_AI + "measure_slide_overflow.ts";
+  const pagePath = SLIDE_AI + "measure_slide.ts";
   assertCalls(
-    `measureSlideOverflow in ${pagePath}`,
-    functionBody(source(pagePath), "measureSlideOverflow"),
+    `measureSlide in ${pagePath}`,
+    functionBody(source(pagePath), "measureSlide"),
     "PageRenderer.measure",
   );
   const renderPath = SLIDE_AI + "render_slide_image.ts";

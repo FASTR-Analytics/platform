@@ -1,11 +1,13 @@
-import { getSlideTitle, type Slide, type SlideDeckConfig } from "lib";
+import {
+  describeSlideFitInOutline,
+  getSlideTitle,
+  type Slide,
+  type SlideDeckConfig,
+} from "lib";
 import type { OpenSlide } from "~/components/instance/copilot/mod.ts";
 import { getSlideFromCacheOrFetch } from "~/state/products/t2_slides";
 import { extractBlocksFromLayout } from "./layout_structure.ts";
-import {
-  measureSlideOverflow,
-  type SlideOverflow,
-} from "./measure_slide_overflow.ts";
+import { measureSlide } from "./measure_slide.ts";
 
 function getContentSummary(slide: Slide): string {
   if (slide.type !== "content") return "";
@@ -31,15 +33,6 @@ function getContentSummary(slide: Slide): string {
   return parts.length > 0 ? ` [${parts.join(", ")}]` : "";
 }
 
-// The outline says only whether a slide fits: how it fits is a paragraph,
-// which the slide's own read gives.
-function fitLine(overflow: SlideOverflow): string {
-  if (overflow instanceof Error) {
-    return `Could not be measured: ${overflow.message}`;
-  }
-  return overflow.overflow ? "Does not fit the page." : "Fits the page.";
-}
-
 async function slideLines(
   slideId: string,
   marker: string,
@@ -49,8 +42,8 @@ async function slideLines(
   const line = `  ${slideId}${marker} (${slide.type}): "${
     getSlideTitle(slide)
   }"${getContentSummary(slide)}`;
-  const overflow = await measureSlideOverflow(slide, deckConfig);
-  return `${line}\n    ${fitLine(overflow)}`;
+  const page = await measureSlide(slide, deckConfig);
+  return `${line}\n    ${describeSlideFitInOutline(page)}`;
 }
 
 // The open slide's line is read from its draft, so it matches the canvas,

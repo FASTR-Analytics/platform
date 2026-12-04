@@ -15,7 +15,7 @@ import { slideTextField } from "~/components/products/slide_deck/slide_editor/mo
 import { describeUndrawableTextBlock } from "./layout_structure.ts";
 
 // A slide's measured page, or the error that kept it from being measured.
-export type SlideOverflow = MeasuredPage | Error;
+export type SlideMeasure = MeasuredPage | Error;
 
 // The page the deck renders for a slide, with the fonts the deck's canvas
 // loads for that page, so a measurement here matches the canvas. Every
@@ -37,7 +37,7 @@ export async function buildSlidePage(
   return res.data;
 }
 
-export function toSlideOverflowError(err: unknown): Error {
+export function toSlideMeasureError(err: unknown): Error {
   return err instanceof Error ? err : new Error(String(err));
 }
 
@@ -45,10 +45,10 @@ export function toSlideOverflowError(err: unknown): Error {
 // Every fit the model is told comes from here or, for a look, from the
 // measurement it draws from. A slide that cannot be measured gives its error,
 // so one slide never fails a read of several.
-export async function measureSlideOverflow(
+export async function measureSlide(
   slide: Slide,
   deckConfig: SlideDeckConfig,
-): Promise<SlideOverflow> {
+): Promise<SlideMeasure> {
   try {
     return PageRenderer.measure(
       createCanvasRenderContextBrowser(),
@@ -56,31 +56,31 @@ export async function measureSlideOverflow(
       await buildSlidePage(slide, deckConfig),
     );
   } catch (err) {
-    return toSlideOverflowError(err);
+    return toSlideMeasureError(err);
   }
 }
 
 // A slide the model built that cannot be measured cannot be drawn on the
 // canvas or in the PDF export either, so the call that built it is refused.
-export function overflowOrRefuse(overflow: SlideOverflow): MeasuredPage {
-  if (overflow instanceof Error) {
+export function measuredOrRefuse(page: SlideMeasure): MeasuredPage {
+  if (page instanceof Error) {
     throw new AIToolFailure(
-      `This slide cannot be drawn: ${overflow.message}. Nothing was changed.`,
+      `This slide cannot be drawn: ${page.message}. Nothing was changed.`,
     );
   }
-  return overflow;
+  return page;
 }
 
 // What every tool that reads or writes a slide in full tells the model of how
 // it fits the page, with the slide editor's map from a text's primitive id to
 // its slide field.
-export function describeSlideOverflow(
+export function describeSlideFit(
   slideId: string | null,
-  overflow: SlideOverflow,
+  page: SlideMeasure,
 ): string {
   return describeSlideFitForAI(
     slideId,
-    overflow,
+    page,
     (id) => slideTextField(id)?.field,
   );
 }

@@ -17,7 +17,7 @@ import type {
   SlideDeckConfig,
 } from "lib";
 import { PAGE_HEIGHT_DU, PAGE_WIDTH_DU, slideConfigSchema } from "lib";
-import { buildSlidePage } from "./measure_slide_overflow.ts";
+import { buildSlidePage } from "./measure_slide.ts";
 import { resolveFigureFromMetric } from "./resolve_figure_from_metric";
 import { createIdGeneratorForLayout } from "~/components/products/_shared/mod.ts";
 import { assertImageAsset } from "../_shared/mod.ts";

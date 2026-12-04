@@ -16,10 +16,7 @@ import {
   layoutNodeToStructure,
   type LayoutStructure,
 } from "./layout_structure.ts";
-import {
-  describeSlideOverflow,
-  measureSlideOverflow,
-} from "./measure_slide_overflow.ts";
+import { describeSlideFit, measureSlide } from "./measure_slide.ts";
 import type { ClientAIToolEnv } from "~/components/instance/copilot/mod.ts";
 
 // A slide's own settings as stored; a content slide's layout is replaced by
@@ -41,13 +38,13 @@ export async function simplifySlideForAI(
   deckConfig: SlideDeckConfig,
 ): Promise<SimplifiedSlide> {
   if (slide.type === "cover" || slide.type === "section") {
-    const overflow = await measureSlideOverflow(slide, deckConfig);
-    return { page: describeSlideOverflow(slideId, overflow), ...slide };
+    const page = await measureSlide(slide, deckConfig);
+    return { page: describeSlideFit(slideId, page), ...slide };
   }
 
   const { layout, ...settings } = slide;
   const blocks = extractBlocksFromLayout(layout);
-  const [simplifiedBlocks, overflow] = await Promise.all([
+  const [simplifiedBlocks, page] = await Promise.all([
     Promise.all(blocks.map(async ({ id, block }) => {
       if (block.type === "text") {
         const background = block.style?.textBackground;
@@ -105,11 +102,11 @@ export async function simplifySlideForAI(
         }
       }
     })),
-    measureSlideOverflow(slide, deckConfig),
+    measureSlide(slide, deckConfig),
   ]);
 
   return {
-    page: describeSlideOverflow(slideId, overflow),
+    page: describeSlideFit(slideId, page),
     ...settings,
     blocks: simplifiedBlocks,
     _layout: layoutNodeToStructure(layout),

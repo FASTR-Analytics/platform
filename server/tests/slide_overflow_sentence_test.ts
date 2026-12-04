@@ -1,8 +1,9 @@
 // Pins wb-fastr's own part of what the model is told of how a slide fits its
 // page: the names the slide gives panther's page description (a block by its
-// id, a text by the slide field it shows, a logo row by its deck setting) and
-// the line around that description. The description's sentences are
-// panther's, pinned there. The client's describeSlideOverflow hands lib the
+// id, a text by the slide field it shows, a logo row by its deck setting),
+// the line around that description, and the deck outline's line, which says
+// only whether a slide fits. The description's sentences are panther's,
+// pinned there. The client's describeSlideFit hands lib the
 // slide editor's map from a text's primitive id to its slide field
 // (SLIDE_TEXT_FIELDS, through slideTextField), which FIELDS reads from its
 // source: the module imports the client's panther, which the server's
@@ -25,6 +26,7 @@ import {
 } from "@timroberton/panther";
 import {
   describeSlideFitForAI,
+  describeSlideFitInOutline,
   PAGE_HEIGHT_DU,
   PAGE_WIDTH_DU,
   resolveTS,
@@ -87,6 +89,23 @@ function measure(inputs: PageInputs): MeasuredPage {
   );
 }
 
+const fits = measure({
+  type: "freeform",
+  content: { type: "item", id: "a1b", data: { spacer: true, minH: 100 } },
+});
+
+const tooTall = measure({
+  type: "freeform",
+  content: {
+    type: "rows",
+    id: "rows",
+    children: [
+      { type: "item", id: "a1b", data: { spacer: true, minH: 500 } },
+      { type: "item", id: "c3d", data: { spacer: true, minH: 500 } },
+    ],
+  },
+});
+
 const described = (page: MeasuredPage) =>
   resolveTS(describePageFit(page, slidePageFitNames(fieldOf)), "en");
 
@@ -136,21 +155,6 @@ Deno.test("a slide names a block by its id, a text by its slide field and a logo
 });
 
 Deno.test("a slide's line is the slide, then its page's description, then whether it is broken", () => {
-  const fits = measure({
-    type: "freeform",
-    content: { type: "item", id: "a1b", data: { spacer: true, minH: 100 } },
-  });
-  const tooTall = measure({
-    type: "freeform",
-    content: {
-      type: "rows",
-      id: "rows",
-      children: [
-        { type: "item", id: "a1b", data: { spacer: true, minH: 500 } },
-        { type: "item", id: "c3d", data: { spacer: true, minH: 500 } },
-      ],
-    },
-  });
   const titleTooWide = measure({ type: "cover", title: "w".repeat(400) });
   assertEquals(
     describeSlideFitForAI("a1b", fits, fieldOf),
@@ -171,5 +175,14 @@ Deno.test("a slide's line is the slide, then its page's description, then whethe
   assertEquals(
     describeSlideFitForAI("a1b", new Error("no such image"), fieldOf),
     "Slide a1b: could not be measured: no such image",
+  );
+});
+
+Deno.test("the deck outline says only whether a slide fits", () => {
+  assertEquals(describeSlideFitInOutline(fits), "Fits the page.");
+  assertEquals(describeSlideFitInOutline(tooTall), "Does not fit the page.");
+  assertEquals(
+    describeSlideFitInOutline(new Error("no such image")),
+    "Could not be measured: no such image",
   );
 });

@@ -11,10 +11,10 @@ import {
 } from "../../_shared/mod.ts";
 import {
   describeSlideBlocks,
-  describeSlideOverflow,
+  describeSlideFit,
   extractBlocksFromLayout,
-  measureSlideOverflow,
-  overflowOrRefuse,
+  measuredOrRefuse,
+  measureSlide,
 } from "../../slide_ai/mod.ts";
 
 export function figureBlockIds(slide: Slide): string[] {
@@ -52,8 +52,8 @@ export async function prepareSlideWriteResult(
   deckConfig: SlideDeckConfig,
   builtFigureIds: readonly string[],
 ): Promise<(slideId: string, done: string) => string> {
-  const [overflow, figures] = await Promise.all([
-    measureSlideOverflow(slide, deckConfig).then(overflowOrRefuse),
+  const [page, figures] = await Promise.all([
+    measureSlide(slide, deckConfig).then(measuredOrRefuse),
     slide.type === "content"
       ? Promise.all(
         extractBlocksFromLayout(slide.layout).flatMap(({ id, block }) =>
@@ -72,7 +72,7 @@ export async function prepareSlideWriteResult(
     [
       done,
       ...blocks,
-      describeSlideOverflow(slideId, overflow),
+      describeSlideFit(slideId, page),
       ...figures,
     ].join("\n");
 }

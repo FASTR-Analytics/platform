@@ -88,3 +88,12 @@ export function describeSlideFitForAI(
     ? `${subject}: ${fit} The slide is broken until it fits.`
     : `${subject}: ${fit}`;
 }
+
+// The deck outline says only whether a slide fits: how it fits is a
+// paragraph, which the slide's own read gives.
+export function describeSlideFitInOutline(page: MeasuredPage | Error): string {
+  if (page instanceof Error) {
+    return `Could not be measured: ${page.message}`;
+  }
+  return page.overflow ? "Does not fit the page." : "Fits the page.";
+}

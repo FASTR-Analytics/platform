@@ -19,9 +19,9 @@ import {
 } from "../../_shared/mod.ts";
 import {
   convertAiInputToSlide,
-  describeSlideOverflow,
-  measureSlideOverflow,
-  overflowOrRefuse,
+  describeSlideFit,
+  measuredOrRefuse,
+  measureSlide,
 } from "../../slide_ai/mod.ts";
 import {
   copilotViewController,
@@ -69,11 +69,11 @@ export function getClientToolsForDrafts(
           metrics,
           deckConfig,
         );
-        const overflow = overflowOrRefuse(
-          await measureSlideOverflow(convertedSlide, deckConfig),
+        const page = measuredOrRefuse(
+          await measureSlide(convertedSlide, deckConfig),
         );
         return `Slide preview displayed to user.\n${
-          describeSlideOverflow(null, overflow)
+          describeSlideFit(null, page)
         }`;
       },
       displayComponent: (props: {
