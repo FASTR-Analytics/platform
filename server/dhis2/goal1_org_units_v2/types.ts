@@ -1,3 +1,5 @@
+import type { Dhis2OrgUnitName } from "lib";
+
 export type { FetchOptions } from "../common/mod.ts";
 
 // App-side shapes. Every fetcher in this folder reads a private wire type
@@ -15,13 +17,6 @@ export type Dhis2RootOrgUnit = {
   displayName: string;
   level: number;
   childrenCount: number;
-};
-
-// A unit's id and its label as DHIS2 shows it: displayName, else name, else
-// blank.
-export type Dhis2OrgUnitName = {
-  id: string;
-  name: string;
 };
 
 export type Dhis2OrgUnitPath = Dhis2OrgUnitName & {

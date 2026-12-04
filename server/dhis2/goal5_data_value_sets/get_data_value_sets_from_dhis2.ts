@@ -58,11 +58,33 @@ export type Dhis2ValueSelector = {
   id: string;
 };
 
+export type DataValueSetsParams = {
+  selector: Dhis2ValueSelector;
+  orgUnits: string[];
+  // true: the given org units and every unit under them; false: the given
+  // units alone.
+  children: boolean;
+  // The instance-calendar period id (YYYYMM), passed through untranslated.
+  period: string;
+};
+
+export function dataValueSetsSearchParams(
+  params: DataValueSetsParams,
+): URLSearchParams {
+  const searchParams = new URLSearchParams();
+  searchParams.append(params.selector.kind, params.selector.id);
+  for (const orgUnit of params.orgUnits) {
+    searchParams.append("orgUnit", orgUnit);
+  }
+  searchParams.set("children", String(params.children));
+  searchParams.set("period", params.period);
+  return searchParams;
+}
+
 // One country-scale pull per selector:
 // ~1-2 s server think time + transfer, where the same data via the analytics
-// engine costs minutes-to-hours. children=true descends from the given org
-// units to facility level. A month with no data legitimately returns a body
-// with no dataValues key: that is an unambiguous empty, not a failure
+// engine costs minutes-to-hours. A month with no data legitimately returns a
+// body with no dataValues key: that is an unambiguous empty, not a failure
 // (unlike analytics' missing "rows"). The values come back with every
 // set-level field folded onto them.
 //
@@ -74,26 +96,14 @@ export type Dhis2ValueSelector = {
 // 2026-07-15, range 0 records on 12/12 data-bearing elements while period=
 // returned thousands, matching analytics per-facility 1,199/1,200 exact).
 export async function getDataValueSetsFromDHIS2(
-  params: {
-    selector: Dhis2ValueSelector;
-    orgUnits: string[];
-    // The instance-calendar period id (YYYYMM), passed through untranslated.
-    period: string;
-  },
+  params: DataValueSetsParams,
   options: FetchOptions,
 ): Promise<DHIS2DataValue[]> {
-  const searchParams = new URLSearchParams();
-  searchParams.append(params.selector.kind, params.selector.id);
-  for (const orgUnit of params.orgUnits) {
-    searchParams.append("orgUnit", orgUnit);
-  }
-  searchParams.set("children", "true");
-  searchParams.set("period", params.period);
   return dataValuesWithSetDefaults(
     await getDHIS2<DHIS2DataValueSetsResponse>(
       "/api/dataValueSets.json",
       options,
-      searchParams,
+      dataValueSetsSearchParams(params),
     ),
   );
 }
@@ -131,21 +141,4 @@ export async function getMonthlyDataSetIdByElement(
     }
   }
   return byElement;
-}
-
-// Org unit ids at a hierarchy level: level 1 = the root(s) for whole-country
-// dataValueSets pulls; level 2 = the subtree split when a 1-month pull still
-// exceeds the response cap.
-export async function getOrgUnitIdsAtLevel(
-  level: number,
-  options: FetchOptions,
-): Promise<string[]> {
-  const params = new URLSearchParams();
-  params.set("fields", "id");
-  params.set("filter", `level:eq:${level}`);
-  params.set("paging", "false");
-  const res = await getDHIS2<{
-    organisationUnits: IdRow[] | null | undefined;
-  }>("/api/organisationUnits.json", options, params);
-  return presentIds(res.organisationUnits);
 }

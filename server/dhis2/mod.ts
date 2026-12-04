@@ -2,7 +2,8 @@
 // barrel; this file re-exports them all.
 //
 // Common: the base fetcher (auth, timeout, retry) and connection validation.
-// Goal 1: organisation units (facility hierarchy) for the structure import.
+// Goal 1: organisation units (the facility hierarchy, its levels, and the
+//         ids at or under a unit).
 // Goal 2: indicator and data-element discovery for the dictionary.
 // Goal 4: org-unit boundaries (GeoJSON) for maps.
 // Goal 5: dataValueSets (the values facilities reported, the HMIS import's

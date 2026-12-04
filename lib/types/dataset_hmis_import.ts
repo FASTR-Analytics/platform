@@ -1,5 +1,5 @@
 import type { AssetFilePin } from "./assets.ts";
-import type { Dhis2StoredCredentialsInfo } from "./dhis2.ts";
+import type { Dhis2OrgUnitName, Dhis2StoredCredentialsInfo } from "./dhis2.ts";
 import { definitionDataId, hasRows, type HmisIndicator } from "./indicators.ts";
 
 // ============================================================================
@@ -416,11 +416,19 @@ export type DatasetHmisImportRunDetail = DatasetHmisImportRunSummary & {
 // collected in on an earlier release, whose export ignores dataElement=.
 export type Dhis2PullBy = "dataElement" | "dataSet";
 
+export type Dhis2Level1Units = {
+  pullRoots: Dhis2OrgUnitName[];
+  leftOut: Dhis2OrgUnitName[];
+};
+
 export type DatasetHmisImportRunStats = {
   // The version DHIS2 reported at run start and the selector it decided.
   // Absent on runs recorded before 2026-10-21.
   dhis2Version?: string;
   pullBy?: Dhis2PullBy;
+  // The level-1 org units the run chose between. Absent when the run had no
+  // pull to make or ended before it chose.
+  level1Units?: Dhis2Level1Units;
   classification: {
     dvsBareElements: number;
     dvsOperands: number;

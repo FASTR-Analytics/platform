@@ -18,6 +18,13 @@ export const NO_STORED_DHIS2_CONNECTION = {
     "Nenhuma ligação DHIS2 está guardada. Defina-a em Ligação DHIS2, na página Dados.",
 };
 
+// A unit's id and its label as DHIS2 shows it: displayName, else name, else
+// blank.
+export type Dhis2OrgUnitName = {
+  id: string;
+  name: string;
+};
+
 // The safe projection of the stored instance credentials: neither the
 // password nor the username ever leaves the server; the client only needs
 // the URL to show what is stored.

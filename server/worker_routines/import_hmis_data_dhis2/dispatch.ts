@@ -7,8 +7,11 @@ import {
   DHIS2_OPERAND_PATTERN,
   DHIS2_UID_PATTERN,
   type Dhis2FetchErrorKind,
+  type Dhis2Level1Units,
+  type Dhis2OrgUnitName,
   type Dhis2PullBy,
   type Dhis2RunPair,
+  labelWithId,
 } from "lib";
 import type { DHIS2FetchError } from "../../dhis2/common/mod.ts";
 import type { FetchOptions } from "../../dhis2/common/base_fetcher.ts";
@@ -200,12 +203,131 @@ export function buildPullTasks(
   return tasks;
 }
 
-// Size/timeout never shrink on an identical retry: the caller splits by
-// org-unit subtree instead.
+// Size/timeout never shrink on an identical retry: the puller splits the
+// pull instead.
 export function isSplittableDvsError(message: string): boolean {
   return (
     message.includes("response exceeded") || message.includes("timeout after")
   );
+}
+
+export function describeOrgUnits(units: Dhis2OrgUnitName[]): string {
+  return units.map((u) => labelWithId(u.name || u.id, u.id)).join(", ");
+}
+
+// DHIS2 refuses a whole dataValueSets request when one named org unit is
+// outside the account's hierarchy, so a level-1 unit is named only when its
+// own list shows an in-scope facility at or under it. With one level-1 unit
+// there is nothing to leave out, so nothing is listed.
+export async function choosePullRoots(
+  level1Units: Dhis2OrgUnitName[],
+  facilitySet: ReadonlySet<string>,
+  listUnitIdsUnder: (unitId: string) => Promise<string[]>,
+): Promise<Dhis2Level1Units> {
+  if (level1Units.length <= 1) {
+    return { pullRoots: [...level1Units], leftOut: [] };
+  }
+  const pullRoots: Dhis2OrgUnitName[] = [];
+  const leftOut: Dhis2OrgUnitName[] = [];
+  for (const unit of level1Units) {
+    const ids = await listUnitIdsUnder(unit.id);
+    if (!ids.includes(unit.id)) {
+      const label = describeOrgUnits([unit]);
+      throw new Error(
+        `DHIS2's list of ${label} and the org units under it does not include ` +
+          `${label} itself, so the list cannot be trusted. ` +
+          `The import stopped before pulling any values.`,
+      );
+    }
+    (ids.some((id) => facilitySet.has(id)) ? pullRoots : leftOut).push(unit);
+  }
+  return { pullRoots, leftOut };
+}
+
+export function noPullRootMessage(
+  level1Units: Dhis2Level1Units,
+  facilityCount: number,
+): string {
+  const all = [...level1Units.pullRoots, ...level1Units.leftOut];
+  if (all.length === 0) {
+    return "DHIS2 has no top-level org unit, so there is nothing to pull values from.";
+  }
+  return `None of the top-level org units in DHIS2 holds any of this platform's ` +
+    `facilities (${facilityCount} in total), so there is nothing to pull values from. ` +
+    `The top-level org units in DHIS2 are: ${describeOrgUnits(all)}. ` +
+    `Check that the stored DHIS2 connection is for the server these facilities came from.`;
+}
+
+export type PullScope = { orgUnits: string[]; children: boolean };
+
+// Each root alone, then each level-2 unit under it with its descendants,
+// covers exactly what the root with its descendants covered, each unit once.
+export function splitScopes(
+  roots: { id: string; level2Ids: string[] }[],
+): PullScope[] {
+  return roots.flatMap(({ id, level2Ids }) =>
+    level2Ids.length === 0 ? [{ orgUnits: [id], children: true }] : [
+      { orgUnits: [id], children: false },
+      ...level2Ids.map((level2Id) => ({
+        orgUnits: [level2Id],
+        children: true,
+      })),
+    ]
+  );
+}
+
+export type Puller = (
+  fetchScope: (scope: PullScope) => Promise<DHIS2DataValue[]>,
+) => Promise<DHIS2DataValue[]>;
+
+// One puller per run. The level-2 read is shared by every pull refused while
+// it is in flight, since the worker runs several pulls at once; a read that
+// fails is not kept, or every later split would fail with its stale error.
+export function createPuller(
+  level1Units: Dhis2Level1Units,
+  level2IdsUnder: (rootId: string) => Promise<string[]>,
+): Puller {
+  const rootIds = level1Units.pullRoots.map((u) => u.id);
+  let level2Read: Promise<{ id: string; level2Ids: string[] }[]> | null = null;
+  const readLevel2 = () => {
+    if (!level2Read) {
+      level2Read = (async () => {
+        try {
+          return await Promise.all(
+            rootIds.map(async (id) => ({
+              id,
+              level2Ids: await level2IdsUnder(id),
+            })),
+          );
+        } catch (e) {
+          level2Read = null;
+          throw e;
+        }
+      })();
+    }
+    return level2Read;
+  };
+  return async (fetchScope) => {
+    try {
+      return await fetchScope({ orgUnits: rootIds, children: true });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!isSplittableDvsError(message)) {
+        throw error;
+      }
+      const roots = await readLevel2();
+      if (roots.every((r) => r.level2Ids.length === 0)) {
+        throw error;
+      }
+      const parts: DHIS2DataValue[][] = [];
+      for (const scope of splitScopes(roots)) {
+        parts.push(await fetchScope(scope));
+      }
+      // Spreading a part into push() overflows the call stack at about
+      // 150,000 values.
+      return parts.flat();
+    }
+  };
 }
 
 // Mirrors the connector's default shouldRetry (retry_utils): 4xx≠429 never.

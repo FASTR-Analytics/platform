@@ -1,9 +1,6 @@
+import type { Dhis2OrgUnitName } from "lib";
 import { getDHIS2 } from "../common/base_fetcher.ts";
-import type {
-  Dhis2OrgUnitName,
-  Dhis2OrgUnitPath,
-  FetchOptions,
-} from "./types.ts";
+import type { Dhis2OrgUnitPath, FetchOptions } from "./types.ts";
 
 // Unvalidated JSON from an external server: every field may be missing or
 // null, whatever the DHIS2 docs promise.
@@ -25,8 +22,8 @@ function labelOf(ou: OrgUnitWire): string {
   return ou.displayName || ou.name || "";
 }
 
-// Every unit at a level in one response, for parent-name resolution. A unit
-// with no id cannot be looked up and is dropped.
+// Every unit at a level in one response. A unit with no id cannot be looked
+// up and is dropped.
 export async function getOrgUnitNamesAtLevel(
   level: number,
   options: FetchOptions,
@@ -42,6 +39,40 @@ export async function getOrgUnitNamesAtLevel(
   );
   return (response.organisationUnits ?? []).flatMap((ou) =>
     ou.id == null ? [] : [{ id: ou.id, name: labelOf(ou) }]
+  );
+}
+
+export type OrgUnitIdsWhere = { level?: number; under?: string };
+
+// `under` matches the stored path, which names the unit and each of its
+// ancestors, so the list holds the unit itself and every unit beneath it.
+// SYSTEM_07 records what shows the match exact.
+export function orgUnitIdsSearchParams(
+  where: OrgUnitIdsWhere,
+): URLSearchParams {
+  const params = new URLSearchParams();
+  params.set("fields", "id");
+  if (where.level !== undefined) {
+    params.append("filter", `level:eq:${where.level}`);
+  }
+  if (where.under !== undefined) {
+    params.append("filter", `path:like:${where.under}`);
+  }
+  params.set("paging", "false");
+  return params;
+}
+
+export async function getOrgUnitIds(
+  where: OrgUnitIdsWhere,
+  options: FetchOptions,
+): Promise<string[]> {
+  const response = await getDHIS2<OrgUnitsResponse>(
+    "/api/organisationUnits.json",
+    options,
+    orgUnitIdsSearchParams(where),
+  );
+  return (response.organisationUnits ?? []).flatMap((ou) =>
+    ou.id == null ? [] : [ou.id]
   );
 }
 

@@ -40,6 +40,7 @@ import type {
   DatasetHmisImportRunStats,
   Dhis2Credentials,
   Dhis2FetchErrorKind,
+  Dhis2Level1Units,
   Dhis2PairFetchStat,
   Dhis2PullBy,
   Dhis2RunPair,
@@ -54,25 +55,31 @@ import {
   truncateWorkerError,
 } from "../worker_contract.ts";
 import {
+  getOrgUnitIds,
+  getOrgUnitNamesAtLevel,
+} from "../../dhis2/goal1_org_units_v2/mod.ts";
+import {
   getDataValueSetsFromDHIS2,
   getMonthlyDataSetIdByElement,
-  getOrgUnitIdsAtLevel,
 } from "../../dhis2/goal5_data_value_sets/mod.ts";
-import type {
-  DHIS2DataValue,
-  Dhis2ValueSelector,
-} from "../../dhis2/goal5_data_value_sets/mod.ts";
+import type { DHIS2DataValue } from "../../dhis2/goal5_data_value_sets/mod.ts";
 import {
   buildPullTasks,
+  choosePullRoots,
   classifyElements,
+  createPuller,
   defaultShouldRetry,
   describeFetchError,
+  describeOrgUnits,
   type DvsCoveredPair,
   type DvsPairReduction,
   type ElementRoute,
   isSplittableDvsError,
+  noPullRootMessage,
   pairKey,
   pullByForVersion,
+  type Puller,
+  type PullScope,
   type PullTask,
   reduceDvsValues,
 } from "./dispatch.ts";
@@ -94,8 +101,8 @@ import {
 const CONCURRENT_REQUESTS = _DHIS2_CONCURRENT_REQUESTS;
 // dataValueSets pulls: a dense Nigeria element-month is ~10-12 MB; the cap
 // exists so a pathological response can't balloon worker memory. On cap or
-// timeout the pull splits by level-2 subtree (state): never fail a pair on
-// size without having tried the split.
+// timeout the puller splits the pull by level-2 subtree: never fail a pair
+// on size without having tried the split.
 const DVS_MAX_RESPONSE_BYTES = 100 * 1024 * 1024;
 const DVS_TIMEOUT_MS = 300_000;
 
@@ -114,6 +121,16 @@ type FetchAccumulator = {
 function newFetchAccumulator(): FetchAccumulator {
   return { requests: 0, retries: 0, totalFetchMs: 0, maxRequestMs: 0 };
 }
+
+type RunStatsInputs = {
+  dhis2Version: string;
+  pullBy: Dhis2PullBy;
+  routes: Map<string, ElementRoute>;
+  unknownIds: string[];
+  dhis2IndicatorIds: string[];
+  noMonthlyDataSetIds: string[];
+  level1Units?: Dhis2Level1Units;
+};
 
 // ============================================================================
 // MAIN ORCHESTRATION
@@ -150,16 +167,7 @@ async function run(std: RunWorkerMessage) {
 
   // run_stats must survive EVERY exit: inputs live at run scope so the
   // catch path can persist whatever was known when the run died.
-  let statsInputs:
-    | {
-      dhis2Version: string;
-      pullBy: Dhis2PullBy;
-      routes: Map<string, ElementRoute>;
-      unknownIds: string[];
-      dhis2IndicatorIds: string[];
-      noMonthlyDataSetIds: string[];
-    }
-    | null = null;
+  let statsInputs: RunStatsInputs | null = null;
   const buildRunStatsJson = (): string | null => {
     if (!statsInputs) {
       return null;
@@ -167,6 +175,7 @@ async function run(std: RunWorkerMessage) {
     const runStats: DatasetHmisImportRunStats = {
       dhis2Version: statsInputs.dhis2Version,
       pullBy: statsInputs.pullBy,
+      level1Units: statsInputs.level1Units,
       classification: {
         dvsBareElements: countRoutes(
           statsInputs.routes,
@@ -475,6 +484,15 @@ async function run(std: RunWorkerMessage) {
           !dataSetByElement.has(route.dataElementId);
       })
       : [];
+    const stats: RunStatsInputs = {
+      dhis2Version,
+      pullBy,
+      routes,
+      unknownIds,
+      dhis2IndicatorIds,
+      noMonthlyDataSetIds,
+    };
+    statsInputs = stats;
     console.log(
       `Run ${runId} classification: DHIS2 ${dhis2Version}, pulls by ${pullBy}, ` +
         `${dvsPairs.length} dvs pairs, ${unknownIds.length} unknown ids, ` +
@@ -517,30 +535,6 @@ async function run(std: RunWorkerMessage) {
       );
     }
 
-    // Root org units for whole-country dataValueSets pulls.
-    const rootOrgUnitIds = await getOrgUnitIdsAtLevel(1, metadataFetchOptions);
-    if (rootOrgUnitIds.length === 0 && dvsPairs.length > 0) {
-      throw new Error(
-        "DHIS2 returned no level-1 (root) organisation units — cannot run dataValueSets pulls",
-      );
-    }
-    let level2OrgUnitIdsPromise: Promise<string[]> | null = null;
-    const getLevel2OrgUnitIds = () => {
-      if (!level2OrgUnitIdsPromise) {
-        level2OrgUnitIdsPromise = getOrgUnitIdsAtLevel(2, metadataFetchOptions);
-      }
-      return level2OrgUnitIdsPromise;
-    };
-
-    statsInputs = {
-      dhis2Version,
-      pullBy,
-      routes,
-      unknownIds,
-      dhis2IndicatorIds,
-      noMonthlyDataSetIds,
-    };
-
     // ┌─────────────────────────────────────────────────────────────────────┐
     // │ PHASE 3: BUILD FETCH TASKS                                          │
     // └─────────────────────────────────────────────────────────────────────┘
@@ -548,87 +542,59 @@ async function run(std: RunWorkerMessage) {
     const tasks = buildPullTasks(dvsPairs, routes, pullBy, dataSetByElement);
 
     // ┌─────────────────────────────────────────────────────────────────────┐
-    // │ PHASE 4: FETCH + INTEGRATE (per pair, pooled)                       │
+    // │ PHASE 4: CHOOSE THE PULL ROOTS, FETCH + INTEGRATE (per pair, pooled)│
     // └─────────────────────────────────────────────────────────────────────┘
 
-    progressPhase = "fetching";
-    updateProgress(true);
-
-    // dataValueSets pull, one selector × one month, selected by the
-    // instance-calendar period token: no date conversion anywhere. On
-    // size/timeout, split by level-2 subtree: never fail a pair on size
-    // without having tried the split.
-    const fetchDvsValues = async (
-      selector: Dhis2ValueSelector,
-      periodId: number,
-      orgUnits: string[],
-      allowOrgSplit: boolean,
+    // dataValueSets request, one selector × one month × one scope, selected
+    // by the instance-calendar period token: no date conversion anywhere.
+    const fetchDvsScope = async (
+      task: PullTask,
       acc: FetchAccumulator,
+      scope: PullScope,
     ): Promise<DHIS2DataValue[]> => {
+      // The puller makes a second request only when it splits the pull.
+      if (acc.requests === 1) {
+        console.log(
+          `DVS pull ${task.selector.kind} ${task.selector.id}/${task.periodId} too large or too slow under the pull roots: splitting by level-2 subtree`,
+        );
+      }
+      acc.requests++;
+      const requestStartMs = Date.now();
       try {
-        acc.requests++;
-        const requestStartMs = Date.now();
-        try {
-          return await getDataValueSetsFromDHIS2(
-            {
-              selector,
-              orgUnits,
-              period: String(periodId),
-            },
-            {
-              ...baseFetchOptions,
-              timeout: DVS_TIMEOUT_MS,
-              maxResponseBytes: DVS_MAX_RESPONSE_BYTES,
-              retryOptions: {
-                maxAttempts: 3,
-                initialDelayMs: 1000,
-                maxDelayMs: 30000,
-                // Size/timeout never shrink on an identical retry: split by
-                // subtree instead (handled by the catch below).
-                shouldRetry: (error) =>
-                  !isSplittableDvsError(error.message) &&
-                  defaultShouldRetry(error.message),
-                onRetry: (attempt, error, delayMs) => {
-                  acc.retries++;
-                  console.log(
-                    `DHIS2 dataValueSets request failed (attempt ${attempt}): ${error.message}. ` +
-                      `Retrying in ${Math.round(delayMs / 1000)}s...`,
-                  );
-                },
+        return await getDataValueSetsFromDHIS2(
+          {
+            selector: task.selector,
+            orgUnits: scope.orgUnits,
+            children: scope.children,
+            period: String(task.periodId),
+          },
+          {
+            ...baseFetchOptions,
+            timeout: DVS_TIMEOUT_MS,
+            maxResponseBytes: DVS_MAX_RESPONSE_BYTES,
+            retryOptions: {
+              maxAttempts: 3,
+              initialDelayMs: 1000,
+              maxDelayMs: 30000,
+              // Size/timeout never shrink on an identical retry: the puller
+              // splits the pull instead.
+              shouldRetry: (error) =>
+                !isSplittableDvsError(error.message) &&
+                defaultShouldRetry(error.message),
+              onRetry: (attempt, error, delayMs) => {
+                acc.retries++;
+                console.log(
+                  `DHIS2 dataValueSets request failed (attempt ${attempt}): ${error.message}. ` +
+                    `Retrying in ${Math.round(delayMs / 1000)}s...`,
+                );
               },
             },
-          );
-        } finally {
-          const requestMs = Date.now() - requestStartMs;
-          acc.totalFetchMs += requestMs;
-          acc.maxRequestMs = Math.max(acc.maxRequestMs, requestMs);
-        }
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        if (!isSplittableDvsError(message)) {
-          throw error;
-        }
-        if (allowOrgSplit) {
-          const level2 = await getLevel2OrgUnitIds();
-          if (level2.length > 0) {
-            console.log(
-              `DVS pull ${selector.kind} ${selector.id}/${periodId} too large country-wide — splitting across ${level2.length} level-2 subtrees`,
-            );
-            const all: DHIS2DataValue[] = [];
-            for (const orgUnit of level2) {
-              const part = await fetchDvsValues(
-                selector,
-                periodId,
-                [orgUnit],
-                false,
-                acc,
-              );
-              all.push(...part);
-            }
-            return all;
-          }
-        }
-        throw error;
+          },
+        );
+      } finally {
+        const requestMs = Date.now() - requestStartMs;
+        acc.totalFetchMs += requestMs;
+        acc.maxRequestMs = Math.max(acc.maxRequestMs, requestMs);
       }
     };
 
@@ -637,7 +603,7 @@ async function run(std: RunWorkerMessage) {
       periodId: covered.periodId,
     });
 
-    const runDvsTask = async (task: PullTask): Promise<void> => {
+    const runDvsTask = async (task: PullTask, pull: Puller): Promise<void> => {
       for (const covered of task.coveredPairs) {
         activePairs.set(pairKey(covered), toPair(covered));
       }
@@ -646,13 +612,7 @@ async function run(std: RunWorkerMessage) {
       const acc = newFetchAccumulator();
       let values: DHIS2DataValue[];
       try {
-        values = await fetchDvsValues(
-          task.selector,
-          task.periodId,
-          rootOrgUnitIds,
-          true,
-          acc,
-        );
+        values = await pull((scope) => fetchDvsScope(task, acc, scope));
       } catch (error) {
         const { message, kind } = describeFetchError(error);
         for (const covered of task.coveredPairs) {
@@ -743,23 +703,47 @@ async function run(std: RunWorkerMessage) {
       updateProgress(true);
     };
 
-    const results = pooledMap(CONCURRENT_REQUESTS, tasks, async (task) => {
-      try {
-        await runDvsTask(task);
-      } catch (error) {
-        // runDvsTask records its own pair failures; an escape here means
-        // bookkeeping itself failed for the whole task.
-        console.error("Fetch task failed outside pair handling:", error);
-        for (const covered of task.coveredPairs) {
-          const pair = toPair(covered);
-          activePairs.delete(pairKey(pair));
-          const { message, kind } = describeFetchError(error);
-          await failPair(pair, message, kind);
-        }
+    if (tasks.length > 0) {
+      const level1Units = await choosePullRoots(
+        await getOrgUnitNamesAtLevel(1, metadataFetchOptions),
+        facilitySet,
+        (under) => getOrgUnitIds({ under }, metadataFetchOptions),
+      );
+      stats.level1Units = level1Units;
+      console.log(
+        `Run ${runId} pull roots: ${
+          describeOrgUnits(level1Units.pullRoots) || "none"
+        }; left out: ${describeOrgUnits(level1Units.leftOut) || "none"}`,
+      );
+      if (level1Units.pullRoots.length === 0) {
+        throw new Error(noPullRootMessage(level1Units, facilitySet.size));
       }
-    });
-    for await (const _ of results) {
-      // Drain: all handling happens inside the tasks.
+      const pull = createPuller(
+        level1Units,
+        (rootId) =>
+          getOrgUnitIds({ level: 2, under: rootId }, metadataFetchOptions),
+      );
+
+      progressPhase = "fetching";
+      updateProgress(true);
+      const results = pooledMap(CONCURRENT_REQUESTS, tasks, async (task) => {
+        try {
+          await runDvsTask(task, pull);
+        } catch (error) {
+          // runDvsTask records its own pair failures; an escape here means
+          // bookkeeping itself failed for the whole task.
+          console.error("Fetch task failed outside pair handling:", error);
+          for (const covered of task.coveredPairs) {
+            const pair = toPair(covered);
+            activePairs.delete(pairKey(pair));
+            const { message, kind } = describeFetchError(error);
+            await failPair(pair, message, kind);
+          }
+        }
+      });
+      for await (const _ of results) {
+        // Drain: all handling happens inside the tasks.
+      }
     }
 
     // ┌─────────────────────────────────────────────────────────────────────┐
