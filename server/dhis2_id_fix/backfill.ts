@@ -89,6 +89,17 @@ export async function queueDhis2IdFixBackfill(
   return { runId: queued.data.runId, selection };
 }
 
+// failedPairs is not read: the worker writes it best-effort, after the pair's
+// own failure, so a lost write would let a run with failed pairs pass.
+export function backfillRunSucceeded(
+  run: Pick<
+    DatasetHmisImportRunDetail,
+    "status" | "totalPairs" | "succeededPairs"
+  >,
+): boolean {
+  return run.status === "complete" && run.succeededPairs === run.totalPairs;
+}
+
 // The run once it is neither queued nor running: complete, error (a refusal
 // at start included) or cancelled.
 export async function waitForDhis2IdFixBackfill(

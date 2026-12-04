@@ -4,6 +4,7 @@ import {
 } from "./server/db/mod.ts";
 import {
   applyDhis2IdFix,
+  backfillRunSucceeded,
   type Dhis2IdFixAction,
   type Dhis2IdFixPlan,
   diffDhis2IdFixPlans,
@@ -26,7 +27,8 @@ import {
 //
 //   deno run -A fix_dhis2_ids.ts plan > plan.json       the dry run, read it
 //   deno run -A fix_dhis2_ids.ts apply < plan.json      exit 2 if it has drifted
-//   deno run -A fix_dhis2_ids.ts backfill < plan.json   import what it emptied
+//   deno run -A fix_dhis2_ids.ts backfill < plan.json   import what it emptied,
+//                                                       exit 1 unless every pair succeeded
 
 const USAGE = "Usage: deno run -A fix_dhis2_ids.ts plan | apply | backfill";
 
@@ -99,11 +101,11 @@ try {
     );
     const run = await waitForDhis2IdFixBackfill(mainDb, runId);
     console.log(
-      `Import run ${run.id}: ${run.status}, ${run.succeededPairs} pairs succeeded, ${run.failedPairs} failed${
+      `Import run ${run.id}: ${run.status}, ${run.succeededPairs} of ${run.totalPairs} pairs succeeded${
         run.error === undefined ? "" : `: ${run.error}`
       }`,
     );
-    exitCode = run.status === "complete" ? 0 : 1;
+    exitCode = backfillRunSucceeded(run) ? 0 : 1;
   } else if (command === "plan") {
     const plan = planDhis2IdFix(
       await gatherDhis2IdFixFacts(mainDb),

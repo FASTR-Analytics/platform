@@ -1,11 +1,12 @@
 // Pins the backfill's reading of an applied plan file and its selection:
 // the fields it requires, which indicators it names, the window it spans, and
-// the plan it refuses.
+// the plan it refuses; and which finished runs it reports as succeeded.
 //
 //   deno test -A --env-file server/tests/dhis2_id_fix_backfill_test.ts
 
 import { assertEquals, assertThrows } from "@std/assert";
 import {
+  backfillRunSucceeded,
   backfillSelection,
   type Dhis2IdFixAction,
   type Dhis2IdFixPlan,
@@ -187,5 +188,50 @@ Deno.test("the backfill reads a plan file by the fields it uses, so a file writt
       Error,
       "not a plan file",
     );
+  }
+});
+
+Deno.test("a completed run whose every pair succeeded has succeeded", () => {
+  assertEquals(
+    backfillRunSucceeded({
+      status: "complete",
+      totalPairs: 516,
+      succeededPairs: 516,
+    }),
+    true,
+  );
+});
+
+Deno.test("a completed run one pair short has not succeeded", () => {
+  assertEquals(
+    backfillRunSucceeded({
+      status: "complete",
+      totalPairs: 516,
+      succeededPairs: 515,
+    }),
+    false,
+  );
+});
+
+Deno.test("a completed run with no pair succeeded has not succeeded, as malawi's run of 2026-10-30", () => {
+  assertEquals(
+    backfillRunSucceeded({
+      status: "complete",
+      totalPairs: 1584,
+      succeededPairs: 0,
+    }),
+    false,
+  );
+});
+
+Deno.test("an errored or cancelled run has not succeeded, whatever its counts", () => {
+  for (const status of ["error", "cancelled"] as const) {
+    for (const [totalPairs, succeededPairs] of [[516, 516], [516, 0]]) {
+      assertEquals(
+        backfillRunSucceeded({ status, totalPairs, succeededPairs }),
+        false,
+        `${status} ${succeededPairs}/${totalPairs}`,
+      );
+    }
   }
 });
