@@ -11,21 +11,12 @@ export type Dhis2OrgUnitLevel = {
   displayName: string;
 };
 
-export type Dhis2RootOrgUnit = {
-  id: string;
-  name: string;
-  displayName: string;
-  level: number;
-  childrenCount: number;
-};
-
 export type Dhis2OrgUnitPath = Dhis2OrgUnitName & {
   path: string;
 };
 
 export type OrgUnitMetadata = {
   levels: Array<Dhis2OrgUnitLevel & { count: number }>;
-  rootOrgUnits: Dhis2RootOrgUnit[];
   summary: {
     totalOrgUnits: number;
     maxLevel: number;

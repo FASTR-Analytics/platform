@@ -211,13 +211,6 @@ export type StructureDhis2OrgUnitMetadata = {
     displayName: string;
     count: number;
   }>;
-  rootOrgUnits: Array<{
-    id: string;
-    name: string;
-    displayName: string;
-    level: number;
-    childrenCount: number;
-  }>;
   summary: {
     totalOrgUnits: number;
     maxLevel: number;
