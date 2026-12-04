@@ -1,3 +1,10 @@
+[TBD] [user] [added] - Import details now show which DHIS2 top-level units were included or excluded
+[TBD] [user] [fixed] - Imports now skip irrelevant DHIS2 top-level units that hold none of your facilities
+[TBD] [user] [fixed] - Large data imports are split more reliably to avoid timeouts and size errors
+[TBD] [admin] [added] - DHIS2 imports now skip top-level org units that hold none of your facilities
+[TBD] [admin] [added] - Import run details show which top-level DHIS2 org units were used and which were left out
+[TBD] [admin] [changed] - Large DHIS2 data pulls now split more reliably when the response is too big or times out
+[TBD] [admin] [fixed] - DHIS2 imports no longer fail when the DHIS2 server has multiple top-level org units and some are outside your account's access
 [TBD] [user] [fixed] - Sample sizes now correctly appear on their matching table cells
 [TBD] [admin] [changed] - Figures now display multiple value columns using a unified unpivot approach
 [TBD] [admin] [fixed] - Sample sizes in tables now appear on the correct cells when multiple indicators are shown
