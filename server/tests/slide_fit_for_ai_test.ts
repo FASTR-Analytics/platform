@@ -11,7 +11,7 @@
 // whose text metrics are a formula (a character is 0.6 of its font size
 // wide), so no font is loaded.
 //
-//   deno test -A --no-check server/tests/slide_overflow_sentence_test.ts
+//   deno test -A --no-check server/tests/slide_fit_for_ai_test.ts
 
 import { assertEquals, assertStringIncludes } from "@std/assert";
 import {
