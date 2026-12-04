@@ -11,7 +11,7 @@ import {
   Show,
 } from "solid-js";
 import { resolveSequence, transitionTotalMs } from "./deps.ts";
-import type { SequenceInputs } from "./deps.ts";
+import type { MeasuredFigure, SequenceInputs } from "./deps.ts";
 import { FigureHolder } from "./figure_holder.tsx";
 
 type Props = {
@@ -20,6 +20,11 @@ type Props = {
   index?: number;
   onIndexChange?: (i: number) => void;
   onElementClick?: (key: string) => void;
+  // The overflow notice is for the sequence's author, not an audience.
+  hideOverflowNotice?: boolean;
+  // Called with an entry's measured figure and its index at the paint that
+  // shows it, as FigureHolder's onMeasured is.
+  onMeasured?: (measured: MeasuredFigure, index: number) => void;
 };
 
 export function SequenceHolder(p: Props) {
@@ -37,6 +42,10 @@ export function SequenceHolder(p: Props) {
       ? undefined
       : resolved().entries[Math.max(s.to, s.from)]?.transition;
   };
+  // Bound to the index the entry was given with, so a measure painted after
+  // the index has moved on is still reported with its own.
+  const reportFor = (i: number) => (measured: MeasuredFigure) =>
+    p.onMeasured?.(measured, i);
   const go = (i: number) => {
     const next = Math.max(0, Math.min(resolved().entries.length - 1, i));
     if (next !== index()) {
@@ -97,6 +106,8 @@ export function SequenceHolder(p: Props) {
             scheme="light"
             transition={transition()}
             onElementClick={p.onElementClick}
+            hideOverflowNotice={p.hideOverflowNotice}
+            onMeasured={reportFor(index())}
           />
         )}
       </Show>

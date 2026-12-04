@@ -22,6 +22,7 @@ import {
   withPaintedHitBounds,
   Z_INDEX,
 } from "../deps.ts";
+import { isInOrNearValueRange } from "../_axes/near_value.ts";
 import type { ChartItemDataDimensions } from "../chart_items.ts";
 import { buildLabelHalo } from "../label_halo.ts";
 import {
@@ -65,8 +66,10 @@ export type ReferenceLineContext = {
 };
 
 // The lines of one value axis drawn in one sub-chart: each its selection
-// names whose value lies in the axis's drawn range, since a line past it
-// would be cut away at its plot area, and its label with it. Each label is
+// names whose value lies in the axis's drawn range or near an end of it,
+// since a line past it would be cut away at its plot area, and its label with
+// it, while a line whose value the ticks left near their end is drawn at
+// that end. Each label is
 // measured and given its side of its line where the line stands at
 // `mapping`, the clearance the sub-chart's other parts leave, and the
 // clearance then holds it on that side, with the line's stroke.
@@ -83,8 +86,8 @@ export function resolveReferenceLines(
   return axis.referenceLines.flatMap(
     (line, i_line): ResolvedReferenceLine[] => {
       if (
-        !namesSubChart(line, ctx.members) || line.value < valueMin ||
-        line.value > valueMax
+        !namesSubChart(line, ctx.members) ||
+        !isInOrNearValueRange(line.value, axis.mapping.valueRange)
       ) {
         return [];
       }

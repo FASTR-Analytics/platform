@@ -11,6 +11,7 @@ export {
   writeFigure,
   writeFigures,
 } from "./write_figure.ts";
+export { measureFigureInFrameDeno } from "./measure_figure.ts";
 export { writeSlide, writeSlides } from "./write_slide.ts";
 export {
   getFigureAsToolImageDeno,

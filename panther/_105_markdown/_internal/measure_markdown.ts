@@ -22,7 +22,7 @@ export function measureMarkdown(
   input: MarkdownRendererInput,
   fitScale?: number,
   _debug = false,
-): MeasuredMarkdown {
+): Omit<MeasuredMarkdown, "overflow" | "overflowCauses"> {
   const items = parseTextMarkdown(input.markdown);
   const styleInstance = new CustomMarkdownStyle(input.style, fitScale);
   const style = styleInstance.getMergedMarkdownStyle();

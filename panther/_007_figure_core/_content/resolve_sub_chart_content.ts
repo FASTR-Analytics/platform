@@ -22,6 +22,7 @@ import {
   Coordinates,
   getDimensionMembers,
 } from "../deps.ts";
+import { isNear } from "../_axes/near_value.ts";
 import type { CategoryAxisReach } from "../_axes/slot_layout.ts";
 import type { ChartItemDataDimensions } from "../chart_items.ts";
 import { buildLabelHalo } from "../label_halo.ts";
@@ -752,19 +753,18 @@ function resolveStack(
 
 // An entry where the series has no drawn value is never read. Where zero lies
 // off the axis, a bar's end beyond the zero line toward zero stands at it. An
-// end within a billionth of the value range of the zero line stands on it,
-// since tick values and running sums carry float noise (an axis ending at the
-// tick -0.19999999999999996 under a stack bottom of -0.2) that would otherwise
-// decide whether a bar takes the half stroke or paints it alone.
+// end near the zero line stands on it, since tick values and running sums
+// carry noise (an axis ending at the tick -0.19999999999999996 under a stack
+// bottom of -0.2) that would otherwise decide whether a bar takes the half
+// stroke or paints it alone.
 function resolveBarEnds(
   stacking: MergedContentStyle["bars"]["stacking"],
   atValueIndex: (number | undefined)[],
   valueRange: ValueRange,
 ): BarEnds[] {
   const zeroLine = zeroLineValue(valueRange);
-  const nearZeroLine = (valueRange.valueMax - valueRange.valueMin) * 1e-9;
   const cutAtZeroLine = (value: number): number =>
-    Math.abs(value - zeroLine) <= nearZeroLine
+    isNear(value, zeroLine, valueRange)
       ? zeroLine
       : valueRange.valueMin > 0
       ? Math.max(value, zeroLine)

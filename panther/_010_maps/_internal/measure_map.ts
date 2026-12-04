@@ -4,11 +4,15 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
+  buildItem,
   calculateMinLabelSubChartExtent,
   type ContentScaleResult,
   CustomFigureStyle,
+  type DirectionalExtents,
+  type FigureOverflowCause,
   getSubChartMembers,
-  insideLabelFitsHost,
+  hostOverflowAxes,
+  insideLabelBoxDims,
   isAutoScaleLegendConfig,
   measureChart,
   type MergedMapStyle,
@@ -22,6 +26,7 @@ import {
   resolveLabelPlacement,
   type SimplifiedChartConfig,
   solveContentScale,
+  subChartItemCoordinates,
   type SubChartMembers,
   subChartPlotArea,
 } from "../deps.ts";
@@ -58,7 +63,7 @@ export function measureMap(
   fitScale?: number,
   // Lay out the panes and stop: the probes read the geometry alone.
   layoutOnly?: boolean,
-): MeasuredMap {
+): Omit<MeasuredMap, "fitReport" | "floorOverflowCauses"> {
   const customFigureStyle = new CustomFigureStyle(
     inputs.style,
     fitScale,
@@ -95,7 +100,7 @@ export function measureMap(
     fitScale,
     layoutOnly,
   );
-  if (layoutOnly) return chartMeasured;
+  if (layoutOnly) return { ...chartMeasured, subChartOverflowCauses: [] };
 
   const projectionFn = getProjectionFn(mergedStyle.map.projection);
 
@@ -123,19 +128,17 @@ export function measureMap(
     ? Math.min(...solvable.map((c) => c.s))
     : 0;
 
-  const mapPrimitives: Primitive[] = [];
-  for (const c of solved) {
-    mapPrimitives.push(
-      ...emitMapSubChart(c, mergedStyle, projectionFn, commonS),
-    );
-  }
-
-  const starved = solvable.some((c) => c.starved);
+  const emitted = solved.map((c) =>
+    emitMapSubChart(c, transformedData, mergedStyle, projectionFn, commonS)
+  );
 
   return {
     ...chartMeasured,
-    primitives: [...chartMeasured.primitives, ...mapPrimitives],
-    cramped: starved || chartMeasured.cramped,
+    primitives: [
+      ...chartMeasured.primitives,
+      ...emitted.flatMap((e) => e.primitives),
+    ],
+    subChartOverflowCauses: emitted.flatMap((e) => e.overflowCauses),
   };
 }
 
@@ -166,9 +169,9 @@ type SolvedMapSubChart = {
   trackCtx: MapTrackContext;
   // This sub-chart's own solved content scale; emission uses the figure minimum.
   s: number;
-  // The budget was infeasible even at the legibility floor, or an inside
-  // label is larger than the sub-chart it is confined to.
-  starved: boolean;
+  // This sub-chart's own legibility floor, the scale its sub-chart cause is
+  // measured at where the figure minimum is below it.
+  sFloor: number;
   // Empty/point geometry: nothing to scale, constant-centre projector.
   degenerate: boolean;
 };
@@ -234,7 +237,7 @@ function solveMapSubChart(
       placement: mergedStyle.map.outsideLabelPlacement,
       trackCtx: { refScale: 1, fieldMargin: 0 },
       s: 0,
-      starved: false,
+      sFloor: 0,
       degenerate: true,
     };
   }
@@ -346,8 +349,8 @@ function solveMapSubChart(
     result = solveContentScale(fitsUnder(placement), sFloor, s0);
     if (result.kind === "infeasible" && placement === "nearest") {
       // N10: this sub-chart cannot be nearest-point at any scale, so it re-solves on
-      // the flank placer — all shipped machinery — and is NOT cramped for that
-      // reason. Flank fitting is a success.
+      // the flank placer — all shipped machinery — and overflows nothing for
+      // that reason. Flank fitting is a success.
       placement = "flank";
       result = solveContentScale(fitsUnder("flank"), sFloor, s0);
     }
@@ -357,15 +360,9 @@ function solveMapSubChart(
   // same chokepoint pie uses, so the two figures cannot drift on the rule: an
   // unlabelled map is still floored, and an infeasible budget draws at the
   // floor anyway (legibility beats frame). A floor-lifted scale (s > s0)
-  // overflows the sub-chart and is reported as cramped, never clipped
-  // silently.
-  const resolved = resolveFlooredContentScale({ s0, sFloor, solved: result });
-  const s = resolved.s;
-  const starved = resolved.starved || s > s0 ||
-    entries.some((e) =>
-      !outsideIds.has(e.id) &&
-      !insideLabelFitsHost(e.mText, e.dl, subChartRcd)
-    );
+  // reaches past the sub-chart, never clipped silently, and the sub-chart's
+  // cause names how far.
+  const s = resolveFlooredContentScale({ s0, sFloor, solved: result });
 
   return {
     indices,
@@ -381,17 +378,26 @@ function solveMapSubChart(
     placement,
     trackCtx,
     s,
-    starved,
+    sFloor,
     degenerate: false,
   };
 }
 
+// A sub-chart's primitives, and its causes: its map with its outside labels,
+// and no less than its largest inside label box, against the sub-chart, at the
+// larger of the scale it is drawn at and its own floor, since a map drawn
+// below its floor, with a sibling's smaller scale, fits its sub-chart only by
+// being drawn smaller than it can be read.
 function emitMapSubChart(
   solvedSubChart: SolvedMapSubChart,
+  data: MapDataTransformed,
   mergedStyle: MergedMapStyle,
   projectionFn: ProjectionFn,
   s: number,
-): Primitive[] {
+): {
+  primitives: Primitive[];
+  overflowCauses: (FigureOverflowCause & { where: "sub-chart" })[];
+} {
   const {
     indices,
     members,
@@ -402,7 +408,6 @@ function emitMapSubChart(
     unitGeom,
     entries,
     outsideIds,
-    outside,
     trackCtx,
     degenerate,
   } = solvedSubChart;
@@ -415,36 +420,26 @@ function emitMapSubChart(
       subChartRcd.centerX(),
       subChartRcd.centerY(),
     );
-    return generateMapAreaPrimitives(
-      shown,
-      fitted,
-      indices,
-      members,
-      plotAreaRcd,
-    );
+    return {
+      primitives: generateMapAreaPrimitives(
+        shown,
+        fitted,
+        indices,
+        members,
+        plotAreaRcd,
+      ),
+      overflowCauses: [],
+    };
   }
 
   // Centre the union bbox in the sub-chart — in BOTH dimensions: at s at most one
   // dimension is tight, and centring when underfilling is the standing rule.
-  // N10: the final nearest-vs-flank choice is made ONCE, here, at the harmonised
-  // figure-minimum scale — a track feasible at this sub-chart's own solved s can be
-  // infeasible at a smaller one, and the centring extents and the emitted
-  // primitives must not disagree about which placer ran.
-  let placement = solvedSubChart.placement;
-  let extents = outside.length > 0
-    ? mapExtentsAt(outside, unitGeom, s, mergedStyle, placement, trackCtx)
-    : undefined;
-  if (outside.length > 0 && !extents && placement === "nearest") {
-    placement = "flank";
-    extents = mapExtentsAt(
-      outside,
-      unitGeom,
-      s,
-      mergedStyle,
-      "flank",
-      trackCtx,
-    );
-  }
+  const { placement, extents } = mapOutsideExtentsAt(
+    solvedSubChart,
+    unitGeom,
+    mergedStyle,
+    s,
+  );
 
   let cx = subChartRcd.centerX();
   let cy = subChartRcd.centerY();
@@ -491,5 +486,69 @@ function emitMapSubChart(
     ),
   );
 
-  return primitives;
+  const sNeed = Math.max(s, solvedSubChart.sFloor);
+  const extentsNeed = sNeed === s
+    ? extents
+    : mapOutsideExtentsAt(solvedSubChart, unitGeom, mergedStyle, sNeed)
+      .extents;
+  const item = buildItem(subChartItemCoordinates(data, members));
+  const overflowCauses = hostOverflowAxes(
+    subChartRcd,
+    extentsNeed ?? {
+      left: unitGeom.contentHalfW * sNeed,
+      right: unitGeom.contentHalfW * sNeed,
+      top: unitGeom.contentHalfH * sNeed,
+      bottom: unitGeom.contentHalfH * sNeed,
+    },
+    entries
+      .filter((e) => !outsideIds.has(e.id))
+      .map((e) => insideLabelBoxDims(e.mText, e.dl)),
+  ).map((overflow) => ({
+    where: "sub-chart" as const,
+    ...(item === undefined ? {} : { item }),
+    ...overflow,
+  }));
+
+  return { primitives, overflowCauses };
+}
+
+// N10: the final nearest-vs-flank choice is made ONCE, at the harmonised
+// figure-minimum scale — a track feasible at this sub-chart's own solved s can
+// be infeasible at a smaller one, and the centring extents and the emitted
+// primitives must not disagree about which placer ran. Without outside labels
+// there are no extents: the map centres in its sub-chart.
+function mapOutsideExtentsAt(
+  { outside, placement, trackCtx }: SolvedMapSubChart,
+  unitGeom: MapUnitGeometry,
+  mergedStyle: MergedMapStyle,
+  s: number,
+): {
+  placement: OutsideLabelPlacement;
+  extents: DirectionalExtents | undefined;
+} {
+  if (outside.length === 0) {
+    return { placement, extents: undefined };
+  }
+  const extents = mapExtentsAt(
+    outside,
+    unitGeom,
+    s,
+    mergedStyle,
+    placement,
+    trackCtx,
+  );
+  if (extents || placement !== "nearest") {
+    return { placement, extents };
+  }
+  return {
+    placement: "flank",
+    extents: mapExtentsAt(
+      outside,
+      unitGeom,
+      s,
+      mergedStyle,
+      "flank",
+      trackCtx,
+    ),
+  };
 }

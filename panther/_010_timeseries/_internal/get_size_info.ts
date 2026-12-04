@@ -102,6 +102,9 @@ export function getTimeseriesComponentSizes(
     surroundsMinWidth: estimateMinSurroundsWidth(
       rc,
       cs,
+      inputs.title,
+      inputs.subtitle,
+      inputs.footnote,
       resolvedLegendLabels,
       legendSeries,
     ),

@@ -12,6 +12,8 @@ export {
 export type {
   DataDimension,
   DimensionMembership,
+  FigureFitReport,
+  FigureOverflowCause,
   Measured,
   MemberSortConfig,
   Primitive,

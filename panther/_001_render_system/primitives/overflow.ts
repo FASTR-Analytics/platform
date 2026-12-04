@@ -9,29 +9,58 @@ import type { PrimitiveItem, PrimitivePart } from "./identity.ts";
 import { getDrawnParts } from "./parts.ts";
 import type { Primitive } from "./types.ts";
 
-// A part of a primitive drawn past its figure's rect along one axis: `need` is
-// the extent of the figure's rect and the part together, `available` the
-// figure's rect's.
-export type FigureOverflowCause = {
-  primitive: { key: string; type: Primitive["type"]; item?: PrimitiveItem };
-  part: PrimitivePart;
-  axis: "height" | "width";
-  need: number;
-  available: number;
-};
+// What does not fit a measured figure's rect, where, and along which axis:
+// `need` is the room it needs and `available` the room it has.
+export type FigureOverflowCause =
+  // The figure at its floor scale: `need` states one rect it fits, its settled
+  // minimum width and its height at that width. `members` is there where the
+  // need is made of members laid end to end along the axis, a table's columns
+  // or rows or a chart's slots, and their extent sets it: `count` of them, of
+  // which any `fitCount` fit `available`.
+  | {
+    where: "figure";
+    axis: "height" | "width";
+    need: number;
+    available: number;
+    members?: { count: number; fitCount: number };
+  }
+  // A pie in its slot, or a map in its sub-chart, with its outside labels and
+  // no less than its largest inside label box. A figure of one pie or one map
+  // splits no dimension, so its cause has no item.
+  | {
+    where: "slot" | "sub-chart";
+    item?: PrimitiveItem;
+    axis: "height" | "width";
+    need: number;
+    available: number;
+  }
+  // A part of a primitive drawn past the figure's rect: `need` is the extent
+  // of the figure's rect and the part together.
+  | {
+    where: "primitive";
+    primitive: { key: string; type: Primitive["type"]; item?: PrimitiveItem };
+    part: PrimitivePart;
+    axis: "height" | "width";
+    need: number;
+    available: number;
+  }
+  // A cause a scene's custom element's draw returned, as an embedded figure's
+  // own, against the rect the element gave its draw.
+  | { where: "element"; element: string; cause: FigureOverflowCause };
 
 // Each part is measured as it is drawn: a mark's cut at its plot area, so a
 // value past a fixed bound overflows nothing, and every other part whole.
 export function figureOverflow(
   primitives: Primitive[],
   figureRcd: RectCoordsDims,
-): FigureOverflowCause[] {
+): Extract<FigureOverflowCause, { where: "primitive" }>[] {
   return primitives.flatMap((p) => {
     const primitive = p.item === undefined
       ? { key: p.key, type: p.type }
       : { key: p.key, type: p.type, item: p.item };
     return getDrawnParts(p).flatMap(({ part, extent }) =>
       reachPastAxes(extent, figureRcd).map((reach) => ({
+        where: "primitive" as const,
         primitive,
         part,
         ...reach,

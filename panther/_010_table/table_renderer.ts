@@ -11,18 +11,20 @@ import {
 import { renderTable } from "./_internal/render_table.ts";
 import {
   buildFitReport,
-  computeFloorScale,
   CustomFigureStyle,
   findFitScaleWithFloor,
+  floorOverflowCauses,
   memoizeByScale,
   RectCoordsDims,
   type RenderContext,
   type Renderer,
   resolveFigureAutofitOptions,
+  resolveFigureFloorScale,
+  settleMinWidth,
   type SizeConstraints,
 } from "./deps.ts";
 import type { TableInputs } from "./mod.ts";
-import type { MeasuredTable } from "./types.ts";
+import type { MeasuredTable, TableMeasuredInfo } from "./types.ts";
 
 function sizeAtScale(
   rc: RenderContext,
@@ -30,13 +32,18 @@ function sizeAtScale(
   inputs: TableInputs,
   scale: number,
   cache?: PerScaleMeasureCache,
-): { minWidth: number; idealHeight: number } {
+): {
+  minWidth: number;
+  idealHeight: number;
+  membersAlong: TableMeasuredInfo["membersAlong"];
+} {
   const dummyRcd = new RectCoordsDims({ x: 0, y: 0, w: width, h: 9999 });
   const mTable = measureTable(rc, dummyRcd, inputs, scale, cache);
   return {
     minWidth: mTable.measuredInfo.minComfortableWidth,
     idealHeight: mTable.measuredInfo.finalContentH +
       mTable.extraHeightDueToSurrounds,
+    membersAlong: mTable.measuredInfo.membersAlong,
   };
 }
 
@@ -47,19 +54,17 @@ function measureWithAutofit(
 ): MeasuredTable {
   const autofitOpts = resolveFigureAutofitOptions(inputs.autofit);
 
-  if (!autofitOpts) {
-    return measureTable(rc, bounds, inputs);
-  }
-
-  // shrink-to-fit for BOTH width and height, with a legibility floor + cramped.
+  // shrink-to-fit for BOTH width and height, with a legibility floor.
   const baseFontSizeDu = new CustomFigureStyle(inputs.style).baseFontSize;
-  // One cache per autofit run: the final measure at the chosen scale reads
-  // the word and natural widths its probe at that scale measured.
+  // One cache per autofit run: a column's word and natural widths depend on
+  // the scale alone, so every measure at a scale, the final one and the
+  // floor's probes at other widths among them, reads what the first at that
+  // scale measured.
   const cache = createPerScaleMeasureCache();
   const getSizeAtScale = memoizeByScale((scale: number) =>
     sizeAtScale(rc, bounds.w(), inputs, scale, cache)
   );
-  const { fitScale, floorScale, cramped } = findFitScaleWithFloor(
+  const fit = findFitScaleWithFloor(
     bounds.w(),
     bounds.h(),
     {
@@ -71,15 +76,19 @@ function measureWithAutofit(
     getSizeAtScale,
   );
 
-  const measured = measureTable(rc, bounds, inputs, fitScale, cache);
-  measured.cramped = cramped;
-  measured.fitReport = buildFitReport(
-    fitScale,
-    floorScale,
-    cramped,
-    getSizeAtScale,
-  );
-  return measured;
+  return {
+    ...measureTable(rc, bounds, inputs, fit.fitScale, cache),
+    fitReport: buildFitReport(fit.fitScale, fit.floorScale, getSizeAtScale),
+    floorOverflowCauses: floorOverflowCauses(
+      bounds.w(),
+      bounds.h(),
+      fit,
+      (w) =>
+        w === bounds.w()
+          ? getSizeAtScale(fit.floorScale)
+          : sizeAtScale(rc, w, inputs, fit.floorScale, cache),
+    ),
+  };
 }
 
 export const TableRenderer: Renderer<TableInputs, MeasuredTable> = {
@@ -129,22 +138,14 @@ export const TableRenderer: Renderer<TableInputs, MeasuredTable> = {
       : width / minComfortableWidth;
 
     const cs = new CustomFigureStyle(inputs.style);
-
-    if (!autofitOpts) {
-      const idealH = getSizeAtScale(1.0).idealHeight;
-      return {
-        minH: idealH,
-        idealH,
-        // maxH = idealH signals "I resist stretching past ideal"; the page
-        // layouter owns how far it may actually stretch
-        // (content.figureMaxStretch).
-        maxH: idealH,
-        // Without autofit the floor scale is 1.
-        minW: minComfortableWidth,
-        neededScalingToFitWidth,
-        minComfortableWidth,
-      };
-    }
+    const floorScale = resolveFigureFloorScale(inputs.autofit, cs.baseFontSize);
+    const minW = settleMinWidth(
+      width,
+      (w) =>
+        w === width
+          ? getSizeAtScale(floorScale).minWidth
+          : sizeAtScale(rc, w, inputs, floorScale).minWidth,
+    );
 
     // The height must be reported at the scale `measure` will ACTUALLY apply at
     // this width, not at scale 1. Below minComfortableWidth the table cannot
@@ -169,17 +170,15 @@ export const TableRenderer: Renderer<TableInputs, MeasuredTable> = {
       getSizeAtScale,
     );
     const idealH = getSizeAtScale(fitScale).idealHeight;
-    const maxH = idealH;
-
-    // With autofit - minH is the height at the (floor-aware) minimum scale
-    const floorScale = computeFloorScale(floorOpts);
-    const minH = Math.min(idealH, getSizeAtScale(floorScale).idealHeight);
 
     return {
-      minH,
+      minH: Math.min(idealH, getSizeAtScale(floorScale).idealHeight),
       idealH,
-      maxH,
-      minW: getSizeAtScale(floorScale).minWidth,
+      // maxH = idealH signals "I resist stretching past ideal"; the page
+      // layouter owns how far it may actually stretch
+      // (content.figureMaxStretch).
+      maxH: idealH,
+      minW,
       neededScalingToFitWidth,
       minComfortableWidth,
     };

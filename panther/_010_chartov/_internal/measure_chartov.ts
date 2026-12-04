@@ -33,7 +33,7 @@ export function measureChartOV(
   // Skip content-primitive generation (probe-only); see measurePane.
   layoutOnly?: boolean,
   contentStyleMemo?: ContentStyleMemo,
-): MeasuredChartOV {
+): Omit<MeasuredChartOV, "fitReport" | "floorOverflowCauses"> {
   const customFigureStyle = new CustomFigureStyle(
     inputs.style,
     fitScale,

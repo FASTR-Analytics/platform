@@ -5,12 +5,15 @@
 
 import type {
   CustomFigureStyle,
+  FigureFitReport,
   FigureInputsBase,
+  FigureOverflowCause,
   JsonArray,
   LegendInput,
   Measured,
   MeasuredSurrounds,
   MeasuredText,
+  MembersAlongAxis,
   MemberSortConfig,
   MergedTableStyle,
   Primitive,
@@ -235,6 +238,10 @@ export type TableMeasuredInfo = {
   bodyRcd: RectCoordsDims;
   finalContentH: number;
   minComfortableWidth: number;
+  // Its columns at their minimum widths along its width, where they set
+  // minComfortableWidth, and its rows at their heights along its height,
+  // beside its row groups' header rows.
+  membersAlong: Partial<Record<"height" | "width", MembersAlongAxis>>;
   hasRowGroupHeaders: boolean;
   colGroupHeaderInfos: ColGroupHeaderInfo[];
   colHeaderInfos: ColHeaderInfo[];
@@ -269,4 +276,6 @@ export type MeasuredTable = Measured<TableInputs> & {
   subtitle?: string;
   footnote?: string | string[];
   legend?: LegendInput;
+  fitReport: FigureFitReport;
+  floorOverflowCauses: Extract<FigureOverflowCause, { where: "figure" }>[];
 };

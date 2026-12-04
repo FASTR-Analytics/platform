@@ -14,7 +14,7 @@ How to size figures and pages built with panther. Model and rationale: `DOC_SIZI
 4. **No per-call-site size hacks**: never multiply or override size for a specific screen (no `×2`, `×0.6`, forced `scale:1`, `additionalScale`).
 5. **Pick a sizing mode per surface family, not per figure**: `sizing: "reflow"` (live/readable surfaces: editor, dashboard, public viewer; `reflow` ⇒ 1 DU = 1 CSS px, independent of `resolution`) or `sizing: "zoom"` (faithful miniature: thumbnails, grid previews, pages/slides). Same authored DU sizes feed both.
 6. **`resolution` is sharpness only**: choose it for image quality/cost, never to change how big something looks. `1` = native-crisp and right-sized at any display size: the backing follows the displayed width, so a thumbnail at `1` already allocates a small bitmap: **don't lower it for small surfaces**. Use `>1` only for a focal element you want extra-crisp; `<1` only as a deliberate sub-native quality trade. (Files take an explicit `outputWidthPx` instead.)
-7. **Let shrink-to-fit handle cramped space**: when content is too big for its box it scales down automatically to a legibility floor, then reports `cramped`. Don't pre-shrink by hand.
+7. **Let shrink-to-fit handle a box that is too small**: when content is too big for its box it scales down automatically to a legibility floor, and below it a figure overflows, naming the room its floor needs. Don't pre-shrink by hand.
 8. **Tune defaults against PDF/print width**: it's the only surface with a fixed physical size, so it's where "is this readable?" is decided.
 
 ## Do / Don't
@@ -52,7 +52,7 @@ writeFigure(path, inputs, { outputWidthPx: 2000 })                             /
 
 **Why:** resolution changes how crisp the bitmap is and nothing else. The figure is identical at any resolution.
 
-### Cramped space
+### A box too small
 
 ```tsx
 // ❌ DON'T: hand-shrink to make it fit a small slot
@@ -60,9 +60,13 @@ style: {
   scale: smallSlot ? 0.6 : 1;
 }
 
-// ✅ DO: give it the space; shrink-to-fit + the cramped signal handle it
-<FigureHolder figureInputs={fi} height="flex" />;
-// surface the `cramped` indicator if you need to flag unreadably small content
+// ✅ DO: give it the space; shrink-to-fit and its overflow handle it
+<FigureHolder
+  figureInputs={fi}
+  height="flex"
+  onMeasured={(m) => setOverflows(m.overflow)}
+/>;
+// a figure below its floor overflows, and its overflowCauses say by how much
 ```
 
 **Why:** shrink-to-fit reduces everything together down to a legibility floor, consistently; manual scaling re-introduces per-surface tuning.
@@ -144,6 +148,6 @@ A page's frame is a value you **set**, not a per-surface override of a default. 
 - [ ] Sizing mode (`sizing: "reflow" | "zoom"`) chosen per surface family, deliberately, never per-PO
 - [ ] No `noRescaleWithWidthChange` (use `sizing` instead)
 - [ ] No app code passes `responsiveScale` / a raw fit factor
-- [ ] Cramped layouts rely on shrink-to-fit (+ `cramped` indicator), not manual scaling
+- [ ] A box too small relies on shrink-to-fit (and the figure's `overflow`), not manual scaling
 - [ ] A page's `(pageWidthDu, pageHeightDu)` is the same pair on screen and in every export, and is not standing in for a per-surface text-size tweak
 - [ ] Default type scale chosen to be legible at PDF/print width

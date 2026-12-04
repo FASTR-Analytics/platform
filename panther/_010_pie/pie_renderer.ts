@@ -56,7 +56,7 @@ export const PieRenderer: Renderer<PieInputs, MeasuredPie> = {
       (scale) => getPieComponentSizes(rc, inputs, data, scale),
       (rc2, b, inp, paneGrid, fitScale) =>
         measurePie(rc2, b, inp, data, paneGrid, fitScale),
-      buildPieProbeSizing(rc, bounds.w(), inputs, data),
+      buildPieProbeSizing(rc, inputs, data),
     );
   },
 
@@ -87,7 +87,7 @@ export const PieRenderer: Renderer<PieInputs, MeasuredPie> = {
       width,
       inputs,
       (scale) => getPieComponentSizes(rc, inputs, data, scale),
-      buildPieProbeSizing(rc, width, inputs, data),
+      buildPieProbeSizing(rc, inputs, data),
     );
   },
 };
@@ -210,6 +210,9 @@ export function getPieComponentSizes(
     surroundsMinWidth: estimateMinSurroundsWidth(
       rc,
       customFigureStyle,
+      inputs.title,
+      inputs.subtitle,
+      inputs.footnote,
       resolvedLegendLabels,
       legendSeries,
     ),
@@ -237,12 +240,11 @@ export function getPieComponentSizes(
 // single pie on a 1000-DU frame used to ask to be 1087 DU tall.
 function buildPieProbeSizing(
   rc: RenderContext,
-  width: number,
   inputs: PieInputs,
   data: PieDataTransformed,
 ): ChartProbeSizing {
   return {
-    probeMeasure: (probeH, paneGrid, scale) =>
+    probeMeasure: (width, probeH, paneGrid, scale) =>
       measurePie(
         rc,
         new RectCoordsDims([0, 0, width, probeH]),

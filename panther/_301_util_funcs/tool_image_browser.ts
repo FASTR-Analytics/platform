@@ -8,9 +8,12 @@ import {
   drawFigureAsToolImage,
   type DrawnToolImage,
   drawPageAsToolImage,
+  type FigureFrame,
   type FigureInputs,
   getFontsForPage,
   loadFontsWithTimeout,
+  type MeasuredFigure,
+  type MeasuredPage,
   type PageFrame,
   type PageInputs,
   type ToolImageSurface,
@@ -27,7 +30,7 @@ export async function getPageAsToolImageBrowser(
   inputs: PageInputs,
   frame: PageFrame,
   ground: string,
-): Promise<DrawnToolImage> {
+): Promise<DrawnToolImage<MeasuredPage>> {
   await loadFontsWithTimeout(getFontsForPage(inputs));
   return drawPageAsToolImage(BROWSER_SURFACE, inputs, frame, ground);
 }
@@ -38,9 +41,10 @@ export async function getFigureAsToolImageBrowser(
   inputs: FigureInputs,
   ground: string,
   scheme: "light" | "dark",
-): Promise<DrawnToolImage> {
+  frame?: FigureFrame,
+): Promise<DrawnToolImage<MeasuredFigure>> {
   await loadFontsWithTimeout(
     new CustomFigureStyle(inputs.style).getFontsToRegister(),
   );
-  return drawFigureAsToolImage(BROWSER_SURFACE, inputs, ground, scheme);
+  return drawFigureAsToolImage(BROWSER_SURFACE, inputs, ground, scheme, frame);
 }

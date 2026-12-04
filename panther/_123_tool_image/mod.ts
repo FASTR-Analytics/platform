@@ -12,6 +12,7 @@ export {
 } from "./draw_tool_image.ts";
 export type {
   DrawnToolImage,
+  FigureFrame,
   PageFrame,
   ToolImageSurface,
 } from "./draw_tool_image.ts";

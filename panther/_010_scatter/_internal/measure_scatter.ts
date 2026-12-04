@@ -32,7 +32,7 @@ export function measureScatter(
   // Skip content-primitive generation (probe-only); see measurePane.
   layoutOnly?: boolean,
   contentStyleMemo?: ContentStyleMemo,
-): MeasuredScatter {
+): Omit<MeasuredScatter, "fitReport" | "floorOverflowCauses"> {
   const mergedStyle = new CustomFigureStyle(inputs.style, fitScale)
     .getMergedScatterStyle();
   const transformedData = data ?? getScatterDataTransformed(inputs.data);

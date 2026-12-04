@@ -14,7 +14,6 @@ import type {
   MarkdownAutofitOptions,
   MarkdownRendererInput,
   MeasuredFormattedText,
-  MeasuredMarkdown,
   MeasuredMarkdownItem,
 } from "../types.ts";
 import { measureMarkdown } from "./measure_markdown.ts";
@@ -103,7 +102,7 @@ export function getMinWidthAtScale(
   scale: number,
 ): number {
   const bounds = new RectCoordsDims({ x: 0, y: 0, w: 0, h: 99999 });
-  return widestOverrun(measureMarkdown(rc, bounds, input, scale));
+  return widestOverrun(measureMarkdown(rc, bounds, input, scale).markdownItems);
 }
 
 // A line this many times the paragraph font size long, about 40 characters,
@@ -158,8 +157,8 @@ function getUnwrappedWidth(
 // How far the widest line reaches past the width its item gives its text: the
 // item's width less its insets (a list's indent, a blockquote's border and
 // padding, a code block's padding). 0 where every line fits.
-export function widestOverrun(measured: MeasuredMarkdown): number {
-  return measured.markdownItems
+function widestOverrun(items: MeasuredMarkdownItem[]): number {
+  return items
     .flatMap(textWidths)
     .reduce(
       (overrun, { lineW, maxW }) =>

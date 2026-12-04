@@ -30,7 +30,10 @@ export {
   renderSceneTransitionFrame,
 } from "../_010_scene/mod.ts";
 export type { MeasuredSceneFigure } from "../_010_scene/mod.ts";
-export { FigureRenderer } from "../_011_figure_renderer/mod.ts";
+export {
+  FigureRenderer,
+  measureFigureInFrame,
+} from "../_011_figure_renderer/mod.ts";
 export type {
   FigureInputs,
   MeasuredFigure,

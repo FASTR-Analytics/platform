@@ -9,6 +9,8 @@ export { getDimensionMembers } from "../_001_render_system/mod.ts";
 export type {
   DataDimension,
   DimensionMembership,
+  FigureFitReport,
+  FigureOverflowCause,
   Measured,
   MemberSortConfig,
   Primitive,

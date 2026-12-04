@@ -29,12 +29,11 @@ import type {
 // primitives, so content-primitive generation is skipped.
 function buildOVProbeSizing(
   rc: RenderContext,
-  width: number,
   inputs: ChartOVInputs,
   data: ChartOVDataTransformed,
 ): ChartProbeSizing {
   return {
-    probeMeasure: (probeH, paneGrid, scale, contentStyleMemo) =>
+    probeMeasure: (width, probeH, paneGrid, scale, contentStyleMemo) =>
       measureChartOV(
         rc,
         new RectCoordsDims([0, 0, width, probeH]),
@@ -46,6 +45,7 @@ function buildOVProbeSizing(
         contentStyleMemo,
       ).paneLayouts,
     resolveTarget: resolveValueAxisSubChartHeight,
+    slotMembers: { along: "width" },
   };
 }
 
@@ -55,7 +55,6 @@ function measureOV(
   inputs: ChartOVInputs,
 ): MeasuredChartOV {
   const data = getChartOVSizingData(inputs);
-  const w = bounds.w();
   return measureChartWithAutofit(
     rc,
     bounds,
@@ -72,7 +71,7 @@ function measureOV(
         false,
         contentStyleMemo,
       ),
-    buildOVProbeSizing(rc, w, inputs, data),
+    buildOVProbeSizing(rc, inputs, data),
   );
 }
 
@@ -113,7 +112,7 @@ export const ChartOVRenderer: Renderer<ChartOVInputs, MeasuredChartOV> = {
       width,
       inputs,
       (scale) => getChartOVComponentSizes(rc, inputs, data, scale),
-      buildOVProbeSizing(rc, width, inputs, data),
+      buildOVProbeSizing(rc, inputs, data),
     );
   },
 };

@@ -290,8 +290,17 @@ export type MeasuredMarkdownCodeBlock = {
 // Measured Markdown (Renderer output)
 // =============================================================================
 
+// What does not fit a measured markdown's rect at the scale it is drawn at:
+// its height, or its widest unbreakable run, which no line break narrows.
+export type MarkdownOverflowCause = {
+  axis: "height" | "width";
+  need: number;
+  available: number;
+};
+
 export type MeasuredMarkdown = Measured<MarkdownRendererInput> & {
   markdownItems: MeasuredMarkdownItem[];
   autofitScale?: number;
-  cramped?: boolean;
+  overflow: boolean;
+  overflowCauses: MarkdownOverflowCause[];
 };

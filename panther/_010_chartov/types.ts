@@ -10,7 +10,9 @@ import type {
   CustomFigureStyle,
   DataDimension,
   DimensionMembership,
+  FigureFitReport,
   FigureInputsBase,
+  FigureOverflowCause,
   JsonArray,
   LegendInput,
   Measured,
@@ -159,4 +161,6 @@ export type MeasuredChartOV = Measured<ChartOVInputs> & {
   legend?: LegendInput;
   primitives: Primitive[];
   paneLayouts: PaneLayout[];
+  fitReport: FigureFitReport;
+  floorOverflowCauses: Extract<FigureOverflowCause, { where: "figure" }>[];
 };

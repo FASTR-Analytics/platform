@@ -26,6 +26,7 @@ import {
   type MeasuredTimeseries,
   type PieInputs,
   PieRenderer,
+  type Primitive,
   type RectCoordsDims,
   type RenderContext,
   type Renderer,
@@ -66,10 +67,10 @@ type MeasuredByRenderer =
   | MeasuredScene
   | MeasuredDiagram;
 
-// A figure overflows where a part of a primitive is drawn past the figure's
-// rect, a mark's as it is cut at its plot area, and names each such part, as a
-// measured page names its overflow causes; a scene names its custom elements'
-// causes beside its own.
+// A figure overflows where it needs more room than its rect gives, as a
+// layout and a page do, and names each cause: its floor where that does not
+// fit, a pie's or a map's where one does not fit its slot or sub-chart, a
+// scene's custom elements', and a part of a primitive drawn past its rect.
 export type MeasuredFigure = MeasuredByRenderer & {
   overflow: boolean;
   overflowCauses: FigureOverflowCause[];
@@ -152,29 +153,70 @@ function measureFigure(
 ): MeasuredFigure {
   const renderer = getFigureRenderer(inputs);
   const measured = renderer.measure(rc, bounds, inputs);
-  const primitives = inputs.annotations?.length
-    ? [
-      ...measured.primitives,
-      ...generateAnnotationPrimitives(
-        rc,
-        inputs.annotations,
-        measured.primitives,
-        measured.customFigureStyle.sf,
-      ),
-    ]
-    : measured.primitives;
-  const overflowCauses = [
-    ...figureOverflow(primitives, measured.bounds),
-    ...("customOverflowCauses" in measured
-      ? measured.customOverflowCauses
-      : []),
-  ];
+  const annotations = inputs.annotations?.length
+    ? generateAnnotationPrimitives(
+      rc,
+      inputs.annotations,
+      measured.primitives,
+      measured.customFigureStyle.sf,
+    )
+    : [];
+  const overflowCauses = figureOverflowCauses(measured, annotations);
   return {
     ...measured,
-    primitives,
+    primitives: [...measured.primitives, ...annotations],
     overflow: overflowCauses.length > 0,
     overflowCauses,
   };
+}
+
+// A part of a figure's own primitive drawn past its rect is a leftover where
+// the figure names a cause of its floor, a slot or a sub-chart, and a part of
+// a custom element's primitive where the element's draw returned a cause,
+// since each of those states the misfit whole; an annotation's is named
+// always, since no fit counts an annotation.
+function figureOverflowCauses(
+  measured: MeasuredByRenderer,
+  annotations: Primitive[],
+): FigureOverflowCause[] {
+  const floor = measured.floorOverflowCauses;
+  const places = floor.length > 0 ? [] : placeOverflowCauses(measured);
+  const elements = "customOverflowCauses" in measured
+    ? measured.customOverflowCauses
+    : [];
+  const own = floor.length > 0 || places.length > 0 ? [] : figureOverflow(
+    primitivesOutsideElements(measured.primitives, elements),
+    measured.bounds,
+  );
+  return [
+    ...floor,
+    ...places,
+    ...elements,
+    ...own,
+    ...figureOverflow(annotations, measured.bounds),
+  ];
+}
+
+function placeOverflowCauses(
+  measured: MeasuredByRenderer,
+): FigureOverflowCause[] {
+  if ("slotOverflowCauses" in measured) {
+    return measured.slotOverflowCauses;
+  }
+  if ("subChartOverflowCauses" in measured) {
+    return measured.subChartOverflowCauses;
+  }
+  return [];
+}
+
+function primitivesOutsideElements(
+  primitives: Primitive[],
+  elementCauses: Extract<FigureOverflowCause, { where: "element" }>[],
+): Primitive[] {
+  const prefixes = [...new Set(elementCauses.map((c) => `${c.element}/`))];
+  return primitives.filter((p) =>
+    !prefixes.some((prefix) => p.key.startsWith(prefix))
+  );
 }
 
 function renderFigure(rc: RenderContext, measured: MeasuredFigure): void {

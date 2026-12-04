@@ -79,6 +79,9 @@ export function getScatterComponentSizes(
     surroundsMinWidth: estimateMinSurroundsWidth(
       rc,
       cs,
+      inputs.title,
+      inputs.subtitle,
+      inputs.footnote,
       resolvedLegendLabels,
       legendSeries,
     ),

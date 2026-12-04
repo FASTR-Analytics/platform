@@ -82,12 +82,13 @@ export function optimizePageLayout(
   return { best, candidates, scored };
 }
 
-// A figure that is not cramped overflows only by a flaw of its own, as an
-// annotation padded past its rect does in every arrangement, which is fixed
-// where the figure is drawn and never chosen around, and a cramped figure's
-// minimum is already the layout's cause: so the candidates are ranked from
-// their items' size constraints alone, and only the chosen layout's figures
-// are measured, once, into the rects it gives them.
+// A figure's floor is the layout's minimum for it, so the layout's cause
+// states it, never the figure's own floor cause. Any other cause
+// of a figure is a flaw of its own, as an annotation padded past its rect is
+// in every arrangement, which is fixed where the figure is drawn and never
+// chosen around: so the candidates are ranked from their items' size
+// constraints alone, and only the chosen layout's figures are measured, once,
+// into the rects it gives them.
 function withFigureOverflow(
   src: PageRenderContext,
   best: ScoredLayout<PageContentItem>,

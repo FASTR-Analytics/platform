@@ -9,17 +9,21 @@ import {
   getAutofitSizeConstraints,
   getMinComfortableWidth,
   getMinWidthAtScale,
-  widestOverrun,
 } from "./_internal/autofit.ts";
 import { measureMarkdown } from "./_internal/measure_markdown.ts";
 import { renderMarkdown } from "./_internal/render_markdown.ts";
 import {
+  isOverflow,
   RectCoordsDims,
   type RenderContext,
   type Renderer,
   type SizeConstraints,
 } from "./deps.ts";
-import type { MarkdownRendererInput, MeasuredMarkdown } from "./types.ts";
+import type {
+  MarkdownOverflowCause,
+  MarkdownRendererInput,
+  MeasuredMarkdown,
+} from "./types.ts";
 
 function measureWithAutofit(
   rc: RenderContext,
@@ -27,33 +31,26 @@ function measureWithAutofit(
   input: MarkdownRendererInput,
 ): MeasuredMarkdown {
   const scales = getAutofitScales(input);
-  if (!scales) {
-    return measureMarkdown(rc, bounds, input);
-  }
-
-  const optimalScale = findOptimalScale(
-    rc,
-    bounds.w(),
-    bounds.h(),
-    input,
-    scales,
+  const autofitScale = scales &&
+    findOptimalScale(rc, bounds.w(), bounds.h(), input, scales);
+  const scale = autofitScale ?? 1;
+  const measured = measureMarkdown(rc, bounds, input, scale);
+  const causes: MarkdownOverflowCause[] = [
+    { axis: "height", need: measured.bounds.h(), available: bounds.h() },
+    {
+      axis: "width",
+      need: getMinWidthAtScale(rc, input, scale),
+      available: bounds.w(),
+    },
+  ];
+  const overflowCauses = causes.filter(({ need, available }) =>
+    isOverflow(need, available)
   );
-
-  // optimalScale is threaded as the fitScale (shrink-to-fit factor).
-  const measured = measureMarkdown(rc, bounds, input, optimalScale);
-  // cramped: shrank as far as allowed and the content still does not fit the
-  // available height or width (e.g. an embedded markdown block in a tight
-  // page slot, or a word wider than its column). Measured off the origin, a
-  // block's height rounds a hair above the same block's height at the origin,
-  // where minH was measured, so the comparison allows half a design unit, as a
-  // figure's does.
-  const cramped = measured.bounds.h() > bounds.h() + 0.5 ||
-    widestOverrun(measured) > 0.5;
   return {
     ...measured,
-    inputs: input,
-    autofitScale: optimalScale,
-    cramped,
+    ...(autofitScale === undefined ? {} : { autofitScale }),
+    overflow: overflowCauses.length > 0,
+    overflowCauses,
   };
 }
 

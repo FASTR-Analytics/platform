@@ -9,6 +9,9 @@ import {
   type CreateCanvas,
   type FigureInputs,
   FigureRenderer,
+  type MeasuredFigure,
+  type MeasuredPage,
+  measureFigureInFrame,
   type PageInputs,
   PageRenderer,
   RectCoordsDims,
@@ -27,10 +30,11 @@ export const TOOL_IMAGE_DRAWING = {
   JPEG_QUALITY: 0.85,
 } as const;
 
-export type DrawnToolImage = {
+export type DrawnToolImage<TMeasured> = {
   image: AIToolImage;
   widthPx: number;
   heightPx: number;
+  measured: TMeasured;
 };
 
 // What a runtime gives the drawing: its canvas, and that canvas encoded as a
@@ -44,6 +48,8 @@ export type PageFrame = Pick<
   SlideExportSizeOptions,
   "pageWidthDu" | "pageHeightDu"
 >;
+
+export type FigureFrame = { frameWidthDu: number; frameHeightDu?: number };
 
 // The one scale that holds a subject to both bounds, so a tall subject is
 // drawn narrower and never resampled.
@@ -62,43 +68,58 @@ export function drawPageAsToolImage(
   inputs: PageInputs,
   frame: PageFrame,
   ground: string,
-): DrawnToolImage {
+): DrawnToolImage<MeasuredPage> {
   return drawToolImage(
     surface,
     frame.pageWidthDu,
     frame.pageHeightDu,
     ground,
-    (rc, rcd) => PageRenderer.measureAndRender(rc, rcd, inputs),
+    (rc, rcd) => {
+      const measured = PageRenderer.measure(rc, rcd, inputs);
+      PageRenderer.render(rc, measured);
+      return measured;
+    },
   );
 }
 
-// In the reference frame at its ideal height there, as the figure holder's
-// zoom sizing lays a figure out, and in the key colours of the scheme it is
-// drawn in: a figure holder that follows the screen draws a dark screen's
-// figure in dark key colours, which resolve while the figure is measured.
-// Only the figure is drawn in the scope: an app that remaps near-black on
-// dark would otherwise remap a near-black ground the caller named.
+// In the frame given, or the reference frame at the figure's ideal height
+// there, as the figure holder's zoom sizing lays a figure out, and in the key
+// colours of the scheme it is drawn in: a figure holder that follows the
+// screen draws a dark screen's figure in dark key colours, which resolve while
+// the figure is measured. The figure is measured on a canvas of its own first,
+// since the canvas it is drawn on takes its height. Only the figure is drawn
+// in the scope: an app that remaps near-black on dark would otherwise remap a
+// near-black ground the caller named.
 export function drawFigureAsToolImage(
   surface: ToolImageSurface,
   inputs: FigureInputs,
   ground: string,
   scheme: "light" | "dark",
-): DrawnToolImage {
+  frame: FigureFrame = { frameWidthDu: REFERENCE_WIDTH_DU },
+): DrawnToolImage<MeasuredFigure> {
   const scoped = scheme === "dark" ? runWithDarkKeyColors : runUnscoped;
   const { rc } = buildCanvasRenderContext(
     surface.createCanvas,
-    new RectCoordsDims([0, 0, REFERENCE_WIDTH_DU, 1]),
+    new RectCoordsDims([0, 0, frame.frameWidthDu, 1]),
     1,
   );
-  const { idealH } = scoped(() =>
-    FigureRenderer.getIdealHeight(rc, REFERENCE_WIDTH_DU, inputs)
+  const measured = scoped(() =>
+    measureFigureInFrame(
+      rc,
+      frame.frameWidthDu,
+      inputs,
+      frame.frameHeightDu,
+    )
   );
   return drawToolImage(
     surface,
-    REFERENCE_WIDTH_DU,
-    idealH,
+    measured.bounds.w(),
+    measured.bounds.h(),
     ground,
-    (rc, rcd) => scoped(() => FigureRenderer.measureAndRender(rc, rcd, inputs)),
+    (rc) => {
+      scoped(() => FigureRenderer.render(rc, measured));
+      return measured;
+    },
   );
 }
 
@@ -106,18 +127,18 @@ const runUnscoped = <T>(fn: () => T): T => fn();
 
 export function describeDrawnToolImage(
   subject: string,
-  drawn: DrawnToolImage,
+  drawn: DrawnToolImage<unknown>,
 ): string {
   return `${subject} (${drawn.widthPx}×${drawn.heightPx} px)`;
 }
 
-function drawToolImage(
+function drawToolImage<TMeasured>(
   surface: ToolImageSurface,
   widthDu: number,
   heightDu: number,
   ground: string,
-  render: (rc: RenderContext, rcd: RectCoordsDims) => void,
-): DrawnToolImage {
+  draw: (rc: RenderContext, rcd: RectCoordsDims) => TMeasured,
+): DrawnToolImage<TMeasured> {
   const devicePxPerDu = getToolImageDevicePxPerDu(widthDu, heightDu);
   const rcd = new RectCoordsDims([0, 0, widthDu, heightDu]);
   const { canvas, rc } = buildCanvasRenderContext(
@@ -132,7 +153,7 @@ function drawToolImage(
     [0, 0, canvas.width / devicePxPerDu, canvas.height / devicePxPerDu],
     { fillColor: ground },
   );
-  render(rc, rcd);
+  const measured = draw(rc, rcd);
   return {
     image: {
       mediaType: "image/jpeg",
@@ -140,5 +161,6 @@ function drawToolImage(
     },
     widthPx: canvas.width,
     heightPx: canvas.height,
+    measured,
   };
 }

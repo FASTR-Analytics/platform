@@ -71,20 +71,20 @@ export function headerFooterOverflow(
     : [];
 }
 
-// Every cause of each figure as the page measured it. A markdown, an image and
-// a spacer draw inside their content rect wherever the layout gives them their
-// minimum, and the layout's causes name them where it does not, so only a
-// figure adds causes of its own.
+// Every cause of each figure as the page measured it but its floor's: the
+// figure's minimum is the layout's, so the layout's cause for the item states
+// it, with what the item needs alone. A markdown, an image and a spacer draw
+// inside their content rect wherever the layout gives them their minimum, and
+// the layout's causes name them where it does not, so only a figure adds
+// causes of its own.
 export function figureItemsOverflow(
   mItems: ReadonlyMap<LayoutNodeId, MeasuredPageContentItem>,
 ): PageOverflowCause[] {
   return [...mItems].flatMap(([item, mItem]) =>
     mItem.type === "figure"
-      ? mItem.mFigure.overflowCauses.map((cause): PageOverflowCause => ({
-        where: "figure",
-        item,
-        ...cause,
-      }))
+      ? mItem.mFigure.overflowCauses.flatMap((cause): PageOverflowCause[] =>
+        cause.where === "figure" ? [] : [{ where: "figure", item, cause }]
+      )
       : []
   );
 }

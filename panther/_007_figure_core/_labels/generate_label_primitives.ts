@@ -9,7 +9,6 @@ import type {
   LabelCollisionConfig,
   LabelHalo,
   MeasuredText,
-  RectCoordsDims,
 } from "../deps.ts";
 import {
   Coordinates,
@@ -355,17 +354,6 @@ export function insideLabelBoxDims(
     w: mText.dims.w() + reach.totalPx(),
     h: mText.dims.h() + reach.totalPy(),
   });
-}
-
-// Can this inside label be kept inside its host? Not when its box is larger
-// than the host along either axis, and the figure then reports cramped.
-export function insideLabelFitsHost(
-  mText: MeasuredText,
-  dataLabel: DataLabelStyle,
-  hostRcd: RectCoordsDims,
-): boolean {
-  const box = insideLabelBoxDims(mText, dataLabel);
-  return box.w() <= hostRcd.w() && box.h() <= hostRcd.h();
 }
 
 function placeInside(

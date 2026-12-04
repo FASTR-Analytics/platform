@@ -6,8 +6,9 @@
 import type { RectCoordsDims } from "./deps.ts";
 import type { RenderContext } from "./render_context.ts";
 
-// Post-measure fit report. Attached to measured figures when autofit ran.
-// Undefined when autofit was disabled (autofit: false).
+// Post-measure fit report, on every measured figure. A figure that opted out
+// of shrink-to-fit (autofit: false) is fitted at scale 1 alone, so its
+// fitScale and floorScale are 1.
 //
 // Derivations (don't store — compute from report + measured.bounds):
 //   widthTightness  = minW / bounds.w()
@@ -19,27 +20,22 @@ export type FigureFitReport = {
   minW: number; // min comfortable width at fitScale
   minH: number; // legibility-floor height at fitScale
   naturalH: number; // ideal (natural) height at scale 1, at bounds.w()
-  cramped: boolean; // minW > bounds.w()+ε || minH > bounds.h()+ε at floor
 };
 
 // Base interface for measured objects
 export type Measured<TInputs> = {
   inputs: TInputs;
   bounds: RectCoordsDims;
-  // Set by shrink-to-fit when the content shrank to the min-font floor and still
-  // does not fit its frame. Undefined/false means it fit (possibly after shrinking).
-  cramped?: boolean;
-  // Post-measure fit metrics. Undefined when autofit was disabled.
-  fitReport?: FigureFitReport;
 };
 
 export type SizeConstraints = {
   minH: number;
   idealH: number;
   maxH: number;
-  // The narrowest width the content draws in uncramped at its floor scale (1
-  // when it does not shrink), read from the size function its own cramped
-  // reads. Given less, it draws past its rect.
+  // The narrowest width the content fits at its floor scale (1 when it does
+  // not shrink), read from the size function its own fit search reads, and
+  // settled where its minimum grows with the width it is given. Given less,
+  // it overflows.
   minW: number;
   // The scale at which minComfortableWidth fits the width: 1 where it fits at
   // full size, "none" for content with no such width.

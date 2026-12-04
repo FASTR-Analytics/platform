@@ -93,6 +93,7 @@ export * from "./_113_identity/mod.ts";
 export * from "./_114_ops/mod.ts";
 export * from "./_116_ai_one_shot/mod.ts";
 export * from "./_121_page/mod.ts";
+export * from "./_122_fit_description/mod.ts";
 export * from "./_122_pdf/mod.ts";
 export * from "./_122_pptx/mod.ts";
 export * from "./_123_tool_image/mod.ts";

@@ -39,13 +39,14 @@ import {
   getScreenCanvasBacking,
   isMeasuredSceneFigure,
   lerp,
+  measureFigureInFrame,
   phaseProgress,
-  RectCoordsDims,
   renderSceneTransitionFrame,
   resolveTransition,
   shapeAt,
   transitionTotalMs,
 } from "./deps.ts";
+import { HolderNotice } from "./_holder_notice.tsx";
 
 type Props = {
   figureInputs: FigureInputs;
@@ -59,9 +60,12 @@ type Props = {
   canvasElementId?: string;
   // Sharpness only (Stage 2). 1 = native-crisp on screen. Never changes layout.
   resolution?: number;
-  // Called after each render with whether shrink-to-fit hit the floor and the
-  // content still overflows.
-  onCramped?: (cramped: boolean) => void;
+  // The overflow notice is for the figure's author, not an audience.
+  hideOverflowNotice?: boolean;
+  // Called with the measured figure at the paint that shows it: a static
+  // paint, a cut, or a transition's last frame. Its overflow and causes say
+  // whether and where it does not fit its frame.
+  onMeasured?: (measured: MeasuredFigure) => void;
   renderError?: (err: string) => JSX.Element;
   // "follow" (default): app-surface holders resolve key colors dark when
   // effectiveScheme() is dark. "light": document surfaces (slide canvases,
@@ -105,6 +109,9 @@ export function FigureHolder(p: Props) {
 
   const [err, setErr] = createSignal<string>("");
   const [fontsLoaded, setFontsLoaded] = createSignal(false);
+  // The overflow of the figure painted, not of a measure that waits for its
+  // cut or its transition's end.
+  const [overflow, setOverflow] = createSignal(false);
 
   // Assigned once per static paint and once per transition frame.
   let shown: Shown | undefined;
@@ -171,10 +178,12 @@ export function FigureHolder(p: Props) {
   }
 
   function renderFigure(parentDomW: number, parentDomH: number) {
-    // R1 guard: a 0-width container (hidden tab, collapsed flex, pre-layout)
-    // would make devicePxPerDu = 0/0 = NaN → setTransform(NaN,…) → blank canvas.
-    // Bail and wait for the next resize tick.
-    if (parentDomW === 0) {
+    // A container of no width (a hidden tab, a collapsed flex, before layout)
+    // would make devicePxPerDu 0/0 = NaN and the canvas blank, and one of no
+    // height gives the figure no room, so its measure would name a misfit of
+    // the container's making. Wait for the next resize.
+    const domH = p.height === "flex" ? parentDomH : p.height;
+    if (parentDomW === 0 || domH === 0) {
       return;
     }
 
@@ -198,40 +207,44 @@ export function FigureHolder(p: Props) {
       const rc = new CanvasRenderContext(ctx, createCanvasBrowser);
 
       // Key colors resolve during measure (primitive generation), so the
-      // scope must wrap every FigureRenderer entry — including the ideal-
-      // height measure. The whole path is synchronous; runWithDarkKeyColors
-      // resets on return.
+      // scope must wrap the measure, the ideal height's included, and every
+      // paint. The whole path is synchronous; runWithDarkKeyColors resets on
+      // return.
       const runScoped = (p.scheme ?? "follow") === "follow" &&
           effectiveScheme() === "dark"
         ? runWithDarkKeyColors
         : runUnscoped;
 
-      // Height: "ideal" measures the figure; "flex" fills the container; a
-      // number is a fixed CSS-px height. Measurement reads the font, never
-      // the canvas, so the canvas is sized when a picture is painted.
-      let frameH: number;
-      if (p.height === "ideal") {
-        frameH = runScoped(() =>
-          FigureRenderer.getIdealHeight(rc, frameW, p.figureInputs).idealH
-        );
-      } else {
-        const domH = p.height === "flex" ? parentDomH : p.height;
-        frameH = Math.round(domH * dpr * resolution) / devicePxPerDu;
-      }
+      // Height: "ideal" is the figure's ideal height at the frame's width;
+      // "flex" is the container's height and a number a fixed height in CSS
+      // px, each in DU at the frame's CSS px per DU. Only the canvas's backing
+      // is rounded to device pixels: a frame rounded too would leave a figure
+      // authored to its container's proportions, as a sequence's entry is,
+      // short of its own height. Measurement reads the font, never the
+      // canvas, so the canvas is sized when a picture is painted.
+      const frameHeightDu = domH === "ideal"
+        ? undefined
+        : domH * frameW / parentDomW;
 
       const animate = inputsChanged;
       inputsChanged = false;
       const transition = p.transition === undefined
         ? undefined
         : resolveTransition(p.transition);
-      runScoped(() => {
-        const measured = FigureRenderer.measure(
-          rc,
-          new RectCoordsDims([0, 0, frameW, frameH]),
-          p.figureInputs,
-        );
-        p.onCramped?.(measured.cramped ?? false);
-        const paint = () =>
+      const measured = runScoped(() =>
+        measureFigureInFrame(rc, frameW, p.figureInputs, frameHeightDu)
+      );
+      const frameH = measured.bounds.h();
+      // The callback given with the inputs reports their measure, so a
+      // caller that changes both at once, as a sequence changes its entry
+      // and its index, is told of each figure with its own.
+      const onMeasured = p.onMeasured;
+      const reportShown = () => {
+        setOverflow(measured.overflow);
+        onMeasured?.(measured);
+      };
+      const paint = () => {
+        runScoped(() =>
           paintStatic(
             ctx,
             rc,
@@ -240,50 +253,53 @@ export function FigureHolder(p: Props) {
             frameW,
             frameH,
             backingW,
-          );
-        // A change of the inputs prop animates from the picture as it is; a
-        // resize re-measures and repaints at once, or continues the
-        // transition or the cut in progress.
-        const from = animate ? shown?.measured : running?.from;
-        if (
-          transition !== undefined && from !== undefined &&
-          isMeasuredSceneFigure(from) && isMeasuredSceneFigure(measured)
-        ) {
-          cancelCut();
-          if (animate || running === undefined) {
-            running = {
-              from,
-              fromH: shown?.frameH ?? frameH,
-              start: performance.now(),
-            };
-          }
-          runTransition(
-            ctx,
-            rc,
-            running,
-            measured,
-            transition,
-            devicePxPerDu,
-            frameW,
-            frameH,
-            backingW,
-            runScoped,
-          );
-          return;
-        }
-        cancelTransition();
-        const cutAt = animate
-          ? (shown === undefined || transition === undefined
-            ? undefined
-            : performance.now() + transitionTotalMs(transition) / 2)
-          : pendingCut?.at;
-        if (transition !== undefined && cutAt !== undefined) {
-          scheduleCut(() => runScoped(paint), cutAt);
-          return;
-        }
+          )
+        );
+        reportShown();
+      };
+      // A change of the inputs prop animates from the picture as it is; a
+      // resize re-measures and repaints at once, or continues the transition
+      // or the cut in progress.
+      const from = animate ? shown?.measured : running?.from;
+      if (
+        transition !== undefined && from !== undefined &&
+        isMeasuredSceneFigure(from) && isMeasuredSceneFigure(measured)
+      ) {
         cancelCut();
-        paint();
-      });
+        if (animate || running === undefined) {
+          running = {
+            from,
+            fromH: shown?.frameH ?? frameH,
+            start: performance.now(),
+          };
+        }
+        runTransition(
+          ctx,
+          rc,
+          running,
+          measured,
+          transition,
+          devicePxPerDu,
+          frameW,
+          frameH,
+          backingW,
+          runScoped,
+          reportShown,
+        );
+        return;
+      }
+      cancelTransition();
+      const cutAt = animate
+        ? (shown === undefined || transition === undefined
+          ? undefined
+          : performance.now() + transitionTotalMs(transition) / 2)
+        : pendingCut?.at;
+      if (transition !== undefined && cutAt !== undefined) {
+        scheduleCut(paint, cutAt);
+        return;
+      }
+      cancelCut();
+      paint();
     } catch (e) {
       console.error("FigureHolder render error:", e);
       const errorMessage = e instanceof Error ? e.message : String(e);
@@ -347,6 +363,7 @@ export function FigureHolder(p: Props) {
     toH: number,
     backingW: number,
     runScoped: <T>(fn: () => T) => T,
+    reportShown: () => void,
   ) {
     cancelFrame();
     const totalMs = transitionTotalMs(tr);
@@ -369,6 +386,7 @@ export function FigureHolder(p: Props) {
       if (elapsedMs >= totalMs) {
         shown = { measured: to, primitives: to.primitives, frameW, frameH };
         running = undefined;
+        reportShown();
         return;
       }
       shown = {
@@ -519,6 +537,9 @@ export function FigureHolder(p: Props) {
           {(renderError) => renderError()(err())}
         </Show>
       </Show>
+      <HolderNotice
+        overflow={overflow() && !err() && !p.hideOverflowNotice}
+      />
       <canvas
         ref={canvas!}
         id={p.canvasElementId}

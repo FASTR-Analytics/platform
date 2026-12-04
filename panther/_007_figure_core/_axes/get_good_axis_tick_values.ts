@@ -5,15 +5,12 @@
 
 import { isUnique, type TickLabelFormatterOption } from "../deps.ts";
 import type { ValueRange } from "../types.ts";
+import { heldBounds, isNear } from "./near_value.ts";
 
 // A round increment, 1, 2 or 5 times a power of ten, kept as its mantissa and
 // exponent so that a tick is an integer times it, written without the float
 // error a running sum of increments gathers.
 type RoundIncrement = { mantissa: 1 | 2 | 5; exponent: number };
-
-// Tick values and bounds carry float noise, so a value within a billionth of
-// a range or an increment of a tick stands on it, as the zero line reads it.
-const NEAR_FRACTION = 1e-9;
 
 // A formatter that never writes distinct labels would step the increment up
 // forever, so the steps stop after ten decades.
@@ -38,13 +35,22 @@ export function getGoodAxisTickValues(
     );
   }
 
+  const held = heldBounds(minValue, maxValue);
   let nTicks = startingMaxNumberTicks;
-  let arr = getArrayForNTicksAndExpandedRange(nTicks, minValue, maxValue);
+  let arr = getArrayForNTicksAndExpandedRange(
+    nTicks,
+    held.valueMin,
+    held.valueMax,
+  );
 
   if (formatter) {
     while (nTicks > 2 && isNotUnique(arr, formatter)) {
       nTicks -= 1;
-      arr = getArrayForNTicksAndExpandedRange(nTicks, minValue, maxValue);
+      arr = getArrayForNTicksAndExpandedRange(
+        nTicks,
+        held.valueMin,
+        held.valueMax,
+      );
     }
   }
 
@@ -72,14 +78,17 @@ export function getAlignedAxisTickValues(
     );
   }
 
+  const held = heldBounds(valueMin, valueMax);
   const nIntervals = Math.max(1, firstTickValues.length - 1);
+  if (nIntervals === 1 && held.valueMin < 0 && held.valueMax > 0) {
+    return ticksEitherSideOfZero(held, formatter);
+  }
   const i_zero = indexOfZeroTick(firstTickValues);
   const startFromFloor = (increment: RoundIncrement): number =>
-    Math.floor(valueMin / roundIncrementValue(increment) + NEAR_FRACTION);
+    Math.floor(held.valueMin / roundIncrementValue(increment));
   const covers = (increment: RoundIncrement, start: number): boolean =>
-    start <= valueMin / roundIncrementValue(increment) + NEAR_FRACTION &&
-    start + nIntervals >=
-      valueMax / roundIncrementValue(increment) - NEAR_FRACTION;
+    start <= held.valueMin / roundIncrementValue(increment) &&
+    start + nIntervals >= held.valueMax / roundIncrementValue(increment);
   const smallestCovering = (increment: RoundIncrement): RoundIncrement =>
     covers(increment, startFromFloor(increment))
       ? increment
@@ -108,6 +117,31 @@ export function getAlignedAxisTickValues(
       mantissa: 1,
       exponent: Math.floor(Math.log10((valueMax - valueMin) / nIntervals)) - 1,
     }),
+    0,
+  );
+}
+
+// One interval of a round increment starts or ends on zero, so it covers no
+// bounds that lie either side of zero. Its two ticks then stand one increment
+// either side of zero, at the smallest round increment that reaches both
+// bounds.
+function ticksEitherSideOfZero(
+  held: ValueRange,
+  formatter?: (v: number) => string,
+): number[] {
+  const reach = Math.max(-held.valueMin, held.valueMax);
+  const ticksAt = (increment: RoundIncrement, step: number): number[] => {
+    const tickValue = roundIncrementValue(increment);
+    const ticks = [-tickValue, tickValue];
+    return tickValue < reach
+      ? ticksAt(nextRoundIncrement(increment), step)
+      : formatter !== undefined && step < MAX_FORMATTER_STEPS &&
+          isNotUnique(ticks, formatter)
+      ? ticksAt(nextRoundIncrement(increment), step + 1)
+      : ticks;
+  };
+  return ticksAt(
+    { mantissa: 1, exponent: Math.floor(Math.log10(reach)) },
     0,
   );
 }
@@ -152,9 +186,11 @@ function widenBoundsOfNoExtent(
 }
 
 function indexOfZeroTick(tickValues: number[]): number | undefined {
-  const near = Math.abs((tickValues.at(-1) ?? 0) - (tickValues.at(0) ?? 0)) *
-    NEAR_FRACTION;
-  const i_zero = tickValues.findIndex((v) => Math.abs(v) <= near);
+  const tickRange = {
+    valueMin: tickValues.at(0) ?? 0,
+    valueMax: tickValues.at(-1) ?? 0,
+  };
+  const i_zero = tickValues.findIndex((v) => isNear(v, 0, tickRange));
   return i_zero === -1 ? undefined : i_zero;
 }
 

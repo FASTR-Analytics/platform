@@ -165,7 +165,8 @@ export function measureLegend(
 
   // The last resort scales the labels alone, so the legend is exactly its
   // room's width. A room no wider than the swatches and the gaps leaves the
-  // labels no width, and the legend of a figure that cramped keeps its text.
+  // labels no width, and the legend of a figure below its floor keeps its
+  // text.
   if (
     availableWidth !== undefined &&
     result.legendW > availableWidth &&

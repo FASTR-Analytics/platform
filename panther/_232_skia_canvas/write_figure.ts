@@ -5,13 +5,13 @@
 
 import {
   type Canvas,
-  CustomFigureStyle,
   type FigureInputs,
   FigureRenderer,
   getExportDevicePxPerDu,
+  type MeasuredFigure,
   REFERENCE_WIDTH_DU,
 } from "./deps.ts";
-import { registerFontWithSkiaIfNeeded } from "./register_font.ts";
+import { measureFigureInFrameDeno } from "./measure_figure.ts";
 import { createCanvasRenderContext, writeCanvas } from "./utils.ts";
 
 // Export sizing: a file always renders the canonical REFERENCE_WIDTH_DU frame.
@@ -27,84 +27,82 @@ export async function writeFigure(
   filePath: string,
   inputs: FigureInputs,
   opts: ExportSizeOptions,
-): Promise<void> {
+): Promise<MeasuredFigure> {
   if (!inputs) {
     throw new Error("Figure inputs are required");
   }
 
-  const canvas = await getFigureAsCanvas(
+  const { canvas, measured } = await getFigureAsCanvas(
     inputs,
     opts.outputWidthPx,
     opts.outputHeightPx,
   );
   writeCanvas(filePath, canvas);
+  return measured;
 }
 
 export async function writeFigures(
   dirPath: string,
   inputs: FigureInputs[],
   opts: ExportSizeOptions,
-): Promise<void> {
+): Promise<MeasuredFigure[]> {
   if (!inputs) {
     throw new Error("Figure inputs are required");
   }
 
   const padLength = inputs.length > 99 ? 3 : 2;
 
+  const measured: MeasuredFigure[] = [];
   for (let i = 0; i < inputs.length; i++) {
     const figureNumber = String(i + 1).padStart(padLength, "0");
-    const filePath = `${dirPath}/figure_${figureNumber}.png`;
-    const canvas = await getFigureAsCanvas(
-      inputs[i],
-      opts.outputWidthPx,
-      opts.outputHeightPx,
+    measured.push(
+      await writeFigure(
+        `${dirPath}/figure_${figureNumber}.png`,
+        inputs[i],
+        opts,
+      ),
     );
-    writeCanvas(filePath, canvas);
   }
+  return measured;
 }
 
 export async function getFigureAsCanvas(
   inputs: FigureInputs,
   outputWidthPx: number,
   outputHeightPx?: number,
-): Promise<Canvas> {
-  // Register fonts if needed
-  const fonts = new CustomFigureStyle(inputs.style).getFontsToRegister();
-  for (const font of fonts) {
-    await registerFontWithSkiaIfNeeded(font);
-  }
-
+): Promise<{ canvas: Canvas; measured: MeasuredFigure }> {
   const devicePxPerDu = getExportDevicePxPerDu(outputWidthPx);
-
-  // Frame height in DUs. Lay out at the reference frame width.
-  let frameHDu: number;
-  if (outputHeightPx === undefined) {
-    const { rc } = createCanvasRenderContext(REFERENCE_WIDTH_DU, 100);
-    frameHDu = FigureRenderer.getIdealHeight(rc, REFERENCE_WIDTH_DU, inputs)
-      .idealH;
-  } else {
-    frameHDu = outputHeightPx / devicePxPerDu;
-  }
-
-  const { canvas, rc, rcd } = createCanvasRenderContext(
+  const measured = await measureFigureInFrameDeno(inputs, "light", {
+    frameWidthDu: REFERENCE_WIDTH_DU,
+    frameHeightDu: outputHeightPx === undefined
+      ? undefined
+      : outputHeightPx / devicePxPerDu,
+  });
+  const { canvas, rc } = createCanvasRenderContext(
     REFERENCE_WIDTH_DU,
-    frameHDu,
+    measured.bounds.h(),
     devicePxPerDu,
   );
-  const mFigure = FigureRenderer.measure(rc, rcd, inputs);
-  FigureRenderer.render(rc, mFigure);
-  return canvas;
+  FigureRenderer.render(rc, measured);
+  return { canvas, measured };
 }
 
 export async function getFigureAsDataUrl(
   inputs: FigureInputs,
   outputWidthPx: number,
   outputHeightPx?: number,
-): Promise<{ dataUrl: string; width: number; height: number }> {
-  const canvas = await getFigureAsCanvas(inputs, outputWidthPx, outputHeightPx);
+): Promise<
+  { dataUrl: string; width: number; height: number; measured: MeasuredFigure }
+> {
+  const { canvas, measured } = await getFigureAsCanvas(
+    inputs,
+    outputWidthPx,
+    outputHeightPx,
+  );
   return {
     dataUrl: canvas.toDataURL("png"),
     width: canvas.width,
     height: canvas.height,
+    measured,
   };
 }

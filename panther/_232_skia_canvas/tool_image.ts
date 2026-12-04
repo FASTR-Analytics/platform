@@ -11,8 +11,11 @@ import {
   drawFigureAsToolImage,
   type DrawnToolImage,
   drawPageAsToolImage,
+  type FigureFrame,
   type FigureInputs,
   getFontsForPage,
+  type MeasuredFigure,
+  type MeasuredPage,
   type PageFrame,
   type PageInputs,
   type ToolImageSurface,
@@ -32,7 +35,7 @@ export async function getPageAsToolImageDeno(
   inputs: PageInputs,
   frame: PageFrame,
   ground: string,
-): Promise<DrawnToolImage> {
+): Promise<DrawnToolImage<MeasuredPage>> {
   await registerFontsWithSkiaIfNeeded(getFontsForPage(inputs));
   return drawPageAsToolImage(SKIA_SURFACE, inputs, frame, ground);
 }
@@ -41,9 +44,10 @@ export async function getFigureAsToolImageDeno(
   inputs: FigureInputs,
   ground: string,
   scheme: "light" | "dark",
-): Promise<DrawnToolImage> {
+  frame?: FigureFrame,
+): Promise<DrawnToolImage<MeasuredFigure>> {
   await registerFontsWithSkiaIfNeeded(
     new CustomFigureStyle(inputs.style).getFontsToRegister(),
   );
-  return drawFigureAsToolImage(SKIA_SURFACE, inputs, ground, scheme);
+  return drawFigureAsToolImage(SKIA_SURFACE, inputs, ground, scheme, frame);
 }

@@ -8,11 +8,9 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  Match,
   onCleanup,
   onMount,
   Show,
-  Switch,
 } from "solid-js";
 import type {
   MeasuredColsLayoutNode,
@@ -40,6 +38,7 @@ import {
   trackCanvas,
   untrackCanvas,
 } from "./deps.ts";
+import { HolderNotice } from "./_holder_notice.tsx";
 
 export type EditableHoverStyle = {
   fillColor?: string;
@@ -624,34 +623,11 @@ export function PageHolder(p: Props) {
       class="relative w-full data-[fitWithin=true]:h-full"
       data-fitWithin={!!p.fitWithin}
     >
-      <Show when={err() || (overflow() && !p.hideOverflowNotice)}>
-        <Switch>
-          <Match when={p.simpleError}>
-            <div class="absolute inset-0 flex items-center justify-center">
-              <div class="bg-danger text-base-100 pointer-events-none p-1 text-xs">
-                <Switch>
-                  <Match when={err()}>Config error</Match>
-                  <Match when={!err()}>Layout overflow</Match>
-                </Switch>
-              </div>
-            </div>
-          </Match>
-          <Match when={!p.simpleError}>
-            <div class="ui-pad absolute left-0 top-0">
-              <div class="ui-pad ui-spy-sm bg-danger text-base-100 pointer-events-none text-xs">
-                <Switch>
-                  <Match when={err()}>
-                    <div class="">{err()}</div>
-                  </Match>
-                  <Match when={!err()}>
-                    <div class="">Content exceeds available space</div>
-                  </Match>
-                </Switch>
-              </div>
-            </div>
-          </Match>
-        </Switch>
-      </Show>
+      <HolderNotice
+        error={err()}
+        overflow={overflow() && !p.hideOverflowNotice}
+        simple={p.simpleError}
+      />
 
       <canvas
         ref={mainCanvas!}

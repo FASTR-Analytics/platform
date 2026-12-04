@@ -16,6 +16,7 @@ export {
   insetRect,
   isOverflow,
   Padding,
+  reachPastAxes,
   RectCoordsDims,
   unionRects,
 } from "../_001_geometry/mod.ts";
@@ -29,8 +30,8 @@ export type {
 export { lerp } from "../_001_motion/mod.ts";
 export type { PhaseProgress } from "../_001_motion/mod.ts";
 export {
+  getPrimitiveParts,
   isShapePrimitive,
-  textExtent,
   translatePrimitive,
   withPaintedBounds,
   Z_INDEX,
@@ -38,6 +39,7 @@ export {
 export type {
   Arrowhead,
   DiagramNodeInfo,
+  FigureFitReport,
   FigureOverflowCause,
   Measured,
   MeasuredText,
@@ -56,20 +58,23 @@ export { CustomFigureStyle } from "../_003_figure_style/mod.ts";
 export type { MergedSceneStyle } from "../_003_figure_style/mod.ts";
 export {
   buildFitReport,
-  computeFloorScale,
   estimateMinSurroundsWidth,
   findFitScaleWithFloor,
   findOptimalScale,
+  floorOverflowCauses,
   generateSurroundsPrimitives,
   measureSurrounds,
   memoizeByScale,
   renderFigureBackground,
   renderFigurePrimitives,
   resolveFigureAutofitOptions,
+  resolveFigureFloorScale,
+  settleMinWidth,
 } from "../_007_figure_core/mod.ts";
 export type {
   FigureInputsBase,
   MeasuredSurrounds,
+  SurroundsMinWidth,
 } from "../_007_figure_core/mod.ts";
 export {
   DEFAULT_SPACING,

@@ -3,6 +3,9 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
+import { isOverflow } from "../deps.ts";
+import type { Dimensions, RectCoordsDims } from "../deps.ts";
+
 // The label-budget solver: the largest content scale s at which content plus
 // its outside labels fit a pie's slot or a map's sub-chart. `fits` is injected — each figure derives it
 // from its own outside placer's extents — so the solver stays pure and
@@ -31,7 +34,8 @@ export type DirectionalExtents = {
 
 export type ContentScaleResult =
   | { kind: "ok"; s: number }
-  // Nothing in [sFloor, sMax] fits; the caller decides (starvation → cramped).
+  // Nothing in [sFloor, sMax] fits: the figure draws at its floor, past its
+  // host.
   | { kind: "infeasible" };
 
 // The whole scale decision, owned in one place so pie and map cannot drift on
@@ -42,31 +46,61 @@ export type ContentScaleResult =
 // never floored at all.
 //
 // The contract, in full:
-//   solved === undefined         -> s = max(s0, sFloor),       starved = false
-//   solved.kind === "ok"         -> s = max(solved.s, sFloor), starved = false
-//   solved.kind === "infeasible" -> s = sFloor,                starved = true
+//   solved === undefined         -> max(s0, sFloor)
+//   solved.kind === "ok"         -> max(solved.s, sFloor)
+//   solved.kind === "infeasible" -> sFloor
 //
 // The max on the "ok" line is not redundant: solveContentScale returns sMax
 // un-floored from its degenerate sMax <= sFloor branch below, which is
 // precisely the squeezed case the floor exists for. The returned s may
 // therefore EXCEED what fits the slot or sub-chart (s > s0, or s above the label
-// solve's answer) — legibility beats frame; the caller reports that overflow
-// as cramped rather than clipping (a clipped disc reads as a different
-// shape).
+// solve's answer) — legibility beats frame; the figure names how far past its
+// host it reaches (hostOverflowAxes) rather than clipping (a clipped disc
+// reads as a different shape).
 export function resolveFlooredContentScale(
   { s0, sFloor, solved }: {
     s0: number;
     sFloor: number;
     solved: ContentScaleResult | undefined;
   },
-): { s: number; starved: boolean } {
+): number {
   if (solved === undefined) {
-    return { s: Math.max(s0, sFloor), starved: false };
+    return Math.max(s0, sFloor);
   }
   if (solved.kind === "ok") {
-    return { s: Math.max(solved.s, sFloor), starved: false };
+    return Math.max(solved.s, sFloor);
   }
-  return { s: sFloor, starved: true };
+  return sFloor;
+}
+
+// The axes along which a pie or a map is larger than its host, height then
+// width: its content with its outside labels, as `extents` reach from its
+// centre, and no less than its largest inside label box, which is kept inside
+// its host by moving it, never by shrinking the content.
+export function hostOverflowAxes(
+  hostRcd: RectCoordsDims,
+  extents: DirectionalExtents,
+  insideLabelBoxes: Dimensions[],
+): { axis: "height" | "width"; need: number; available: number }[] {
+  const axes = [
+    {
+      axis: "height" as const,
+      need: Math.max(
+        extents.top + extents.bottom,
+        ...insideLabelBoxes.map((box) => box.h()),
+      ),
+      available: hostRcd.h(),
+    },
+    {
+      axis: "width" as const,
+      need: Math.max(
+        extents.left + extents.right,
+        ...insideLabelBoxes.map((box) => box.w()),
+      ),
+      available: hostRcd.w(),
+    },
+  ];
+  return axes.filter(({ need, available }) => isOverflow(need, available));
 }
 
 export function solveContentScale(
@@ -102,7 +136,8 @@ export function solveContentScale(
       break;
     }
   }
-  // Nothing in [sFloor, sMax] fits: the caller decides (starvation → cramped).
+  // Nothing in [sFloor, sMax] fits: the figure draws at its floor, past its
+  // host.
   if (found === undefined) {
     return { kind: "infeasible" };
   }

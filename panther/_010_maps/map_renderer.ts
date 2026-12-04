@@ -61,7 +61,7 @@ export const MapRenderer: Renderer<MapInputs, MeasuredMap> = {
       (scale) => getMapComponentSizes(rc, inputs, data, scale),
       (rc2, b, inp, paneGrid, fitScale) =>
         measureMap(rc2, b, inp, data, paneGrid, fitScale),
-      buildMapProbeSizing(rc, bounds.w(), inputs, data),
+      buildMapProbeSizing(rc, inputs, data),
     );
   },
 
@@ -91,7 +91,7 @@ export const MapRenderer: Renderer<MapInputs, MeasuredMap> = {
         width,
         inputs,
         (scale) => getMapComponentSizes(rc, inputs, data, scale),
-        buildMapProbeSizing(rc, width, inputs, data),
+        buildMapProbeSizing(rc, inputs, data),
       ),
       maxH: Infinity,
     };
@@ -162,6 +162,9 @@ export function getMapComponentSizes(
     surroundsMinWidth: estimateMinSurroundsWidth(
       rc,
       customFigureStyle,
+      inputs.title,
+      inputs.subtitle,
+      inputs.footnote,
       resolvedLegendLabels,
     ),
     subChartOuterInsets: calculateSubChartOuterInsets(mergedStyle, {
@@ -227,12 +230,11 @@ function calculateMapFloorBudget(
 // minSubChartHeight combines it.
 function buildMapProbeSizing(
   rc: RenderContext,
-  width: number,
   inputs: MapInputs,
   data: MapDataTransformed,
 ): ChartProbeSizing {
   return {
-    probeMeasure: (probeH, paneGrid, scale) =>
+    probeMeasure: (width, probeH, paneGrid, scale) =>
       measureMap(
         rc,
         new RectCoordsDims([0, 0, width, probeH]),

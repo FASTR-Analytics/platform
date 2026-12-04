@@ -10,6 +10,7 @@ export type {
   ImageMap,
   MarkdownAutofitOptions,
   MarkdownInline,
+  MarkdownOverflowCause,
   MarkdownRendererInput,
   MeasuredFormattedLine,
   MeasuredFormattedText,

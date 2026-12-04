@@ -24,6 +24,7 @@ How to build an AI chat surface on panther's `_305_ai` engine: views, tools, gat
 16. **Keep the headless subset's module graph browser-free at source**: the typecheck will NOT catch browser APIs (app graphs carry the `dom` lib) and only `window`/`document`/`indexedDB` crash at import; `localStorage` and `navigator` run silently under Deno with wrong semantics. Guard those at source (`typeof` checks or injection) and probe the built host by constructing every factory under plain Deno
 17. **Return an image only when the model must look**: a handler or a `commit` returns `new AIToolOutput({ text, images })` when the model has to see a render (a slide, a page, a figure) to judge something text cannot tell it, such as whether a dense table can be read. An image is held for the turn that took it: every request of that turn carries it, and at the turn's end it becomes a line of text saying an image was shown there. So return as few as the judgement needs, no larger than is legible (about 1,000 px wide), and say in the tool's description when to call it. `data` is the file's bytes as base64 with no `data:` URL prefix. Panther throws for an image the API would refuse: a type other than JPEG, PNG, GIF or WebP, a file that is not of its stated type, more than 10 MB of base64, or a side over 3,000 px. A turn holds at most 20 images: a call past that keeps its text and loses its images, with a line telling the model it can look again after the user's next message. The tool's text is what the next turn has, so it records what each image showed. A tool that declares an `outputSchema` returns the value the schema describes, never an `AIToolOutput`: it shows the model images, or less than that value, by returning an `AIToolOutput` or a string from its `describeForModel`, which every surface reads, MCP included, so its text says what the output holds and never what a card shows
 18. **A card shows a call's result by drawing from `structured`**: a tool whose `displayComponent` shows what the call computed or read (a figure from rows, a table, a converted slide) declares an `outputSchema`, returns that result from its handler or `commit`, and draws the card from the `structured` prop, never by computing or fetching it again. The conversation keeps it, so the card after a reload is the card the user saw, and the card gets it parsed through the schema, so an older record whose shape the schema no longer takes gives none. Hold the result under `TOOL_DISPLAY_LIMITS.MAX_STRUCTURED_CHARS` (200,000 characters of JSON): past it the card gets none and the model is told
+19. **Tell the model how a drawing fits**: a tool that draws, writes or reads back a figure or a page sets the fit description of its measure into what the model reads, whether the content fits or not: `describeFigureFit` or `describePageFit` (or `describeMarkdownFit`), resolved with the app's `t3` or `resolveTS` in the language the model reads, after the text says which figure or page it is of. The measure is the one the drawing was made from: a tool image's `measured`, an export's `measured`, or, for a figure told of without an image, `measureFigureInFrameBrowser` or `measureFigureInFrameDeno` in the frame the user's screen draws it in. A page's names come from the app (`PageFitNames`): its layout nodes by what the model calls them. The tool words no overflow cause itself, and states no fit of its own
 
 ## Input schemas: two decisions
 
@@ -49,6 +50,7 @@ A chat surface whose tools are a projection of an ops registry (`opsToAITools(op
 - Rules 2–4 and 13 (view registry, controller, `availableIn` gating) apply only when the surface ALSO has view-gated tools; a pure ops projection has none and omits the controller.
 - Rule 12 still applies verbatim: `validateAIChatConfig(config)` runs on the real assembled config under `import.meta.env.DEV`.
 - Rules 17 and 18 apply through the registry and the projection: every read or write op's `output` is its tool's `outputSchema`, so its result is the structured output. What the model reads of it, when less than its JSON, is declared once in `defineOps<Auth>()(ops, describeForModel)`, each entry typed by its op's output, so the chat's tools, the trials' and the MCP door's all read it. An op's card is named in the client's projection, `opsToAITools(ops, { run, displayComponents })`, each typed by its op's input and output; a name that is not an op given to the AI throws.
+- Rule 19 applies through the same `describeForModel`: an op that draws, writes or reads back a figure or a page measures it in its handler and carries the fit description of that measure in its output, and its `describeForModel` sets it into what the model reads, so the chat, the trials and the MCP door all tell it.
 
 ## Do / Don't
 
@@ -108,6 +110,31 @@ return new AIToolOutput({
 ```
 
 **Why:** the API takes base64 without the prefix, so panther refuses the first form before it reaches a request, and the model reads an image better when the text beside it says what it shows.
+
+### How a drawing fits
+
+```tsx
+// ❌ DON'T: the app's own words for the causes, and nothing when it fits
+const fit = drawn.measured.overflow
+  ? `Overflows: ${
+    drawn.measured.overflowCauses.map((c) => c.where).join(", ")
+  }.`
+  : "";
+return new AIToolOutput({
+  text: `${describeDrawnToolImage("Figure 2", drawn)}. ${fit}`,
+  images: [drawn.image],
+});
+
+// ✅ DO: which figure it is, then the fit description of the measure it was drawn from
+return new AIToolOutput({
+  text: `${describeDrawnToolImage("Figure 2", drawn)}. ${
+    t3(describeFigureFit(drawn.measured))
+  }`,
+  images: [drawn.image],
+});
+```
+
+**Why:** the fit description states the whole measure in the reader's words, says that the content fits where it does, and is written in every language panther has, so a model told nothing of a figure that fits cannot take it for one never measured, and no app writes the measure's meaning again from its causes.
 
 ### Session mode and presentation
 
@@ -287,6 +314,7 @@ The host itself is a plain-Deno stdio entry with zero protocol code and zero cli
 - [ ] Every view whose tools act on one entity or package declares `identity` (the entity, and any package and scope around it)
 - [ ] No `throw new Error` in tool handlers except invariant/bug detectors; anticipated failures are `AIToolFailure`
 - [ ] A tool that returns images says in its description when to call it, returns few, at a legible size, as bare base64, and its text records what each image showed, since the next turn has the text alone; a tool with an `outputSchema` returns them, or less than its structured output, from `describeForModel`, whose text says what the output holds
+- [ ] Every tool that draws, writes or reads back a figure or a page sets the fit description of its measure (`describeFigureFit`, `describePageFit`) into what the model reads, whether it fits or not, and words no overflow cause itself
 - [ ] A card that shows a call's result draws it from `structured`, the tool's `outputSchema`'s value, never by computing or fetching it again, and the result stays under `TOOL_DISPLAY_LIMITS.MAX_STRUCTURED_CHARS`
 - [ ] `approvalPolicy: { requireForKind: "write", requireKind: true }` set; every tool declares `kind`; unapproved write tools are in `exempt`
 - [ ] No `markAIEdit` inside `propose`; persist-path writes mark payload-bearing keys that match interaction `echoKey`s

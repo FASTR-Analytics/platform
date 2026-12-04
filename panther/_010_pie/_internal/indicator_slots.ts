@@ -146,8 +146,8 @@ function slotGridFitAt(
 // The measure pass's "auto" column count: the wrap that maximises the
 // achievable content scale in the sub-chart it was actually given, among the
 // wraps whose slots hold the inside labels whenever one does, since an inside
-// label larger than its slot makes the pie cramped and a smaller disc does
-// not. Not a fewer-columns rule — a slot grid trades columns for rows, so in a
+// label larger than its slot overflows it and a smaller disc does not. Not a
+// fewer-columns rule — a slot grid trades columns for rows, so in a
 // wide, short sub-chart fewer columns is strictly worse.
 export function bestSlotColsAt(
   ctx: SlotObjectiveContext,

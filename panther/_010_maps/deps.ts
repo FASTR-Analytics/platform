@@ -19,6 +19,7 @@ export {
 } from "../_001_render_system/mod.ts";
 export type {
   DataDimension,
+  FigureOverflowCause,
   MapAreaInfo,
   MapAreaInfoFunc,
   MapAreaPrimitive,
@@ -64,8 +65,8 @@ export {
   getRowColumns,
   getSubChartMembers,
   getTwoRowsOneValueIssues,
+  hostOverflowAxes,
   insideLabelBoxDims,
-  insideLabelFitsHost,
   isAutoScaleLegendConfig,
   measureChart,
   measureChartWithAutofit,

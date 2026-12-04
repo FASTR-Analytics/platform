@@ -611,7 +611,7 @@ export class SceneBuilder {
 
   private add(element: SceneElement): RectCoordsDims {
     this._elements.push(element);
-    const extent = elementExtent(this._rc, this._s, element);
+    const extent = elementExtent(this._rc, this._s, element, 1);
     this.include(extent);
     return new RectCoordsDims(extent);
   }

@@ -4,6 +4,7 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 export type { CustomMarkdownStyleOptions } from "../_004_markdown_style/mod.ts";
+export type { MeasuredFigure } from "../_011_figure_renderer/mod.ts";
 export type { FigureMap, ImageMap } from "../_105_markdown/mod.ts";
 export {
   coreMarkdownToWord,

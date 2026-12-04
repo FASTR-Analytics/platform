@@ -6,6 +6,9 @@
 import {
   type CustomFigureStyle,
   type FigureFitReport,
+  type FigureOverflowCause,
+  isOverflow,
+  type Measured,
   type MergedChartStyleBase,
   RectCoordsDims,
   type RenderContext,
@@ -30,9 +33,14 @@ import {
 import {
   buildFitReport,
   findFitScaleWithFloor,
+  floorOverflowCauses,
+  getDiscreteScales,
+  type MembersAlongAxis,
   memoizeByScale,
   resolveFigureAutofitOptions,
   resolveFigureFloorScale,
+  settleMinWidth,
+  sizeFits,
 } from "./autofit.ts";
 import {
   measureSurrounds,
@@ -157,13 +165,14 @@ export type ResolveFloorExtent = (
 ) => number;
 
 // What a chart sizes itself by: its layout-only measure,
-// which probes a height, and the resolvers that read a probe's layouts. The
-// renderer builds one per width and passes it to both measureChartWithAutofit
-// and getChartSizeConstraintsByMeasure, which read every height through
-// probeChartSizes, so the floor the fit decision checks is the minH the page
-// reads.
+// which probes a width and a height, and the resolvers that read a probe's
+// layouts. The renderer builds one and passes it to both
+// measureChartWithAutofit and getChartSizeConstraintsByMeasure, which read
+// every height through probeChartSizes, so the floor the fit decision checks
+// is the minH the page reads.
 export type ChartProbeSizing = {
   probeMeasure: (
+    width: number,
     probeH: number,
     paneGrid: PaneGrid,
     scale: number,
@@ -178,7 +187,16 @@ export type ChartProbeSizing = {
   // slot, not per sub-chart.
   resolveTargetSlotExtent?: ResolveTargetExtent;
   resolveFloorSlotExtent?: ResolveFloorExtent;
+  slotMembers?: SlotMembers;
 };
+
+// The axis along which the chart's category axis lays each sub-chart's slots
+// end to end, which its floor's "figure" cause there counts as its members,
+// and the extent the floor gives a slot: along the width the one its
+// sub-chart width holds, along the height the renderer's `floorSlotExtent`.
+export type SlotMembers =
+  | { along: "width" }
+  | { along: "height"; floorSlotExtent: ResolveFloorExtent };
 
 // Natural sub-chart-height resolver for value-axis charts (ChartOV,
 // Timeseries, Scatter): the idealHeight.idealSubChartHeight policy evaluated
@@ -263,39 +281,59 @@ export function categoryAxisSubChartExtentAt(
   );
 }
 
+type SlotsAlong = { layouts: PaneLayout[]; nSlots: number; centered: boolean };
+
+// The panes whose category axis runs along `along`, the most slots one of
+// their tiers or lanes holds, and whether their ticks stand at the slots'
+// centres.
+function slotsAlong(
+  probeLayouts: PaneLayout[],
+  along: "width" | "height",
+): SlotsAlong | undefined {
+  const layouts = probeLayouts.filter((l) => l.categoryAxis?.along === along);
+  const tiersOrLanes = layouts.flatMap((l) =>
+    l.categoryAxis?.tiersOrLanes ?? []
+  );
+  return tiersOrLanes.length === 0 ? undefined : {
+    layouts,
+    nSlots: Math.max(...tiersOrLanes.map((slots) => slots.nSlots)),
+    centered: layouts[0].categoryAxis?.centered ?? false,
+  };
+}
+
+// The floor's slot extent along the width: its per-slot extent under lanes
+// laid out by their own slot counts, else the slot extent the sample floor
+// gives its fullest lane.
+function floorSlotExtentAlongWidth(
+  info: ChartComponentSizes,
+  slots: SlotsAlong,
+): number {
+  return info.minSlotExtent ??
+    computeSlotExtent(
+      info.minSubChartWidth,
+      slots.nSlots,
+      slots.centered,
+      info.mergedStyle.grid.gridLineStrokeWidth,
+    );
+}
+
 // The floor's sub-chart width: the sample floor's, and no less than its value
 // clearance needs at the probe's layout, nor, where its category axis runs
 // along its width, than its slots at the floor's slot extent and the category
-// clearance its labels need there: the floor's per-slot extent under lanes
-// laid out by their own slot counts, else the slot extent the sample floor
-// gives its fullest lane.
+// clearance its labels need there.
 function floorSubChartWidth(
   info: ChartComponentSizes,
   probeLayouts: PaneLayout[],
 ): number {
-  const gsw = info.mergedStyle.grid.gridLineStrokeWidth;
-  const alongWidth = probeLayouts.filter((l) =>
-    l.categoryAxis?.along === "width"
-  );
-  const slotsAlongWidth = alongWidth.flatMap((l) =>
-    l.categoryAxis?.tiersOrLanes ?? []
-  );
-  const floorSlotExtent = () =>
-    info.minSlotExtent ??
-      computeSlotExtent(
-        info.minSubChartWidth,
-        Math.max(...slotsAlongWidth.map((slots) => slots.nSlots)),
-        alongWidth[0].categoryAxis?.centered ?? false,
-        gsw,
-      );
+  const slots = slotsAlong(probeLayouts, "width");
   return Math.max(
     info.minSubChartWidth,
     ...probeLayouts.map((l) => l.minValueClearanceSubChartWidth),
-    slotsAlongWidth.length === 0 ? 0 : categoryAxisSubChartExtentAt(
-      alongWidth,
-      floorSlotExtent(),
+    slots === undefined ? 0 : categoryAxisSubChartExtentAt(
+      slots.layouts,
+      floorSlotExtentAlongWidth(info, slots),
       info.nLanes,
-      gsw,
+      info.mergedStyle.grid.gridLineStrokeWidth,
     ),
   );
 }
@@ -332,17 +370,111 @@ function minWidthColumns(info: ChartComponentSizes): number {
   return nCols === "auto" ? 1 : nCols;
 }
 
-function chartMinWidthAt(
+function chartBodyMinWidthAt(
   info: ChartComponentSizes,
   yAxesWidth: number,
   minSubChartWidth: number,
 ): number {
   const nPaneCols = minWidthColumns(info);
+  return calculateColumnMinWidth(info, yAxesWidth, minSubChartWidth) *
+      nPaneCols +
+    (nPaneCols - 1) * info.mergedStyle.panes.gapX;
+}
+
+function chartMinWidthAt(
+  info: ChartComponentSizes,
+  yAxesWidth: number,
+  minSubChartWidth: number,
+): number {
   return minWidthWithSurrounds(
-    calculateColumnMinWidth(info, yAxesWidth, minSubChartWidth) * nPaneCols +
-      (nPaneCols - 1) * info.mergedStyle.panes.gapX,
+    chartBodyMinWidthAt(info, yAxesWidth, minSubChartWidth),
     info.surroundsMinWidth,
   );
+}
+
+// The floor's slots along its width as its minimum width holds them, one
+// member a slot in every sub-chart along the width at the floor's slot
+// extent, with the strokes between: where the slots alone set each
+// sub-chart's width, which a category clearance does not, and the body
+// sets the minimum width, which a bottom legend or a title's word does not.
+function slotMembersAlongWidth(
+  info: ChartComponentSizes,
+  layouts: PaneLayout[],
+): MembersAlongAxis | undefined {
+  const slots = slotsAlong(layouts, "width");
+  if (slots === undefined) {
+    return undefined;
+  }
+  const gsw = info.mergedStyle.grid.gridLineStrokeWidth;
+  const slotExtent = floorSlotExtentAlongWidth(info, slots);
+  const subChartWidth = floorSubChartWidth(info, layouts);
+  const body = chartBodyMinWidthAt(
+    info,
+    Math.max(...layouts.map((l) => l.yAxesWidth)),
+    subChartWidth,
+  ) + info.surroundsMinWidth.besideBody;
+  const atLeast = Math.max(
+    info.surroundsMinWidth.bottomLegend,
+    info.surroundsMinWidth.figureTexts,
+  );
+  if (
+    isOverflow(
+      subChartWidth,
+      categoryAxisExtent(slots.nSlots, slotExtent, slots.centered, gsw),
+    ) || body < atLeast
+  ) {
+    return undefined;
+  }
+  const nAlong = minWidthColumns(info) * info.nLanes;
+  const stroke = slots.centered ? 0 : gsw;
+  return {
+    extents: Array(slots.nSlots).fill(nAlong * slotExtent),
+    between: nAlong * stroke,
+    beside: body - nAlong * (subChartWidth - 2 * stroke),
+    atLeast,
+  };
+}
+
+// The floor's slots along its height as its height holds them, one member a
+// slot in every sub-chart along the height at the renderer's floor slot
+// extent, with the strokes between: where the slots alone set each
+// sub-chart's height, which a category clearance does not. `height` is the
+// floor's, which the probe's layouts are measured at.
+function slotMembersAlongHeight(
+  info: ChartComponentSizes,
+  layouts: PaneLayout[],
+  paneGrid: PaneGrid,
+  height: number,
+  floorSlotExtent: ResolveFloorExtent,
+  resolveFloor: ResolveFloorExtent,
+): MembersAlongAxis | undefined {
+  const slots = slotsAlong(layouts, "height");
+  if (slots === undefined) {
+    return undefined;
+  }
+  const gsw = info.mergedStyle.grid.gridLineStrokeWidth;
+  const slotExtent = floorSlotExtent(info, layouts, paneGrid);
+  const subChartHeight = finalizeTargetSubChartHeight(
+    info.minSubChartHeight,
+    layouts,
+    resolveFloor(info, layouts, paneGrid),
+  );
+  if (
+    isOverflow(
+      subChartHeight,
+      categoryAxisExtent(slots.nSlots, slotExtent, slots.centered, gsw),
+    )
+  ) {
+    return undefined;
+  }
+  const nAlong = paneGrid.nRows * info.nTiers;
+  const stroke = slots.centered ? 0 : gsw;
+  return {
+    extents: Array(slots.nSlots).fill(nAlong * slotExtent),
+    between: nAlong * stroke,
+    beside: height - nAlong * (subChartHeight - 2 * stroke),
+    atLeast: 0,
+  };
 }
 
 export function calculateChartIdealHeight(
@@ -398,9 +530,19 @@ export function calculateChartIdealHeight(
   );
 }
 
+type PlaceOverflowCauses = {
+  slotOverflowCauses?: (FigureOverflowCause & { where: "slot" })[];
+  subChartOverflowCauses?: (FigureOverflowCause & { where: "sub-chart" })[];
+};
+
+function namesPlaceOverflowCause(measured: PlaceOverflowCauses): boolean {
+  return (measured.slotOverflowCauses?.length ?? 0) > 0 ||
+    (measured.subChartOverflowCauses?.length ?? 0) > 0;
+}
+
 export function measureChartWithAutofit<
   TInputs extends FigureInputsBase,
-  TMeasured extends { cramped?: boolean; fitReport?: FigureFitReport },
+  TMeasured extends Measured<TInputs> & PlaceOverflowCauses,
 >(
   rc: RenderContext,
   bounds: RectCoordsDims,
@@ -417,44 +559,29 @@ export function measureChartWithAutofit<
   // The probe sizing the chart's getIdealHeight passes to
   // getChartSizeConstraintsByMeasure.
   probeSizing: ChartProbeSizing,
-): TMeasured {
+): TMeasured & {
+  fitReport: FigureFitReport;
+  floorOverflowCauses: Extract<FigureOverflowCause, { where: "figure" }>[];
+} {
   const autofitOpts = resolveFigureAutofitOptions(inputs.autofit);
   const getSizes = memoizeByScale(getChartComponentSizes);
   const getContentStyleMemo = memoizeByScale(createContentStyleMemo);
-  const getGrid = paneGridsByScale(
-    rc,
-    bounds.w(),
-    inputs,
-    getSizes,
-    getContentStyleMemo,
-    probeSizing,
-  );
-  if (!autofitOpts) {
-    // No shrink-to-fit: lay out at authored DU sizes.
-    return measureFn(
+  const probedAt = (width: number) =>
+    probeChartSizes(
       rc,
-      bounds,
+      width,
       inputs,
-      getGrid(1.0),
-      1.0,
-      getContentStyleMemo(1.0),
+      getSizes,
+      getContentStyleMemo,
+      probeSizing,
     );
-  }
 
   // The autofit decision checks the LEGIBILITY FLOOR (minH semantics), not the
   // natural idealH: a figure may be smaller than natural without shrinking
   // fonts.
-  const probed = probeChartSizes(
-    rc,
-    bounds.w(),
-    inputs,
-    getSizes,
-    getGrid,
-    getContentStyleMemo,
-    probeSizing,
-  );
+  const probed = probedAt(bounds.w());
 
-  const { fitScale, floorScale, cramped } = findFitScaleWithFloor(
+  const search = findFitScaleWithFloor(
     bounds.w(),
     bounds.h(),
     {
@@ -466,36 +593,60 @@ export function measureChartWithAutofit<
     probed.floorAt,
   );
 
-  const measured = measureFn(
-    rc,
-    bounds,
-    inputs,
-    getGrid(fitScale),
-    fitScale,
-    getContentStyleMemo(fitScale),
+  const measureAt = memoizeByScale((scale: number) =>
+    measureFn(
+      rc,
+      bounds,
+      inputs,
+      probed.gridAt(scale),
+      scale,
+      getContentStyleMemo(scale),
+    )
   );
-  // OR, never overwrite: the figure itself may have flagged starvation (a
-  // label budget infeasible even at the legibility floor), and that signal
-  // must survive the autofit decision. The autofit-off path above returns
-  // measureFn's result untouched, so the figure's own flag survives there
-  // without any code.
-  const combinedCramped = cramped || measured.cramped === true;
-  measured.cramped = combinedCramped;
-  measured.fitReport = buildFitReport(
-    fitScale,
-    floorScale,
-    combinedCramped,
-    probed.floorAt,
-    probed.naturalHeight(),
-  );
-  return measured;
+  // The size function holds a pie's and a map's labels unwrapped, before any
+  // slot or sub-chart exists, so a pie past its slot or a map past its
+  // sub-chart shows in the measure alone: a rung whose measure names one does
+  // not fit, and the search steps down past it.
+  const fitsAt = (scale: number) =>
+    sizeFits(probed.floorAt(scale), bounds.w(), bounds.h());
+  const rungsBelow = getDiscreteScales(search.floorScale, autofitOpts.maxScale)
+    .filter((scale) => scale < search.fitScale);
+  const fit = {
+    fitScale: namesPlaceOverflowCause(measureAt(search.fitScale))
+      ? rungsBelow.find((scale) =>
+        fitsAt(scale) && !namesPlaceOverflowCause(measureAt(scale))
+      ) ?? search.floorScale
+      : search.fitScale,
+    floorScale: search.floorScale,
+  };
+
+  return {
+    ...measureAt(fit.fitScale),
+    fitReport: buildFitReport(
+      fit.fitScale,
+      fit.floorScale,
+      probed.floorAt,
+      probed.naturalHeight(),
+    ),
+    floorOverflowCauses: floorOverflowCauses(
+      bounds.w(),
+      bounds.h(),
+      fit,
+      (w) => {
+        const probedAtW = w === bounds.w() ? probed : probedAt(w);
+        return {
+          ...probedAtW.floorAt(fit.floorScale),
+          membersAlong: probedAtW.floorMembersAt(fit.floorScale),
+        };
+      },
+    ),
+  };
 }
 
 // The pane grid at each scale of one frame width. Under "auto" its columns
 // hold each pane's sub-charts as wide as their value clearance needs, which a
 // probe of the panes one to a row gives, as the chart's minimum width holds
-// them, so no column it packs clamps a clearance in a figure that is not
-// cramped.
+// them, so no column it packs clamps a clearance in a figure that fits.
 function paneGridsByScale(
   rc: RenderContext,
   width: number,
@@ -511,6 +662,7 @@ function paneGridsByScale(
     }
     const oneColumn: PaneGrid = { nCols: 1, nRows: info.nPanes };
     const layouts = probeSizing.probeMeasure(
+      width,
       calculateChartIdealHeight(rc, width, info, inputs, oneColumn),
       oneColumn,
       scale,
@@ -520,27 +672,42 @@ function paneGridsByScale(
   });
 }
 
-// A chart's heights at one frame width, inverted through real probes, each
-// probe memoized by its scale and height: the floor at a scale (the minimum
-// width and the height at which the most constrained sub-chart holds the
-// floor resolver's extent) and the natural height (at scale 1, the natural
-// target's).
+// A chart's pane grid and heights at one frame width, the heights inverted
+// through real probes, each probe memoized by its scale and height: the floor
+// at a scale (the minimum width and the height at which the most constrained
+// sub-chart holds the floor resolver's extent), the slots the floor lays end
+// to end along the axis its probe sizing names, as the members of its cause
+// there, and the natural height (at scale 1, the natural target's). Under
+// tiers, lanes or panes laid out by their own slot counts the sub-charts hold
+// no one count of slots, so the floor names no members.
 function probeChartSizes(
   rc: RenderContext,
   width: number,
   inputs: FigureInputsBase,
   getSizes: (scale: number) => ChartComponentSizes,
-  getGrid: (scale: number) => PaneGrid,
   getContentStyleMemo: (scale: number) => ContentStyleMemo,
   probeSizing: ChartProbeSizing,
 ): {
+  gridAt: (scale: number) => PaneGrid;
   probeAt: (scale: number) => (probeH: number) => PaneLayout[];
   floorAt: (scale: number) => { minWidth: number; idealHeight: number };
+  floorMembersAt: (
+    scale: number,
+  ) => Partial<Record<"height" | "width", MembersAlongAxis>>;
   naturalHeight: () => number;
 } {
+  const getGrid = paneGridsByScale(
+    rc,
+    width,
+    inputs,
+    getSizes,
+    getContentStyleMemo,
+    probeSizing,
+  );
   const probeAt = memoizeByScale((scale: number) =>
     memoizeByScale((probeH: number) =>
       probeSizing.probeMeasure(
+        width,
         probeH,
         getGrid(scale),
         scale,
@@ -580,22 +747,55 @@ function probeChartSizes(
         est,
       );
   };
+  const resolveFloor: ResolveFloorExtent = probeSizing.resolveFloor ??
+    ((info) => info.minSubChartHeight);
+  const floorAt = memoizeByScale((scale: number) => {
+    const height = invertAt(
+      scale,
+      resolveFloor,
+      probeSizing.resolveFloorSlotExtent,
+    );
+    return {
+      minWidth: chartMinWidthFromLayouts(
+        getSizes(scale),
+        probeAt(scale)(height),
+      ),
+      idealHeight: height,
+    };
+  });
   return {
+    gridAt: getGrid,
     probeAt,
-    floorAt: memoizeByScale((scale: number) => {
-      const height = invertAt(
-        scale,
-        probeSizing.resolveFloor ?? ((info) => info.minSubChartHeight),
-        probeSizing.resolveFloorSlotExtent,
-      );
-      return {
-        minWidth: chartMinWidthFromLayouts(
-          getSizes(scale),
-          probeAt(scale)(height),
-        ),
-        idealHeight: height,
-      };
-    }),
+    floorAt,
+    floorMembersAt: memoizeByScale(
+      (
+        scale: number,
+      ): Partial<Record<"height" | "width", MembersAlongAxis>> => {
+        const slotMembers = probeSizing.slotMembers;
+        if (slotMembers === undefined) {
+          return {};
+        }
+        const floorHeight = floorAt(scale).idealHeight;
+        const layouts = probeAt(scale)(floorHeight);
+        if (layouts.some((l) => l.nProportionalTiersOrLanes !== undefined)) {
+          return {};
+        }
+        const info = getSizes(scale);
+        if (slotMembers.along === "width") {
+          const width = slotMembersAlongWidth(info, layouts);
+          return width === undefined ? {} : { width };
+        }
+        const height = slotMembersAlongHeight(
+          info,
+          layouts,
+          getGrid(scale),
+          floorHeight,
+          slotMembers.floorSlotExtent,
+          resolveFloor,
+        );
+        return height === undefined ? {} : { height };
+      },
+    ),
     naturalHeight: () =>
       invertAt(
         1.0,
@@ -671,8 +871,8 @@ function computeChartIdealHeightByMeasure(
 
 // A chart's size constraints, inverted through real
 // probes with the probe sizing its measure passes to measureChartWithAutofit:
-// idealH is the natural height, and minH and minW are the floor the fit
-// decision checks, at the floor scale.
+// idealH is the natural height, minH the floor the fit decision checks, at the
+// floor scale, and minW the floor's settled minimum width.
 export function getChartSizeConstraintsByMeasure<
   TInputs extends FigureInputsBase,
 >(
@@ -684,22 +884,16 @@ export function getChartSizeConstraintsByMeasure<
 ): SizeConstraints {
   const getSizes = memoizeByScale(getChartComponentSizes);
   const getContentStyleMemo = memoizeByScale(createContentStyleMemo);
-  const probed = probeChartSizes(
-    rc,
-    width,
-    inputs,
-    getSizes,
-    paneGridsByScale(
+  const probedAt = (w: number) =>
+    probeChartSizes(
       rc,
-      width,
+      w,
       inputs,
       getSizes,
       getContentStyleMemo,
       probeSizing,
-    ),
-    getContentStyleMemo,
-    probeSizing,
-  );
+    );
+  const probed = probedAt(width);
   const idealH = probed.naturalHeight();
 
   const minComfortableWidth = chartMinWidthFromLayouts(
@@ -715,18 +909,19 @@ export function getChartSizeConstraintsByMeasure<
   // a layout concern, not a figure property.
   const maxH = idealH;
 
-  const floor = probed.floorAt(
-    resolveFigureFloorScale(
-      inputs.autofit,
-      getSizes(1.0).customFigureStyle.baseFontSize,
-    ),
+  const floorScale = resolveFigureFloorScale(
+    inputs.autofit,
+    getSizes(1.0).customFigureStyle.baseFontSize,
   );
 
   return {
-    minH: floor.idealHeight,
+    minH: probed.floorAt(floorScale).idealHeight,
     idealH,
     maxH,
-    minW: floor.minWidth,
+    minW: settleMinWidth(
+      width,
+      (w) => (w === width ? probed : probedAt(w)).floorAt(floorScale).minWidth,
+    ),
     neededScalingToFitWidth,
     minComfortableWidth,
   };

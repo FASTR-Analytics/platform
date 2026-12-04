@@ -4,7 +4,12 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import { Z_INDEX } from "../deps.ts";
-import type { MergedSceneStyle, PathSpec, Rect } from "../deps.ts";
+import type {
+  MergedSceneStyle,
+  PathSpec,
+  Rect,
+  RenderContext,
+} from "../deps.ts";
 import type {
   DiagramCustomNode,
   DiagramData,
@@ -13,6 +18,7 @@ import type {
   SceneElement,
   Side,
 } from "../types.ts";
+import { elementExtent, rectHolding } from "../lower.ts";
 import type {
   ResolvedDiagramConnector,
   ResolvedDiagramNode,
@@ -20,6 +26,7 @@ import type {
 } from "./resolve.ts";
 
 export type AdapterInputs = {
+  rc: RenderContext;
   data: DiagramData;
   geometry: DiagramGeometry;
   nodes: Map<string, ResolvedDiagramNode>;
@@ -37,9 +44,10 @@ export type AdapterInputs = {
 // groups as regions, nodes as boxes (or custom elements when claimed),
 // connectors as connectors, texts as texts, keyed `<kind>:<id>`. Regions
 // are emitted first so the stable z sort keeps bands under groups. The frame
-// is the layout's, its corner at the origin.
+// is the layout's, its corner at the origin, grown to hold what the elements
+// paint past it: a connector's half stroke along its edge, a bracket's label.
 export function diagramScene(input: AdapterInputs): Scene {
-  const { data, geometry, style: s } = input;
+  const { rc, data, geometry, style: s } = input;
   const elements: SceneElement[] = [];
 
   for (const band of data.bands ?? []) {
@@ -175,7 +183,13 @@ export function diagramScene(input: AdapterInputs): Scene {
     });
   }
 
-  return { frame: { x: 0, y: 0, ...geometry.frame }, elements };
+  return {
+    frame: rectHolding(
+      { x: 0, y: 0, ...geometry.frame },
+      elements.map((el) => elementExtent(rc, s, el, 1)),
+    ),
+    elements,
+  };
 }
 
 // The element moved by (dx, dy): the builder places a diagram's scene at a

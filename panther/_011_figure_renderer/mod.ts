@@ -11,3 +11,4 @@ export type {
   FigureType,
   MeasuredFigure,
 } from "./figure_renderer.ts";
+export { measureFigureInFrame } from "./measure_figure_in_frame.ts";

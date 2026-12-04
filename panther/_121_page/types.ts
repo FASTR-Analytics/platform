@@ -245,9 +245,14 @@ export type PageOverflowCause =
     // tie), and the logo row with the gap it keeps from them.
     neededBy: PageHeaderFooterPartNeed[];
   }
-  // A figure's own cause, as it is measured into its content rect, by its
-  // content item's layout node id.
-  | ({ where: "figure"; item: LayoutNodeId } & FigureOverflowCause);
+  // A cause of a figure as it is measured into its content rect, by its
+  // content item's layout node id: every one but its floor's, which the
+  // layout's cause for the item states with what it needs alone.
+  | {
+    where: "figure";
+    item: LayoutNodeId;
+    cause: Exclude<FigureOverflowCause, { where: "figure" }>;
+  };
 
 // Base type for all measured pages (shared fields, no style - each page type has its own)
 type MeasuredPageBase = Measured<PageInputs> & {

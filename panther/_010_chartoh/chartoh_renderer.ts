@@ -234,12 +234,12 @@ function buildOHResolveFloorSlotExtent(
 // primitives, so content-primitive generation is skipped.
 function buildOHProbeSizing(
   rc: RenderContext,
-  width: number,
   inputs: ChartOHInputs,
   data: ChartOHDataTransformed,
 ): ChartProbeSizing {
+  const floorSlotExtent = buildOHResolveFloorSlotExtent(rc, data);
   return {
-    probeMeasure: (probeH, paneGrid, scale, contentStyleMemo) =>
+    probeMeasure: (width, probeH, paneGrid, scale, contentStyleMemo) =>
       measureChartOH(
         rc,
         new RectCoordsDims([0, 0, width, probeH]),
@@ -253,7 +253,8 @@ function buildOHProbeSizing(
     resolveTarget: buildOHResolveTarget(rc, data),
     resolveFloor: buildOHResolveFloor(rc, data),
     resolveTargetSlotExtent: buildOHResolveTargetSlotExtent(rc, data),
-    resolveFloorSlotExtent: buildOHResolveFloorSlotExtent(rc, data),
+    resolveFloorSlotExtent: floorSlotExtent,
+    slotMembers: { along: "height", floorSlotExtent },
   };
 }
 
@@ -263,7 +264,6 @@ function measureOH(
   inputs: ChartOHInputs,
 ): MeasuredChartOH {
   const data = getChartOHSizingData(inputs);
-  const w = bounds.w();
   return measureChartWithAutofit(
     rc,
     bounds,
@@ -280,7 +280,7 @@ function measureOH(
         false,
         contentStyleMemo,
       ),
-    buildOHProbeSizing(rc, w, inputs, data),
+    buildOHProbeSizing(rc, inputs, data),
   );
 }
 
@@ -321,7 +321,7 @@ export const ChartOHRenderer: Renderer<ChartOHInputs, MeasuredChartOH> = {
       width,
       inputs,
       (scale) => getChartOHComponentSizes(rc, inputs, data, scale),
-      buildOHProbeSizing(rc, width, inputs, data),
+      buildOHProbeSizing(rc, inputs, data),
     );
   },
 };

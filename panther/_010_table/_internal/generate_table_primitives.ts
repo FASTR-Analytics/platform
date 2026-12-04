@@ -20,7 +20,9 @@ import {
   buildRowMemberLookups,
 } from "./measure_table.ts";
 
-export function generateTablePrimitives(mTable: MeasuredTable): Primitive[] {
+export function generateTablePrimitives(
+  mTable: Omit<MeasuredTable, "fitReport" | "floorOverflowCauses">,
+): Primitive[] {
   const primitives: Primitive[] = [];
   const s = mTable.mergedStyle;
   const d = mTable.transformedData;

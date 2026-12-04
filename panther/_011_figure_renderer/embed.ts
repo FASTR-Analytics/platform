@@ -42,9 +42,6 @@ function autofitWithin(
   sf: number,
 ): FigureInputs["autofit"] {
   const resolved = resolveFigureAutofitOptions(inputs.autofit);
-  if (resolved === null) {
-    return { minScale: sf, maxScale: sf };
-  }
   return {
     minScale: resolved.minScale * sf,
     maxScale: resolved.maxScale * sf,

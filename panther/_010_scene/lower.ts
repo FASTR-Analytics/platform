@@ -8,10 +8,11 @@ import {
   Coordinates,
   getAdjustedText,
   getColor,
+  getPrimitiveParts,
   insetRect,
   isShapePrimitive,
+  reachPastAxes,
   RectCoordsDims,
-  textExtent,
   unionRects,
   withPaintedBounds,
   Z_INDEX,
@@ -63,10 +64,10 @@ import {
 } from "./_internal/box_layout.ts";
 
 // A scene's shapes, and the overflow causes its custom elements' draws return,
-// keyed under their elements as their primitives are.
+// each wrapped as an "element" cause under its element's key.
 export type LoweredScene = {
   primitives: Primitive[];
-  overflowCauses: FigureOverflowCause[];
+  overflowCauses: Extract<FigureOverflowCause, { where: "element" }>[];
 };
 
 // Maps every element into the body rect (x' = origin.x + x × sf, sizes ×
@@ -600,61 +601,89 @@ function bracketLabelPlacement(
   }
 }
 
-// The rect an element paints at scale 1, where lowering paints it: a box's,
-// a custom element's, a text's and a panel's, band's or ring's rect; a
-// connector's points padded by half its stroke and half its head, with its
-// label's halo; a bracket's rect with its depth on its side, and its label.
+const SCENE_ORIGIN: Pt = { x: 0, y: 0 };
+
+// The rect an element paints at sf, from the scene's origin, in the merged
+// scene style at sf: a box's, a custom element's, a text's and a panel's,
+// band's or ring's rect; the points a connector runs through, with all
+// lowering paints for it, its stroke, its joins, its heads and its label's
+// halo; a bracket's rect with its depth on its side, with its label as
+// lowering places it. A connector's and a bracket's label are measured at sf,
+// so they are not sf times their extent at scale 1.
 export function elementExtent(
   rc: RenderContext,
   style: MergedSceneStyle,
   element: SceneElement,
+  sf: number,
 ): Rect {
+  const scaled = (r: Rect) => scaleRect(r, sf, SCENE_ORIGIN).asObject();
+  const painted = (own: Rect) =>
+    rectHolding(
+      own,
+      lowerKind({ rc, sf, origin: SCENE_ORIGIN, style }, element).primitives
+        .flatMap((p) =>
+          getPrimitiveParts(p).map(({ extent }) => extent.asObject())
+        ),
+    );
   switch (element.kind) {
     case "box":
     case "custom":
     case "text":
-      return element.rect;
-    case "connector": {
-      const s = element.style;
-      const path = boundsOfPoints(
-        element.path.points,
-        s.strokeWidth / 2 + (element.heads === "none" ? 0 : s.headSize / 2),
+      return scaled(element.rect);
+    case "connector":
+      return painted(
+        boundsOfPoints(
+          element.path.points.map((p) => scalePt(p, sf, SCENE_ORIGIN)),
+          0,
+        ).asObject(),
       );
-      return element.label === undefined ? path.asObject() : unionRects([
-        path.asObject(),
-        connectorLabelPlacement(rc, style, element.path.points, element.label)
-          .halo.asObject(),
-      ]);
-    }
-    case "region": {
-      if (element.shape !== "bracket") {
-        return element.rect;
-      }
-      const depth = bracketDepth(element, style, 1);
-      const side = element.side ?? "right";
-      const spanned = bracketSpan(element.rect, side, depth);
-      if (element.label === undefined) {
-        return spanned;
-      }
-      const placed = bracketLabelPlacement(
-        rc,
-        style,
-        new RectCoordsDims(element.rect),
-        side,
-        depth,
-        element.label,
-      );
-      const label = textExtent(
-        placed.mText,
-        placed.position,
-        placed.alignH,
-        placed.alignV,
-      );
-      return label === undefined
-        ? spanned
-        : unionRects([spanned, label.asObject()]);
-    }
+    case "region":
+      return element.shape === "bracket"
+        ? painted(
+          bracketSpan(
+            scaled(element.rect),
+            element.side ?? "right",
+            bracketDepth(element, style, sf),
+          ),
+        )
+        : scaled(element.rect);
   }
+}
+
+// The frame a scene paints in at sf, from its origin: its frame scaled,
+// grown to hold what an element inside the frame paints past it at sf, since
+// a label measured at sf is not sf times its extent at scale 1. An element
+// past a declared frame is its author's and grows nothing. `style1` is the
+// merged scene style at scale 1, the one the scene was made in, and `style`
+// the one at sf.
+export function sceneFrameAt(
+  rc: RenderContext,
+  scene: Scene,
+  style1: MergedSceneStyle,
+  style: MergedSceneStyle,
+  sf: number,
+): Rect {
+  const frame = new RectCoordsDims(scene.frame);
+  const held = scene.elements.filter((el) =>
+    reachPastAxes(
+      new RectCoordsDims(elementExtent(rc, style1, el, 1)),
+      frame,
+    ).length === 0
+  );
+  return rectHolding(
+    scaleRect(scene.frame, sf, SCENE_ORIGIN).asObject(),
+    held.map((el) => elementExtent(rc, style, el, sf)),
+  );
+}
+
+// `r` grown to hold each rect that reaches past it by more than rounding, so
+// one at its edge leaves its numbers as they are.
+export function rectHolding(r: Rect, rects: Rect[]): Rect {
+  const within = new RectCoordsDims(r);
+  const past = rects.filter((e) =>
+    reachPastAxes(new RectCoordsDims(e), within).length > 0
+  );
+  return past.length === 0 ? r : unionRects([r, ...past]);
 }
 
 // The rect a bracket spans: the rect it groups, grown by its depth on its
@@ -697,26 +726,28 @@ function lowerText(ctx: LowerContext, el: TextElement): Primitive[] {
 
 // The draw's primitives all take the element's z, in the draw's own z order,
 // so the element paints as a unit: an embedded chart's grid (z 100) would
-// otherwise sort under a region (z 470) and vanish. Its primitives and the
-// causes it returns are keyed under the element alike.
+// otherwise sort under a region (z 470) and vanish. Its primitives are keyed
+// under the element, and each cause it returns is wrapped under the element's
+// key, keeping its own keys, which name parts against the rect the draw was
+// given.
 function lowerCustom(ctx: LowerContext, el: CustomElement): LoweredScene {
   const z = el.z ?? Z_INDEX.SCENE_ELEMENT;
   const rect = scaleRect(el.rect, ctx.sf, ctx.origin);
   const drawn = el.draw(ctx.rc, rect, ctx.sf);
-  const nested = (key: string) => `${el.key}/${key}`;
   return {
     primitives: drawn.primitives
       .slice()
       .sort((a, b) => (a.zIndex ?? 0) - (b.zIndex ?? 0))
       .map((p) => {
-        const rekeyed = { ...p, key: nested(p.key), zIndex: z };
+        const rekeyed = { ...p, key: `${el.key}/${p.key}`, zIndex: z };
         return isShapePrimitive(rekeyed)
           ? { ...rekeyed, meta: { element: el.key } }
           : rekeyed;
       }),
     overflowCauses: drawn.overflowCauses.map((cause) => ({
-      ...cause,
-      primitive: { ...cause.primitive, key: nested(cause.primitive.key) },
+      where: "element" as const,
+      element: el.key,
+      cause,
     })),
   };
 }

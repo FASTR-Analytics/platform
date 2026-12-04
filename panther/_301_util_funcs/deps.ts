@@ -8,7 +8,7 @@ export {
   REFERENCE_WIDTH_DU,
 } from "../_000_sizing/mod.ts";
 export { clamp } from "../_000_utils/mod.ts";
-export { setKeyColors } from "../_001_color/mod.ts";
+export { runWithDarkKeyColors, setKeyColors } from "../_001_color/mod.ts";
 export type { KeyColors } from "../_001_color/mod.ts";
 export { getFontInfoId, loadFontsWithTimeout } from "../_001_font/mod.ts";
 export type { FontInfo } from "../_001_font/mod.ts";
@@ -18,8 +18,14 @@ export { CustomFigureStyle } from "../_003_figure_style/mod.ts";
 export type { CustomMarkdownStyleOptions } from "../_004_markdown_style/mod.ts";
 export { CustomStyle } from "../_006_style/mod.ts";
 export type { CustomStyleOptions } from "../_006_style/mod.ts";
-export { FigureRenderer } from "../_011_figure_renderer/mod.ts";
-export type { FigureInputs } from "../_011_figure_renderer/mod.ts";
+export {
+  FigureRenderer,
+  measureFigureInFrame,
+} from "../_011_figure_renderer/mod.ts";
+export type {
+  FigureInputs,
+  MeasuredFigure,
+} from "../_011_figure_renderer/mod.ts";
 export { Csv } from "../_100_csv/mod.ts";
 export { buildMarkdownPageContents } from "../_105_markdown/mod.ts";
 export type { FigureMap, ImageMap } from "../_105_markdown/mod.ts";
@@ -35,7 +41,11 @@ export {
   measureHeaderFooterHeights,
   PageRenderer,
 } from "../_121_page/mod.ts";
-export type { PageInputs, SlideExportSizeOptions } from "../_121_page/mod.ts";
+export type {
+  MeasuredPage,
+  PageInputs,
+  SlideExportSizeOptions,
+} from "../_121_page/mod.ts";
 export {
   injectKerningIntoJsPdf,
   pagesToPdf,
@@ -53,6 +63,7 @@ export {
 } from "../_123_tool_image/mod.ts";
 export type {
   DrawnToolImage,
+  FigureFrame,
   PageFrame,
   ToolImageSurface,
 } from "../_123_tool_image/mod.ts";

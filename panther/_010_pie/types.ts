@@ -7,6 +7,7 @@ import type {
   ChartValues,
   DataDimension,
   FigureInputsBase,
+  FigureOverflowCause,
   JsonArray,
   MeasuredChartBase,
   MemberSortConfig,
@@ -90,11 +91,11 @@ export type PieDataTransformed = {
   total: PieTotal;
 };
 
-export type MeasuredPie = MeasuredChartBase<
-  PieInputs,
-  PieDataTransformed,
-  MergedPieStyle
->;
+// `slotOverflowCauses` name each pie that does not fit its slot, in the order
+// the pies are emitted.
+export type MeasuredPie =
+  & MeasuredChartBase<PieInputs, PieDataTransformed, MergedPieStyle>
+  & { slotOverflowCauses: (FigureOverflowCause & { where: "slot" })[] };
 
 export function isPieDataTransformed(d: PieData): d is PieDataTransformed {
   return "isTransformed" in d;

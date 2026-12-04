@@ -196,12 +196,17 @@ measureSurrounds(
   legendSeries?: LegendSeries,
 ): MeasuredSurrounds
 
-// The surrounds' terms of the minimum width, from the same legendSeries as the
-// layout: the width beside the body (the padding, a right legend and its
-// gap), and the narrowest figure a bottom legend fits unshrunk
+// The surrounds' terms of the minimum width, from the same texts and
+// legendSeries as the layout: the width beside the body (the padding, a right
+// legend and its gap), the narrowest figure a bottom legend fits unshrunk, and
+// the narrowest whose lines hold the widest word of its title, its subtitle
+// and each footnote
 estimateMinSurroundsWidth(
   rc: RenderContext,
   style: CustomFigureStyle,
+  title: string | undefined,
+  subtitle: string | undefined,
+  footnote: string | string[] | undefined,
   legendLabels: LegendInput | undefined,
   legendSeries?: LegendSeries,
 ): SurroundsMinWidth

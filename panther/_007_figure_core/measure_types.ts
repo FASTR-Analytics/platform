@@ -7,6 +7,7 @@ import type {
   CustomFigureStyle,
   DataDimension,
   FigureFitReport,
+  FigureOverflowCause,
   MeasuredText,
   MergedChartStyleBase,
   Primitive,
@@ -167,8 +168,6 @@ export type MeasuredChartBase<TInputs, TData, TStyle> = {
   primitives: Primitive[];
   // Per-pane geometry from measurePane — used by getIdealHeight decomposition.
   paneLayouts: PaneLayout[];
-  // shrink-to-fit shrank to the legibility floor and content still overflows.
-  cramped?: boolean;
-  // Post-measure fit metrics. Undefined when autofit was disabled.
-  fitReport?: FigureFitReport;
+  fitReport: FigureFitReport;
+  floorOverflowCauses: Extract<FigureOverflowCause, { where: "figure" }>[];
 };

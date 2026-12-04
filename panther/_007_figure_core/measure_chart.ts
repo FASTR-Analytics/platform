@@ -36,7 +36,10 @@ export function measureChart<
   fitScale?: number,
   // Skip content-primitive generation; see measurePane. Probe-only.
   layoutOnly?: boolean,
-): MeasuredChartBase<TInputs, TData, TStyle> {
+): Omit<
+  MeasuredChartBase<TInputs, TData, TStyle>,
+  "fitReport" | "floorOverflowCauses"
+> {
   const { title, subtitle, footnote } = inputs;
 
   const customFigureStyle = new CustomFigureStyle(

@@ -29,12 +29,11 @@ import type {
 // primitives, so content-primitive generation is skipped.
 function buildTimeseriesProbeSizing(
   rc: RenderContext,
-  width: number,
   inputs: TimeseriesInputs,
   data: TimeseriesDataTransformed,
 ): ChartProbeSizing {
   return {
-    probeMeasure: (probeH, paneGrid, scale, contentStyleMemo) =>
+    probeMeasure: (width, probeH, paneGrid, scale, contentStyleMemo) =>
       measureTimeseries(
         rc,
         new RectCoordsDims([0, 0, width, probeH]),
@@ -55,7 +54,6 @@ function measureTS(
   inputs: TimeseriesInputs,
 ): MeasuredTimeseries {
   const data = getTimeseriesSizingData(inputs);
-  const w = bounds.w();
   return measureChartWithAutofit(
     rc,
     bounds,
@@ -72,7 +70,7 @@ function measureTS(
         false,
         contentStyleMemo,
       ),
-    buildTimeseriesProbeSizing(rc, w, inputs, data),
+    buildTimeseriesProbeSizing(rc, inputs, data),
   );
 }
 
@@ -116,7 +114,7 @@ export const TimeseriesRenderer: Renderer<
       width,
       inputs,
       (scale) => getTimeseriesComponentSizes(rc, inputs, data, scale),
-      buildTimeseriesProbeSizing(rc, width, inputs, data),
+      buildTimeseriesProbeSizing(rc, inputs, data),
     );
   },
 };

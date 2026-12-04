@@ -6,6 +6,7 @@
 import type {
   ContentScaleResult,
   FigureLabelPrimitive,
+  FigureOverflowCause,
   LabelCandidate,
   MeasuredText,
   MergedPieStyle,
@@ -23,7 +24,8 @@ import {
   CustomFigureStyle,
   generateResolvedFigureLabelPrimitives,
   getDimensionMembers,
-  insideLabelFitsHost,
+  hostOverflowAxes,
+  insideLabelBoxDims,
   measureChart,
   RectCoordsDims,
   resolveFlooredContentScale,
@@ -73,7 +75,7 @@ export function measurePie(
   fitScale?: number,
   // Lay out the panes and stop: the probes read the geometry alone.
   layoutOnly?: boolean,
-): MeasuredPie {
+): Omit<MeasuredPie, "fitReport" | "floorOverflowCauses"> {
   const customFigureStyle = new CustomFigureStyle(inputs.style, fitScale);
   const mergedStyle = customFigureStyle.getMergedPieStyle();
 
@@ -107,7 +109,7 @@ export function measurePie(
     fitScale,
     layoutOnly,
   );
-  if (layoutOnly) return chartMeasured;
+  if (layoutOnly) return { ...chartMeasured, slotOverflowCauses: [] };
 
   const grids = chartMeasured.primitives.filter(
     (p): p is Extract<Primitive, { type: "chart-grid" }> =>
@@ -228,36 +230,25 @@ export function measurePie(
   // the min alone could drag a many-sliced pie below the floor its solve held
   // at, silently reproducing the disappearance the floor exists to prevent.
   // The lift keeps every radius equal; a pie emitted above its solved scale
-  // overflows instead, and that is flagged.
-  const piePrimitives: Primitive[] = [];
-  let floorLifted = false;
-  if (drawable.length > 0) {
-    const minS = Math.min(...drawable.map((c) => c.s));
-    const maxFloor = Math.max(...drawable.map((c) => c.sFloor));
-    const commonS = Math.max(minS, maxFloor);
-    floorLifted = commonS > minS;
-    for (const c of drawable) {
-      piePrimitives.push(
-        ...emitOnePie(rc, c, transformedData, mergedStyle, commonS),
-      );
-    }
-  }
-
-  // Any starved pie (label budget infeasible even at the legibility floor, a
-  // floor lifted past its slot, or an inside label larger than its slot)
-  // makes the whole figure cramped;
-  // measureChartWithAutofit ORs this into its own decision rather than
-  // overwriting it.
-  const starved = floorLifted || drawable.some((c) => c.starved);
+  // may reach past its slot, and its slot cause names how far.
+  const commonS = drawable.length > 0
+    ? Math.max(
+      Math.min(...drawable.map((c) => c.s)),
+      Math.max(...drawable.map((c) => c.sFloor)),
+    )
+    : 0;
+  const emitted = drawable.map((c) =>
+    emitOnePie(rc, c, transformedData, mergedStyle, commonS)
+  );
 
   return {
     ...chartMeasured,
     primitives: [
       ...chartMeasured.primitives,
       ...headerPrimitives,
-      ...piePrimitives,
+      ...emitted.flatMap((e) => e.primitives),
     ],
-    cramped: starved || chartMeasured.cramped,
+    slotOverflowCauses: emitted.flatMap((e) => e.overflowCauses),
   };
 }
 
@@ -280,11 +271,6 @@ type SolvedPie = {
   // sliceGap > 0); the harmonised emission scale never goes below the largest
   // of these.
   sFloor: number;
-  // The label budget was infeasible even at the legibility floor, OR the
-  // floor lifted the pie past what its slot can hold, OR an inside label is
-  // larger than the slot it is confined to. Each way the overlap is
-  // signalled, never silent.
-  starved: boolean;
   empty: boolean;
 };
 
@@ -353,13 +339,11 @@ function solveOnePie(
       s: sMax,
       // An empty slot draws nothing and must not lift its siblings' scale.
       sFloor: 0,
-      starved: false,
       empty: true,
     };
   }
 
   let outside: PieLabelEntry[] = [];
-  let insideLabelOverflows = false;
   const labelText = new Map<string, MeasuredText>();
   if (mode !== "none") {
     const entries = buildPieLabelCandidates(
@@ -386,10 +370,6 @@ function solveOnePie(
       );
       if (placement === "outside") {
         outsideIds.add(e.candidate.id);
-      } else if (
-        !insideLabelFitsHost(mText, e.candidate.dataLabel, slotRcd)
-      ) {
-        insideLabelOverflows = true;
       }
       labelText.set(e.candidate.id, mText);
     }
@@ -441,8 +421,8 @@ function solveOnePie(
     result = solveContentScale(fitsUnder(placement), sFloor, sMax);
     if (result.kind === "infeasible" && placement === "nearest") {
       // N10: this pie cannot be nearest-point at any scale, so it re-solves on
-      // the flank placer — all shipped machinery — and is NOT cramped for that
-      // reason. Flank fitting is a success.
+      // the flank placer — all shipped machinery — and overflows nothing for
+      // that reason. Flank fitting is a success.
       placement = "flank";
       result = solveContentScale(fitsUnder("flank"), sFloor, sMax);
     }
@@ -451,19 +431,15 @@ function solveOnePie(
   // BOTH paths — labelled and unlabelled — go through the shared clamp: an
   // unlabelled pie is still floored (the live bug this fixes), and an
   // infeasible budget draws at the floor anyway (legibility beats frame).
-  // The upper bound handed to the clamp is sMax (the capped scale); the
-  // overflow test stays against s0, the scale that physically fits the slot —
-  // a floor above the CAP but below the slot draws fine and is not cramped.
-  // When the floor lifted s past s0 the pie overflows its slot, and that is
-  // reported as cramped rather than clipped — a clipped disc reads as a
-  // different shape.
-  const resolved = resolveFlooredContentScale({
+  // The upper bound handed to the clamp is sMax (the capped scale). A floor
+  // above the CAP but below what the slot holds draws fine; a pie the floor
+  // lifts past its slot reaches past it, and its slot cause names how far,
+  // rather than clipping it — a clipped disc reads as a different shape.
+  const s = resolveFlooredContentScale({
     s0: sMax,
     sFloor,
     solved: result,
   });
-  const s = resolved.s;
-  const starved = resolved.starved || s > s0 || insideLabelOverflows;
 
   return {
     indices,
@@ -474,7 +450,6 @@ function solveOnePie(
     s,
     sFloor,
     placement,
-    starved,
     empty: false,
   };
 }
@@ -491,18 +466,29 @@ function withText(
   return { ...e, candidate: { ...e.candidate, mText } };
 }
 
+// A pie's primitives, and its slot causes: the pie with its outside labels,
+// and no less than its largest inside label box, against its slot.
 function emitOnePie(
   rc: RenderContext,
   solvedPie: SolvedPie,
   data: PieDataTransformed,
   mergedStyle: MergedPieStyle,
   s: number,
-): Primitive[] {
+): {
+  primitives: Primitive[];
+  overflowCauses: (FigureOverflowCause & { where: "slot" })[];
+} {
   const { indices, slotRcd, outsideIds, outside, labelText } = solvedPie;
   const members = getPieMembers(data, indices);
   const mode = toPieLabelMode(mergedStyle.pie.labelMode);
   const ratio = clampInnerRadiusRatio(mergedStyle.pie.innerRadiusRatio);
   const silhouette = resolvePieSilhouette(mergedStyle);
+  const silhouetteAtS = {
+    left: silhouette.left * s,
+    right: silhouette.right * s,
+    top: silhouette.top * s,
+    bottom: silhouette.bottom * s,
+  };
 
   // N10: the final nearest-vs-flank choice is made ONCE, here, at the
   // harmonised figure-minimum scale — a track feasible at this pie's own solved
@@ -531,12 +517,7 @@ function emitOnePie(
   // an identity that holds for the current inputs. Expect it to survive mutation
   // testing: removing it is behaviour-preserving today, by design.
   if (!extents && !isFullDiscSilhouette(silhouette)) {
-    extents = {
-      left: silhouette.left * s,
-      right: silhouette.right * s,
-      top: silhouette.top * s,
-      bottom: silhouette.bottom * s,
-    };
+    extents = silhouetteAtS;
   }
 
   // Centre the union bbox in the slot — in BOTH dimensions: at s at most one
@@ -564,12 +545,12 @@ function emitOnePie(
     members,
   );
 
+  // Rebuild candidates at the solved geometry; the frozen s0 SPLIT is what
+  // carries over, matched by id.
+  const insideCandidates: LabelCandidate[] = [];
+  const outsideCandidates: LabelCandidate[] = [];
   if (mode !== "none") {
-    // Rebuild candidates at the solved geometry; the frozen s0 SPLIT is what
-    // carries over, matched by id.
     const placed = buildPieLabelCandidates(rc, pie, mergedStyle, slotRcd);
-    const insideCandidates: LabelCandidate[] = [];
-    const outsideCandidates: LabelCandidate[] = [];
     for (const e of placed) {
       // The ladder's wrapping travels by id alongside the split: a
       // label rescued onto two lines at s0 must be drawn on two lines here.
@@ -609,7 +590,17 @@ function emitOnePie(
     primitives.push(centerLabel);
   }
 
-  return primitives;
+  const overflowCauses = hostOverflowAxes(
+    slotRcd,
+    extents ?? silhouetteAtS,
+    insideCandidates.map((c) => insideLabelBoxDims(c.mText, c.dataLabel)),
+  ).map((overflow) => ({
+    where: "slot" as const,
+    ...(pie.item === undefined ? {} : { item: pie.item }),
+    ...overflow,
+  }));
+
+  return { primitives, overflowCauses };
 }
 
 function pieGeometryAt(

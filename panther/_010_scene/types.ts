@@ -10,6 +10,7 @@ import type {
   Constraints,
   CustomFigureStyle,
   DiagramNodeInfo,
+  FigureFitReport,
   FigureInputsBase,
   FigureOverflowCause,
   LayoutOptions,
@@ -93,7 +94,9 @@ export type CustomDraw = (
 
 // What a custom draw paints, and the overflow causes of what it measured to
 // paint it, as a figure it embeds names its own against the rect it is given.
-// The scene reports each cause as its own, by the element's key.
+// The scene names each as an "element" cause under the element's key, and,
+// for an element that returned one, no part of its primitives drawn past the
+// scene's rect, which would state the same misfit again.
 export type CustomDrawing = {
   primitives: Primitive[];
   overflowCauses: FigureOverflowCause[];
@@ -185,16 +188,18 @@ export type SceneInputs = FigureInputsBase & {
 // A measured figure whose content is a scene: the scene figure and the
 // diagram. The shrink factor and the content-rect point the scene's origin
 // maps to are what lowering used. `customOverflowCauses` are the causes its
-// custom elements' draws return, keyed under their elements.
+// custom elements' draws return, each wrapped as an "element" cause.
 export type MeasuredSceneFigure<I> = Measured<I> & {
   measuredSurrounds: MeasuredSurrounds;
   extraHeightDueToSurrounds: number;
   customFigureStyle: CustomFigureStyle;
   primitives: Primitive[];
-  customOverflowCauses: FigureOverflowCause[];
+  customOverflowCauses: Extract<FigureOverflowCause, { where: "element" }>[];
   scene: Scene;
   sf: number;
   origin: Pt;
+  fitReport: FigureFitReport;
+  floorOverflowCauses: Extract<FigureOverflowCause, { where: "figure" }>[];
 };
 
 export type MeasuredScene = MeasuredSceneFigure<SceneInputs>;

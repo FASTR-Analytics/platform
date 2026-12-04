@@ -7,6 +7,7 @@ import {
   Coordinates,
   type CustomFigureStyle,
   type MeasuredText,
+  measureWidestWord,
   type MergedLegendStyle,
   type MergedSurroundsStyle,
   type RectCoordsDims,
@@ -32,8 +33,14 @@ import type { LegendEntry } from "../types.ts";
 // they add beside the body, their padding and a right legend with its gap;
 // `bottomLegend`, the narrowest figure whose bottom legend of entries lays
 // out without its last-resort shrink, its padding included, and 0 without
-// one.
-export type SurroundsMinWidth = { besideBody: number; bottomLegend: number };
+// one; `figureTexts`, the narrowest figure whose lines hold the widest word of
+// its title, its subtitle and each footnote, its padding included, and 0
+// without any.
+export type SurroundsMinWidth = {
+  besideBody: number;
+  bottomLegend: number;
+  figureTexts: number;
+};
 
 export function minWidthWithSurrounds(
   bodyMinWidth: number,
@@ -42,6 +49,7 @@ export function minWidthWithSurrounds(
   return Math.max(
     bodyMinWidth + surroundsMinWidth.besideBody,
     surroundsMinWidth.bottomLegend,
+    surroundsMinWidth.figureTexts,
   );
 }
 
@@ -60,10 +68,50 @@ function isRightLegend(s: MergedSurroundsStyle): boolean {
 export function estimateMinSurroundsWidth(
   rc: RenderContext,
   cs: CustomFigureStyle,
+  title: string | undefined,
+  subtitle: string | undefined,
+  footnote: string | string[] | undefined,
   legendLabels: LegendInput | undefined,
   legendSeries?: LegendSeries,
 ): SurroundsMinWidth {
   const sSurrounds = cs.getMergedSurroundsStyle();
+  return {
+    ...estimateLegendTerms(rc, cs, sSurrounds, legendLabels, legendSeries),
+    figureTexts: figureTextsMinWidth(
+      rc,
+      sSurrounds,
+      title,
+      subtitle,
+      footnote,
+    ),
+  };
+}
+
+// Each text as measureSurrounds lays it out, trimmed, wrapped at the width
+// inside the surrounds' padding.
+function figureTextsMinWidth(
+  rc: RenderContext,
+  s: MergedSurroundsStyle,
+  title: string | undefined,
+  subtitle: string | undefined,
+  footnote: string | string[] | undefined,
+): number {
+  const footnotes = footnote === undefined ? [] : [footnote].flat();
+  const widestWord = Math.max(
+    measureWidestWord(rc, title?.trim(), s.text.title),
+    measureWidestWord(rc, subtitle?.trim(), s.text.subtitle),
+    ...footnotes.map((f) => measureWidestWord(rc, f.trim(), s.text.footnote)),
+  );
+  return widestWord > 0 ? s.padding.totalPx() + widestWord : 0;
+}
+
+function estimateLegendTerms(
+  rc: RenderContext,
+  cs: CustomFigureStyle,
+  sSurrounds: MergedSurroundsStyle,
+  legendLabels: LegendInput | undefined,
+  legendSeries: LegendSeries | undefined,
+): Omit<SurroundsMinWidth, "figureTexts"> {
   const padding = sSurrounds.padding.totalPx();
   const noLegend = { besideBody: padding, bottomLegend: 0 };
   const isRight = isRightLegend(sSurrounds);

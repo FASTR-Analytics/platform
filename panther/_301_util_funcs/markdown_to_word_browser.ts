@@ -10,6 +10,7 @@ import {
   type Document,
   type FigureMap,
   type ImageMap,
+  type MeasuredFigure,
   type WordSpecificConfig,
 } from "./deps.ts";
 import { getFigureAsDataUrlBrowser } from "./figure_to_image.ts";
@@ -31,8 +32,11 @@ const DEFAULT_FIGURE_DPI = 150;
 export async function markdownToWordBrowser(
   markdown: string,
   config?: MarkdownToWordBrowserConfig,
-): Promise<Document> {
+): Promise<
+  { document: Document; measuredFigures: Map<string, MeasuredFigure> }
+> {
   const mergedImages: ImageMap = new Map(config?.images ?? []);
+  const measuredFigures = new Map<string, MeasuredFigure>();
 
   if (config?.figures) {
     const maxWidthInches = config?.wordConfig?.image?.maxWidthInches ??
@@ -41,18 +45,22 @@ export async function markdownToWordBrowser(
     const figureWidthPx = Math.round(maxWidthInches * DEFAULT_FIGURE_DPI);
 
     for (const [key, figureInputs] of config.figures) {
-      const rendered = await getFigureAsDataUrlBrowser(
+      const { measured, ...image } = await getFigureAsDataUrlBrowser(
         figureInputs,
         figureWidthPx,
       );
-      mergedImages.set(key, rendered);
+      mergedImages.set(key, image);
+      measuredFigures.set(key, measured);
     }
   }
 
-  return coreMarkdownToWord(markdown, {
-    style: config?.style,
-    wordConfig: config?.wordConfig,
-    images: mergedImages.size > 0 ? mergedImages : undefined,
-    pageBreakRules: config?.pageBreakRules,
-  });
+  return {
+    document: coreMarkdownToWord(markdown, {
+      style: config?.style,
+      wordConfig: config?.wordConfig,
+      images: mergedImages.size > 0 ? mergedImages : undefined,
+      pageBreakRules: config?.pageBreakRules,
+    }),
+    measuredFigures,
+  };
 }

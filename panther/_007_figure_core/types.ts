@@ -148,8 +148,8 @@ export type OverhangClearance = {
 };
 
 // Keeps room for the marks in a sub-chart too small for its clearance. The
-// floor holds every clearance within its clamp, so it cuts only in a cramped
-// figure.
+// floor holds every clearance within its clamp, so it cuts only in a figure
+// below its floor.
 export function clampOverhangClearance(
   clearance: OverhangClearance,
   valueAxisExtent: number,

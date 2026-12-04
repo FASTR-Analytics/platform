@@ -60,7 +60,7 @@ export const ScatterRenderer: Renderer<ScatterInputs, MeasuredScatter> = {
       width,
       inputs,
       (scale) => getScatterComponentSizes(rc, inputs, data, scale),
-      buildScatterProbeSizing(rc, width, inputs, data),
+      buildScatterProbeSizing(rc, inputs, data),
     );
   },
 };
@@ -87,7 +87,7 @@ function measureScatterWithAutofit(
         false,
         contentStyleMemo,
       ),
-    buildScatterProbeSizing(rc, bounds.w(), inputs, data),
+    buildScatterProbeSizing(rc, inputs, data),
   );
 }
 
@@ -95,12 +95,11 @@ function measureScatterWithAutofit(
 // primitives, so content-primitive generation is skipped.
 function buildScatterProbeSizing(
   rc: RenderContext,
-  width: number,
   inputs: ScatterInputs,
   data: ScatterDataTransformed,
 ): ChartProbeSizing {
   return {
-    probeMeasure: (probeH, paneGrid, scale, contentStyleMemo) =>
+    probeMeasure: (width, probeH, paneGrid, scale, contentStyleMemo) =>
       measureScatter(
         rc,
         new RectCoordsDims([0, 0, width, probeH]),

@@ -8,10 +8,11 @@ import {
   CustomFigureStyle,
   FigureRenderer,
   getExportDevicePxPerDu,
+  measureFigureInFrame,
   renderTransitionFrame,
   resolveSequence,
 } from "./deps.ts";
-import type { SequenceInputs } from "./deps.ts";
+import type { MeasuredFigure, SequenceInputs } from "./deps.ts";
 import { registerFontWithSkiaIfNeeded } from "./register_font.ts";
 import { createCanvasRenderContext, writeCanvas } from "./utils.ts";
 
@@ -27,7 +28,7 @@ export async function writeSequenceFrames(
   dirPath: string,
   sequence: SequenceInputs,
   opts: SequenceExportOptions,
-): Promise<TimedFrame[]> {
+): Promise<{ frames: TimedFrame[]; measured: MeasuredFigure[] }> {
   const resolved = resolveSequence(sequence);
   for (const entry of resolved.entries) {
     const style = new CustomFigureStyle(entry.figure.style);
@@ -36,17 +37,17 @@ export async function writeSequenceFrames(
     }
   }
   const { w, h } = sequence.frame;
-  const { canvas, rc, rcd } = createCanvasRenderContext(
+  const { canvas, rc } = createCanvasRenderContext(
     w,
     h,
     getExportDevicePxPerDu(opts.outputWidthPx, w),
   );
   const ctx = canvas.getContext("2d")!;
   const measured = resolved.entries.map((entry) =>
-    FigureRenderer.measure(rc, rcd, entry.figure)
+    measureFigureInFrame(rc, w, entry.figure, h)
   );
   await Deno.mkdir(dirPath, { recursive: true });
-  return computeSequenceTimeline(sequence, opts.fps).map((frame, i) => {
+  const frames = computeSequenceTimeline(sequence, opts.fps).map((frame, i) => {
     ctx.fillStyle = VIDEO_BACKGROUND;
     ctx.fillRect(0, 0, w, h);
     if (frame.kind === "hold") {
@@ -64,4 +65,5 @@ export async function writeSequenceFrames(
     writeCanvas(path, canvas);
     return { path, seconds: frame.seconds };
   });
+  return { frames, measured };
 }

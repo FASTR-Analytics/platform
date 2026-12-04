@@ -158,7 +158,7 @@ export function measureTable(
   const colSpace = bodyRcd.rightX() - firstCellX;
   const colSpaceBetweenGridLines = colSpace -
     (nCols - 1) * s.gridLineWidth - s.borderWidth;
-  const { colInnerWidths, colsMinWidth } = resolveColumnWidths(
+  const { colInnerWidths, colMinWidths, colsMinWidth } = resolveColumnWidths(
     rc,
     d,
     s,
@@ -189,11 +189,24 @@ export function measureTable(
   const rowHeaderTotalWidth = firstCellX - rowHeadersInnerX;
   const surroundsWidth = rcdWithSurrounds.w() - bodyRcd.w();
   const colsTotalWidth = colsMinWidth + (nCols - 1) * s.gridLineWidth;
-  // A bottom legend spans the body, so the narrowest figure it lays out in
-  // unshrunk is in no rect of a layout at one width.
+  // The narrowest figure whose bottom legend lays out unshrunk and whose texts
+  // hold their widest words is in no rect of a layout at one width.
+  const surroundsMinWidth = estimateMinSurroundsWidth(
+    rc,
+    customFigureStyle,
+    title,
+    subtitle,
+    footnote,
+    legend,
+  );
+  const besideCols = rowHeaderTotalWidth + 2 * s.borderWidth + surroundsWidth;
+  const widthAtLeast = Math.max(
+    surroundsMinWidth.bottomLegend,
+    surroundsMinWidth.figureTexts,
+  );
   const minComfortableWidth = Math.max(
-    rowHeaderTotalWidth + colsTotalWidth + 2 * s.borderWidth + surroundsWidth,
-    estimateMinSurroundsWidth(rc, customFigureStyle, legend).bottomLegend,
+    besideCols + colsTotalWidth,
+    widthAtLeast,
   );
 
   const colGroupHeaderInfos = getColGroupHeaderInfos(
@@ -351,6 +364,37 @@ export function measureTable(
     bodyRcd,
     finalContentH,
     minComfortableWidth,
+    membersAlong: {
+      ...(colMinWidths === undefined ||
+          besideCols + colsTotalWidth < widthAtLeast
+        ? {}
+        : {
+          width: {
+            extents: colMinWidths,
+            between: s.gridLineWidth,
+            beside: besideCols,
+            atLeast: widthAtLeast,
+          },
+        }),
+      // A row group's header row is the group's header, not one of its rows,
+      // so it takes its height beside the rows.
+      height: {
+        extents: naturalRowHeights.filter((_, i) =>
+          rowHeaderInfos[i].index !== "group-header"
+        ),
+        between: s.gridLineWidth,
+        beside: firstCellY - bodyRcd.y() + s.borderWidth +
+          extraHeightDueToSurrounds +
+          sum(
+            naturalRowHeights.flatMap((h, i) =>
+              rowHeaderInfos[i].index === "group-header"
+                ? [h + s.gridLineWidth]
+                : []
+            ),
+          ),
+        atLeast: 0,
+      },
+    },
     hasRowGroupHeaders,
     colGroupHeaderInfos,
     colHeaderInfos,
@@ -365,7 +409,7 @@ export function measureTable(
 
   const surroundsPrimitives = generateSurroundsPrimitives(measuredSurrounds);
 
-  const mTable: MeasuredTable = {
+  const mTable: Omit<MeasuredTable, "fitReport" | "floorOverflowCauses"> = {
     inputs,
     bounds: rcdWithSurrounds,
     measuredInfo,
@@ -737,9 +781,12 @@ function computeAutoColumnMins(
 // "equal"/undefined always divides evenly: a caller that never touches
 // columnWidths is immune to any change in what "auto" means. Beside the
 // widths, each branch returns the columns' term of the floor, the least its
-// columns sum to with every minimum it honours: one function measures the
-// word widths and resolves the per-column minimums for both, so the fit
-// search and the distribution cannot disagree about what fits.
+// columns sum to with every minimum it honours, and each column's minimum in
+// display order where those sum to that term, which they do not where a
+// group's label stretches all-fixed columns past their authored widths: one
+// function measures the word widths and resolves the per-column minimums for
+// both, so the fit search and the distribution cannot disagree about what
+// fits.
 function resolveColumnWidths(
   rc: RenderContext,
   d: TableDataTransformed,
@@ -752,7 +799,11 @@ function resolveColumnWidths(
   colSpaceBetweenGridLines: number,
   fitScale: number | undefined,
   cache: PerScaleMeasureCache | undefined,
-): { colInnerWidths: number[]; colsMinWidth: number } {
+): {
+  colInnerWidths: number[];
+  colMinWidths: number[] | undefined;
+  colsMinWidth: number;
+} {
   const sf = fitScale ?? 1;
   const minWordWidths = getPerColumnMinWordWidthsCached(
     rc,
@@ -788,6 +839,7 @@ function resolveColumnWidths(
     );
     return {
       colInnerWidths: Array(nCols).fill(colSpaceBetweenGridLines / nCols),
+      colMinWidths: Array(nCols).fill(minEqualColWidth),
       colsMinWidth: nCols * minEqualColWidth,
     };
   }
@@ -835,6 +887,9 @@ function resolveColumnWidths(
           : 0;
       }),
     );
+    const colMinWidths = colsMinWidth > sumFixed
+      ? undefined
+      : fixedColIndices.map((i) => widths[i]);
     // No auto column to absorb slack: stretch fixed columns to fill a
     // shortfall (preserving their ratios), or leave them as-is on overflow
     // and let the existing shrink-to-fit autofit handle it.
@@ -844,7 +899,7 @@ function resolveColumnWidths(
         widths[i] *= scale;
       });
     }
-    return { colInnerWidths: widths, colsMinWidth };
+    return { colInnerWidths: widths, colMinWidths, colsMinWidth };
   }
 
   const minsByColIndex = computeAutoColumnMins(
@@ -855,11 +910,10 @@ function resolveColumnWidths(
     perColumnPadding,
     sf,
   );
-  const colsMinWidth = sum(
-    entries.map((entry, i) =>
-      typeof entry === "number" ? entry : minsByColIndex.get(allColIndices[i])!
-    ),
+  const colMinWidths = entries.map((entry, i) =>
+    typeof entry === "number" ? entry : minsByColIndex.get(allColIndices[i])!
   );
+  const colsMinWidth = sum(colMinWidths);
 
   // Natural widths are measured only when a column is "auto": they weight
   // its share of the surplus.
@@ -887,14 +941,14 @@ function resolveColumnWidths(
   const sumMins = sum(mins);
 
   if (remaining < sumMins) {
-    // Not enough space for every column's floor (cramped render, or
-    // autofit disabled with tight bounds): scale the floors down
-    // proportionally — overflow is expected and reported upstream.
+    // Not enough space for every column's floor: the table is below its own,
+    // which its width cause states, and the floors scale down
+    // proportionally.
     const scale = sumMins > 0 ? remaining / sumMins : 0;
     autoColIndices.forEach((i, idx) => {
       widths[i] = mins[idx] * scale;
     });
-    return { colInnerWidths: widths, colsMinWidth };
+    return { colInnerWidths: widths, colMinWidths, colsMinWidth };
   }
 
   const surplus = remaining - sumMins;
@@ -909,7 +963,7 @@ function resolveColumnWidths(
   autoColIndices.forEach((i, idx) => {
     widths[i] = mins[idx] + extras[idx];
   });
-  return { colInnerWidths: widths, colsMinWidth };
+  return { colInnerWidths: widths, colMinWidths, colsMinWidth };
 }
 
 // Distributes `total` across `weights` proportionally, but never gives item i

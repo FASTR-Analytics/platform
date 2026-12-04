@@ -33,7 +33,7 @@ export function measureTimeseries(
   // Skip content-primitive generation (probe-only); see measurePane.
   layoutOnly?: boolean,
   contentStyleMemo?: ContentStyleMemo,
-): MeasuredTimeseries {
+): Omit<MeasuredTimeseries, "fitReport" | "floorOverflowCauses"> {
   const customFigureStyle = new CustomFigureStyle(
     inputs.style,
     fitScale,

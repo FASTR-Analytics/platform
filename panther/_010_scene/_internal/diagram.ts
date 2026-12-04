@@ -57,6 +57,7 @@ export function diagramSource(
       };
       const geometry = placeDiagram(data, layout, measure, spacing);
       const scene = diagramScene({
+        rc,
         data,
         geometry,
         nodes,
@@ -71,28 +72,27 @@ export function diagramSource(
       return () => fit;
     }
     const bundle = buildDiagramBundle(rc, data, layout, s, customNode);
+    const sceneOf = (geometry: DiagramGeometry) =>
+      diagramScene({
+        rc,
+        data,
+        geometry,
+        nodes: bundle.nodes,
+        connectors: bundle.connectors,
+        texts,
+        style: s,
+        customNode,
+        bandSide: "left",
+        bracketSide: "right",
+      });
     let floorW: number | undefined;
     const fits = new Map<number, DiagramFit>();
     return (fitW) => {
       let fit = fits.get(fitW);
       if (fit === undefined) {
         const geometry = bundle.layoutAt(fitW);
-        floorW ??= bundle.layoutAt(0).frame.w;
-        fit = {
-          scene: diagramScene({
-            data,
-            geometry,
-            nodes: bundle.nodes,
-            connectors: bundle.connectors,
-            texts,
-            style: s,
-            customNode,
-            bandSide: "left",
-            bracketSide: "right",
-          }),
-          minW: floorW,
-          geometry,
-        };
+        floorW ??= sceneOf(bundle.layoutAt(0)).frame.w;
+        fit = { scene: sceneOf(geometry), minW: floorW, geometry };
         fits.set(fitW, fit);
       }
       return fit;

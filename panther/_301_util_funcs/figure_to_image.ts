@@ -8,7 +8,8 @@ import {
   type FigureInputs,
   FigureRenderer,
   getExportDevicePxPerDu,
-  RectCoordsDims,
+  type MeasuredFigure,
+  measureFigureInFrame,
   REFERENCE_WIDTH_DU,
 } from "./deps.ts";
 import { createCanvasBrowser } from "./create_canvas_render_context_browser.ts";
@@ -23,7 +24,7 @@ export function getFigureAsCanvas(
   figureInputs: FigureInputs,
   outputWidthPx: number,
   outputHeightPx?: number,
-): HTMLCanvasElement {
+): { canvas: HTMLCanvasElement; measured: MeasuredFigure } {
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d");
   if (!ctx) {
@@ -33,47 +34,49 @@ export function getFigureAsCanvas(
   const rc = new CanvasRenderContext(ctx, createCanvasBrowser);
   const devicePxPerDu = getExportDevicePxPerDu(outputWidthPx);
 
-  let frameHDu: number;
-  if (outputHeightPx === undefined) {
-    frameHDu = FigureRenderer.getIdealHeight(
-      rc,
-      REFERENCE_WIDTH_DU,
-      figureInputs,
-    ).idealH;
-  } else {
-    frameHDu = outputHeightPx / devicePxPerDu;
-  }
+  const measured = measureFigureInFrame(
+    rc,
+    REFERENCE_WIDTH_DU,
+    figureInputs,
+    outputHeightPx === undefined ? undefined : outputHeightPx / devicePxPerDu,
+  );
 
   canvas.width = Math.round(REFERENCE_WIDTH_DU * devicePxPerDu); // === outputWidthPx
-  canvas.height = Math.round(frameHDu * devicePxPerDu);
+  canvas.height = Math.round(measured.bounds.h() * devicePxPerDu);
 
   // Supersample: draw the DU-space picture into the device-pixel backing buffer.
   // No background fill — the figure's surrounds.backgroundColor governs it.
   ctx.setTransform(devicePxPerDu, 0, 0, devicePxPerDu, 0, 0);
 
-  const bounds = new RectCoordsDims([0, 0, REFERENCE_WIDTH_DU, frameHDu]);
-  FigureRenderer.measureAndRender(rc, bounds, figureInputs);
+  FigureRenderer.render(rc, measured);
 
-  return canvas;
+  return { canvas, measured };
 }
 
 export function getFigureAsBase64(
   figureInputs: FigureInputs,
   outputWidthPx: number,
   outputHeightPx?: number,
-): string {
-  const canvas = getFigureAsCanvas(figureInputs, outputWidthPx, outputHeightPx);
-  return canvas.toDataURL("image/png");
+): { dataUrl: string; measured: MeasuredFigure } {
+  const { canvas, measured } = getFigureAsCanvas(
+    figureInputs,
+    outputWidthPx,
+    outputHeightPx,
+  );
+  return { dataUrl: canvas.toDataURL("image/png"), measured };
 }
 
 export function getFigureAsDataUrlBrowser(
   figureInputs: FigureInputs,
   outputWidthPx: number,
-): Promise<{ dataUrl: string; width: number; height: number }> {
-  const canvas = getFigureAsCanvas(figureInputs, outputWidthPx);
+): Promise<
+  { dataUrl: string; width: number; height: number; measured: MeasuredFigure }
+> {
+  const { canvas, measured } = getFigureAsCanvas(figureInputs, outputWidthPx);
   return Promise.resolve({
     dataUrl: canvas.toDataURL("image/png"),
     width: canvas.width,
     height: canvas.height,
+    measured,
   });
 }

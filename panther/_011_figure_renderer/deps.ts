@@ -10,6 +10,7 @@ export {
 } from "../_001_render_system/mod.ts";
 export type {
   FigureOverflowCause,
+  Primitive,
   RenderContext,
   Renderer,
   ShapeRectPrimitive,

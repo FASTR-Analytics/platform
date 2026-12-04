@@ -3,6 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
+import { isNear } from "../_axes/near_value.ts";
 import type { OverhangClearance, ValueRange } from "../types.ts";
 import type {
   AnchoredValueAxisReach,
@@ -33,10 +34,6 @@ const MAX_SOLVE_ROUNDS = 64;
 const SETTLED = 1e-9;
 const EXTENT_HALVINGS = 60;
 const MAX_EXTENT_DOUBLINGS = 64;
-
-// An anchor within a billionth of the range of an axis end stands at it,
-// since tick values and running sums carry float noise.
-const NEAR_AXIS_END = 1e-9;
 
 // A part at fraction f of the range, reaching l toward the start side and r
 // toward the end side, stays inside an extent W when
@@ -166,20 +163,21 @@ export function reachAtFraction(
   );
 }
 
+// An anchor near an end of the range stands at it: the ticks leave a bound
+// that noise carried past their end there, and its part is drawn at the end.
 function fractionOfRange(
   value: number,
-  { valueMin, valueMax }: ValueRange,
+  range: ValueRange,
 ): number | undefined {
-  const range = valueMax - valueMin;
-  if (range <= 0) {
+  const { valueMin, valueMax } = range;
+  if (valueMax - valueMin <= 0) {
     return undefined;
   }
-  const fraction = (value - valueMin) / range;
-  return Math.abs(fraction) <= NEAR_AXIS_END
+  return isNear(value, valueMin, range)
     ? 0
-    : Math.abs(fraction - 1) <= NEAR_AXIS_END
+    : isNear(value, valueMax, range)
     ? 1
-    : fraction;
+    : (value - valueMin) / (valueMax - valueMin);
 }
 
 function isOnRange(reach: ReachAtFraction): boolean {

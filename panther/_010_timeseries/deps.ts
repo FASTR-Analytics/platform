@@ -13,6 +13,8 @@ export { RectCoordsDims } from "../_001_geometry/mod.ts";
 export { getDimensionMembers } from "../_001_render_system/mod.ts";
 export type {
   DataDimension,
+  FigureFitReport,
+  FigureOverflowCause,
   Measured,
   MemberSortConfig,
   Primitive,
