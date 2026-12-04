@@ -188,13 +188,16 @@ export type SceneInputs = FigureInputsBase & {
 // A measured figure whose content is a scene: the scene figure and the
 // diagram. The shrink factor and the content-rect point the scene's origin
 // maps to are what lowering used. `customOverflowCauses` are the causes its
-// custom elements' draws return, each wrapped as an "element" cause.
+// custom elements' draws return, each wrapped as an "element" cause, and
+// `customOverflowPrimitiveKeys` the keys of the primitives of each custom
+// element whose draw returned one.
 export type MeasuredSceneFigure<I> = Measured<I> & {
   measuredSurrounds: MeasuredSurrounds;
   extraHeightDueToSurrounds: number;
   customFigureStyle: CustomFigureStyle;
   primitives: Primitive[];
   customOverflowCauses: Extract<FigureOverflowCause, { where: "element" }>[];
+  customOverflowPrimitiveKeys: ReadonlySet<string>;
   scene: Scene;
   sf: number;
   origin: Pt;

@@ -158,6 +158,7 @@ function layoutScene<I extends FigureInputsBase>(
     customFigureStyle: cs,
     primitives: [...lowered.primitives, ...generateSurroundsPrimitives(ms)],
     customOverflowCauses: lowered.overflowCauses,
+    customOverflowPrimitiveKeys: lowered.customOverflowPrimitiveKeys,
     scene,
     sf,
     origin,

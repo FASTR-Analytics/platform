@@ -260,6 +260,36 @@ export function findFitScaleWithFloor(
   return { fitScale, floorScale };
 }
 
+export type PlaceOverflowCauses = {
+  slotOverflowCauses?: (FigureOverflowCause & { where: "slot" })[];
+  subChartOverflowCauses?: (FigureOverflowCause & { where: "sub-chart" })[];
+};
+
+function namesPlaceOverflowCause(measured: PlaceOverflowCauses): boolean {
+  return (measured.slotOverflowCauses?.length ?? 0) > 0 ||
+    (measured.subChartOverflowCauses?.length ?? 0) > 0;
+}
+
+// The size function holds a pie's and a map's labels unwrapped, before any
+// slot or sub-chart exists, so a pie past its slot or a map past its
+// sub-chart shows in the measure alone: a rung whose measure names one does
+// not fit, and the search steps down past it, to the first rung below whose
+// floor fits and whose measure names none, or else to the floor.
+export function stepDownPastPlaceCauses(
+  search: { fitScale: number; floorScale: number },
+  maxScale: number,
+  fitsAt: (scale: number) => boolean,
+  measureAt: (scale: number) => PlaceOverflowCauses,
+): number {
+  if (!namesPlaceOverflowCause(measureAt(search.fitScale))) {
+    return search.fitScale;
+  }
+  return getDiscreteScales(search.floorScale, maxScale).find((scale) =>
+    scale < search.fitScale && fitsAt(scale) &&
+    !namesPlaceOverflowCause(measureAt(scale))
+  ) ?? search.floorScale;
+}
+
 // A figure's members laid end to end along one axis, as its size along that
 // axis holds them where their extent sets it: each member's extent, the
 // extent between two neighbours, the extent beside them that no member takes,

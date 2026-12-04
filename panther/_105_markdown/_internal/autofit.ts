@@ -157,7 +157,7 @@ function getUnwrappedWidth(
 // How far the widest line reaches past the width its item gives its text: the
 // item's width less its insets (a list's indent, a blockquote's border and
 // padding, a code block's padding). 0 where every line fits.
-function widestOverrun(items: MeasuredMarkdownItem[]): number {
+export function widestOverrun(items: MeasuredMarkdownItem[]): number {
   return items
     .flatMap(textWidths)
     .reduce(

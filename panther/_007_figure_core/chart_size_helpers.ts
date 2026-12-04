@@ -34,13 +34,14 @@ import {
   buildFitReport,
   findFitScaleWithFloor,
   floorOverflowCauses,
-  getDiscreteScales,
   type MembersAlongAxis,
   memoizeByScale,
+  type PlaceOverflowCauses,
   resolveFigureAutofitOptions,
   resolveFigureFloorScale,
   settleMinWidth,
   sizeFits,
+  stepDownPastPlaceCauses,
 } from "./autofit.ts";
 import {
   measureSurrounds,
@@ -530,16 +531,6 @@ export function calculateChartIdealHeight(
   );
 }
 
-type PlaceOverflowCauses = {
-  slotOverflowCauses?: (FigureOverflowCause & { where: "slot" })[];
-  subChartOverflowCauses?: (FigureOverflowCause & { where: "sub-chart" })[];
-};
-
-function namesPlaceOverflowCause(measured: PlaceOverflowCauses): boolean {
-  return (measured.slotOverflowCauses?.length ?? 0) > 0 ||
-    (measured.subChartOverflowCauses?.length ?? 0) > 0;
-}
-
 export function measureChartWithAutofit<
   TInputs extends FigureInputsBase,
   TMeasured extends Measured<TInputs> & PlaceOverflowCauses,
@@ -603,20 +594,13 @@ export function measureChartWithAutofit<
       getContentStyleMemo(scale),
     )
   );
-  // The size function holds a pie's and a map's labels unwrapped, before any
-  // slot or sub-chart exists, so a pie past its slot or a map past its
-  // sub-chart shows in the measure alone: a rung whose measure names one does
-  // not fit, and the search steps down past it.
-  const fitsAt = (scale: number) =>
-    sizeFits(probed.floorAt(scale), bounds.w(), bounds.h());
-  const rungsBelow = getDiscreteScales(search.floorScale, autofitOpts.maxScale)
-    .filter((scale) => scale < search.fitScale);
   const fit = {
-    fitScale: namesPlaceOverflowCause(measureAt(search.fitScale))
-      ? rungsBelow.find((scale) =>
-        fitsAt(scale) && !namesPlaceOverflowCause(measureAt(scale))
-      ) ?? search.floorScale
-      : search.fitScale,
+    fitScale: stepDownPastPlaceCauses(
+      search,
+      autofitOpts.maxScale,
+      (scale) => sizeFits(probed.floorAt(scale), bounds.w(), bounds.h()),
+      measureAt,
+    ),
     floorScale: search.floorScale,
   };
 

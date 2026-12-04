@@ -9,6 +9,7 @@ import {
   getAutofitSizeConstraints,
   getMinComfortableWidth,
   getMinWidthAtScale,
+  widestOverrun,
 } from "./_internal/autofit.ts";
 import { measureMarkdown } from "./_internal/measure_markdown.ts";
 import { renderMarkdown } from "./_internal/render_markdown.ts";
@@ -35,11 +36,14 @@ function measureWithAutofit(
     findOptimalScale(rc, bounds.w(), bounds.h(), input, scales);
   const scale = autofitScale ?? 1;
   const measured = measureMarkdown(rc, bounds, input, scale);
+  // A line past its item's width is one unbreakable run, so the rect's width
+  // and the widest overrun are the width getMinWidthAtScale measures at 0,
+  // read from the items already measured.
   const causes: MarkdownOverflowCause[] = [
     { axis: "height", need: measured.bounds.h(), available: bounds.h() },
     {
       axis: "width",
-      need: getMinWidthAtScale(rc, input, scale),
+      need: bounds.w() + widestOverrun(measured.markdownItems),
       available: bounds.w(),
     },
   ];

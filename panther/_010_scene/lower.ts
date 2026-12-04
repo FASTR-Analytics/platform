@@ -63,12 +63,16 @@ import {
   TEXT_WIDTH_EPS,
 } from "./_internal/box_layout.ts";
 
-// A scene's shapes, and the overflow causes its custom elements' draws return,
-// each wrapped as an "element" cause under its element's key.
+// A scene's shapes, the overflow causes its custom elements' draws return,
+// each wrapped as an "element" cause under its element's key, and the keys
+// lowering gave the primitives of each custom element whose draw returned one.
 export type LoweredScene = {
   primitives: Primitive[];
   overflowCauses: Extract<FigureOverflowCause, { where: "element" }>[];
+  customOverflowPrimitiveKeys: ReadonlySet<string>;
 };
+
+const NO_KEYS: ReadonlySet<string> = new Set();
 
 // Maps every element into the body rect (x' = origin.x + x × sf, sizes ×
 // sf, text re-measured at sf), `origin` being where the scene's origin lands,
@@ -86,6 +90,9 @@ export function lowerScene(
   return {
     primitives: lowered.flatMap((l) => l.primitives),
     overflowCauses: lowered.flatMap((l) => l.overflowCauses),
+    customOverflowPrimitiveKeys: new Set(
+      lowered.flatMap((l) => [...l.customOverflowPrimitiveKeys]),
+    ),
   };
 }
 
@@ -104,19 +111,23 @@ type LowerContext = {
 function lowerElement(ctx: LowerContext, element: SceneElement): LoweredScene {
   const alpha = element.opacity;
   if (alpha === 0) {
-    return { primitives: [], overflowCauses: [] };
+    return {
+      primitives: [],
+      overflowCauses: [],
+      customOverflowPrimitiveKeys: NO_KEYS,
+    };
   }
   const out = lowerKind(ctx, element);
   if (alpha === undefined) {
     return out;
   }
   return {
+    ...out,
     primitives: out.primitives.map((p) => ({
       ...p,
       group: element.key,
       opacity: alpha * (p.opacity ?? 1),
     })),
-    overflowCauses: out.overflowCauses,
   };
 }
 
@@ -124,6 +135,7 @@ function lowerKind(ctx: LowerContext, element: SceneElement): LoweredScene {
   const shapes = (primitives: Primitive[]): LoweredScene => ({
     primitives,
     overflowCauses: [],
+    customOverflowPrimitiveKeys: NO_KEYS,
   });
   switch (element.kind) {
     case "box":
@@ -729,26 +741,32 @@ function lowerText(ctx: LowerContext, el: TextElement): Primitive[] {
 // otherwise sort under a region (z 470) and vanish. Its primitives are keyed
 // under the element, and each cause it returns is wrapped under the element's
 // key, keeping its own keys, which name parts against the rect the draw was
-// given.
+// given. Where the draw returns a cause, lowering returns the keys it gave the
+// draw's primitives, so the scene names no part of them; a key prefix would
+// also drop the parts of another element keyed under this one's key.
 function lowerCustom(ctx: LowerContext, el: CustomElement): LoweredScene {
   const z = el.z ?? Z_INDEX.SCENE_ELEMENT;
   const rect = scaleRect(el.rect, ctx.sf, ctx.origin);
   const drawn = el.draw(ctx.rc, rect, ctx.sf);
+  const primitives = drawn.primitives
+    .slice()
+    .sort((a, b) => (a.zIndex ?? 0) - (b.zIndex ?? 0))
+    .map((p) => {
+      const rekeyed = { ...p, key: `${el.key}/${p.key}`, zIndex: z };
+      return isShapePrimitive(rekeyed)
+        ? { ...rekeyed, meta: { element: el.key } }
+        : rekeyed;
+    });
   return {
-    primitives: drawn.primitives
-      .slice()
-      .sort((a, b) => (a.zIndex ?? 0) - (b.zIndex ?? 0))
-      .map((p) => {
-        const rekeyed = { ...p, key: `${el.key}/${p.key}`, zIndex: z };
-        return isShapePrimitive(rekeyed)
-          ? { ...rekeyed, meta: { element: el.key } }
-          : rekeyed;
-      }),
+    primitives,
     overflowCauses: drawn.overflowCauses.map((cause) => ({
       where: "element" as const,
       element: el.key,
       cause,
     })),
+    customOverflowPrimitiveKeys: drawn.overflowCauses.length > 0
+      ? new Set(primitives.map((p) => p.key))
+      : NO_KEYS,
   };
 }
 

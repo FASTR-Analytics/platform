@@ -266,66 +266,77 @@ const LAYOUT_WIDTH: Words<Names & { excess: Excess; inColumn: boolean }> = {
   },
 };
 
-// Whether what a layout cause names fits the page alone. Where one part does
-// not, no layout of the page holds it. Where each does, that is all there is
-// to say: parts that each fit alone may fit together in no layout.
+// Whether what a layout cause names fits the page alone, along the cause's
+// axis, since one node can fit alone along one axis and not the other. Where
+// one part does not, no layout of the page holds it. Where each does, that is
+// all there is to say: parts that each fit alone may fit together in no
+// layout.
 const FAULT: Words<
-  { fault: LayoutOverflowCause["fault"]; names: TranslatableString[] }
+  {
+    axis: LayoutOverflowCause["axis"];
+    fault: LayoutOverflowCause["fault"];
+    names: TranslatableString[];
+  }
 > = {
-  en: ({ fault, names }, f) => {
+  en: ({ axis, fault, names }, f) => {
     const several = names.length > 1;
     if (fault === "arrangement") {
       return several
-        ? "Each of them fits the page on its own."
-        : `${subject(names, f)} fits the page on its own.`;
+        ? `Each of them fits the page's ${axis} on its own.`
+        : `${subject(names, f)} fits the page's ${axis} on its own.`;
     }
     return several
       ? `${
         subject(names, f)
-      } do not fit the page even on their own, so no layout of the page holds them.`
+      } do not fit the page's ${axis} even on their own, so no layout of the page holds them.`
       : `${
         subject(names, f)
-      } does not fit the page even on its own, so no layout of the page holds it.`;
+      } does not fit the page's ${axis} even on its own, so no layout of the page holds it.`;
   },
-  fr: ({ fault, names }, f) => {
+  fr: ({ axis, fault, names }, f) => {
     const several = names.length > 1;
+    const along = axis === "height" ? "en hauteur" : "en largeur";
     if (fault === "arrangement") {
       return several
-        ? "Chacun d'eux tient sur la page quand rien d'autre n'y figure."
+        ? `Chacun d'eux tient sur la page ${along} quand rien d'autre n'y figure.`
         : `${
           subject(names, f)
-        } tient sur la page quand rien d'autre n'y figure.`;
+        } tient sur la page ${along} quand rien d'autre n'y figure.`;
     }
     return several
       ? `${
         subject(names, f)
-      } ne tiennent pas sur la page, même quand rien d'autre n'y figure, donc aucune mise en page ne permet de les y faire tenir.`
+      } ne tiennent pas sur la page ${along}, même quand rien d'autre n'y figure, donc aucune mise en page ne permet de les y faire tenir.`
       : `${
         subject(names, f)
-      } ne tient pas sur la page, même quand rien d'autre n'y figure, donc aucune mise en page ne permet de l'y faire tenir.`;
+      } ne tient pas sur la page ${along}, même quand rien d'autre n'y figure, donc aucune mise en page ne permet de l'y faire tenir.`;
   },
-  pt: ({ fault, names }, f) => {
+  pt: ({ axis, fault, names }, f) => {
     const several = names.length > 1;
+    const dim = axis === "height" ? "altura" : "largura";
     if (fault === "arrangement") {
       return several
-        ? "Cada um deles cabe sozinho na página."
-        : `${subject(names, f)} cabe na página quando nada mais está nela.`;
+        ? `Cada um deles cabe sozinho na ${dim} da página.`
+        : `${
+          subject(names, f)
+        } cabe na ${dim} da página quando nada mais está nela.`;
     }
     return several
       ? `${
         subject(names, f)
-      } não cabem na página nem quando nada mais está nela, pelo que não cabem em nenhuma disposição da página.`
+      } não cabem na ${dim} da página nem quando nada mais está nela, pelo que não cabem em nenhuma disposição da página.`
       : `${
         subject(names, f)
-      } não cabe na página nem quando nada mais está nela, pelo que não cabe em nenhuma disposição da página.`;
+      } não cabe na ${dim} da página nem quando nada mais está nela, pelo que não cabe em nenhuma disposição da página.`;
   },
-  th: ({ fault, names }, f) => {
+  th: ({ axis, fault, names }, f) => {
+    const dim = axis === "height" ? "ความสูง" : "ความกว้าง";
     if (fault === "arrangement") {
       return names.length > 1
-        ? "แต่ละอันอยู่ในหน้าได้เมื่อไม่มีสิ่งอื่นอยู่ในหน้า"
-        : `${subject(names, f)} อยู่ในหน้าได้เมื่อไม่มีสิ่งอื่นอยู่ในหน้า`;
+        ? `หน้านี้มี${dim}พอสำหรับแต่ละอันเมื่อไม่มีสิ่งอื่นอยู่ในหน้า`
+        : `หน้านี้มี${dim}พอสำหรับ${f.list(names.map(f.name))} เมื่อไม่มีสิ่งอื่นอยู่ในหน้า`;
     }
-    return `หน้านี้มีที่ไม่พอสำหรับ${
+    return `หน้านี้มี${dim}ไม่พอสำหรับ${
       f.list(names.map(f.name))
     } แม้ไม่มีสิ่งอื่นอยู่ในหน้า จึงไม่มีการจัดหน้าแบบใดที่ใส่ได้`;
   },
@@ -598,13 +609,17 @@ function layoutSentences(
     isOverflow(n.needAlone, cause.availableAlone)
   );
   const fault = say(FAULT, {
+    axis: cause.axis,
     fault: cause.fault,
     names: cause.fault === "arrangement"
       ? named
       : notAlone.map((n) => names.node(n.id)),
   });
+  const figures = cause.neededBy.flatMap((n) =>
+    figureBelowFloor(measured, n.id, names, cause.axis)
+  );
   if (cause.axis === "height") {
-    return [say(LAYOUT_HEIGHT, { names: named, excess }), fault];
+    return [say(LAYOUT_HEIGHT, { names: named, excess }), fault, ...figures];
   }
   return [
     say(LAYOUT_WIDTH, {
@@ -613,17 +628,18 @@ function layoutSentences(
       inColumn: cause.available < cause.availableAlone,
     }),
     fault,
-    ...cause.neededBy.flatMap((n) => figureBelowFloor(measured, n.id, names)),
+    ...figures,
   ];
 }
 
 // What the figure an item holds draws in its content rect, which the item's
-// width cause says is narrower than it needs, and how many of its members fit
-// there, each said of the figure in the item.
+// cause says is smaller than it needs along `axis`, and how many of its
+// members fit there along it, each said of the figure in the item.
 function figureBelowFloor(
   measured: MeasuredPage,
   id: LayoutNodeId,
   names: PageFitNames,
+  axis: LayoutCause["axis"],
 ): TranslatableString[] {
   const item = measured.type === "freeform"
     ? measured.mItems.get(id)
@@ -633,7 +649,7 @@ function figureBelowFloor(
   }
   const mFigure = item.mFigure;
   return mFigure.overflowCauses.flatMap((c) =>
-    c.where === "figure" && c.axis === "width"
+    c.where === "figure" && c.axis === axis
       ? pageFigureBelowFloorSentences(mFigure, c, names.node(id))
       : []
   );

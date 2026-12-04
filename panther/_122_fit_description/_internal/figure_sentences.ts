@@ -401,13 +401,12 @@ const DRAWS: Words<{ key: DrawsKey; subject: Subject }> = {
   },
 };
 
-// What a figure on a page draws in a block narrower than its floor, with the
+// What a figure on a page draws in a block smaller than its floor, with the
 // figure in the block as its subject: after sentences about the block, "its
-// columns" read as the block's. A page states only its width causes' figures.
-// A name is set after "in" in English, after "que" in French, whose "de"
-// would contract with the article a name begins with, and in Portuguese
-// after "de" contracted with it.
-const PAGE_DRAWS: Words<{ key: WidthDrawsKey; name: TranslatableString }> = {
+// columns" read as the block's. A name is set after "in" in English, after
+// "que" in French, whose "de" would contract with the article a name begins
+// with, and in Portuguese after "de" contracted with it.
+const PAGE_DRAWS: Words<{ key: DrawsKey; name: TranslatableString }> = {
   en: ({ key, name }, f) => {
     const node = f.name(name);
     switch (key) {
@@ -415,8 +414,24 @@ const PAGE_DRAWS: Words<{ key: WidthDrawsKey; name: TranslatableString }> = {
         return `The table in ${node} has columns too narrow for their text, so the text of its cells runs into or over the cells beside them.`;
       case "table-columns-set":
         return `The table in ${node} keeps the widths set for its columns, so they run past its right edge.`;
+      case "table-rows":
+        return `The table in ${node} has rows too short for their text, so the text of its rows runs into or over the rows next to them.`;
       case "chart-ov-categories":
         return `The chart in ${node} has categories narrower than their labels, so the labels along the horizontal axis run into or over each other.`;
+      case "chart-oh-categories":
+        return `The chart in ${node} has categories shorter than their labels, so the labels along the vertical axis run into or over each other.`;
+      case "plot-short-bars":
+        return `The part of the chart in ${node} where the bars are drawn is too short, so the bars are squeezed and the chart's labels are crowded or drawn over each other.`;
+      case "plot-short-plotted":
+        return `The part of the chart in ${node} where the data is drawn is too short, so the data is squeezed and the chart's labels are crowded or drawn over each other.`;
+      case "plot-short-points":
+        return `The part of the chart in ${node} where the points are drawn is too short, so the points are crowded together and the chart's labels are crowded or drawn over each other.`;
+      case "maps-short":
+        return `Each map in ${node} is drawn too small, and any labels on it run into or over each other.`;
+      case "pies-short":
+        return `Each pie in ${node} keeps its smallest size, so it is drawn taller than the room it has, over what is above or below it.`;
+      case "past-bottom":
+        return `Part of the figure in ${node} is drawn past the figure's bottom edge.`;
       case "parts":
         return `The figure in ${node} has parts drawn over each other or past the figure's edges.`;
     }
@@ -428,8 +443,24 @@ const PAGE_DRAWS: Words<{ key: WidthDrawsKey; name: TranslatableString }> = {
         return `Le tableau que contient ${node} a des colonnes trop étroites pour leur texte, si bien que le texte de ses cellules empiète sur les cellules voisines ou les recouvre.`;
       case "table-columns-set":
         return `Le tableau que contient ${node} garde les largeurs fixées pour ses colonnes, si bien qu'elles dépassent son bord droit.`;
+      case "table-rows":
+        return `Le tableau que contient ${node} a des lignes qui ne sont pas assez hautes pour leur texte, si bien que le texte de chaque ligne empiète sur les lignes voisines ou les recouvre.`;
       case "chart-ov-categories":
         return `Le graphique que contient ${node} a des catégories plus étroites que leurs étiquettes, si bien que les étiquettes de l'axe horizontal empiètent les unes sur les autres ou se superposent.`;
+      case "chart-oh-categories":
+        return `Le graphique que contient ${node} a des catégories moins hautes que leurs étiquettes, si bien que les étiquettes de l'axe vertical empiètent les unes sur les autres ou se superposent.`;
+      case "plot-short-bars":
+        return `Dans le graphique que contient ${node}, la partie où sont dessinées les barres n'est pas assez haute, si bien que les barres sont écrasées et que les étiquettes sont serrées ou se superposent.`;
+      case "plot-short-plotted":
+        return `Dans le graphique que contient ${node}, la partie où sont dessinées les données n'est pas assez haute, si bien que les données sont écrasées et que les étiquettes sont serrées ou se superposent.`;
+      case "plot-short-points":
+        return `Dans le graphique que contient ${node}, la partie où sont dessinés les points n'est pas assez haute, si bien que les points sont tassés et que les étiquettes sont serrées ou se superposent.`;
+      case "maps-short":
+        return `Chaque carte que contient ${node} est dessinée trop petite, et ses éventuelles étiquettes empiètent les unes sur les autres ou se superposent.`;
+      case "pies-short":
+        return `Chaque camembert que contient ${node} garde sa plus petite taille, si bien qu'il est dessiné plus haut que la place dont il dispose, par-dessus ce qui se trouve au-dessus ou en dessous.`;
+      case "past-bottom":
+        return `Une partie de la figure que contient ${node} est dessinée au-delà du bord inférieur de la figure.`;
       case "parts":
         return `La figure que contient ${node} a des parties dessinées les unes sur les autres ou au-delà de ses bords.`;
     }
@@ -441,8 +472,24 @@ const PAGE_DRAWS: Words<{ key: WidthDrawsKey; name: TranslatableString }> = {
         return `A tabela ${of} tem colunas demasiado estreitas para o texto que contêm, pelo que o texto das células invade as células vizinhas ou fica por cima delas.`;
       case "table-columns-set":
         return `A tabela ${of} mantém as larguras definidas para as colunas, pelo que estas ultrapassam o limite direito da tabela.`;
+      case "table-rows":
+        return `A tabela ${of} tem linhas sem altura suficiente para o texto que contêm, pelo que o texto de cada linha invade as linhas vizinhas ou fica por cima delas.`;
       case "chart-ov-categories":
         return `O gráfico ${of} tem categorias mais estreitas do que as etiquetas, pelo que as etiquetas do eixo horizontal se tocam ou se sobrepõem.`;
+      case "chart-oh-categories":
+        return `O gráfico ${of} tem categorias com menos altura do que as etiquetas, pelo que as etiquetas do eixo vertical se tocam ou se sobrepõem.`;
+      case "plot-short-bars":
+        return `A parte do gráfico ${of} onde as barras são desenhadas não tem altura suficiente, pelo que as barras ficam esmagadas e as etiquetas ficam apertadas ou sobrepostas.`;
+      case "plot-short-plotted":
+        return `A parte do gráfico ${of} onde os dados são desenhados não tem altura suficiente, pelo que os dados ficam esmagados e as etiquetas ficam apertadas ou sobrepostas.`;
+      case "plot-short-points":
+        return `A parte do gráfico ${of} onde os pontos são desenhados não tem altura suficiente, pelo que os pontos ficam amontoados e as etiquetas ficam apertadas ou sobrepostas.`;
+      case "maps-short":
+        return `Cada mapa ${of} é desenhado demasiado pequeno, e as etiquetas que tiver tocam-se ou sobrepõem-se.`;
+      case "pies-short":
+        return `Cada gráfico circular ${of} mantém o seu tamanho mínimo, pelo que é desenhado mais alto do que o espaço que tem, por cima do que está acima ou abaixo dele.`;
+      case "past-bottom":
+        return `Parte da figura ${of} é desenhada para lá do limite inferior da figura.`;
       case "parts":
         return `A figura ${of} tem partes desenhadas umas sobre as outras ou para lá dos limites da figura.`;
     }
@@ -454,8 +501,24 @@ const PAGE_DRAWS: Words<{ key: WidthDrawsKey; name: TranslatableString }> = {
         return `ตารางใน${node} มีคอลัมน์แคบเกินไปสำหรับข้อความ ข้อความในเซลล์จึงยื่นเข้าไปหรือทับเซลล์ข้างเคียง`;
       case "table-columns-set":
         return `ตารางใน${node} ยังคงความกว้างของคอลัมน์ตามที่กำหนดไว้ คอลัมน์จึงเลยขอบขวาออกไป`;
+      case "table-rows":
+        return `ตารางใน${node} มีแถวที่เตี้ยเกินไปสำหรับข้อความ ข้อความในแถวจึงยื่นเข้าไปหรือทับแถวข้างเคียง`;
       case "chart-ov-categories":
         return `แผนภูมิใน${node} มีหมวดหมู่ที่แคบกว่าป้ายกำกับ ป้ายกำกับตามแกนนอนจึงเบียดหรือซ้อนทับกัน`;
+      case "chart-oh-categories":
+        return `แผนภูมิใน${node} มีหมวดหมู่ที่เตี้ยกว่าป้ายกำกับ ป้ายกำกับตามแกนตั้งจึงเบียดหรือซ้อนทับกัน`;
+      case "plot-short-bars":
+        return `ส่วนของแผนภูมิใน${node} ที่วาดแท่งกราฟเตี้ยเกินไป แท่งกราฟจึงถูกบีบ และป้ายกำกับเบียดกันหรือซ้อนทับกัน`;
+      case "plot-short-plotted":
+        return `ส่วนของแผนภูมิใน${node} ที่วาดข้อมูลเตี้ยเกินไป ข้อมูลจึงถูกบีบ และป้ายกำกับเบียดกันหรือซ้อนทับกัน`;
+      case "plot-short-points":
+        return `ส่วนของแผนภูมิใน${node} ที่วาดจุดเตี้ยเกินไป จุดจึงอัดกันแน่น และป้ายกำกับเบียดกันหรือซ้อนทับกัน`;
+      case "maps-short":
+        return `แผนที่แต่ละแผ่นใน${node} วาดเล็กเกินไป และป้ายกำกับบนแผนที่ถ้ามีจะเบียดหรือซ้อนทับกัน`;
+      case "pies-short":
+        return `แผนภูมิวงกลมแต่ละอันใน${node} คงขนาดเล็กที่สุดไว้ จึงวาดสูงกว่าพื้นที่ที่มี และทับสิ่งที่อยู่ด้านบนหรือด้านล่าง`;
+      case "past-bottom":
+        return `บางส่วนของรูปใน${node} เลยขอบล่างของรูปออกไป`;
       case "parts":
         return `รูปใน${node} มีบางส่วนที่ซ้อนทับกันหรือเลยขอบรูปออกไป`;
     }
@@ -576,20 +639,21 @@ const MEMBERS: Words<
   },
 };
 
-// How many members of a figure on a page the width its block gives it would
-// hold, said of the figure in the block, as its draws sentence is.
+// How many members of a figure on a page the room its block gives it along an
+// axis would hold, said of the figure in the block, as its draws sentence is.
 const PAGE_MEMBERS: Words<
   {
+    axis: Axis;
     count: number;
     fitCount: number;
-    noun: "columns" | "categories";
+    noun: MemberNoun;
     name: TranslatableString;
   }
 > = {
-  en: ({ count, fitCount, noun, name }, f) => {
+  en: ({ axis, count, fitCount, noun, name }, f) => {
     const [one, many] = MEMBER_NOUNS.en[noun];
-    const owner = noun === "columns" ? "table" : "chart";
-    const room = `The width ${f.name(name)} gives the ${owner}`;
+    const owner = noun === "categories" ? "chart" : "table";
+    const room = `The ${axis} ${f.name(name)} gives the ${owner}`;
     if (count === 1) {
       return `${room} would not hold its only ${one}.`;
     }
@@ -603,10 +667,12 @@ const PAGE_MEMBERS: Words<
         f.count(fitCount)
       } of its ${n} ${many}, but no more.`;
   },
-  fr: ({ count, fitCount, noun, name }, f) => {
+  fr: ({ axis, count, fitCount, noun, name }, f) => {
     const [one, many] = MEMBER_NOUNS.fr[noun];
-    const toOwner = noun === "columns" ? "au tableau" : "au graphique";
-    const room = `La largeur que ${f.name(name)} donne ${toOwner}`;
+    const toOwner = noun === "categories" ? "au graphique" : "au tableau";
+    const room = `La ${DIMENSION.fr[axis]} que ${
+      f.name(name)
+    } donne ${toOwner}`;
     if (count === 1) {
       return `${room} ne pourrait pas contenir sa seule ${one}.`;
     }
@@ -620,10 +686,10 @@ const PAGE_MEMBERS: Words<
         f.count(fitCount)
       } de ses ${n} ${many}, quelles qu'elles soient.`;
   },
-  pt: ({ count, fitCount, noun, name }, f) => {
+  pt: ({ axis, count, fitCount, noun, name }, f) => {
     const [one, many] = MEMBER_NOUNS.pt[noun];
-    const toOwner = noun === "columns" ? "à tabela" : "ao gráfico";
-    const room = `A largura que ${f.name(name)} dá ${toOwner}`;
+    const toOwner = noun === "categories" ? "ao gráfico" : "à tabela";
+    const room = `A ${DIMENSION.pt[axis]} que ${f.name(name)} dá ${toOwner}`;
     if (count === 1) {
       return `${room} não comportaria a sua única ${one}.`;
     }
@@ -637,10 +703,10 @@ const PAGE_MEMBERS: Words<
         f.count(fitCount)
       } das suas ${n} ${many}, mas não mais.`;
   },
-  th: ({ count, fitCount, noun, name }, f) => {
+  th: ({ axis, count, fitCount, noun, name }, f) => {
     const [word, unit] = MEMBER_NOUNS.th[noun];
-    const owner = noun === "columns" ? "ตาราง" : "แผนภูมิ";
-    const room = `ความกว้างที่${f.name(name)} ให้แก่${owner}`;
+    const owner = noun === "categories" ? "แผนภูมิ" : "ตาราง";
+    const room = `${DIMENSION.th[axis]}ที่${f.name(name)} ให้แก่${owner}`;
     if (count === 1) {
       return `${room}ไม่พอสำหรับ${word}เดียวที่มี`;
     }
@@ -1024,11 +1090,12 @@ function drawsKey(
     case "table":
       return cause.members === undefined ? "parts" : "table-rows";
     case "chart-ov":
-      return "plot-short-bars";
     case "chart-oh":
-      return cause.members === undefined
+      return inputs.figureType === "chart-oh" && cause.members !== undefined
+        ? "chart-oh-categories"
+        : measured.primitives.some((p) => p.type === "chart-bar")
         ? "plot-short-bars"
-        : "chart-oh-categories";
+        : "plot-short-plotted";
     case "timeseries":
       return "plot-short-plotted";
     case "scatter":
@@ -1099,26 +1166,23 @@ function memberSentences(
   })];
 }
 
-// What the figure in a page's block draws in a width narrower than its floor,
-// and how many of its members that width would hold, for a reader already
-// told how much room the block needs.
+// What the figure in a page's block draws in a rect smaller than its floor
+// along the cause's axis, and how many of its members that rect would hold
+// along it, for a reader already told how much room the block needs.
 export function pageFigureBelowFloorSentences(
   measured: MeasuredFigure,
   cause: FloorCause,
   name: TranslatableString,
 ): TranslatableString[] {
-  const noun = memberNoun(measured, "width");
   return [
-    say(PAGE_DRAWS, { key: widthDrawsKey(measured, cause), name }),
-    ...(cause.members === undefined || noun === "rows" ? [] : [say(
-      PAGE_MEMBERS,
-      {
-        count: cause.members.count,
-        fitCount: cause.members.fitCount,
-        noun,
-        name,
-      },
-    )]),
+    say(PAGE_DRAWS, { key: drawsKey(measured, cause), name }),
+    ...(cause.members === undefined ? [] : [say(PAGE_MEMBERS, {
+      axis: cause.axis,
+      count: cause.members.count,
+      fitCount: cause.members.fitCount,
+      noun: memberNoun(measured, cause.axis),
+      name,
+    })]),
   ];
 }
 
