@@ -7,7 +7,11 @@
 //   deno test -A --env-file server/tests/dhis2_pull_route_test.ts
 
 import { assertEquals, assertRejects, assertStrictEquals } from "@std/assert";
-import type { Dhis2Level1Units, Dhis2OrgUnitName } from "lib";
+import {
+  type Dhis2Level1Units,
+  type Dhis2OrgUnitName,
+  pulledAndLeftOut,
+} from "lib";
 import { parseDhis2Release } from "../dhis2/common/system_info.ts";
 import { orgUnitIdsSearchParams } from "../dhis2/goal1_org_units_v2/mod.ts";
 import { monthlyDataSetId } from "../dhis2/goal2_indicators/element_eligibility.ts";
@@ -22,6 +26,7 @@ import {
   createPuller,
   type DvsCoveredPair,
   type ElementRoute,
+  noPullRootMessage,
   pairKey,
   pullByForVersion,
   type PullScope,
@@ -319,7 +324,6 @@ Deno.test("a list that lacks its own unit throws, whatever the other lists hold"
     const others of [
       { a: [ROOT_A.id, "Fac1"], c: [ROOT_C.id, "Fac2"] },
       { a: [ROOT_A.id], c: [ROOT_C.id] },
-      { a: [], c: [] },
     ]
   ) {
     const l = lister({
@@ -330,7 +334,7 @@ Deno.test("a list that lacks its own unit throws, whatever the other lists hold"
     await assertRejects(
       () =>
         choosePullRoots(
-          [ROOT_B, ROOT_A, ROOT_C],
+          [ROOT_A, ROOT_C, ROOT_B],
           new Set(["Fac1", "Fac2"]),
           l.list,
         ),
@@ -338,6 +342,33 @@ Deno.test("a list that lacks its own unit throws, whatever the other lists hold"
       "does not include Malawi (RootBbbbbb1) itself",
     );
   }
+});
+
+Deno.test("a run with no pull root is refused with a message naming the top-level units", () => {
+  assertEquals(
+    noPullRootMessage({ pullRoots: [], leftOut: [] }, 3),
+    "DHIS2 has no top-level org unit, so there is nothing to pull values from.",
+  );
+  assertEquals(
+    noPullRootMessage({ pullRoots: [], leftOut: [ROOT_B, ROOT_C] }, 1115),
+    "None of the top-level org units in DHIS2 holds any of this platform's facilities (1115 in total), so there is nothing to pull values from. The top-level org units in DHIS2 are: Malawi (RootBbbbbb1), RootCcccccc. Check that the stored DHIS2 connection is for the server these facilities came from.",
+  );
+});
+
+Deno.test("the run detail names the units only when the run pulled from some and left others out", () => {
+  assertEquals(pulledAndLeftOut(undefined), false);
+  assertEquals(
+    pulledAndLeftOut({ pullRoots: [ROOT_A], leftOut: [] }),
+    false,
+  );
+  assertEquals(
+    pulledAndLeftOut({ pullRoots: [], leftOut: [ROOT_B] }),
+    false,
+  );
+  assertEquals(
+    pulledAndLeftOut({ pullRoots: [ROOT_A], leftOut: [ROOT_B] }),
+    true,
+  );
 });
 
 // ============================================================================

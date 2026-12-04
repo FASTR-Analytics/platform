@@ -7,6 +7,7 @@ import {
   type Dhis2PullBy,
   type Dhis2RunPairInput,
   getCalendar,
+  pulledAndLeftOut,
   t3,
 } from "lib";
 import {
@@ -66,10 +67,7 @@ function pullByText(version: string, pullBy: Dhis2PullBy | undefined): string {
 function leftOutText(
   level1Units: Dhis2Level1Units | undefined,
 ): string | undefined {
-  if (
-    level1Units === undefined || level1Units.pullRoots.length === 0 ||
-    level1Units.leftOut.length === 0
-  ) {
+  if (!pulledAndLeftOut(level1Units)) {
     return undefined;
   }
   const pulled = dhis2OrgUnitsLabel(level1Units.pullRoots);
