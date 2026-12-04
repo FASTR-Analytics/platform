@@ -115,7 +115,7 @@ Those scopes cover exactly the units the pull's scope covered, each once. When n
 7. **The listing is `fields=id`, `filter=path:like:<id>`, and `filter=level:eq:2` for the level-2 units, unpaged.** SYSTEM_07 records what shows it exact when step 1 lands.
 8. **`run_stats` gains one optional field, `level1Units`.** It is absent when the run had no pull to make or ended before it chose, which covers every run recorded before the field. No migration: the stored text is read by a cast, and no cache holds the run detail.
 9. **The run detail says what was left out when values were pulled, and nothing otherwise.** A run with no pull root says so in its error.
-10. **The choice, the split and the pull's control flow live in `dispatch.ts` under pure tests**, and step 1's gates compile `worker.ts`.
+10. **The choice, the split and the pull's control flow live in `dispatch.ts` under pure tests**, and the typecheck compiles every worker entry file.
 11. **Nothing ships in this plan.** Releases are Tim's. `malawi`'s backfill rerun stays with [PLAN_WAIT_CLEANUP_DHIS2_ID_REPAIR.md](PLAN_WAIT_CLEANUP_DHIS2_ID_REPAIR.md), which steps 1 and 4 bring up to date.
 12. **`rootOrgUnits` is deleted in a step of its own.**
 13. **The repair's `backfill` succeeds on succeeded pairs equal to total pairs, never on the failed count,** which the worker writes best-effort. The rule is a pure function in `server/dhis2_id_fix/backfill.ts`, so a test holds it.
@@ -126,6 +126,7 @@ Those scopes cover exactly the units the pull's scope covered, each once. When n
 
 **Surface**
 
+- `deno.json`
 - `lib/types/dhis2.ts`
 - `lib/types/dataset_hmis_import.ts`
 - `server/dhis2/mod.ts`
@@ -144,6 +145,7 @@ Those scopes cover exactly the units the pull's scope covered, each once. When n
 
 **Deliverable**
 
+- **The typecheck** (`deno.json`). The `typecheck` task's `deno check` list names `server/worker_routines/*/worker.ts`, so the floor compiles all six worker entry files.
 - **The types.**
   - `Dhis2OrgUnitName` (`{ id: string; name: string }`) moves, with its comment, from goal 1's `types.ts` to `lib/types/dhis2.ts`. Goal 1's files import it from `lib`, and goal 1's `mod.ts` no longer exports it.
   - `Dhis2Level1Units = { pullRoots: Dhis2OrgUnitName[]; leftOut: Dhis2OrgUnitName[] }`, in `lib/types/dataset_hmis_import.ts`, is what the choice returns and what the run stores.
@@ -162,7 +164,7 @@ Those scopes cover exactly the units the pull's scope covered, each once. When n
 - **The split** (`dispatch.ts`). `PullScope = { orgUnits: string[]; children: boolean }`. `splitScopes(roots: { id: string; level2Ids: string[] }[]): PullScope[]` is pure: per root in order, with level-2 ids `{ orgUnits: [id], children: false }` then one `{ orgUnits: [level2Id], children: true }` per level-2 id, and with none `{ orgUnits: [id], children: true }`.
 - **The pull** (`dispatch.ts`). `createPuller(level1Units: Dhis2Level1Units, level2IdsUnder: (rootId: string) => Promise<string[]>)` returns `(fetchScope: (scope: PullScope) => Promise<DHIS2DataValue[]>) => Promise<DHIS2DataValue[]>`, one puller per run, called once per pull.
   - It calls `fetchScope({ orgUnits: <the pull root ids>, children: true })` and returns its values.
-  - When that rejects with a message `isSplittableDvsError` accepts, it takes the level-2 ids under each pull root, calling `level2IdsUnder` once per pull root. Once every read has resolved the puller keeps them for its later pulls; a read that rejects is not kept and rejects this pull.
+  - When that rejects with a message `isSplittableDvsError` accepts, it takes the level-2 ids under each pull root, calling `level2IdsUnder` once per pull root. The puller holds that read while it is in flight, the shape `ensureVersion` has (`worker.ts:219-253`), so pulls refused while it is pending share it: the worker runs `_DHIS2_CONCURRENT_REQUESTS` pulls at once. Once every `level2IdsUnder` call has resolved the puller keeps the ids for its later pulls; a read that rejects is cleared, rejects every pull waiting on it, and is made again by the next refused pull.
   - When no pull root has a level-2 id it rethrows the pull's own error. Otherwise it calls `fetchScope` for each scope of `splitScopes`, in order, one at a time, and returns their values in that order, joined without passing a part as call arguments.
   - Any other rejection of the first request, and any rejection of a split's request, is rethrown. Nothing is split again.
 - **The worker.**
@@ -193,6 +195,7 @@ Those scopes cover exactly the units the pull's scope covered, each once. When n
     - a size or timeout rejection reads the level-2 ids once per pull root and for no other unit, makes the split's requests in order, and returns their values in that order;
     - a second refused pull of the same puller reads no level-2 id again;
     - a level-2 read that rejects rejects the pull, and the next refused pull reads again;
+    - two pulls refused while the level-2 read is pending read each pull root's level-2 ids once, and when that read rejects both pulls reject and the next refused pull reads again;
     - a rejection of a split's request is rethrown, whatever its message, and no further request is made;
     - any other rejection of the first request is rethrown and no level-2 id is read;
     - when no pull root has a level-2 id the pull's own error is rethrown and no further request is made;
@@ -209,11 +212,10 @@ Those scopes cover exactly the units the pull's scope covered, each once. When n
   - Its step 1 `malawi` row waits on "an image whose import worker chooses its pull roots", and its gate holds when `ssh wb-server 'docker exec malawi grep -c choosePullRoots server/worker_routines/import_hmis_data_dhis2/dispatch.ts'` prints 1 or more.
   - A dated note row in its §8: "The 2026-10-30 note's list was met differently: pull roots are the level-1 units that hold the instance's facilities, never the account's units, so no in-scope facility DHIS2 knows lies outside them and there is no guard and no reduction by path; a split asks each pull root alone, then each level-2 unit under it; `run_stats` records the units pulled from and left out."
 
-**Not in this step:** the run detail (step 2); `rootOrgUnits` (step 3); anything read from `/api/me` (ruling 1); a check or a count of the facilities DHIS2 does not know (ruling 4); the repair's `backfill` exit code (step 4); the typecheck task's reach (§5).
+**Not in this step:** the run detail (step 2); `rootOrgUnits` (step 3); anything read from `/api/me` (ruling 1); a check or a count of the facilities DHIS2 does not know (ruling 4); the repair's `backfill` exit code (step 4).
 
 **Gates**
 
-- `deno check -c deno.json server/worker_routines/import_hmis_data_dhis2/worker.ts`, because the typecheck task does not reach a worker entry file.
 - `deno task test:files server/tests/dhis2_pull_route_test.ts server/tests/dhis2_org_unit_ids_test.ts`.
 - The live test once against each of two public play servers, one before and one after DHIS2 rewrote its org unit list in 2.42. The servers that exist are listed at `https://api.im.dhis2.org/instances/public`; on 2026-12-03 they include `stable-2-41-11` and `stable-2-43-2-1`:
 
@@ -305,7 +307,6 @@ Those scopes cover exactly the units the pull's scope covered, each once. When n
 
 ## 5. Out of scope
 
-- **The typecheck task's reach.** It compiles none of the six `server/worker_routines/*/worker.ts` files. Step 1 compiles the one it edits.
 - **Facilities DHIS2 does not know.** Their rows for a pair are deleted by each run of that pair and nothing replaces them. That is today's behaviour against eight servers and this plan leaves it.
 - **Accounts assigned below level 1.** An account that may view every facility through several lower units, and not the level-1 unit, is refused. No fleet account is set up that way.
 - **Any change on a DHIS2 server.** Neither `malawi`'s "Malawi" unit nor `haiti`'s "Water body" needs one.
