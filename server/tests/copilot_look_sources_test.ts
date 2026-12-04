@@ -149,32 +149,31 @@ Deno.test("every slide write that takes a text block refuses a table or an image
   }
 });
 
-// The model is told a slide overflows the page in one sentence whichever tool
-// reports the slide, so no tool may word it itself.
-Deno.test("every slide tool states page overflow through describeSlideOverflow", () => {
+// The model is told how a slide fits the page in one description whichever
+// tool reads the slide in full, so no tool may word it itself.
+Deno.test("every slide tool states how a slide fits through describeSlideOverflow", () => {
   for (
     const path of [
       TOOLS + "slide_write_result.ts",
       TOOLS + "drafts.tsx",
       TOOLS + "get_slide_images.ts",
-      SLIDE_AI + "get_deck_summary.ts",
       SLIDE_AI + "simplify_slide_for_ai.ts",
     ]
   ) {
     assertCalls(path, source(path), "describeSlideOverflow");
   }
-  // It says what does not fit, by the causes the page's measurement gives,
-  // in the slide fields the model writes with.
+  // It is panther's description of the measured page, under the slide
+  // fields the model writes with.
   const pagePath = SLIDE_AI + "measure_slide_overflow.ts";
   const describe = functionBody(source(pagePath), "describeSlideOverflow");
-  for (const fn of ["describeSlideOverflowForAI", "slideTextField"]) {
+  for (const fn of ["describeSlideFitForAI", "slideTextField"]) {
     assertCalls(`describeSlideOverflow in ${pagePath}`, describe, fn);
   }
 });
 
-// The model cannot see the canvas badge, so the overflow it is told must be
-// the badge's measurement, never the layout optimizer's score.
-Deno.test("every overflow the model is told comes from the page measurement", () => {
+// The model cannot see the canvas badge, so the fit it is told must be the
+// badge's measurement, never the layout optimizer's score.
+Deno.test("every fit the model is told comes from the page measurement", () => {
   const writePath = TOOLS + "slide_write_result.ts";
   assertCalls(
     `prepareSlideWriteResult in ${writePath}`,
@@ -190,16 +189,14 @@ Deno.test("every overflow the model is told comes from the page measurement", ()
   ) {
     assertCalls(path, source(path), "measureSlideOverflow");
   }
-  const renderPath = SLIDE_AI + "render_slide_image.ts";
-  assertCalls(renderPath, source(renderPath), "PageRenderer.measure");
-  // Where the page overflows comes with whether it does, for every measure.
   const pagePath = SLIDE_AI + "measure_slide_overflow.ts";
   assertCalls(
     `measureSlideOverflow in ${pagePath}`,
     functionBody(source(pagePath), "measureSlideOverflow"),
-    "slidePageOverflow",
+    "PageRenderer.measure",
   );
-  assertCalls(renderPath, source(renderPath), "slidePageOverflow");
+  const renderPath = SLIDE_AI + "render_slide_image.ts";
+  assertCalls(renderPath, source(renderPath), "PageRenderer.measure");
 });
 
 Deno.test("get_report_figure and get_report_figure_images find a figure through the same function", () => {

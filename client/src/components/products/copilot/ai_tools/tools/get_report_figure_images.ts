@@ -3,11 +3,13 @@ import {
   AIToolOutput,
   createAITool,
   CustomFigureStyle,
+  describeFigureFit,
   getFigureAsCanvas,
   loadFontsWithTimeout,
+  type MeasuredFigure,
   plural,
 } from "panther";
-import { copilotToolContract, t3 } from "lib";
+import { copilotToolContract, resolveTS, t3 } from "lib";
 import { awaitFigureBoundaries } from "~/generate_visualization/mod";
 import { copilotViews } from "~/components/instance/copilot/mod.ts";
 import {
@@ -29,7 +31,7 @@ export function createGetReportFigureImagesTool() {
       const bundles = figureIds.map((figureId) =>
         liveBundleOrRefuse(ctx, figureId, "read")
       );
-      const images: ToolImage[] = [];
+      const images: ToolImage<MeasuredFigure>[] = [];
       for (const [i, figureId] of figureIds.entries()) {
         await awaitFigureBoundaries(bundles[i]);
         const look = ctx.getFigureLook(figureId);
@@ -59,9 +61,18 @@ export function createGetReportFigureImagesTool() {
         );
       }
       return new AIToolOutput({
-        text: `Images of figures, in this order: ${
-          figureIds.map((id, i) => describeToolImage(id, images[i])).join(", ")
-        }`,
+        text: [
+          `Images of figures, in this order: ${
+            figureIds.map((id, i) => describeToolImage(id, images[i])).join(
+              ", ",
+            )
+          }`,
+          ...figureIds.map((id, i) =>
+            `Figure ${id}: ${
+              resolveTS(describeFigureFit(images[i].measured), "en")
+            }`
+          ),
+        ].join("\n"),
         images: images.map((i) => i.image),
       });
     },

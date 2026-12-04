@@ -168,7 +168,7 @@ export function createFigureRasterCache(
         figureInputsForDownload(fi, true, false),
         entry.ink,
       );
-      const canvas = getFigureAsCanvas(themed, FIGURE_EXPORT_WIDTH_PX);
+      const { canvas } = getFigureAsCanvas(themed, FIGURE_EXPORT_WIDTH_PX);
       const blob = await new Promise<Blob | null>((res) =>
         canvas.toBlob(res, "image/png")
       );
@@ -299,7 +299,7 @@ export function createFigureSizeCache(
         // narrow probe width and scaling up gave an aspect ~0.3% off the
         // raster the PDF embeds, about a pixel over a page-wide figure, which
         // is enough to move a block across a page boundary.
-        const canvas = getFigureAsCanvas(
+        const { canvas } = getFigureAsCanvas(
           figureInputsForDownload(fi, true, false),
           FIGURE_EXPORT_WIDTH_PX,
         );

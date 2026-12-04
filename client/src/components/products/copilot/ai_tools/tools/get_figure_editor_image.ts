@@ -3,10 +3,11 @@ import {
   AIToolOutput,
   createAITool,
   CustomFigureStyle,
+  describeFigureFit,
   getFigureAsCanvas,
   loadFontsWithTimeout,
 } from "panther";
-import { copilotToolContract, t3 } from "lib";
+import { copilotToolContract, resolveTS, t3 } from "lib";
 import {
   copilotViews,
   type FigureEditorPreview,
@@ -69,7 +70,7 @@ export function createGetFigureEditorImageTool(
       return new AIToolOutput({
         text: `Image of the figure in the editor's preview: ${
           describeToolImage(view.context.getLabel(), image)
-        }`,
+        }\n${resolveTS(describeFigureFit(image.measured), "en")}`,
         images: [image.image],
       });
     },

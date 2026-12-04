@@ -23,8 +23,8 @@ import {
 import type { ClientAIToolEnv } from "~/components/instance/copilot/mod.ts";
 
 // A slide's own settings as stored; a content slide's layout is replaced by
-// its blocks and their arrangement. `page` comes first so that whether the
-// slide overflows the page is read before its content.
+// its blocks and their arrangement. `page` comes first so that how the slide
+// fits the page is read before its content.
 export type SimplifiedSlide =
   | { page: string } & CoverSlide
   | { page: string } & SectionSlide

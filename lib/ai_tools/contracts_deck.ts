@@ -63,7 +63,7 @@ export type BlueprintOutlineToolInput = z.infer<typeof outlineInputSchema>;
 export const DECK_TOOL_CONTRACTS = {
   get_deck: {
     description:
-      "Get the current state of the slide deck: a summary outline of all slides, giving the deck's structure, existing content, slide order and, for each slide, whether it overflows the page, then the deck's settings: its cover, header and footer logos, the logos that can be selected, the footer text and the watermark.",
+      "Get the current state of the slide deck: a summary outline of all slides, giving the deck's structure, existing content, slide order and, for each slide, whether it fits the page (get_slides says how), then the deck's settings: its cover, header and footer logos, the logos that can be selected, the footer text and the watermark.",
     kind: "read",
     inputSchema: z.strictObject({}),
   },
@@ -196,7 +196,7 @@ export const DECK_TOOL_CONTRACTS = {
 
   get_slides: {
     description:
-      "Retrieve the content and structure of one or more slides in the open deck, in the order asked: the open slide as it stands on the canvas (including edits not yet saved), any other slide as saved. Ask for every slide you need in one call. Each entry carries the slide's ID and, first, `page`: whether the slide overflows the page. For content slides, this returns each content block with its unique ID and a summary (a figure with its full config: metric, type, disaggregations and display slots, replicant and the count of its values (get_dimension_values lists them), filters, captions) and the current layout structure (rows/columns with spans). Use the block IDs with update_slide and update_figure.",
+      "Retrieve the content and structure of one or more slides in the open deck, in the order asked: the open slide as it stands on the canvas (including edits not yet saved), any other slide as saved. Ask for every slide you need in one call. Each entry carries the slide's ID and, first, `page`: how the slide fits the page, either that it fits or what does not fit and what is drawn as a result. For content slides, this returns each content block with its unique ID and a summary (a figure with its full config: metric, type, disaggregations and display slots, replicant and the count of its values (get_dimension_values lists them), filters, captions) and the current layout structure (rows/columns with spans). Use the block IDs with update_slide and update_figure.",
     kind: "read",
     inputSchema: z.strictObject({
       slideIds: z
@@ -210,7 +210,7 @@ export const DECK_TOOL_CONTRACTS = {
 
   get_slide_images: {
     description:
-      `Look at one to ${MAX_LOOK_SUBJECTS} slides of the open deck as images, each drawn as the PDF export draws its page: the open slide as it stands on the canvas (including edits not yet saved), any other slide as saved. Use it to judge what a slide's text, and whether it overflows the page, cannot tell you: whether a dense table can be read, whether several blocks sit well together. The images come back in the order asked, and the result gives each one's size in pixels and, for each slide, whether it overflows the page. You see an image for the rest of this turn and not after, so say in your reply what it showed. Looking again is one call and shows the slide as it is then. A turn takes at most ${IMAGE_LIMITS.MAX_PER_TURN} images.`,
+      `Look at one to ${MAX_LOOK_SUBJECTS} slides of the open deck as images, each drawn as the PDF export draws its page: the open slide as it stands on the canvas (including edits not yet saved), any other slide as saved. Use it to judge what a slide's text, and how it fits the page, cannot tell you: whether a dense table can be read, whether several blocks sit well together. The images come back in the order asked, and the result gives each one's size in pixels and, for each slide, how it fits the page. You see an image for the rest of this turn and not after, so say in your reply what it showed. Looking again is one call and shows the slide as it is then. A turn takes at most ${IMAGE_LIMITS.MAX_PER_TURN} images.`,
     kind: "read",
     inputSchema: z.strictObject({
       slideIds: z
@@ -282,7 +282,7 @@ export const DECK_TOOL_CONTRACTS = {
 
   show_draft_slide_to_user: {
     description:
-      `Show an ad-hoc slide preview to the user inline in the chat. This is also how you show a single chart: put one from_metric figure on a content slide. Use it to propose slide content, display ideas, or when the user asks to see something charted. While a slide deck is open the user can add the draft to it from the preview. The result says whether the slide overflows the page.\n\nSupports three slide types:\n- 'cover': Title slide with title and optional subtitle/presenter/date\n- 'section': Section divider with sectionTitle and optional sectionSubtitle\n- 'content': Content slide with optional header and blocks (text, figures and images)\n\nFor content blocks, use the same rules as create_slide: from_metric for figures (call get_metric_data first), text for markdown, image for an image asset (get_image_assets lists them). IMPORTANT: Markdown tables are NOT allowed — to display tabular data, use a from_metric block with a table-type preset. Max ${MAX_CONTENT_BLOCKS} content blocks.`,
+      `Show an ad-hoc slide preview to the user inline in the chat. This is also how you show a single chart: put one from_metric figure on a content slide. Use it to propose slide content, display ideas, or when the user asks to see something charted. While a slide deck is open the user can add the draft to it from the preview. The result says how the slide fits the page.\n\nSupports three slide types:\n- 'cover': Title slide with title and optional subtitle/presenter/date\n- 'section': Section divider with sectionTitle and optional sectionSubtitle\n- 'content': Content slide with optional header and blocks (text, figures and images)\n\nFor content blocks, use the same rules as create_slide: from_metric for figures (call get_metric_data first), text for markdown, image for an image asset (get_image_assets lists them). IMPORTANT: Markdown tables are NOT allowed — to display tabular data, use a from_metric block with a table-type preset. Max ${MAX_CONTENT_BLOCKS} content blocks.`,
     kind: "read",
     inputSchema: z.strictObject({
       slide: z

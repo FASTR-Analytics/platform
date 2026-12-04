@@ -1,16 +1,35 @@
-// Pins what the model is told of a slide that overflows its page: one clause
-// per overflow cause, naming in the model's words what does not fit, along
-// which axis and by how much, then how an overflow shows. The client's
-// describeSlideOverflow hands it the slide editor's map from a text's
-// primitive id to its slide field (SLIDE_TEXT_FIELDS, through
-// slideTextField), which FIELDS reads from its source: the module imports the
-// client's panther, which the server's typecheck cannot resolve.
+// Pins wb-fastr's own part of what the model is told of how a slide fits its
+// page: the names the slide gives panther's page description (a block by its
+// id, a text by the slide field it shows, a logo row by its deck setting) and
+// the line around that description. The description's sentences are
+// panther's, pinned there. The client's describeSlideOverflow hands lib the
+// slide editor's map from a text's primitive id to its slide field
+// (SLIDE_TEXT_FIELDS, through slideTextField), which FIELDS reads from its
+// source: the module imports the client's panther, which the server's
+// typecheck cannot resolve. Each page is measured by panther under a canvas
+// whose text metrics are a formula (a character is 0.6 of its font size
+// wide), so no font is loaded.
 //
 //   deno test -A --no-check server/tests/slide_overflow_sentence_test.ts
 
-import { assertEquals } from "@std/assert";
-import type { PageOverflowCause } from "@timroberton/panther";
-import { describeSlideOverflowForAI } from "lib";
+import { assertEquals, assertStringIncludes } from "@std/assert";
+import {
+  CanvasRenderContext,
+  describePageFit,
+  type MeasuredPage,
+  type PageHeaderFooterPartId,
+  type PageInputs,
+  PageRenderer,
+  type PageStackPartId,
+  RectCoordsDims,
+} from "@timroberton/panther";
+import {
+  describeSlideFitForAI,
+  PAGE_HEIGHT_DU,
+  PAGE_WIDTH_DU,
+  resolveTS,
+  slidePageFitNames,
+} from "lib";
 
 const FIELDS: Record<string, string> = Object.fromEntries(
   [
@@ -23,13 +42,57 @@ const FIELDS: Record<string, string> = Object.fromEntries(
   ].map((m) => [m[1], m[2]]),
 );
 
-const TAIL =
-  ". Part of it is squeezed below the size it needs, or runs into the slide's margins, past the edge of the page or over other content. The slide is broken until it fits.";
+const fieldOf = (id: string) => FIELDS[id];
 
-const said = (...causes: PageOverflowCause[]) =>
-  describeSlideOverflowForAI(causes, (id) => FIELDS[id]);
+const PARTS: readonly (PageStackPartId | PageHeaderFooterPartId)[] = [
+  "coverLogos",
+  "coverTitle",
+  "coverSubtitle",
+  "coverAuthor",
+  "coverDate",
+  "sectionTitle",
+  "sectionSubtitle",
+  "headerText",
+  "subHeaderText",
+  "dateText",
+  "headerLogos",
+  "footerText",
+  "footerLogos",
+];
 
-Deno.test("every text a page names in an overflow maps to the slide field it shows", () => {
+function measure(inputs: PageInputs): MeasuredPage {
+  let fontPx = 16;
+  const ctx = {
+    set font(value: string) {
+      fontPx = Number(value.match(/(\d+(?:\.\d+)?)px/)?.[1] ?? fontPx);
+    },
+    get font(): string {
+      return `${fontPx}px mock`;
+    },
+    measureText: (text: string) => ({
+      width: text.length * 0.6 * fontPx,
+      fontBoundingBoxAscent: 0.8 * fontPx,
+      fontBoundingBoxDescent: 0.2 * fontPx,
+    }),
+  };
+  return PageRenderer.measure(
+    new CanvasRenderContext(
+      ctx as unknown as CanvasRenderingContext2D,
+      () => {
+        throw new Error("The mock canvas has no layers");
+      },
+    ),
+    new RectCoordsDims([0, 0, PAGE_WIDTH_DU, PAGE_HEIGHT_DU]),
+    inputs,
+  );
+}
+
+const described = (page: MeasuredPage) =>
+  resolveTS(describePageFit(page, slidePageFitNames(fieldOf)), "en");
+
+const BROKEN = " The slide is broken until it fits.";
+
+Deno.test("every text a page names maps to the slide field it shows", () => {
   assertEquals(FIELDS, {
     headerText: "header",
     subHeaderText: "subHeader",
@@ -44,161 +107,69 @@ Deno.test("every text a page names in an overflow maps to the slide field it sho
   });
 });
 
-Deno.test("an overflow names what does not fit, along which axis and by how much", () => {
-  const cases: [PageOverflowCause, string][] = [
-    [
-      {
-        where: "layout",
-        axis: "height",
-        need: 812,
-        available: 640,
-        availableAlone: 640,
-        neededBy: [
-          { id: "a1b", need: 300, needAlone: 300 },
-          { id: "c3d", need: 512, needAlone: 512 },
-        ],
-        fault: "arrangement",
-      },
-      "blocks a1b and c3d need 27% more height than the slide's content area has",
-    ],
-    [
-      {
-        where: "layout",
-        axis: "height",
-        need: 641,
-        available: 640,
-        availableAlone: 640,
-        neededBy: [{ id: "a1b", need: 641, needAlone: 641 }],
-        fault: "part",
-      },
-      "block a1b needs 1% more height than the slide's content area has",
-    ],
-    [
-      {
-        where: "layout",
-        axis: "width",
-        need: 312,
-        available: 300,
-        availableAlone: 300,
-        neededBy: [{ id: "e5f", need: 312, needAlone: 312 }],
-        fault: "part",
-      },
-      "block e5f needs 4% more width than its column has",
-    ],
-    [
-      {
-        where: "layout",
-        axis: "width",
-        need: 40,
-        available: 0,
-        availableAlone: 0,
-        neededBy: [{ id: "e5f", need: 40, needAlone: 40 }],
-        fault: "part",
-      },
-      "block e5f needs width, and its column has none",
-    ],
-    [
-      {
-        where: "layout",
-        axis: "width",
-        need: 0,
-        available: -20,
-        availableAlone: -20,
-        neededBy: [{ id: "root", need: 0, needAlone: 0 }],
-        fault: "part",
-      },
-      "the slide's margins leave its content area no width",
-    ],
-    [
-      {
-        where: "stack",
-        axis: "height",
-        need: 500,
-        available: 388,
-        neededBy: [
-          { id: "coverLogos", need: 120 },
-          { id: "coverTitle", need: 200 },
-          { id: "coverSubtitle", need: 100 },
-          { id: "coverAuthor", need: 80 },
-        ],
-      },
-      "the cover's logos (logos.cover), title, subtitle and presenter need 29% more height than the slide has inside its margins",
-    ],
-    [
-      {
-        where: "stack",
-        axis: "width",
-        need: 820,
-        available: 800,
-        neededBy: [{ id: "sectionTitle", need: 820 }],
-      },
-      "the longest word of sectionTitle needs 3% more width than the slide has inside its margins",
-    ],
-    [
-      {
-        where: "header",
-        axis: "width",
-        need: 1500,
-        available: 1300,
-        neededBy: [
-          { id: "headerText", need: 900 },
-          { id: "headerLogos", need: 600 },
-        ],
-      },
-      "the longest word of header and the header's logos (logos.header) need 16% more width than the header has",
-    ],
-    [
-      {
-        where: "footer",
-        axis: "width",
-        need: 300,
-        available: 0,
-        neededBy: [{ id: "footerText", need: 300 }],
-      },
-      "the longest word of footer needs width, and the footer has none",
-    ],
-    [
-      {
-        where: "figure",
-        item: "g7h",
-        primitive: { key: "annotation-rect-last", type: "annotation-rect" },
-        part: "body",
-        axis: "width",
-        need: 613.92,
-        available: 600,
-      },
-      "the figure in block g7h draws an annotation 3% past its width",
-    ],
-    [
-      {
-        where: "figure",
-        item: "g7h",
-        primitive: { key: "y-axis", type: "chart-axis" },
-        part: "tick-labels",
-        axis: "height",
-        need: 210,
-        available: 200,
-      },
-      "the figure in block g7h draws an axis's tick labels 5% past its height",
-    ],
-    [
-      {
-        where: "figure",
-        item: "g7h",
-        primitive: { key: "legend", type: "figure-legend" },
-        part: "body",
-        axis: "height",
-        need: 30,
-        available: 0,
-      },
-      "the figure in block g7h draws the legend past its height, and the figure has none",
-    ],
-  ];
-  for (const [cause, clause] of cases) {
-    assertEquals(said(cause), `Its content does not fit: ${clause}${TAIL}`);
-  }
+Deno.test("a slide names a block by its id, a text by its slide field and a logo row by its deck setting", () => {
+  const names = slidePageFitNames(fieldOf);
+  assertEquals(names.node("a1b"), {
+    en: "block a1b",
+    fr: "le bloc a1b",
+    pt: "o bloco a1b",
+    th: "บล็อก a1b",
+  });
   assertEquals(
-    said(cases[0][0], cases[2][0]),
-    `Its content does not fit: ${cases[0][1]}; ${cases[2][1]}${TAIL}`,
+    Object.fromEntries(PARTS.map((id) => [id, names.part?.(id)?.en])),
+    {
+      coverLogos: "the cover's logos (logos.cover)",
+      coverTitle: "the title field",
+      coverSubtitle: "the subtitle field",
+      coverAuthor: "the presenter field",
+      coverDate: "the date field",
+      sectionTitle: "the sectionTitle field",
+      sectionSubtitle: "the sectionSubtitle field",
+      headerText: "the header field",
+      subHeaderText: "the subHeader field",
+      dateText: "the date field",
+      headerLogos: "the header's logos (logos.header)",
+      footerText: "the footer field",
+      footerLogos: "the footer's logos (logos.footer)",
+    },
+  );
+});
+
+Deno.test("a slide's line is the slide, then its page's description, then whether it is broken", () => {
+  const fits = measure({
+    type: "freeform",
+    content: { type: "item", id: "a1b", data: { spacer: true, minH: 100 } },
+  });
+  const tooTall = measure({
+    type: "freeform",
+    content: {
+      type: "rows",
+      id: "rows",
+      children: [
+        { type: "item", id: "a1b", data: { spacer: true, minH: 500 } },
+        { type: "item", id: "c3d", data: { spacer: true, minH: 500 } },
+      ],
+    },
+  });
+  const titleTooWide = measure({ type: "cover", title: "w".repeat(400) });
+  assertEquals(
+    describeSlideFitForAI("a1b", fits, fieldOf),
+    `Slide a1b: ${described(fits)}`,
+  );
+  for (const page of [tooTall, titleTooWide]) {
+    assertEquals(
+      describeSlideFitForAI("a1b", page, fieldOf),
+      `Slide a1b: ${described(page)}${BROKEN}`,
+    );
+    assertEquals(
+      describeSlideFitForAI(null, page, fieldOf),
+      `Draft slide: ${described(page)}${BROKEN}`,
+    );
+  }
+  assertStringIncludes(described(tooTall), "Block a1b and block c3d");
+  assertStringIncludes(described(titleTooWide), "the title field");
+  assertEquals(
+    describeSlideFitForAI("a1b", new Error("no such image"), fieldOf),
+    "Slide a1b: could not be measured: no such image",
   );
 });

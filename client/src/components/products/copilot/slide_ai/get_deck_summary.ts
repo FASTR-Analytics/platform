@@ -3,8 +3,8 @@ import type { OpenSlide } from "~/components/instance/copilot/mod.ts";
 import { getSlideFromCacheOrFetch } from "~/state/products/t2_slides";
 import { extractBlocksFromLayout } from "./layout_structure.ts";
 import {
-  describeSlideOverflow,
   measureSlideOverflow,
+  type SlideOverflow,
 } from "./measure_slide_overflow.ts";
 
 function getContentSummary(slide: Slide): string {
@@ -31,6 +31,15 @@ function getContentSummary(slide: Slide): string {
   return parts.length > 0 ? ` [${parts.join(", ")}]` : "";
 }
 
+// The outline says only whether a slide fits: how it fits is a paragraph,
+// which the slide's own read gives.
+function fitLine(overflow: SlideOverflow): string {
+  if (overflow instanceof Error) {
+    return `Could not be measured: ${overflow.message}`;
+  }
+  return overflow.overflow ? "Does not fit the page." : "Fits the page.";
+}
+
 async function slideLines(
   slideId: string,
   marker: string,
@@ -41,7 +50,7 @@ async function slideLines(
     getSlideTitle(slide)
   }"${getContentSummary(slide)}`;
   const overflow = await measureSlideOverflow(slide, deckConfig);
-  return `${line}\n    ${describeSlideOverflow(slideId, overflow)}`;
+  return `${line}\n    ${fitLine(overflow)}`;
 }
 
 // The open slide's line is read from its draft, so it matches the canvas,

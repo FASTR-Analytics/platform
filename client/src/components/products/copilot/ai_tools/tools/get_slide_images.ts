@@ -17,16 +17,11 @@ export function createGetSlideImagesTool() {
       const looks = await Promise.all(
         slideIds.map(async (slideId) => {
           const { slide } = await readSlideTarget(view, slideId);
-          const look = await renderSlideImage(slide, deckConfig);
-          return {
-            slideId,
-            toolImage: look.toolImage,
-            overflowLine: describeSlideOverflow(slideId, look.overflow),
-          };
+          return { slideId, look: await renderSlideImage(slide, deckConfig) };
         }),
       );
-      const imaged = looks.flatMap((l) =>
-        l.toolImage ? [{ slideId: l.slideId, toolImage: l.toolImage }] : []
+      const imaged = looks.flatMap(({ slideId, look }) =>
+        look instanceof Error ? [] : [{ slideId, toolImage: look }]
       );
       return new AIToolOutput({
         text: [
@@ -36,7 +31,12 @@ export function createGetSlideImagesTool() {
                 .join(", ")
             }`
             : "No slide could be drawn.",
-          ...looks.map((l) => l.overflowLine),
+          ...looks.map(({ slideId, look }) =>
+            describeSlideOverflow(
+              slideId,
+              look instanceof Error ? look : look.measured,
+            )
+          ),
         ].join("\n"),
         images: imaged.map((l) => l.toolImage.image),
       });

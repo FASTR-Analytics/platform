@@ -11,8 +11,6 @@ import { PAGE_HEIGHT_DU, PAGE_WIDTH_DU } from "lib";
 import { encodeToolImage, type ToolImage } from "../_shared/mod.ts";
 import {
   buildSlidePage,
-  type SlideOverflow,
-  slidePageOverflow,
   toSlideOverflowError,
 } from "./measure_slide_overflow.ts";
 
@@ -20,15 +18,15 @@ import {
 // on the canvas.
 const SLIDE_GROUND = "#ffffff";
 
-// A slide as the PDF export draws its page, for the model to look at, and
-// whether it overflows the page and where, which the image alone cannot
-// show. A slide that cannot be measured has no image, and gives its error.
-// The page is measured once in page units, so every width the image is drawn
-// at draws that one measurement.
+// A slide as the PDF export draws its page, for the model to look at, with
+// the measured page it is drawn from, which says how the slide fits the page
+// where the image alone cannot. A slide that cannot be measured has no image,
+// and gives its error. The page is measured once in page units, so every
+// width the image is drawn at draws that one measurement.
 export async function renderSlideImage(
   slide: Slide,
   deckConfig: SlideDeckConfig,
-): Promise<{ toolImage: ToolImage | undefined; overflow: SlideOverflow }> {
+): Promise<ToolImage<MeasuredPage> | Error> {
   let mPage: MeasuredPage;
   try {
     mPage = PageRenderer.measure(
@@ -37,9 +35,9 @@ export async function renderSlideImage(
       await buildSlidePage(slide, deckConfig),
     );
   } catch (err) {
-    return { toolImage: undefined, overflow: toSlideOverflowError(err) };
+    return toSlideOverflowError(err);
   }
-  const toolImage = encodeToolImage((widthPx) => {
+  return encodeToolImage((widthPx) => {
     const pxPerDu = widthPx / PAGE_WIDTH_DU;
     const canvas = createCanvasBrowser(
       widthPx,
@@ -52,7 +50,6 @@ export async function renderSlideImage(
       new CanvasRenderContext(ctx, createCanvasBrowser),
       mPage,
     );
-    return canvas;
+    return { canvas, measured: mPage };
   }, SLIDE_GROUND);
-  return { toolImage, overflow: slidePageOverflow(mPage) };
 }

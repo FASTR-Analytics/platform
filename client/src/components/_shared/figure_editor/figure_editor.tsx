@@ -814,7 +814,7 @@ export function VisualizationEditorInner(p: InnerProps) {
     // export resolution: not the on-screen (reflow) canvas, which is only
     // container width. (getFigureAsCanvas fills white, so the "transparent"
     // download option yields white until panther offers a transparent flag.)
-    const canvas = getFigureAsCanvas(figureInputs, FIGURE_EXPORT_WIDTH_PX);
+    const { canvas } = getFigureAsCanvas(figureInputs, FIGURE_EXPORT_WIDTH_PX);
     const replicateBy = getReplicateByProp(tempConfig);
     const fileStem = label().replaceAll(" ", "_").trim();
     const res = await openComponent({
