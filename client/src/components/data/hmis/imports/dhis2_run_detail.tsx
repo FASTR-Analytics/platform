@@ -1,6 +1,8 @@
 import {
   type DatasetHmisImportRunSummary,
   type Dhis2FetchErrorKind,
+  type Dhis2Level1Units,
+  dhis2OrgUnitsLabel,
   type Dhis2PairFetchStat,
   type Dhis2PullBy,
   type Dhis2RunPairInput,
@@ -58,6 +60,27 @@ function pullByText(version: string, pullBy: Dhis2PullBy | undefined): string {
     en: `DHIS2 ${version}: values pulled by data element.`,
     fr: `DHIS2 ${version} : valeurs récupérées par élément de données.`,
     pt: `DHIS2 ${version}: valores obtidos por elemento de dados.`,
+  });
+}
+
+function leftOutText(
+  level1Units: Dhis2Level1Units | undefined,
+): string | undefined {
+  if (
+    level1Units === undefined || level1Units.pullRoots.length === 0 ||
+    level1Units.leftOut.length === 0
+  ) {
+    return undefined;
+  }
+  const pulled = dhis2OrgUnitsLabel(level1Units.pullRoots);
+  const leftOut = dhis2OrgUnitsLabel(level1Units.leftOut);
+  return t3({
+    en:
+      `DHIS2 has more than one top-level org unit. Values were pulled from: ${pulled}. Top-level org units that hold none of this platform's facilities were left out: ${leftOut}.`,
+    fr:
+      `DHIS2 a plus d'une unité d'organisation de premier niveau. Les valeurs ont été récupérées depuis : ${pulled}. Les unités d'organisation de premier niveau qui ne contiennent aucun établissement de cette plateforme ont été laissées de côté : ${leftOut}.`,
+    pt:
+      `O DHIS2 tem mais de uma unidade organizacional de topo. Os valores foram obtidos de: ${pulled}. As unidades organizacionais de topo que não contêm nenhum estabelecimento desta plataforma foram deixadas de fora: ${leftOut}.`,
   });
 }
 
@@ -445,6 +468,12 @@ export function Dhis2RunDetail(
                       {pullByText(version, keyedDetail.runStats?.pullBy)}
                     </div>
                   )}
+                </Show>
+                <Show
+                  when={leftOutText(keyedDetail.runStats?.level1Units)}
+                  keyed
+                >
+                  {(text) => <div class="text-sm">{text}</div>}
                 </Show>
                 <Show
                   when={keyedDetail.runStats === undefined &&

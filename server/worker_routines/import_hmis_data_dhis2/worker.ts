@@ -34,18 +34,19 @@ import {
   upsertHmisLedgerErrorPairs,
   upsertHmisLedgerPairsFromData,
 } from "../../db/mod.ts";
-import type {
-  DatasetDhis2StagingResult,
-  DatasetHmisImportRunProgress,
-  DatasetHmisImportRunStats,
-  Dhis2Credentials,
-  Dhis2FetchErrorKind,
-  Dhis2Level1Units,
-  Dhis2PairFetchStat,
-  Dhis2PullBy,
-  Dhis2RunPair,
-  Dhis2RunSelection,
-  PeriodIndicatorStat,
+import {
+  type DatasetDhis2StagingResult,
+  type DatasetHmisImportRunProgress,
+  type DatasetHmisImportRunStats,
+  type Dhis2Credentials,
+  type Dhis2FetchErrorKind,
+  type Dhis2Level1Units,
+  dhis2OrgUnitsLabel,
+  type Dhis2PairFetchStat,
+  type Dhis2PullBy,
+  type Dhis2RunPair,
+  type Dhis2RunSelection,
+  type PeriodIndicatorStat,
 } from "lib";
 import type { FetchOptions } from "../../dhis2/common/base_fetcher.ts";
 import { getDhis2Version } from "../../dhis2/common/system_info.ts";
@@ -70,7 +71,6 @@ import {
   createPuller,
   defaultShouldRetry,
   describeFetchError,
-  describeOrgUnits,
   type DvsCoveredPair,
   type DvsPairReduction,
   type ElementRoute,
@@ -712,8 +712,8 @@ async function run(std: RunWorkerMessage) {
       stats.level1Units = level1Units;
       console.log(
         `Run ${runId} pull roots: ${
-          describeOrgUnits(level1Units.pullRoots) || "none"
-        }; left out: ${describeOrgUnits(level1Units.leftOut) || "none"}`,
+          dhis2OrgUnitsLabel(level1Units.pullRoots) || "none"
+        }; left out: ${dhis2OrgUnitsLabel(level1Units.leftOut) || "none"}`,
       );
       if (level1Units.pullRoots.length === 0) {
         throw new Error(noPullRootMessage(level1Units, facilitySet.size));

@@ -2,7 +2,7 @@
 
 A DHIS2 import run names every level-1 org unit of the DHIS2 server in every dataValueSets request. Where the server has a level-1 unit that the stored account may not view, DHIS2 refuses each request whole, so no pair of any run succeeds. That is `malawi` today (nine runs since 2026-10-30: eight failed every pair with this refusal, 2,252 pairs, and one stopped on a 401) and `haiti` at its first run. This plan makes a run pull from the level-1 units that hold its facilities, makes the split of an oversize pull cover exactly what the pull covered, records what each run pulled from, deletes a second reader of the level-1 units, and makes the DHIS2 id repair's `backfill` exit 0 only when every pair of its run succeeded.
 
-**Next step: Do 2.** Last step: 4.
+**Next step: Do 3.** Last step: 4.
 
 Repos touched: this app only. Written against `d80e71191`; no step 0.
 
@@ -236,6 +236,9 @@ Those scopes cover exactly the units the pull's scope covered, each once. When n
 **Surface**
 
 - `client/src/components/data/hmis/imports/dhis2_run_detail.tsx`
+- `lib/utils.ts` (the unit-list label, shared with the worker's messages)
+- `server/worker_routines/import_hmis_data_dhis2/dispatch.ts`
+- `server/worker_routines/import_hmis_data_dhis2/worker.ts`
 - `SYSTEM_06_ingestion.md`
 
 **Deliverable**

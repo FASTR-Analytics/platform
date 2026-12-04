@@ -9,9 +9,9 @@ import {
   type Dhis2FetchErrorKind,
   type Dhis2Level1Units,
   type Dhis2OrgUnitName,
+  dhis2OrgUnitsLabel,
   type Dhis2PullBy,
   type Dhis2RunPair,
-  labelWithId,
 } from "lib";
 import type { DHIS2FetchError } from "../../dhis2/common/mod.ts";
 import type { FetchOptions } from "../../dhis2/common/base_fetcher.ts";
@@ -211,10 +211,6 @@ export function isSplittableDvsError(message: string): boolean {
   );
 }
 
-export function describeOrgUnits(units: Dhis2OrgUnitName[]): string {
-  return units.map((u) => labelWithId(u.name || u.id, u.id)).join(", ");
-}
-
 // DHIS2 refuses a whole dataValueSets request when one named org unit is
 // outside the account's hierarchy, so a level-1 unit is named only when its
 // own list shows an in-scope facility at or under it. With one level-1 unit
@@ -232,7 +228,7 @@ export async function choosePullRoots(
   for (const unit of level1Units) {
     const ids = await listUnitIdsUnder(unit.id);
     if (!ids.includes(unit.id)) {
-      const label = describeOrgUnits([unit]);
+      const label = dhis2OrgUnitsLabel([unit]);
       throw new Error(
         `DHIS2's list of ${label} and the org units under it does not include ` +
           `${label} itself, so the list cannot be trusted. ` +
@@ -254,7 +250,7 @@ export function noPullRootMessage(
   }
   return `None of the top-level org units in DHIS2 holds any of this platform's ` +
     `facilities (${facilityCount} in total), so there is nothing to pull values from. ` +
-    `The top-level org units in DHIS2 are: ${describeOrgUnits(all)}. ` +
+    `The top-level org units in DHIS2 are: ${dhis2OrgUnitsLabel(all)}. ` +
     `Check that the stored DHIS2 connection is for the server these facilities came from.`;
 }
 
