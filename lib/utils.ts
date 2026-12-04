@@ -3,8 +3,6 @@ import { getReplicateByProp } from "./get_disaggregator_display_prop.ts";
 import { formatReplicantLabelForDisplay } from "./format_nigeria_admin_label.ts";
 import {
   type AdminAreaLevel,
-  type Dhis2Level1Units,
-  type Dhis2OrgUnitName,
   type DisaggregationOption,
   isIndicatorDisaggregationOption,
   type PresentationObjectConfig,
@@ -38,17 +36,6 @@ export function withReplicant(
 
 export function labelWithId(label: string, id: string): string {
   return label === id ? id : `${label} (${id})`;
-}
-
-export function dhis2OrgUnitsLabel(units: Dhis2OrgUnitName[]): string {
-  return units.map((u) => labelWithId(u.name || u.id, u.id)).join(", ");
-}
-
-export function pulledAndLeftOut(
-  level1Units: Dhis2Level1Units | undefined,
-): level1Units is Dhis2Level1Units {
-  return level1Units !== undefined && level1Units.pullRoots.length > 0 &&
-    level1Units.leftOut.length > 0;
 }
 
 // An indicator's option label carries its id, because panther's option

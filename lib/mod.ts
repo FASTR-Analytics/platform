@@ -5,6 +5,7 @@ export * from "./ai_tools/mod.ts";
 export * from "./consts.ts";
 export * from "./convert_period_value.ts";
 export * from "./period_id_for_date.ts";
+export * from "./dhis2_level1_units.ts";
 export * from "./derive_presets.ts";
 export * from "./figure_package_issue.ts";
 export * from "./retired_metrics.ts";

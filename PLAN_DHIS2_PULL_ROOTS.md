@@ -317,4 +317,4 @@ Those scopes cover exactly the units the pull's scope covered, each once. When n
 
 ## 6. Log of departures
 
-None.
+- Step 2 and the review's fix: the unit label (`dhis2OrgUnitsLabel`) and the run detail's rule for showing its line (`pulledAndLeftOut`) are in a new S6 module, `lib/dhis2_level1_units.ts`, used by the worker's messages and the run detail and held by `dhis2_pull_route_test.ts`, in place of formatting inside the client file alone, because the plan states one label rule for both and the client has no test runner. Not `lib/utils.ts`, which is the kernel and holds nothing single-owned; not `lib/types/dataset_hmis_import.ts`, which would import `lib/utils.ts` and close a cycle through the types barrel.

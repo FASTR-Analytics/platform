@@ -1,7 +1,8 @@
 // Pins the dispatcher's choice of dataValueSets selector by DHIS2 release, the
 // pull grouping each selector implies, the choice of pull roots, the split,
 // the pull's control flow and the two query strings
-// (import_hmis_data_dhis2/dispatch.ts), whose contract is the dispatcher
+// (import_hmis_data_dhis2/dispatch.ts), and the run detail's rule for naming
+// the units (lib/dhis2_level1_units.ts), whose contract is the dispatcher
 // bullet of SYSTEM_06_ingestion.md. Pure: no DHIS2, no database.
 //
 //   deno test -A --env-file server/tests/dhis2_pull_route_test.ts
