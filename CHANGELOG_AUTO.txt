@@ -1,26 +1,26 @@
-[TBD] [user] [added] - Import details now show which DHIS2 top-level units were included or excluded
-[TBD] [user] [fixed] - Imports now skip irrelevant DHIS2 top-level units that hold none of your facilities
-[TBD] [user] [fixed] - Large data imports are split more reliably to avoid timeouts and size errors
-[TBD] [admin] [added] - DHIS2 imports now skip top-level org units that hold none of your facilities
-[TBD] [admin] [added] - Import run details show which top-level DHIS2 org units were used and which were left out
-[TBD] [admin] [changed] - Large DHIS2 data pulls now split more reliably when the response is too big or times out
-[TBD] [admin] [fixed] - DHIS2 imports no longer fail when the DHIS2 server has multiple top-level org units and some are outside your account's access
-[TBD] [user] [fixed] - Sample sizes now correctly appear on their matching table cells
-[TBD] [admin] [changed] - Figures now display multiple value columns using a unified unpivot approach
-[TBD] [admin] [fixed] - Sample sizes in tables now appear on the correct cells when multiple indicators are shown
-[TBD] [admin] [fixed] - Older saved map figures now render correctly even if originally created before data bundling
-[TBD] [admin] [added] - Module definitions are now validated to prevent reserved column name conflicts
-[TBD] [admin] [fixed] - Windowing selector chart now uses correct data rows for rendering
-[TBD] [user] [fixed] - HMIS dataset visualization now shows "No data" instead of crashing when no data exists
-[TBD] [user] [changed] - Copilot blueprint status messages are now translated into French and Portuguese
-[TBD] [admin] [fixed] - HMIS dataset visualization now shows "No data" instead of crashing when no data exists
-[TBD] [admin] [changed] - Copilot blueprint tool messages are now translated into French and Portuguese
-[TBD] [user] [fixed] - Figures that overflow their space now show clearer error details
-[TBD] [admin] [improved] - AI now detects when figures overflow their slide blocks
-[TBD] [user] [added] - Feedback submitted in other languages is automatically translated to English for the support team
-[TBD] [admin] [added] - Feedback submitted in other languages is automatically translated to English for support
-[TBD] [admin] [added] - Translated feedback appears alongside the original in support emails, plan emails, and tickets
-[TBD] [admin] [added] - Daily per-user limit on translation requests to manage costs
+[2.19.0] [user] [added] - Import details now show which DHIS2 top-level units were included or excluded
+[2.19.0] [user] [fixed] - Imports now skip irrelevant DHIS2 top-level units that hold none of your facilities
+[2.19.0] [user] [fixed] - Large data imports are split more reliably to avoid timeouts and size errors
+[2.19.0] [admin] [added] - DHIS2 imports now skip top-level org units that hold none of your facilities
+[2.19.0] [admin] [added] - Import run details show which top-level DHIS2 org units were used and which were left out
+[2.19.0] [admin] [changed] - Large DHIS2 data pulls now split more reliably when the response is too big or times out
+[2.19.0] [admin] [fixed] - DHIS2 imports no longer fail when the DHIS2 server has multiple top-level org units and some are outside your account's access
+[2.19.0] [user] [fixed] - Sample sizes now correctly appear on their matching table cells
+[2.19.0] [admin] [changed] - Figures now display multiple value columns using a unified unpivot approach
+[2.19.0] [admin] [fixed] - Sample sizes in tables now appear on the correct cells when multiple indicators are shown
+[2.19.0] [admin] [fixed] - Older saved map figures now render correctly even if originally created before data bundling
+[2.19.0] [admin] [added] - Module definitions are now validated to prevent reserved column name conflicts
+[2.19.0] [admin] [fixed] - Windowing selector chart now uses correct data rows for rendering
+[2.19.0] [user] [fixed] - HMIS dataset visualization now shows "No data" instead of crashing when no data exists
+[2.19.0] [user] [changed] - Copilot blueprint status messages are now translated into French and Portuguese
+[2.19.0] [admin] [fixed] - HMIS dataset visualization now shows "No data" instead of crashing when no data exists
+[2.19.0] [admin] [changed] - Copilot blueprint tool messages are now translated into French and Portuguese
+[2.19.0] [user] [fixed] - Figures that overflow their space now show clearer error details
+[2.19.0] [admin] [improved] - AI now detects when figures overflow their slide blocks
+[2.19.0] [user] [added] - Feedback submitted in other languages is automatically translated to English for the support team
+[2.19.0] [admin] [added] - Feedback submitted in other languages is automatically translated to English for support
+[2.19.0] [admin] [added] - Translated feedback appears alongside the original in support emails, plan emails, and tickets
+[2.19.0] [admin] [added] - Daily per-user limit on translation requests to manage costs
 [2.18.0] [user] [changed] - Exported slide decks now have sharper, higher-resolution images
 [2.18.0] [admin] [changed] - Exported slide decks are now sharper on 4K displays
 [2.18.0] [user] [changed] - Dropdown options now show IDs alongside labels for easier identification
