@@ -7,14 +7,16 @@ import {
   _SERVER_VERSION,
 } from "../../exposed_env_vars.ts";
 import {
-  queueFeedbackPlan,
   REPORTER_LOG_HOURS,
   REPORTER_LOG_LIMIT,
+  submitFeedbackReport,
+} from "../../utils/feedback_tracker.ts";
+import {
   type SupportAddition,
   TRANSLATE_ROUTE_TIMEOUT_MS,
   translateFeedback,
   translationSection,
-} from "../../utils/feedback_planner.ts";
+} from "../../utils/feedback_translate.ts";
 import { getRecentUserRequests } from "../../db/instance/user_logs.ts";
 import { USER_PERMISSIONS } from "lib";
 import { defineRoute } from "../route-helpers.ts";
@@ -278,8 +280,8 @@ defineRoute(
     const internalPlainText =
       `New ${typeLabel} from ${userEmail}${contextLine} (Instance: ${_INSTANCE_ID})\n\n${description}`;
 
-    // `extraHtml` is the feedback planner's "Claude's first look" section;
-    // without it the email is exactly the raw report.
+    // `extraHtml` is the English translation of a report written in another
+    // language; without it the email is exactly the raw report.
     const buildInternalHtml = (extraHtml = "") =>
       `
 <div style="font-family: sans-serif; color: #333;">
@@ -310,9 +312,10 @@ defineRoute(
       return deliveredCount > 0;
     };
 
-    // A bug or suggestion the planner accepts has its support email held
-    // until the plan is done, so the planner sends it (with Claude's note)
-    // and this route cannot report its delivery. Everything else goes now.
+    // A bug or suggestion goes to the ticket tracker, which plans it, files a
+    // ticket and emails support itself (with Claude's note), so this route
+    // cannot report that delivery. Everything the tracker does not take, and
+    // every help request, is emailed to support from here.
     let heldForPlan = false;
     if (feedbackType !== "help") {
       const user = c.var.globalUser;
@@ -322,30 +325,27 @@ defineRoute(
         new Date(Date.now() - REPORTER_LOG_HOURS * 3_600_000),
         REPORTER_LOG_LIMIT,
       );
-      heldForPlan = queueFeedbackPlan(
-        {
-          feedbackType,
-          description,
-          userEmail,
-          instanceId: _INSTANCE_ID,
-          serverVersion: _SERVER_VERSION,
-          images: images ?? [],
-          reporter: {
-            isGlobalAdmin: user.isGlobalAdmin,
-            permissions: USER_PERMISSIONS.filter((k) =>
-              user.thisUserPermissions[k]
-            ),
-            allScopes: user.scopeAccess.all,
-            recentRequests: recent.success ? recent.data : undefined,
-          },
+      heldForPlan = await submitFeedbackReport({
+        feedbackType,
+        description,
+        context,
+        userEmail,
+        instanceId: _INSTANCE_ID,
+        serverVersion: _SERVER_VERSION,
+        images: images ?? [],
+        reporter: {
+          isGlobalAdmin: user.isGlobalAdmin,
+          permissions: USER_PERMISSIONS.filter((k) =>
+            user.thisUserPermissions[k]
+          ),
+          allScopes: user.scopeAccess.all,
+          recentRequests: recent.success ? recent.data : undefined,
         },
-        sendEmail,
-        sendToSupport,
-      );
+      });
     }
 
-    // A report the planner did not take is translated here, so support still
-    // reads it in English; an accepted one is translated by its job.
+    // A report the tracker did not take is translated here, so support still
+    // reads it in English; one it took is translated by its job there.
     const translation = heldForPlan ? undefined : await translateFeedback(
       description,
       userEmail,
