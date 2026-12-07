@@ -1,6 +1,6 @@
-[TBD] [user] [added] - You can now name and choose a folder when creating a visualization
-[TBD] [user] [changed] - Visualization name defaults to the metric label but is editable
-[TBD] [admin] [changed] - Creating a visualization now prompts for a name and folder
+[2.20.1] [user] [added] - You can now name and choose a folder when creating a visualization
+[2.20.1] [user] [changed] - Visualization name defaults to the metric label but is editable
+[2.20.1] [admin] [changed] - Creating a visualization now prompts for a name and folder
 [2.20.0] [user] [added] - Warning shown when attaching long PDF documents to AI conversations
 [2.20.0] [user] [added] - AI now proposes report sections on an interactive card for review
 [2.20.0] [user] [added] - AI now proposes the full report plan on an interactive card for review
