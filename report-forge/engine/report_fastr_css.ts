@@ -2223,6 +2223,13 @@ ${d}.cm-fm-attr:empty::before {
   color: var(--fm-ink-muted);
   font-style: italic;
 }
+/* The centred cover draws its sub's bar with ::before, which outranks the
+   rule above: an empty sub's placeholder goes under the bar instead. */
+${d}.fm-cover.fm-cover--centered .fm-dek.cm-fm-attr:empty::after {
+  content: attr(data-placeholder);
+  color: var(--fm-ink-muted);
+  font-style: italic;
+}
 /* ── Page boxes ─────────────────────────────────────────────────────────── */
 /* The paginator says where each printed page starts; the editor draws the
    seam there: the ending page's running footer, then a strip of app chrome

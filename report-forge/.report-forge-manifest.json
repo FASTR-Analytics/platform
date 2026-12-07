@@ -1,7 +1,7 @@
 {
-  "timestamp": "2026-12-03T07:21:19.500Z",
-  "sourceCommit": "b34531f",
-  "sourceSubject": "The page check lays a body out by the editor's rules",
+  "timestamp": "2026-12-07T02:40:36.731Z",
+  "sourceCommit": "b13d799",
+  "sourceSubject": "changes",
   "sourceDirty": false,
   "target": "platform"
 }
