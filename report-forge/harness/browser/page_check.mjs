@@ -12,7 +12,8 @@
 //
 // `rules` and `layout` must give the editor's pages; `print` is shown for
 // what it differs by (it moves a paragraph whole where the editor runs it on,
-// and fills a page to the pixel).
+// and fills a page to the pixel). The editor's pages when the document opens
+// must also be its pages after every block has been scrolled into view.
 //
 //   cd playground && npm run dev          (leave it running)
 //   node ../harness/browser/page_check.mjs [baseUrl] [file.md | file.json ...]
@@ -20,7 +21,8 @@
 // With no files: every fixture under tests/fixtures. A .json file is
 // { body, theme?, look?, figureSizes? } (figureSizes: id -> [width, height]
 // of the figure's raster; 1920 x 1043 otherwise). Exits 1 when a document's
-// `rules` or `layout` pages are not the editor's. Needs a Chrome:
+// `rules` or `layout` pages are not the editor's, or the editor's pages
+// change as it renders. Needs a Chrome:
 // CHROME_PATH, or a browser Playwright has already downloaded.
 
 import fs from "node:fs";
@@ -143,8 +145,10 @@ for (const file of files) {
   const layout = await check({ useLayout: true });
   const rules = await check({ rules: "editor" });
   const print = await check({ rules: "print" });
+  // The editor's pages at open must be its pages once every block has been
+  // rendered: a PDF exported before a scroll prints the first.
   const ok = layout.source === "layout" && rules.source === "editor-rules" &&
-    pagesOf(rules) === pagesOf(layout);
+    pagesOf(rules) === pagesOf(layout) && atOpen === rendered;
   if (!ok) failed++;
   console.log(
     `${ok ? "ok  " : "FAIL"} ${path.basename(file)}: editor ${

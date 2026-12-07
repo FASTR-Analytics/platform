@@ -196,6 +196,11 @@ export type FastrPagedBlockLayout = {
   rowHeight?: number;
   // A table's header rows, px: repeated on every page it continues on to.
   repeat?: number;
+  // A list's anchored descendants that follow a sibling element: each one's
+  // 0-based source line, its top from the list's top and the space between
+  // it and that sibling, px. The editor starts a block at each one a blank
+  // source line stands over (fastr_print_layout.ts splits the list there).
+  parts?: { line: number; top: number; above: number }[];
 };
 
 // A measure-only run (fastrPagedRunnerJs) carries blocks alone: total 0, an
@@ -672,6 +677,25 @@ export function fastrPagedRunnerJs(
             lay.rows = rowN;
             lay.rowHeight = rowH;
           }
+        }
+        // A list's anchored descendants that follow a sibling (an item after
+        // the first, a second paragraph inside an item): where the editor
+        // may start another block, when a blank source line stands over one.
+        if (tb.tagName === "UL" || tb.tagName === "OL") {
+          var parts = [];
+          var ds = tb.querySelectorAll("[data-line]");
+          for (var w = 0; w < ds.length; w++) {
+            var dl = parseInt(ds[w].getAttribute("data-line"), 10);
+            var pv = ds[w].previousElementSibling;
+            if (isNaN(dl) || dl <= tl || !pv) continue;
+            var dr = ds[w].getBoundingClientRect();
+            parts.push({
+              line: dl,
+              top: Math.round((dr.top - tbr.top) * 100) / 100,
+              above: Math.round((dr.top - pv.getBoundingClientRect().bottom) * 100) / 100
+            });
+          }
+          if (parts.length > 0) lay.parts = parts;
         }
         var thead = tb.tagName === "TABLE" ? tb.querySelector(":scope > thead") : tb.querySelector(":scope > table > thead");
         if (thead) lay.repeat = Math.round(thead.getBoundingClientRect().height * 100) / 100;

@@ -305,3 +305,73 @@ Deno.test("a short page names the figure its section's opening moved for", () =>
     'moved whole to page 2: figure "Reporting completeness by region" (71%), with the heading "Completeness" and its lead-in above it',
   );
 });
+
+// A numbered list whose items stand apart (a blank line between them) is one
+// <ol> to print and one block per item to the editor, which may break
+// between items. Taken as one block, the check moved the whole list to the
+// next page where the editor left its last item alone on the page after.
+Deno.test("a list with blank lines between its items is the editor's blocks, one per run", () => {
+  const body = [
+    "# Recommendations", // 0
+    "",
+    "1. First", // 2
+    "",
+    "2. Second", // 4
+    "3. Third, tight under the second", // 5
+    "",
+    "4. Fourth", // 7
+    "",
+  ].join("\n");
+  const list: FastrPagedBlock = {
+    line: 2,
+    height: 100 + 16 + 150 + 16 + 80,
+    layout: {
+      tag: "ol",
+      cls: "",
+      gap: 14,
+      marginTop: 4,
+      parts: [
+        // The item and the paragraph inside it share a line: the item leads.
+        { line: 4, top: 116, above: 16 },
+        { line: 5, top: 191, above: 0 },
+        { line: 7, top: 282, above: 16 },
+      ],
+    },
+  };
+  const blocks = fastrLayoutBlocksOfPrint(
+    measured([
+      {
+        line: 0,
+        height: 40,
+        layout: { tag: "h1", cls: "", gap: 0, marginTop: 0 },
+      },
+      list,
+    ]),
+    body,
+  );
+  assertEquals(
+    blocks.slice(1).map((b) => [b.line, b.height, b.gap, b.topExtra]),
+    [
+      [2, 100, 14, 4],
+      // Items 2 and 3 touch in the source: one block.
+      [4, 150, 16, 4],
+      [7, 80, 16, 4],
+    ],
+  );
+  // A tight list stays one block.
+  const tight = fastrLayoutBlocksOfPrint(
+    measured([{
+      line: 0,
+      height: 90,
+      layout: {
+        tag: "ul",
+        cls: "",
+        gap: 0,
+        marginTop: 4,
+        parts: [{ line: 1, top: 30, above: 0 }, { line: 2, top: 60, above: 0 }],
+      },
+    }]),
+    "- a\n- b\n- c\n",
+  );
+  assertEquals(tight.length, 1);
+});

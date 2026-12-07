@@ -7273,6 +7273,13 @@ const measuredPageExtents = new Map<string, number>();
 // The first height seen of a block whose embed is still pending, by key.
 const pendingBlockHeights = new Map<string, number>();
 let measuredEpoch = "";
+// How many times a web font has finished loading in the editor's document.
+// Part of the epoch: a face that arrives after a line was measured re-wraps
+// it, and neither the font-family string nor the column says so. On a theme
+// with its own face, heights measured in the fallback face stood for every
+// block not yet rendered (a paragraph one row too tall), so the pages at
+// open were not the pages after a scroll.
+let fontLoads = 0;
 const MEASURED_CAP = 4000;
 function blockKey(kind: "r" | "p" | "s", text: string): string {
   return `${kind}\u0000${text}`;
@@ -7291,7 +7298,7 @@ function rememberBlockHeight(key: string, height: number): void {
 function keepMeasuredEpoch(view: EditorView): boolean {
   const cs = getComputedStyle(view.contentDOM);
   const epoch =
-    `${view.contentDOM.clientWidth}|${cs.fontFamily}|${cs.fontSize}|${cs.lineHeight}`;
+    `${view.contentDOM.clientWidth}|${cs.fontFamily}|${cs.fontSize}|${cs.lineHeight}|${fontLoads}`;
   if (epoch === measuredEpoch) return false;
   measuredEpoch = epoch;
   measuredBlockHeights.clear();
@@ -7535,6 +7542,15 @@ function flowBlocksOf(
   const textOf = (from: number, to: number) =>
     doc.sliceString(doc.line(from + 1).from, doc.line(to + 1).to);
   const blocks: FlowBlock[] = [];
+  // A paragraph row's height before any plain paragraph has been rendered:
+  // one plain row, measured the editor's way. A report that opens on its
+  // cover has no paragraph in view, and with no row height no unrendered
+  // paragraph could run on across a page's foot: the pages at open were not
+  // the pages after a scroll, and a PDF exported at open printed the first.
+  if (paraRowHeight === undefined) {
+    const one = oracle.lines([{ cls: "", text: "x" }]);
+    if (one !== undefined && one > 0) paraRowHeight = one;
+  }
   // The space above a block: the blank line over it, as tall as the rhythm
   // makes it (print's collapsed margins), nothing when the blocks touch.
   // From the source, never from positions: the height map places an
@@ -7870,6 +7886,24 @@ function flowBlocksOf(
           const n = Math.round((height - lead) / lh);
           if (n >= 1 && Math.abs(lead + n * lh - height) <= 1.5) rowsPer = [n];
         }
+        // Several source lines never seen: each line's rows are its own
+        // height's, measured the editor's way, as long as they add up to
+        // the block's.
+        if (rowsPer === undefined && i !== j && !isRendered) {
+          const per: number[] = [];
+          let sum = lead;
+          for (let k = i; k <= j; k++) {
+            if (k > i && rhythm.gapTop.get(k) !== undefined) break;
+            const hk = oracle.lines([{ cls: "", text: doc.line(k + 1).text }]);
+            const n = hk === undefined ? 0 : Math.round(hk / lh);
+            if (hk === undefined || n < 1 || Math.abs(n * lh - hk) > 1.5) break;
+            per.push(n);
+            sum += n * lh;
+          }
+          if (per.length === j - i + 1 && Math.abs(sum - height) <= 1.5) {
+            rowsPer = per;
+          }
+        }
       }
       if (rowsPer !== undefined && rowsPer.length === j - i + 1) {
         const total = rowsPer.reduce((a, b) => a + b, 0);
@@ -8160,8 +8194,19 @@ function pageBoxPlugin(resolver: EmbedResolver) {
       // size says so.
       resize: ResizeObserver | undefined;
       readonly oracle: HeightOracle;
+      // A face landing in the document: everything measured so far is stale
+      // (fontLoads), so measure again.
+      readonly onFontsLoaded = () => {
+        fontLoads++;
+        this.view.requestMeasure();
+        this.measure();
+      };
       constructor(readonly view: EditorView) {
         this.oracle = new HeightOracle(view);
+        view.dom.ownerDocument.fonts?.addEventListener?.(
+          "loadingdone",
+          this.onFontsLoaded,
+        );
         if (typeof ResizeObserver !== "undefined") {
           this.resize = new ResizeObserver(() => {
             view.requestMeasure();
@@ -8174,6 +8219,10 @@ function pageBoxPlugin(resolver: EmbedResolver) {
       }
       destroy() {
         this.resize?.disconnect();
+        this.view.dom.ownerDocument.fonts?.removeEventListener?.(
+          "loadingdone",
+          this.onFontsLoaded,
+        );
         this.oracle.dispose();
         // The live-preview extensions leave with the mode (live preview off): the
         // flowing surface takes its scroll-past-end pad back.

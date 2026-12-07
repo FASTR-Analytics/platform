@@ -150,6 +150,40 @@ export function fastrLayoutBlocksOfPrint(
     const mt = pagebreak || isCover || fills === "template" || first
       ? 0
       : lay.marginTop;
+    // A list with blank lines inside it (a "loose" list, or an item's second
+    // paragraph): the editor's blocks are the runs of non-blank lines, so it
+    // may break the list at any of those blank lines, and keeps each run
+    // whole. One block for the whole list moved it whole to the next page
+    // where the editor left its last item alone on the page after.
+    const starts = r === undefined && (lay.tag === "ul" || lay.tag === "ol")
+      ? listRunStarts(lay.parts ?? [], blank)
+      : [];
+    if (starts.length > 0) {
+      const tops = [0, ...starts.map((p) => p.top)];
+      for (let q = 0; q < tops.length; q++) {
+        const next = starts[q];
+        const bottom = next === undefined
+          ? m.height
+          : next.top - Math.max(0, next.above);
+        const at = q === 0 ? undefined : starts[q - 1];
+        out.push({
+          line: at === undefined ? m.line : at.line,
+          endLine: at === undefined ? m.line : at.line,
+          height: bottom - tops[q] + (q === 0 ? lead : 0),
+          gap: at === undefined
+            ? (first || afterSpace || touching ? 0 : gap)
+            : Math.max(0, at.above),
+          heading: false,
+          prose: true,
+          pagebreak: false,
+          breakBefore: false,
+          breakAfter: false,
+          flow: false,
+          topExtra: q === 0 ? Math.max(0, mt - lead) : lay.marginTop,
+        });
+      }
+      continue;
+    }
     out.push({
       line: m.line,
       endLine: r?.endLine ?? m.line,
@@ -173,6 +207,24 @@ export function fastrLayoutBlocksOfPrint(
     });
   }
   return out;
+}
+
+// Where a list's source starts another editor block: its anchored parts with
+// a blank source line over them, one per line (the outermost: an item, not
+// the paragraph inside it), top to bottom.
+function listRunStarts(
+  parts: { line: number; top: number; above: number }[],
+  blank: (line: number) => boolean,
+): { line: number; top: number; above: number }[] {
+  const byLine = new Map<
+    number,
+    { line: number; top: number; above: number }
+  >();
+  for (const p of parts) {
+    if (!blank(p.line - 1) || byLine.has(p.line)) continue;
+    byLine.set(p.line, p);
+  }
+  return [...byLine.values()].sort((a, b) => a.top - b.top);
 }
 
 // The pages the editor would give the document: the editor's layout on
