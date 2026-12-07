@@ -1,35 +1,35 @@
-[TBD] [user] [added] - Warning shown when attaching long PDF documents to AI conversations
-[TBD] [user] [added] - AI now proposes report sections on an interactive card for review
-[TBD] [user] [added] - AI now proposes the full report plan on an interactive card for review
-[TBD] [user] [added] - AI can change a report's visual look including colours, fonts, headings, and corners
-[TBD] [user] [added] - AI can adopt the style of an example PDF you attach to match your report to it
-[TBD] [user] [added] - AI can save a report's style as a reusable backbone for other reports
-[TBD] [user] [added] - Multiple text corrections are now proposed as a single approval instead of one by one
-[TBD] [user] [added] - Figures inserted by AI now include their reading text in the same proposal
-[TBD] [user] [added] - Report backbone editor now includes typeface, corner, and heading style options
-[TBD] [user] [changed] - Selection toolbar for products moved into the heading bar for a cleaner layout
-[TBD] [user] [changed] - AI replies now match the language you write in, even when the report is in another language
-[TBD] [user] [changed] - AI now reports page count after each accepted edit
-[TBD] [user] [changed] - AI drafts are now held when shorter or longer than the agreed page length
-[TBD] [user] [fixed] - Page layout checks now match what the editor shows instead of sometimes disagreeing
-[TBD] [user] [fixed] - AI no longer loses track of figure references after a draft is accepted
-[TBD] [user] [fixed] - Product selection checkboxes no longer cause the page to scroll unexpectedly
-[TBD] [user] [fixed] - AI no longer answers in the wrong language when a report's style is in another language
-[TBD] [user] [fixed] - Data queries with slightly mistyped filter values now auto-correct instead of failing
-[TBD] [admin] [added] - Copilot warns when attaching long PDF documents to conversations
-[TBD] [admin] [added] - New report sections and plan cards let you review and approve before drafting
-[TBD] [admin] [added] - Copilot can adopt the style of an example PDF report you attach
-[TBD] [admin] [added] - Reports now support custom looks: colours, fonts, heading styles, and corners
-[TBD] [admin] [added] - Report backbones can be saved to a library for reuse across reports
-[TBD] [admin] [added] - Copilot enforces agreed page length when drafting reports
-[TBD] [admin] [changed] - Product selection toolbar moved inline with the heading bar
-[TBD] [admin] [changed] - Copilot replies in the language you write in, regardless of report language
-[TBD] [admin] [changed] - Report page layout checks now match the editor view exactly
-[TBD] [admin] [fixed] - Figure references after accepting a draft no longer fail on subsequent edits
-[TBD] [admin] [fixed] - Copilot no longer silently drops corrections; batches them in one proposal
-[TBD] [admin] [fixed] - Figures placed directly under headings are now flagged for correction
-[TBD] [admin] [fixed] - Product list checkbox no longer causes unwanted page scrolling
-[TBD] [admin] [fixed] - Data reads with mismatched filter values now auto-correct instead of failing
+[2.20.0] [user] [added] - Warning shown when attaching long PDF documents to AI conversations
+[2.20.0] [user] [added] - AI now proposes report sections on an interactive card for review
+[2.20.0] [user] [added] - AI now proposes the full report plan on an interactive card for review
+[2.20.0] [user] [added] - AI can change a report's visual look including colours, fonts, headings, and corners
+[2.20.0] [user] [added] - AI can adopt the style of an example PDF you attach to match your report to it
+[2.20.0] [user] [added] - AI can save a report's style as a reusable backbone for other reports
+[2.20.0] [user] [added] - Multiple text corrections are now proposed as a single approval instead of one by one
+[2.20.0] [user] [added] - Figures inserted by AI now include their reading text in the same proposal
+[2.20.0] [user] [added] - Report backbone editor now includes typeface, corner, and heading style options
+[2.20.0] [user] [changed] - Selection toolbar for products moved into the heading bar for a cleaner layout
+[2.20.0] [user] [changed] - AI replies now match the language you write in, even when the report is in another language
+[2.20.0] [user] [changed] - AI now reports page count after each accepted edit
+[2.20.0] [user] [changed] - AI drafts are now held when shorter or longer than the agreed page length
+[2.20.0] [user] [fixed] - Page layout checks now match what the editor shows instead of sometimes disagreeing
+[2.20.0] [user] [fixed] - AI no longer loses track of figure references after a draft is accepted
+[2.20.0] [user] [fixed] - Product selection checkboxes no longer cause the page to scroll unexpectedly
+[2.20.0] [user] [fixed] - AI no longer answers in the wrong language when a report's style is in another language
+[2.20.0] [user] [fixed] - Data queries with slightly mistyped filter values now auto-correct instead of failing
+[2.20.0] [admin] [added] - Copilot warns when attaching long PDF documents to conversations
+[2.20.0] [admin] [added] - New report sections and plan cards let you review and approve before drafting
+[2.20.0] [admin] [added] - Copilot can adopt the style of an example PDF report you attach
+[2.20.0] [admin] [added] - Reports now support custom looks: colours, fonts, heading styles, and corners
+[2.20.0] [admin] [added] - Report backbones can be saved to a library for reuse across reports
+[2.20.0] [admin] [added] - Copilot enforces agreed page length when drafting reports
+[2.20.0] [admin] [changed] - Product selection toolbar moved inline with the heading bar
+[2.20.0] [admin] [changed] - Copilot replies in the language you write in, regardless of report language
+[2.20.0] [admin] [changed] - Report page layout checks now match the editor view exactly
+[2.20.0] [admin] [fixed] - Figure references after accepting a draft no longer fail on subsequent edits
+[2.20.0] [admin] [fixed] - Copilot no longer silently drops corrections; batches them in one proposal
+[2.20.0] [admin] [fixed] - Figures placed directly under headings are now flagged for correction
+[2.20.0] [admin] [fixed] - Product list checkbox no longer causes unwanted page scrolling
+[2.20.0] [admin] [fixed] - Data reads with mismatched filter values now auto-correct instead of failing
 [2.19.0] [user] [added] - Import details now show which DHIS2 top-level units were included or excluded
 [2.19.0] [user] [fixed] - Imports now skip irrelevant DHIS2 top-level units that hold none of your facilities
 [2.19.0] [user] [fixed] - Large data imports are split more reliably to avoid timeouts and size errors
