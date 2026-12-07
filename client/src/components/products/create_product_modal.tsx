@@ -41,7 +41,8 @@ type ReturnType =
 // data". A restricted user's list never holds "All data", so their scope
 // starts chosen only when there is exactly one to choose. A deck or report
 // also takes its name (required, no default) and its folder (General first)
-// here; a picked visualization is named after its figure and lands in General.
+// here; a picked visualization takes both once its figure is chosen
+// (NameVisualizationModal), where the name starts as the metric's label.
 export function CreateProductModal(p: AlertComponentProps<Props, ReturnType>) {
   const [label, setLabel] = createSignal("");
   const [folderId, setFolderId] = createSignal(GENERAL_ID);
