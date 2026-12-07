@@ -83,6 +83,7 @@ import {
   fastrBlockFillsPage,
   type FastrBlockName,
   fastrCoverLogosOf,
+  fastrCoverTitleEdit,
   fastrDocumentOutline,
   fastrFigureContextAt,
   fastrFigureContextKey,
@@ -126,6 +127,7 @@ import {
   FM_BOX_INSET,
   FM_BOX_PAD_BOTTOM,
   isDarkCssColor,
+  isFastrBottomLogos,
   isFastrEmbedLine,
   isFastrLeafBlock,
   isFastrProseLine,
@@ -421,12 +423,14 @@ export function chromeAttrRows(): ChromeAttrRow[] {
       t3({ en: "Subtitle…", fr: "Sous-titre…", pt: "Subtítulo…" }),
       false,
     ],
+    // A cover's subtitle has no other way back once emptied (its attr goes
+    // with its text), so the cover offers its ghost; a band's stays off.
     [
       "fm-cover",
       "fm-dek",
       "sub",
       t3({ en: "Subtitle…", fr: "Sous-titre…", pt: "Subtítulo…" }),
-      false,
+      true,
     ],
     [
       "fm-quote",
@@ -627,6 +631,10 @@ class RegionWidget extends WidgetType {
     // (fastr_figure_captions.ts): a slice cannot see the `:::report` header
     // or the figures before it, so it is told.
     readonly figures: FastrFigureRenderContext | undefined = undefined,
+    // The height last measured for this region before its source changed
+    // (buildLiveState): what estimatedHeight falls back to until the new
+    // source is measured.
+    readonly heightHint: number | undefined = undefined,
   ) {
     super();
   }
@@ -1061,6 +1069,44 @@ class RegionWidget extends WidgetType {
             ).find((n) => /^H[1-6]$/.test(n.tagName)),
         );
       }
+      if (
+        fence.name === "cover" && this.active &&
+        container.querySelector(":scope > .cm-fm-cover-title-ghost") === null &&
+        fastrCoverTitleEdit(sourceLines, rel, "") !== undefined
+      ) {
+        const ghostEl = document.createElement("h1");
+        // Where the title is drawn: after the head, kicker and top logos
+        // row, before the cover's text and its trailing parts.
+        const bottomLogos = (c: Element) => {
+          const at = Number(c.getAttribute("data-line"));
+          const f = Number.isFinite(at) && sourceLines[at] !== undefined
+            ? fastrOpenFenceOnLine(sourceLines[at], this.startLine + at + 1)
+            : undefined;
+          return f?.name === "logos" && isFastrBottomLogos(f.attrs);
+        };
+        const before = Array.from(container.children).find((c) =>
+          TRAILING_CHROME.some((cls) => c.classList.contains(cls)) ||
+          (c.hasAttribute("data-line") &&
+            (!c.classList.contains("fm-logos") || bottomLogos(c)))
+        );
+        container.insertBefore(ghostEl, before ?? null);
+        const startLine = this.startLine;
+        const coverSel =
+          `[data-region-line="${startLine}"] .fm-cover[data-line="${rel}"]`;
+        attachCoverTitleGhost(
+          ghostEl,
+          view,
+          this.startLine + rel + 1,
+          () =>
+            view.contentDOM.querySelector<HTMLElement>(
+              `${coverSel} > .cm-fm-cover-title-ghost`,
+            ),
+          () =>
+            view.contentDOM.querySelector<HTMLElement>(
+              `${coverSel} > :is(h1, h2, h3, h4, h5, h6)[data-line]`,
+            ),
+        );
+      }
       for (
         const [rootCls, childCls, attr, placeholder, ghost] of CHROME_ATTRS
       ) {
@@ -1133,6 +1179,13 @@ class RegionWidget extends WidgetType {
   override get estimatedHeight(): number {
     const seen = measuredBlockHeights.get(blockKey("r", this.source));
     if (seen !== undefined) return seen;
+    // Typing in a block changes its source on every key, so the lookup
+    // above misses until the next layout measures it. Falling back to a
+    // line count instead would shrink a cover (one page) to a few lines
+    // for that moment, and CodeMirror's scroll anchor, re-picked below the
+    // shrunken block, would scroll the view down by the difference once
+    // the real height came back.
+    if (this.heightHint !== undefined) return this.heightHint;
     if (this.kind === "embed") return 260;
     const lines = this.endLine - this.startLine + 1;
     return Math.max(40, Math.min(1200, 28 * lines));
@@ -1900,11 +1953,88 @@ export function attachColumnHeadingGhost(
   // The heading the first keystroke creates, once it is rendered.
   locateHeading?: () => HTMLElement | null | undefined,
 ) {
-  el.classList.add("cm-fm-attr", "cm-fm-col-ghost");
-  el.setAttribute(
-    "data-placeholder",
-    t3({ en: "Heading…", fr: "Titre…", pt: "Título…" }),
+  attachHeadingGhost(
+    el,
+    view,
+    fenceLine1,
+    {
+      cls: "cm-fm-col-ghost",
+      placeholder: t3({ en: "Heading…", fr: "Titre…", pt: "Título…" }),
+      // The fence must still be this column's, and still headingless (a
+      // collaborator may have added one meanwhile).
+      edit: (doc, value) =>
+        fenceLine1 <= doc.lines &&
+          fastrOpenFenceOnLine(doc.line(fenceLine1).text, fenceLine1)?.name ===
+            "col" &&
+          columnNeedsHeadingGhost(doc, fenceLine1)
+          ? { from: doc.line(fenceLine1).to, insert: `\n### ${value}` }
+          : undefined,
+    },
+    locate,
+    locateHeading,
   );
+}
+
+// A cover without a title grows a ghost title, as a headingless column grows
+// a ghost heading: emptied on the page, a cover's title line goes (finish in
+// attachTextEditor), and without the ghost nothing could put it back. The
+// first keystroke writes the `# ` line where fastrCoverTitleEdit says.
+export function attachCoverTitleGhost(
+  el: HTMLElement,
+  view: EditorView,
+  fenceLine1: number,
+  locate?: () => HTMLElement | null | undefined,
+  locateHeading?: () => HTMLElement | null | undefined,
+) {
+  attachHeadingGhost(
+    el,
+    view,
+    fenceLine1,
+    {
+      cls: "cm-fm-cover-title-ghost",
+      placeholder: t3({ en: "Title…", fr: "Titre…", pt: "Título…" }),
+      edit: (doc, value) => {
+        if (
+          fenceLine1 > doc.lines ||
+          fastrOpenFenceOnLine(doc.line(fenceLine1).text, fenceLine1)?.name !==
+            "cover"
+        ) return undefined;
+        const lines = doc.toString().split("\n");
+        const e = fastrCoverTitleEdit(lines, fenceLine1 - 1, value);
+        if (e === undefined) return undefined;
+        // A 0-based line insertion as a character offset: before line e.from,
+        // or at the very end after a newline.
+        return e.from < lines.length
+          ? { from: doc.line(e.from + 1).from, insert: `${e.insert[0]}\n` }
+          : { from: doc.length, insert: `\n${e.insert[0]}` };
+      },
+    },
+    locate,
+    locateHeading,
+  );
+}
+
+// The ghost both share. `edit` is the heading's insertion in the document
+// the ghost's keystroke lands in, or undefined when the block no longer
+// wants one (a collaborator added a heading meanwhile).
+function attachHeadingGhost(
+  el: HTMLElement,
+  view: EditorView,
+  fenceLine1: number,
+  opts: {
+    cls: string;
+    placeholder: string;
+    edit: (
+      doc: EditorState["doc"],
+      value: string,
+    ) => { from: number; insert: string } | undefined;
+  },
+  locate?: () => HTMLElement | null | undefined,
+  // The heading the first keystroke creates, once it is rendered.
+  locateHeading?: () => HTMLElement | null | undefined,
+) {
+  el.classList.add("cm-fm-attr", opts.cls);
+  el.setAttribute("data-placeholder", opts.placeholder);
   const activate = () => {
     try {
       el.contentEditable = "plaintext-only";
@@ -1934,29 +2064,19 @@ export function attachColumnHeadingGhost(
   el.addEventListener("click", (e) => e.stopPropagation());
   // The ghost is re-created with every render of its block, so fenceLine1 is
   // the fence's line in the document the ghost was drawn from.
-  const headingFits = () => {
-    const doc = view.state.doc;
-    // The fence must still be this column's, and still headingless (a
-    // collaborator may have added one meanwhile).
-    return fenceLine1 <= doc.lines &&
-      fastrOpenFenceOnLine(doc.line(fenceLine1).text, fenceLine1)?.name ===
-        "col" &&
-      columnNeedsHeadingGhost(doc, fenceLine1);
-  };
   el.addEventListener("input", () => {
     if (!el.isContentEditable || !el.isConnected || islandCarried(el)) return;
     const typed = el.textContent ?? "";
     const value = typed.replace(/\s+/g, " ").trim();
-    if (value.length === 0 || !headingFits()) return;
+    if (value.length === 0) return;
+    const change = opts.edit(view.state.doc, value);
+    if (change === undefined) return;
     const lead = typed.length - typed.trimStart().length;
     const caret = Math.max(0, islandCaretOffset(el) - lead);
     el.contentEditable = "false";
     el.textContent = "";
     view.dispatch({
-      changes: {
-        from: view.state.doc.line(fenceLine1).to,
-        insert: `\n### ${value}`,
-      },
+      changes: change,
       // Not kept: the block re-renders with its heading, which opens below.
       annotations: islandCommit.of(false),
     });
@@ -2714,7 +2834,18 @@ export function attachTextEditor(
         dispatchAfterUpdate(view, {
           changes: {
             from: line.from,
-            to: Math.min(line.to + 1, doc.length),
+            // Between two blank lines, one goes with it: a double blank
+            // draws a space the block did not have (a cover's title put
+            // back by its ghost would stand over a gap).
+            to: Math.min(
+              line.to + 1 +
+                (line1 > 1 && line1 < doc.lines &&
+                    doc.line(line1 - 1).text.trim() === "" &&
+                    doc.line(line1 + 1).text.trim() === ""
+                  ? doc.line(line1 + 1).length + 1
+                  : 0),
+              doc.length,
+            ),
             insert: "",
           },
           effects: rebuildRegions.of(null),
@@ -3924,7 +4055,9 @@ type LiveState = {
   // its key across any transaction (a caret move must never rebuild the
   // island being typed in); an island's own live commit keeps it even though
   // the source changed.
-  keys: Map<number, { key: string; source: string }>;
+  // `height` is the region's height hint (RegionWidget.heightHint): carried
+  // along while typing outruns the layout's measuring.
+  keys: Map<number, { key: string; source: string; height?: number }>;
   // Bumped by rebuildRegions: it is part of every ACTIVE region's key, which
   // is what makes a closing island's region re-render even when the text it
   // committed equals the text it started with (an Escape).
@@ -3990,7 +4123,10 @@ function buildLiveState(
   const ranges = cached ?? regionRanges(state);
   const firstLine = firstVisibleLine(state);
   const rhythm = docRhythmOf(state, state.field(printMetricsField, false));
-  const keys = new Map<number, { key: string; source: string }>();
+  const keys = new Map<
+    number,
+    { key: string; source: string; height?: number }
+  >();
   const builder = new RangeSetBuilder<Decoration>();
   const protectedLines: ProtectedLine[] = [];
   const boxes: BoxInfo[] = [];
@@ -4041,7 +4177,17 @@ function buildLiveState(
     const sourceKey = redraw?.(source)
       ? `${rev}\u0000${source}`
       : carried ?? (touched ? `${rev}\u0000${source}` : source);
-    keys.set(r.region.startLine, { key: sourceKey, source });
+    // The previous entry is found by start line, so it is this region only
+    // when its opening line is unchanged (typing inside the block); after
+    // lines are added above, it may be another block's.
+    const sameBlock = before !== undefined &&
+      before.source.split("\n", 1)[0] === source.split("\n", 1)[0];
+    const height = measuredBlockHeights.get(blockKey("r", source)) ??
+      (sameBlock
+        ? measuredBlockHeights.get(blockKey("r", before.source)) ??
+          before.height
+        : undefined);
+    keys.set(r.region.startLine, { key: sourceKey, source, height });
     const gapTop = rhythm.gapTop.get(r.region.startLine) ?? 0;
     const widget = isPageSetup
       ? new PageSetupWidget(source, r.region.startLine)
@@ -4067,6 +4213,7 @@ function buildLiveState(
         sourceKey,
         gapTop,
         figureContextOf(state, r.region.startLine),
+        height,
       );
     builder.add(r.from, r.to, Decoration.replace({ widget, block: true }));
   }
@@ -7126,6 +7273,13 @@ const measuredPageExtents = new Map<string, number>();
 // The first height seen of a block whose embed is still pending, by key.
 const pendingBlockHeights = new Map<string, number>();
 let measuredEpoch = "";
+// How many times a web font has finished loading in the editor's document.
+// Part of the epoch: a face that arrives after a line was measured re-wraps
+// it, and neither the font-family string nor the column says so. On a theme
+// with its own face, heights measured in the fallback face stood for every
+// block not yet rendered (a paragraph one row too tall), so the pages at
+// open were not the pages after a scroll.
+let fontLoads = 0;
 const MEASURED_CAP = 4000;
 function blockKey(kind: "r" | "p" | "s", text: string): string {
   return `${kind}\u0000${text}`;
@@ -7144,7 +7298,7 @@ function rememberBlockHeight(key: string, height: number): void {
 function keepMeasuredEpoch(view: EditorView): boolean {
   const cs = getComputedStyle(view.contentDOM);
   const epoch =
-    `${view.contentDOM.clientWidth}|${cs.fontFamily}|${cs.fontSize}|${cs.lineHeight}`;
+    `${view.contentDOM.clientWidth}|${cs.fontFamily}|${cs.fontSize}|${cs.lineHeight}|${fontLoads}`;
   if (epoch === measuredEpoch) return false;
   measuredEpoch = epoch;
   measuredBlockHeights.clear();
@@ -7388,6 +7542,15 @@ function flowBlocksOf(
   const textOf = (from: number, to: number) =>
     doc.sliceString(doc.line(from + 1).from, doc.line(to + 1).to);
   const blocks: FlowBlock[] = [];
+  // A paragraph row's height before any plain paragraph has been rendered:
+  // one plain row, measured the editor's way. A report that opens on its
+  // cover has no paragraph in view, and with no row height no unrendered
+  // paragraph could run on across a page's foot: the pages at open were not
+  // the pages after a scroll, and a PDF exported at open printed the first.
+  if (paraRowHeight === undefined) {
+    const one = oracle.lines([{ cls: "", text: "x" }]);
+    if (one !== undefined && one > 0) paraRowHeight = one;
+  }
   // The space above a block: the blank line over it, as tall as the rhythm
   // makes it (print's collapsed margins), nothing when the blocks touch.
   // From the source, never from positions: the height map places an
@@ -7723,6 +7886,24 @@ function flowBlocksOf(
           const n = Math.round((height - lead) / lh);
           if (n >= 1 && Math.abs(lead + n * lh - height) <= 1.5) rowsPer = [n];
         }
+        // Several source lines never seen: each line's rows are its own
+        // height's, measured the editor's way, as long as they add up to
+        // the block's.
+        if (rowsPer === undefined && i !== j && !isRendered) {
+          const per: number[] = [];
+          let sum = lead;
+          for (let k = i; k <= j; k++) {
+            if (k > i && rhythm.gapTop.get(k) !== undefined) break;
+            const hk = oracle.lines([{ cls: "", text: doc.line(k + 1).text }]);
+            const n = hk === undefined ? 0 : Math.round(hk / lh);
+            if (hk === undefined || n < 1 || Math.abs(n * lh - hk) > 1.5) break;
+            per.push(n);
+            sum += n * lh;
+          }
+          if (per.length === j - i + 1 && Math.abs(sum - height) <= 1.5) {
+            rowsPer = per;
+          }
+        }
       }
       if (rowsPer !== undefined && rowsPer.length === j - i + 1) {
         const total = rowsPer.reduce((a, b) => a + b, 0);
@@ -8013,8 +8194,19 @@ function pageBoxPlugin(resolver: EmbedResolver) {
       // size says so.
       resize: ResizeObserver | undefined;
       readonly oracle: HeightOracle;
+      // A face landing in the document: everything measured so far is stale
+      // (fontLoads), so measure again.
+      readonly onFontsLoaded = () => {
+        fontLoads++;
+        this.view.requestMeasure();
+        this.measure();
+      };
       constructor(readonly view: EditorView) {
         this.oracle = new HeightOracle(view);
+        view.dom.ownerDocument.fonts?.addEventListener?.(
+          "loadingdone",
+          this.onFontsLoaded,
+        );
         if (typeof ResizeObserver !== "undefined") {
           this.resize = new ResizeObserver(() => {
             view.requestMeasure();
@@ -8027,6 +8219,10 @@ function pageBoxPlugin(resolver: EmbedResolver) {
       }
       destroy() {
         this.resize?.disconnect();
+        this.view.dom.ownerDocument.fonts?.removeEventListener?.(
+          "loadingdone",
+          this.onFontsLoaded,
+        );
         this.oracle.dispose();
         // The live-preview extensions leave with the mode (live preview off): the
         // flowing surface takes its scroll-past-end pad back.

@@ -15,8 +15,10 @@ import {
   fastrParagraphSplitsCss,
   fastrPrintTitleHtml,
   type FastrReportTheme,
+  type FastrLook,
+  fastrLookFontImport,
+  fastrResolveThemeTokens,
   type FastrThemeColorOverride,
-  fastrThemeTokens,
   FIGURE_EXPORT_WIDTH_PX,
   pagedDocumentScriptsHtml,
   readFastrDocumentSettings,
@@ -55,6 +57,11 @@ export type ReportDocument = {
   theme: FastrReportTheme;
   // A palette that overrides the theme's own.
   colors?: FastrThemeColorOverride;
+  // The document's own look over the theme (engine/report_fastr_looks.ts):
+  // colours, faces, the headings' case, weight, colour, alignment and scale,
+  // corners. A look's palette and
+  // `colors` are not meant together; a host passes one or the other.
+  look?: FastrLook;
   images: Record<string, ReportImage>;
   // The figures the document has; a token naming any other id reads
   // "Missing visualization".
@@ -116,6 +123,10 @@ export type StandaloneReportOptions = {
     // The block heights alone: the runner without Paged.js, which never
     // paginates (fastrPagedRunnerJs).
     measureOnly?: boolean;
+    // With measureOnly: each block's layout detail too (its gap, margin,
+    // rows), which the editor's page rules lay a document out from
+    // (engine/fastr_print_layout.ts).
+    layoutDetail?: boolean;
   };
   // The editor's pages: rasters from the host's content-keyed cache (blob
   // URLs, the same pixels the export draws) instead of a fresh render per
@@ -152,7 +163,7 @@ export async function loadReportEmbeds(
   figures: Map<string, FigureRasterState>;
   images: Map<string, string>;
 }> {
-  const tokens = fastrThemeTokens(doc.theme);
+  const tokens = fastrResolveThemeTokens(doc.theme, doc.look);
   const palette = doc.colors ?? {
     page: tokens.page,
     ink: tokens.ink,
@@ -160,7 +171,7 @@ export async function loadReportEmbeds(
   };
   const lightInk = figureLightInkForColors(palette) ?? GENERIC_LIGHT_INK;
   const darkInk = figureDarkInkForColors(palette);
-  const chartPalette = fastrChartPalette(doc.theme, doc.colors);
+  const chartPalette = fastrChartPalette(doc.theme, doc.colors, tokens);
   const rasters = new Map<string, FigureRasterState>();
   let done = 0;
   for (const id of doc.figureIds) {
@@ -215,10 +226,11 @@ export async function buildStandaloneReportHtml(
     "",
     {
       omitPrintRules: paged,
+      look: doc.look,
     },
   );
   if (opts.inlineFonts) {
-    const fontImport = fastrThemeTokens(fastrTheme).fontImport;
+    const fontImport = fastrLookFontImport(fastrTheme, doc.look);
     if (fontImport.length > 0) {
       themeCss = themeCss.replace(
         fontImport,
@@ -307,7 +319,12 @@ function pagedDocumentParts(
       fastrGapStretchCss(opts.paged.gapStretches ?? []),
     bodyPrefixHtml: fastrPrintTitleHtml(doc.title),
     bodySuffixHtml: opts.layoutOnly?.measureOnly
-      ? `<script>${fastrPagedRunnerJs({ measureOnly: true })}</script>`
+      ? `<script>${
+        fastrPagedRunnerJs({
+          measureOnly: true,
+          layout: opts.layoutOnly.layoutDetail === true,
+        })
+      }</script>`
       : pagedScriptsHtml(),
   };
 }

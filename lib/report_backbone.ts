@@ -155,6 +155,23 @@ This report is written to a REPORT BACKBONE, a house style taken from an example
         ).join(" ")
       }.${tokens}`,
     );
+    // What those attributes ask of each figure, said here because drafts
+    // missed both (2026-12-03): every figure's title printed twice, and
+    // tables counted as figures until the user asked.
+    const figureRules: string[] = [];
+    if (header.captions === "above") {
+      figureRules.push(
+        'The caption prints above each figure as its title, so a figure\'s own title would print the same sentence twice: give every figure you add a `chartTitle` of "" and put its title in the caption.',
+      );
+    }
+    if (header.figures === "numbered") {
+      figureRules.push(
+        "Figures and tables are numbered in two sequences: a figure drawn as a table (a table preset) takes `{as=table}` on its embed, so it is counted and labelled as a table.",
+      );
+    }
+    if (figureRules.length > 0) {
+      out.push(`**Its figures.** ${figureRules.join(" ")}`);
+    }
   }
 
   const c = b.cover;
@@ -276,7 +293,7 @@ This report is written to a REPORT BACKBONE, a house style taken from an example
     }
     if (s.figureLeadIn) {
       parts.push(
-        `The paragraph after each figure opens with the bold lead-in \`**${s.figureLeadIn}**\`.`,
+        `The paragraph after each figure opens with the bold lead-in \`**${s.figureLeadIn}**\`. The paragraph FOLLOWS its figure: where its words point at the figure, they say "above" (never "below" or "ci-dessous") and call it what it is (a table is a table, not a chart).`,
       );
     }
     if (s.headings === false) {
@@ -365,7 +382,7 @@ This report is written to a REPORT BACKBONE, a house style taken from an example
     const parts: string[] = [];
     if (v.language) {
       parts.push(
-        `Write the report in the language "${v.language}" (headings, captions, analysis and every block's text), whatever language the conversation is in.`,
+        `Write the report in the language "${v.language}" (headings, captions, analysis and every block's text), whatever language the conversation is in. That is the report's text only: your replies to the user stay in the language the user writes to you in.`,
       );
     }
     if (v.register === "formal") {

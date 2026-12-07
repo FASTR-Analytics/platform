@@ -1378,6 +1378,52 @@ export function fastrCoverHeadOf(
 // that replace it.
 export type FastrLinesEdit = { from: number; to: number; insert: string[] };
 
+// ── A cover's title, in the source ───────────────────────────────────────
+// The title is the cover's `# ` line. Emptied on the page, its line goes
+// (as any heading in a block does), so a cover without one offers a ghost
+// title to type into; the first keystroke writes the line back here.
+// Undefined when the cover already has a heading among its own lines.
+//
+// Where it goes: after the top logos row, and on an official cover after
+// the FIRST paragraph of ministry lines too. Not after the whole head: with
+// the title gone, the compiler's head run (fm_cover_head) runs on into the
+// paragraphs that stood below the title, and only the first one is the
+// ministry lines' (coverSnippet writes them as one).
+export function fastrCoverTitleEdit(
+  docLines: readonly string[],
+  coverLine: number,
+  title: string,
+): FastrLinesEdit | undefined {
+  let depth = 0;
+  for (let i = coverLine + 1; i < docLines.length; i++) {
+    const text = docLines[i].trim();
+    const fence = parseContainerFence(text);
+    if (fence !== undefined) {
+      if (fence.kind === "close") {
+        if (depth === 0) break;
+        depth--;
+      } else if (!isFastrLeafBlock(fence.name)) depth++;
+      continue;
+    }
+    if (depth === 0 && /^#{1,6}(\s|$)/.test(text)) return undefined;
+  }
+  const open = parseContainerFence(docLines[coverLine]?.trim() ?? "");
+  const head = fastrCoverHeadOf(docLines, coverLine);
+  let at = head.logosLine !== undefined ? head.logosLine + 1 : coverLine + 1;
+  if (
+    open?.kind === "open" && isFastrOfficialCover(open.attrs["layout"]) &&
+    head.linesFrom !== undefined
+  ) {
+    let end = head.linesFrom;
+    while (
+      end + 1 < docLines.length && docLines[end + 1].trim().length > 0 &&
+      end + 1 <= (head.linesTo ?? end)
+    ) end++;
+    at = end + 1;
+  }
+  return { from: at, to: at, insert: [`# ${title}`] };
+}
+
 // ── A cover's logos, by position ──────────────────────────────────────────
 // A cover's logos stand at its TOP (the logos row leading it: on an official
 // cover its head, where the layout places them) or at its BOTTOM (a row with

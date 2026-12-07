@@ -2,10 +2,11 @@
 // ⚠️  DO NOT EDIT HERE - changes are overwritten on the next sync.
 //     Edit the report-forge repo, then run its ./sync.
 
+import type { FastrReportTheme } from "../../engine/report_fastr_themes.ts";
 import {
-  type FastrReportTheme,
-  fastrThemeTokens,
-} from "../../engine/report_fastr_themes.ts";
+  type FastrLook,
+  fastrResolveThemeTokens,
+} from "../../engine/report_fastr_looks.ts";
 import type { FastrWordFont } from "../../engine/report_fastr_word.ts";
 
 // The theme's typefaces for embedding in a Word file. Word embeds TrueType,
@@ -67,6 +68,23 @@ const WORD_FONT_FILES: Record<string, { url: string; weight: number }> = {
     ),
     400,
   ),
+  // The office-document faces a look may name (FASTR_FONT_PAIRS).
+  "Carlito": face(
+    new URL("../../assets/fonts/word/Carlito-400.ttf", import.meta.url),
+    400,
+  ),
+  "Caladea": face(
+    new URL("../../assets/fonts/word/Caladea-700.ttf", import.meta.url),
+    700,
+  ),
+  "Arimo": face(
+    new URL("../../assets/fonts/word/Arimo-400.ttf", import.meta.url),
+    400,
+  ),
+  "Tinos": face(
+    new URL("../../assets/fonts/word/Tinos-400.ttf", import.meta.url),
+    400,
+  ),
 };
 
 const cache = new Map<string, Promise<FastrWordFont | undefined>>();
@@ -98,13 +116,14 @@ function load(family: string): Promise<FastrWordFont | undefined> {
   return p;
 }
 
-// The faces a theme's body and headings use, ready for the document's
+// The faces a theme's (or a look's) body and headings use, ready for the document's
 // `fonts`. Never throws: a face that cannot be fetched is left out and the
 // document still names it, so Word substitutes rather than the export failing.
 export async function loadThemeFontsForWord(
   theme: FastrReportTheme,
+  look?: FastrLook,
 ): Promise<FastrWordFont[]> {
-  const tokens = fastrThemeTokens(theme);
+  const tokens = fastrResolveThemeTokens(theme, look);
   const families = [
     ...new Set([firstFamily(tokens.fontBody), firstFamily(tokens.fontHeading)]),
   ];

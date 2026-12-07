@@ -35,6 +35,12 @@ export const REPORT_CUSTOM_BRIEF_MAX = 8_000;
 // stylesheets never match the original. The AI is told to REUSE this CSS.
 export const REPORT_STYLE_REFERENCE_CSS_MAX = 20_000;
 
+// The id a report's style snapshot carries when its backbone was applied
+// straight from a draft (the AI read an example the user attached) and is
+// in no library yet. No library row has it, so nothing resolves it, and
+// saving the backbone replaces it with the new row's id.
+export const REPORT_STYLE_UNSAVED_ID = "unsaved";
+
 export type ReportCustomStyle = {
   id: string;
   label: string;

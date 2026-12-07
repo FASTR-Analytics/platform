@@ -31,7 +31,10 @@ import { isSampleNProp, sampleNProp } from "../sample_n.ts";
 import { csvCell } from "../utils.ts";
 import { AIToolFailure } from "@timroberton/panther";
 import type { AIToolEnv } from "./env.ts";
-import { validateMetricInputsAgainstValueInfo } from "./content_validators.ts";
+import {
+  resolveReadFilters,
+  validateMetricInputsAgainstValueInfo,
+} from "./content_validators.ts";
 import { AI_DATA_ROWS_MAX } from "./read_bounds.ts";
 
 export function inferPeriodFilter(
@@ -50,6 +53,9 @@ export async function getMetricDataForAI(
   valuesFilter?: string[],
   aiDescription?: MetricAIDescription,
   periodFilterOverride?: GenericLongFormFetchConfig["periodFilter"],
+  // dropUnknownFilterValues: see resolveReadFilters. The model's own reads
+  // set it; a figure's excerpt reads a stored config and does not.
+  options?: { dropUnknownFilterValues?: boolean },
 ): Promise<string> {
   const {
     metricId,
@@ -60,10 +66,11 @@ export async function getMetricDataForAI(
   } = query;
   const disaggregations = (inputDisaggregations ??
     []) as DisaggregationOption[];
-  const filters = (inputFilters ?? []) as {
+  let filters = (inputFilters ?? []) as {
     disOpt: DisaggregationOption;
     values: (string | number)[];
   }[];
+  const notes: string[] = [];
   const dateRangeFilter = inferPeriodFilter(startDate, endDate);
   const periodFilter = periodFilterOverride ?? dateRangeFilter;
 
@@ -80,6 +87,14 @@ export async function getMetricDataForAI(
   // rather than failing the tool.
   const valueInfoRes = await env.getResultsValueInfo(metricId);
   if (valueInfoRes.success) {
+    const resolved = resolveReadFilters(
+      valueInfoRes.data,
+      metricId,
+      filters,
+      options?.dropUnknownFilterValues === true,
+    );
+    filters = resolved.filters;
+    notes.push(...resolved.notes);
     validateMetricInputsAgainstValueInfo(
       valueInfoRes.data,
       metricId,
@@ -177,6 +192,7 @@ export async function getMetricDataForAI(
     aiDescription,
     indicatorMetadata,
     periodCoverage,
+    notes,
   );
 }
 
@@ -236,6 +252,8 @@ function formatItemsAsMarkdown(
   // null = the metric is not time-indexed; undefined = unknown (value info
   // could not be read), which prints nothing.
   periodCoverage?: PeriodBounds | null,
+  // What the read changed about the query it was given.
+  notes?: string[],
 ): string {
   const lines: string[] = [];
   const metadataById = new Map(indicatorMetadata?.map((m) => [m.id, m]) ?? []);
@@ -256,6 +274,11 @@ function formatItemsAsMarkdown(
       overCeiling,
     ),
   );
+
+  for (const note of notes ?? []) {
+    lines.push("");
+    lines.push(`**NOTE:** ${note}`);
+  }
 
   if (metric.valueProps.length > 0) {
     lines.push("");

@@ -362,8 +362,11 @@ export function ListView(p: Props) {
     return (
       <Show when={p.selection}>
         {(selection) => (
+          // relative: the label's sr-only span is absolute, and with no
+          // positioned ancestor in the list it lands below the fold and makes
+          // the page around the list scroll.
           <span
-            class="flex h-[1lh] w-7 flex-none items-center"
+            class="relative flex h-[1lh] w-7 flex-none items-center"
             onClick={(e) => e.stopPropagation()}
           >
             <Show when={product}>

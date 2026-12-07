@@ -14,6 +14,8 @@ import { assert, assertEquals } from "@std/assert";
 import { getMetricDataForAI } from "../../lib/ai_tools/format_metric_data_for_ai.ts";
 import { AI_DATA_ROWS_MAX } from "../../lib/ai_tools/read_bounds.ts";
 import type { AIToolEnv } from "../../lib/ai_tools/env.ts";
+import { normalizeAiMetricQuery } from "../../lib/types/ai_input.ts";
+import { AiMetricQuerySchema } from "../../lib/types/ai_input.ts";
 import type {
   AiMetricQuery,
   IndicatorMetadata,
@@ -380,5 +382,126 @@ Deno.test("rows with no period column state the window they aggregate", async ()
   assert(
     text.includes("**Period window:** period_id (202301 to 202312)"),
     text,
+  );
+});
+
+// The three mistakes that cost a failed first read in most conversations
+// (2026-12-03): disaggregations written as objects, a filter value the metric
+// holds no data for, and a month written as a number.
+Deno.test("a read takes disaggregations as names or as objects", () => {
+  const parsed = AiMetricQuerySchema.parse({
+    metricId: METRIC.id,
+    disaggregations: [
+      "admin_area_2",
+      { disOpt: "year", values: [] },
+      { disOpt: "indicator_common_id", values: ["anc1"] },
+    ],
+  });
+  const query = normalizeAiMetricQuery(parsed);
+  assertEquals(query.disaggregations, [
+    "admin_area_2",
+    "year",
+    "indicator_common_id",
+  ]);
+  // Values written on a disaggregation were meant as a filter.
+  assertEquals(query.filters, [
+    { disOpt: "indicator_common_id", values: ["anc1"] },
+  ]);
+  assertEquals(
+    normalizeAiMetricQuery({ metricId: METRIC.id }).disaggregations,
+    undefined,
+  );
+});
+
+const VALUE_INFO_ENV: AIToolEnv = {
+  ...ENV,
+  getItems: (params) =>
+    Promise.resolve({
+      success: true,
+      data: {
+        resultsObjectId: params.resultsObjectId,
+        fetchConfig: params.fetchConfig,
+        runId: "run_test",
+        scopeToken: "all-data",
+        dateRange: { min: 202301, max: 202303 },
+        status: "ok",
+        // The filters the read ran with, one row each, so the test sees them.
+        items: (params.fetchConfig.filters ?? []).map((f) => ({
+          indicator_common_id: `${f.disOpt}=${f.values.join("|")}`,
+          value: 1,
+        })),
+        indicatorMetadata: [],
+      },
+    }),
+  getResultsValueInfo: () =>
+    Promise.resolve({
+      success: true,
+      data: {
+        disaggregationPossibleValues: {
+          indicator_common_id: {
+            status: "ok",
+            values: [
+              { id: "anc1", label: "Antenatal care 1" },
+              { id: "penta3", label: "Penta 3" },
+            ],
+          },
+          month: {
+            status: "ok",
+            values: ["01", "02", "03", "04"].map((id) => ({ id, label: id })),
+          },
+        },
+        periodBounds: { min: 202301, max: 202303 },
+      },
+    } as unknown as Awaited<ReturnType<AIToolEnv["getResultsValueInfo"]>>),
+};
+
+Deno.test("a read leaves out a filter value the metric does not hold, and says so", async () => {
+  const text = await getMetricDataForAI(
+    VALUE_INFO_ENV,
+    {
+      metricId: METRIC.id,
+      filters: [
+        { disOpt: "indicator_common_id", values: ["anc1", "sba", "measles1"] },
+        { disOpt: "month", values: [4, "02"] },
+      ],
+    },
+    [METRIC],
+    undefined,
+    undefined,
+    undefined,
+    { dropUnknownFilterValues: true },
+  );
+  assert(
+    text.includes(
+      '**NOTE:** Filter "indicator_common_id": this metric holds no data for sba, measles1',
+    ),
+    text,
+  );
+  assert(text.includes("indicator_common_id=anc1"), text);
+  // Month 4 is read as the id "04".
+  assert(text.includes("month=04|02"), text);
+});
+
+Deno.test("a filter with no value the metric holds is still refused, and so is every unknown value outside a model's own read", async () => {
+  const refused = async (dropUnknownFilterValues: boolean, values: string[]) =>
+    await getMetricDataForAI(
+      VALUE_INFO_ENV,
+      {
+        metricId: METRIC.id,
+        filters: [{ disOpt: "indicator_common_id", values }],
+      },
+      [METRIC],
+      undefined,
+      undefined,
+      undefined,
+      { dropUnknownFilterValues },
+    ).then(() => "", (e) => String(e.message));
+  assert(
+    (await refused(true, ["sba"])).startsWith("Invalid filter value(s)"),
+  );
+  assert(
+    (await refused(false, ["anc1", "sba"])).startsWith(
+      "Invalid filter value(s)",
+    ),
   );
 });

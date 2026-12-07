@@ -174,7 +174,7 @@ export function ReportStyleEditor(p: Props) {
       brief: p.existing?.brief ?? "",
       referenceCss: p.existing?.referenceCss ?? null,
       colors: colors(),
-      backbone: backbone(),
+      backbone: withLookColors(backbone(), colors()),
       backboneSource: draftedSource() ?? p.existing?.backboneSource ?? null,
       productIds: productIdsForSave(),
     };
@@ -437,4 +437,29 @@ export function ReportStyleEditor(p: Props) {
       </div>
     </ModalContainer>
   );
+}
+
+// The colours set above are the ones a backbone's look paints with too, when
+// it has a palette of its own (its warm colour is the look's alone).
+function withLookColors(
+  backbone: ReportBackbone,
+  colors: ReportStyleColors,
+): ReportBackbone {
+  const style = backbone.look.style;
+  if (style?.palette === undefined) return backbone;
+  return {
+    ...backbone,
+    look: {
+      ...backbone.look,
+      style: {
+        ...style,
+        palette: {
+          ...style.palette,
+          paper: colors.page,
+          ink: colors.ink,
+          accent: colors.accent,
+        },
+      },
+    },
+  };
 }

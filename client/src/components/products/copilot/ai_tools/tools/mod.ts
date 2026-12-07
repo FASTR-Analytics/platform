@@ -6,4 +6,5 @@ export { getClientToolsForFigureEditor } from "./figure_editor.ts";
 export { getClientToolsForImageAssets } from "./get_image_assets.ts";
 export { getClientToolsForProducts } from "./products.ts";
 export { getClientToolsForReportEditor } from "./report_editor.ts";
+export { getClientToolsForReportPlan } from "./report_plan.tsx";
 export { getClientToolsForSlides } from "./slides.tsx";

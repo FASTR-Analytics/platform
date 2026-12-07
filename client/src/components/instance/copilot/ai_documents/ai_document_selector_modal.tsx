@@ -6,16 +6,31 @@ import {
   ModalContainer,
   MultiSelect,
 } from "panther";
-import { createMemo, createSignal, onCleanup, onMount, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  onCleanup,
+  onMount,
+  Show,
+} from "solid-js";
 import type Uppy from "@uppy/core";
 import { cleanupUppy, createUppyInstance } from "~/components/_shared/mod.ts";
 import { _SERVER_HOST } from "~/server_actions";
 import { instanceState } from "~/state/instance/t1_store";
+import { countPdfPages } from "./pdf_page_count";
 import {
   addUpload,
   getUploads,
   setPendingAttachments,
 } from "~/state/products/t4_ai_documents";
+
+// A document rides every request of its conversation, so a long one makes
+// each reply slower and dearer: a 138-page report put 420,000 to 586,000
+// tokens on every request, against 100,000 to 220,000 without it
+// (2026-12-03). The selector says so from this many pages.
+const LONG_DOCUMENT_PAGES = 40;
 
 type Props = {
   conversationId: string;
@@ -33,6 +48,44 @@ export function AIDocumentSelectorModal(
   ]);
 
   let uppy: Uppy | undefined;
+
+  // Page counts of the selected documents not yet sent, read once each from
+  // the asset's own bytes. A count that cannot be read warns of nothing.
+  const [pageCounts, setPageCounts] = createSignal<Record<string, number>>({});
+  const counted = new Set<string>();
+  createEffect(() => {
+    for (const fileName of selectedFiles()) {
+      if (p.sentFilenames.includes(fileName) || counted.has(fileName)) {
+        continue;
+      }
+      counted.add(fileName);
+      void (async () => {
+        try {
+          const res = await fetch(
+            `${_SERVER_HOST}/${encodeURIComponent(fileName)}`,
+            { credentials: "include" },
+          );
+          if (!res.ok) return;
+          const pages = await countPdfPages(
+            new Uint8Array(await res.arrayBuffer()),
+          );
+          if (pages !== undefined) {
+            setPageCounts((prev) => ({ ...prev, [fileName]: pages }));
+          }
+        } catch {
+          // The warning is advice: a file that cannot be read gets none.
+        }
+      })();
+    }
+  });
+  const longDocuments = createMemo(() =>
+    selectedFiles()
+      .filter((f) => !p.sentFilenames.includes(f))
+      .map((f) => ({ fileName: f, pages: pageCounts()[f] }))
+      .filter((d): d is { fileName: string; pages: number } =>
+        d.pages !== undefined && d.pages >= LONG_DOCUMENT_PAGES
+      )
+  );
 
   const pdfAssets = () =>
     instanceState.assets.filter((a) =>
@@ -169,6 +222,34 @@ export function AIDocumentSelectorModal(
             showSelectAll
             onlyShowSelectAllWhenAtLeast={5}
           />
+        </div>
+      </Show>
+      <Show when={longDocuments().length > 0}>
+        <div
+          class="border-warning bg-warning/10 ui-text-caption mt-3 rounded border p-2"
+          data-long-document-warning
+        >
+          <For each={longDocuments()}>
+            {(d) => (
+              <div class="font-700">
+                {t3({
+                  en: `${d.fileName} has ${d.pages} pages.`,
+                  fr: `${d.fileName} compte ${d.pages} pages.`,
+                  pt: `${d.fileName} tem ${d.pages} páginas.`,
+                })}
+              </div>
+            )}
+          </For>
+          <div>
+            {t3({
+              en:
+                "A long document is sent again with every message of the conversation, so each reply is slower and uses much more of your AI allowance. To copy a report's style, its first 20 to 30 pages are usually enough: consider including a shorter extract instead.",
+              fr:
+                "Un long document est renvoyé avec chaque message de la conversation : chaque réponse est plus lente et consomme bien plus de votre quota d'IA. Pour reprendre le style d'un rapport, ses 20 à 30 premières pages suffisent généralement : envisagez d'inclure plutôt un extrait plus court.",
+              pt:
+                "Um documento longo é reenviado com cada mensagem da conversa, pelo que cada resposta é mais lenta e consome muito mais da sua quota de IA. Para copiar o estilo de um relatório, as suas primeiras 20 a 30 páginas costumam bastar: considere incluir antes um excerto mais curto.",
+            })}
+          </div>
         </div>
       </Show>
     </ModalContainer>

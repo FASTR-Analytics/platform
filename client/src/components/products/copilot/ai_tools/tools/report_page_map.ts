@@ -1,19 +1,29 @@
 // The page map for the AI (get_report_pages): lay a FASTR Markdown report
-// out as the PDF's pages, in the editor's hidden frame (Report Forge's
-// paginator, the same paged document the server prints), and describe what
-// landed
-// where (report-forge/engine/fastr_report_page_map.ts). Figures take the box their raster
-// will have (the size cache, measured first) and images their natural size,
-// as in the editor, so the map is the PDF's pages give or take a fit.
+// out as its pages, in the editor's hidden frame (Report Forge's paginator),
+// and describe what landed where
+// (report-forge/engine/fastr_report_page_map.ts). Figures take the box their
+// raster will have (the size cache, measured first) and images their natural
+// size, as in the editor.
+//
+// The pages are laid out by the EDITOR's rules (`rules: "editor"`: a measure
+// pass, then the editor's own layout function at its foot safety, forced on
+// the paged document), because the editor's pages are the ones the user sees
+// and the PDF prints. Free Paged.js keeps a paragraph whole where the editor
+// runs it on across the page foot, so the two disagreed on page count for 7
+// of 25 documents: the tool reported 15 clean pages for a report the editor
+// showed as 16 with a near-empty one, and warned of a stranded heading the
+// editor did not have (2026-12-03). The editor's own live layout is not
+// used: it does not settle until every block has been scrolled into view.
 
 import {
   type FastrChartPalette,
   fastrChartPalette,
   type FastrPagedResult,
   fastrPageMapText,
+  fastrResolveThemeTokens,
   getFastrReportTheme,
   getReportBackbone,
-  getReportCustomStyle,
+  getReportLookParts,
   reportBackbonePageLimits,
   type ReportDetail,
 } from "lib";
@@ -71,9 +81,11 @@ export async function describeReportPages(
   // left that figure a zero-height box on the page.
   let sizeLanded: (() => void) | undefined;
   // Its theme's chart face changes a figure's box, so sizes take its palette.
+  const look = getReportLookParts(detail.config);
   const palette = fastrChartPalette(
-    getFastrReportTheme(detail.config),
-    getReportCustomStyle(detail.config)?.colors ?? undefined,
+    look.theme,
+    look.colors,
+    fastrResolveThemeTokens(look.theme, look.look),
   );
   const figureSizes = figureSizesFor(palette);
   const onSize = () => sizeLanded?.();
@@ -124,6 +136,7 @@ export async function describeReportPages(
         );
         const paginator = createReportPaginator({
           document: () => reportDocumentOf(detail),
+          rules: "editor",
           footer: () => fastrPagedFooter(detail.label),
           figureSize: (id) => {
             const block = detail.figures[id];

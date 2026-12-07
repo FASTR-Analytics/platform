@@ -51,6 +51,7 @@ import {
   fastrSurfaceTone,
   type FastrThemeColorOverride,
   fastrThemeIds,
+  type FastrLook,
   fastrThemeTokens,
   type FastrTone,
   fastrToneOf,
@@ -180,6 +181,8 @@ type Props = {
   context: () => ReportBlockContext | undefined;
   theme: () => FastrReportTheme;
   colors: () => FastrThemeColorOverride | undefined;
+  // The document's own look over the theme, if it has one.
+  look: () => FastrLook | undefined;
   // The `:::report` page-setup header — edited from the Page menu, since the
   // line itself is invisible in the editor (its widget is hidden and atomic).
   pageSetup: () => FastrOpenFence | undefined;
@@ -544,6 +547,7 @@ export function ReportToolbar(p: Props) {
     () =>
       buildFastrReportCss(p.theme(), p.colors(), `.${scopeClass}`, {
         omitFontImport: true,
+        look: p.look(),
       }) + buildFastrCoverTileCss(`.${scopeClass}`) +
       buildFastrTemplateTileCss(`.${scopeClass}`),
   );
@@ -951,7 +955,9 @@ export function ReportToolbar(p: Props) {
                         type="button"
                         class="rf:ui-hoverable-base-200 rf:flex rf:flex-col rf:gap-1 rf:rounded rf:p-1 rf:text-left"
                         classList={{
-                          "rf:bg-primary-subtle": p.theme() === theme,
+                          // A custom look is none of these tiles.
+                          "rf:bg-primary-subtle": p.theme() === theme &&
+                            p.look() === undefined,
                         }}
                         onClick={() => {
                           p.onSelectTheme(theme);

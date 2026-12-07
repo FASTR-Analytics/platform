@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import {
+  REPORT_STYLE_UNSAVED_ID,
   reportBackboneTheme,
   type ReportCustomStyleSnapshot,
   reportFiguresSchema,
@@ -461,16 +462,33 @@ defineRoute(
   },
 );
 
-// A fastr report's look, after creation. The style is named by id and
+// A fastr report's look, after creation. A library style is named by id and
 // resolved HERE: visibility is the server's call, and the config carries a
-// snapshot so the report keeps its look once the library row is gone.
+// snapshot so the report keeps its look once the library row is gone. A
+// backbone draft (the AI's reading of an example the user attached) is this
+// report's own content and needs no row: it is snapshotted as it came.
 defineRoute(
   routesProductReports,
   "setReportStyle",
   log("setReportStyle"),
   async (c, { params, body }) => {
     let snapshot: ReportCustomStyleSnapshot | null = null;
-    if (body.customStyleId !== null) {
+    if (body.draft !== undefined) {
+      if (body.customStyleId !== null) {
+        return respond(c, {
+          success: false as const,
+          err: "Send a library style or a draft, not both",
+        });
+      }
+      snapshot = {
+        id: REPORT_STYLE_UNSAVED_ID,
+        label: body.draft.label,
+        brief: "",
+        referenceCss: null,
+        colors: body.draft.colors,
+        backbone: body.draft.backbone,
+      };
+    } else if (body.customStyleId !== null) {
       const styleRes = await getReportStyle(c.var.mainDb, body.customStyleId);
       if (!styleRes.success) {
         return respond(c, styleRes);
@@ -497,6 +515,9 @@ defineRoute(
       params.product_id,
       reportBackboneTheme(snapshot?.backbone ?? undefined) ?? body.fastrTheme,
       snapshot,
+      // The backbone's own look comes with it; any other choice clears the
+      // report's look.
+      snapshot?.backbone?.look.style ?? null,
     );
     if (!res.success) {
       return respond(c, res);

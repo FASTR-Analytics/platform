@@ -4,14 +4,17 @@ import {
   canonicalJson,
   COLLAB_NO_EDIT_PERMISSION,
   fastrChartPalette,
-  fastrThemeTokens,
+  type FastrLook,
+  fastrLookKey,
+  type FastrReportTheme,
+  fastrResolveThemeTokens,
   type FigureBlock,
   type FigureBundle,
   findReportBodyText,
   findReportFigureConfigMap,
-  getFastrReportTheme,
   getReportBackbone,
   getReportCustomStyle,
+  getReportLookParts,
   type ImageBlock,
   isRetiredReportFormat,
   isUntouchedReport,
@@ -21,6 +24,9 @@ import {
   productScope,
   type ProductSummary,
   referencedReportEmbedIds,
+  REPORT_STYLE_UNSAVED_ID,
+  type ReportBackbone,
+  reportBackboneTheme,
   type ReportConfig,
   type ReportCustomStyle,
   type ReportDocContent,
@@ -147,6 +153,7 @@ import {
 import type {
   ReportEditProposal,
   ReportEditProposalResult,
+  ReportLookProposalResult,
 } from "~/components/instance/copilot/mod.ts";
 import {
   copilotViewController,
@@ -249,29 +256,57 @@ export function ReportEditor(p: Props) {
   // The theme is changeable after creation: the body carries no CSS, so
   // nothing can be invalidated by a re-theme. A custom style contributes its
   // palette.
-  const fastrTheme = () => getFastrReportTheme(config());
+  // A look the AI asked the user to try on (set_report_look,
+  // adopt_example_report): the report repaints in it while the Keep /
+  // Discard bar waits, and nothing is saved until Keep.
+  const [lookTryOn, setLookTryOn] = createSignal<
+    {
+      theme: FastrReportTheme;
+      look: FastrLook | undefined;
+      summary: string;
+      details: string[];
+      decide: (keep: boolean) => void;
+    } | undefined
+  >();
+  // The report's own look (config.fastrLook) rides over the theme, and its
+  // palette wins over a style's colours (getReportLookParts).
+  const lookParts = createMemo(() => {
+    const stored = getReportLookParts(config());
+    const t = lookTryOn();
+    if (t === undefined) return stored;
+    return {
+      theme: t.theme,
+      look: t.look,
+      colors: t.look?.palette !== undefined ? undefined : stored.colors,
+    };
+  });
+  const fastrTheme = () => lookParts().theme;
+  const fastrLook = () => lookParts().look;
   const customStyle = () => getReportCustomStyle(config());
-  const fastrColors = (): ReportStyleColors | undefined =>
-    customStyle()?.colors ?? undefined;
+  const fastrColors = (): ReportStyleColors | undefined => lookParts().colors;
   // What Report Forge is told of the look.
   const settings = createMemo<ReportForgeSettings>(() => ({
     theme: fastrTheme(),
     colors: fastrColors(),
+    look: fastrLook(),
     paletteId: customStyle()?.id,
     themeChosen: config().themeChosen,
   }));
+  const themeTokens = createMemo(() =>
+    fastrResolveThemeTokens(fastrTheme(), fastrLook())
+  );
   // The theme's series palette for every figure the report embeds; a custom
   // palette's accent leads it.
   const chartPalette = createMemo(() =>
-    fastrChartPalette(fastrTheme(), fastrColors())
+    fastrChartPalette(fastrTheme(), fastrColors(), themeTokens())
   );
   // For the version history's preview: the report's stylesheet, and the
   // light ink its figures take on a dark ground.
   const themeCss = createMemo(() =>
-    buildFastrReportCss(fastrTheme(), fastrColors())
+    buildFastrReportCss(fastrTheme(), fastrColors(), "", { look: fastrLook() })
   );
   const pageColors = createMemo(() => {
-    const tok = fastrThemeTokens(fastrTheme());
+    const tok = themeTokens();
     return fastrColors() ??
       { page: tok.page, ink: tok.ink, accent: tok.accent };
   });
@@ -724,10 +759,43 @@ export function ReportEditor(p: Props) {
         getBackbone: () => {
           const backbone = getReportBackbone(config());
           const style = customStyle();
-          return backbone === undefined || style === undefined
-            ? undefined
-            : { label: style.label, backbone };
+          return backbone === undefined || style === undefined ? undefined : {
+            label: style.label,
+            backbone,
+            saved: style.id !== REPORT_STYLE_UNSAVED_ID,
+          };
         },
+        getLook: () => getReportLookParts(config()).look,
+        proposeLook: (proposal) => {
+          const stored = getReportLookParts(config());
+          if (
+            proposal.theme === stored.theme &&
+            fastrLookKey(proposal.look) === fastrLookKey(stored.look)
+          ) {
+            return { skip: "The report already has this look." };
+          }
+          return tryOnProposal({
+            theme: proposal.theme,
+            look: proposal.look,
+            summary: proposal.summary,
+            details: [],
+            commit: () => writeLook(proposal.theme, proposal.look),
+          });
+        },
+        proposeBackbone: (proposal) =>
+          tryOnProposal({
+            theme: reportBackboneTheme(proposal.backbone) ?? fastrTheme(),
+            look: proposal.backbone.look.style,
+            summary: proposal.summary,
+            details: proposal.details,
+            commit: () =>
+              applyDraftBackbone(
+                proposal.label,
+                proposal.colors,
+                proposal.backbone,
+              ),
+          }),
+        saveBackbone: (args) => saveReportBackbone(args),
         proposeEdit: (proposal): ReportEditProposalResult => {
           // The base the proposal was computed from. Every proposing tool builds
           // newBody from getBody() with only synchronous work before calling
@@ -1466,6 +1534,7 @@ export function ReportEditor(p: Props) {
       body: body(),
       theme: fastrTheme(),
       colors: customStyle()?.colors ?? null,
+      look: fastrLook(),
       figureTypes: Object.values(figures()).flatMap((f) =>
         f.bundle === undefined ? [] : [f.bundle.config.d.type]
       ),
@@ -1484,8 +1553,10 @@ export function ReportEditor(p: Props) {
   // the two differ under one id, that is the re-apply, and it must take the
   // snapshot write too.
   async function handleSettingsChange(next: ReportForgeSettings) {
+    // A choice in the editor answers a try-on the AI left open: Discard,
+    // and judge the choice against the report's stored look.
+    lookTryOn()?.decide(false);
     const cur = settings();
-    const stored = config();
     const paletteEdited = next.paletteId !== undefined &&
       (next.colors?.page !== cur.colors?.page ||
         next.colors?.ink !== cur.colors?.ink ||
@@ -1514,13 +1585,156 @@ export function ReportEditor(p: Props) {
         const withHeader = applyReportBackboneHeader(base, backbone);
         if (withHeader !== base) await forge.applyBody(base, withHeader);
       }
+      // The picker's "this report's look" answered the first-open picker:
+      // the style write cleared the look, so it goes back as it was.
+      if (
+        next.look !== undefined &&
+        fastrLookKey(next.look) !== fastrLookKey(res.data.config.fastrLook)
+      ) {
+        await writeLook(next.theme, next.look);
+      }
       return;
     }
-    if (next.theme === cur.theme) return;
-    // Optimistic, reverted on failure. Safe on a live report because the
-    // theme is not in the body: nothing the user typed can be invalidated,
-    // and every peer picks the new theme up on their next load.
-    const wanted: ReportConfig = { ...stored, fastrTheme: next.theme };
+    if (
+      next.theme === cur.theme &&
+      fastrLookKey(next.look) === fastrLookKey(cur.look)
+    ) return;
+    await writeLook(next.theme, next.look);
+  }
+
+  // A look tried on for the AI's proposal: staged by customProposalUI (the
+  // report repaints and the banner's Keep / Discard answers), saved by
+  // commit only after Keep. The try-on stays on screen through the save so
+  // the page does not flash back to the old look in between.
+  function tryOnProposal(args: {
+    theme: FastrReportTheme;
+    look: FastrLook | undefined;
+    summary: string;
+    details: string[];
+    commit: () => Promise<void>;
+  }): ReportLookProposalResult {
+    return {
+      preview: {
+        title: args.summary,
+        diff: { before: "", after: args.details.join("\n") },
+      },
+      customProposalUI: (signal) =>
+        new Promise<boolean>((resolve) => {
+          lookTryOn()?.decide(false);
+          const decide = (keep: boolean) => {
+            signal.removeEventListener("abort", onAbort);
+            if (!keep) setLookTryOn(undefined);
+            resolve(keep);
+          };
+          const onAbort = () => decide(false);
+          signal.addEventListener("abort", onAbort);
+          setLookTryOn({
+            theme: args.theme,
+            look: args.look,
+            summary: args.summary,
+            details: args.details,
+            decide,
+          });
+        }),
+      stillValid: () => {
+        const ok = mounted &&
+          copilotViewController.current().id === "editing_report";
+        if (!ok) setLookTryOn(undefined);
+        return ok;
+      },
+      commit: async () => {
+        try {
+          await args.commit();
+        } finally {
+          setLookTryOn(undefined);
+        }
+      },
+    };
+  }
+
+  // A backbone the AI drafted from an example, applied to this report as its
+  // own (unsaved) style: the server takes its theme and look, and its
+  // `:::report` line goes into the body like a library backbone's.
+  async function applyDraftBackbone(
+    styleLabel: string,
+    colors: ReportStyleColors | null,
+    backbone: ReportBackbone,
+  ) {
+    const res = await serverActions.setReportStyle({
+      product_id: p.productId,
+      fastrTheme: fastrTheme(),
+      customStyleId: null,
+      draft: { label: styleLabel, backbone, colors },
+    });
+    if (!res.success) throw new Error(res.err);
+    setConfig(res.data.config);
+    bumpLastUpdated(res.data.lastUpdated);
+    if (forge) {
+      const base = body();
+      const withHeader = applyReportBackboneHeader(base, backbone);
+      if (withHeader !== base) await forge.applyBody(base, withHeader);
+    }
+  }
+
+  // The report's style saved to the library as a report backbone: the one
+  // it was drafted to, or one measured from the report itself. The report
+  // is then bound to the new row (its snapshot id becomes the row's).
+  async function saveReportBackbone(args: {
+    name: string;
+    description: string;
+    onlyThisReport: boolean;
+  }): Promise<{ id: string; label: string }> {
+    const stored = getReportLookParts(config());
+    const drafted = getReportBackbone(config());
+    const measured = drafted === undefined ? measureReport() : undefined;
+    const base = drafted ?? measured!.backbone;
+    const backbone: ReportBackbone = {
+      ...base,
+      look: {
+        ...base.look,
+        theme: stored.theme,
+        ...(stored.look !== undefined
+          ? { style: stored.look }
+          : { style: undefined }),
+      },
+    };
+    const res = await serverActions.createReportStyle({
+      product_id: p.productId,
+      label: args.name.trim().slice(0, 80),
+      description: args.description.trim().slice(0, 200),
+      brief: "",
+      referenceCss: null,
+      colors: customStyle()?.colors ?? null,
+      backbone,
+      backboneSource: drafted !== undefined ? "pdf" : "report",
+      productIds: args.onlyThisReport ? [p.productId] : null,
+    });
+    if (!res.success) throw new Error(res.err);
+    const bound = await serverActions.setReportStyle({
+      product_id: p.productId,
+      fastrTheme: stored.theme,
+      customStyleId: res.data.id,
+    });
+    if (!bound.success) throw new Error(bound.err);
+    setConfig(bound.data.config);
+    bumpLastUpdated(bound.data.lastUpdated);
+    return { id: res.data.id, label: res.data.label };
+  }
+
+  // The report's theme and own look, as a config write: a plain theme
+  // switch (no look), or a look kept or set (the AI's set_report_look).
+  // Optimistic, reverted on failure. Safe on a live report because the look
+  // is not in the body: nothing the user typed can be invalidated, and every
+  // peer picks the new look up on their next load.
+  async function writeLook(
+    theme: FastrReportTheme,
+    look: FastrLook | undefined,
+  ) {
+    const stored = config();
+    const { fastrLook: _dropped, ...rest } = stored;
+    const wanted: ReportConfig = look === undefined
+      ? { ...rest, fastrTheme: theme }
+      : { ...rest, fastrTheme: theme, fastrLook: look };
     setConfig(wanted);
     setSaveState({ status: "saving" });
     const res = await serverActions.updateReportConfig({
@@ -1562,6 +1776,38 @@ export function ReportEditor(p: Props) {
   // This app's banners, above the editing surface.
   const banners = (
     <>
+      <Show when={lookTryOn()} keyed>
+        {(t) => (
+          <div class="bg-primary/10 text-base-content ui-pad flex items-start gap-3 text-xs">
+            <div class="flex-1">
+              <div class="font-700">
+                {t3({
+                  en: "Trying on a new look: ",
+                  fr: "Essai d'un nouveau style : ",
+                  pt: "A experimentar um novo estilo: ",
+                })}
+                {t.summary}
+              </div>
+              <Show when={t.details.length > 0}>
+                <ul class="mt-1 list-disc pl-4">
+                  <For each={t.details}>{(d) => <li>{d}</li>}</For>
+                </ul>
+              </Show>
+            </div>
+            <Button size="sm" intent="success" onClick={() => t.decide(true)}>
+              {t3({ en: "Keep", fr: "Garder", pt: "Manter" })}
+            </Button>
+            <Button
+              size="sm"
+              outline
+              onBackground="base-200"
+              onClick={() => t.decide(false)}
+            >
+              {t3({ en: "Discard", fr: "Annuler", pt: "Descartar" })}
+            </Button>
+          </div>
+        )}
+      </Show>
       <Show when={collabFatal()}>
         <div class="bg-danger/10 text-danger ui-pad flex items-center gap-2 text-xs">
           <span class="flex-1">

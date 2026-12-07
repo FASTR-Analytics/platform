@@ -91,6 +91,10 @@ import {
   fastrAccentTextFor,
   fastrDerivedColorsFor,
 } from "./report_fastr_css.ts";
+import {
+  type FastrLook,
+  fastrResolveThemeTokens,
+} from "./report_fastr_looks.ts";
 import type { FastrPagedFooter } from "./report_fastr_paged.ts";
 import {
   FASTR_HEADING_SPACE,
@@ -103,7 +107,6 @@ import {
   type FastrReportTheme,
   type FastrThemeColorOverride,
   type FastrThemeSemantic,
-  fastrThemeTokens,
   mixFastrColor,
 } from "./report_fastr_themes.ts";
 
@@ -319,6 +322,8 @@ export type FastrWordBuildInput = {
   title: string;
   theme: FastrReportTheme;
   colors?: FastrThemeColorOverride;
+  // The document's own look over the theme (report_fastr_looks.ts).
+  look?: FastrLook;
   footer: FastrPagedFooter;
   figure: (id: string) => FastrWordFigure | undefined;
   image: (id: string) => FastrWordFigure | undefined;
@@ -448,8 +453,16 @@ class Builder {
   private readonly headingFont: string;
   private readonly headingWeight: number;
   private readonly headingCuts: Record<FastrHeadingTag, HeadingCut>;
+  // A cover's TITLE keeps the theme's cut where a look sets the section
+  // headings compact: the title is not a section (in the stylesheets it has
+  // a size of its own, --fm-cover-title-size, which a look leaves alone).
+  private readonly coverTitleCut: HeadingCut;
   private readonly headingTracking: string;
   private readonly headingCaps: boolean;
+  // A look's heading colour and alignment (FastrThemeSpec.headingColor):
+  // every heading outside a cover, under a heading's own {align=…}.
+  private readonly headingAccent: boolean;
+  private readonly headingAlign: "left" | "center" | undefined;
   private readonly numbered: boolean;
   private readonly pageGround: { color: string; palette: Palette } | undefined;
   private readonly embeddedWeight = new Map<string, number>();
@@ -486,7 +499,7 @@ class Builder {
   constructor(input: FastrWordBuildInput) {
     this.tokens = input.tokens;
     this.input = input;
-    const tokens = fastrThemeTokens(input.theme);
+    const tokens = fastrResolveThemeTokens(input.theme, input.look);
     const body = fastrBodyType(tokens);
     this.bodyPx = body.sizePx;
     // Word's "auto" line rule counts 240ths of the font's own line.
@@ -504,8 +517,19 @@ class Builder {
     this.headingFont = firstFamily(tokens.fontHeading);
     this.headingWeight = Number.parseInt(tokens.headingWeight, 10) || 700;
     this.headingCuts = headingCuts(tokens, this.headingWeight);
+    this.coverTitleCut = input.look?.headingScale === "compact"
+      ? headingCuts(
+        fastrResolveThemeTokens(input.theme, {
+          ...input.look,
+          headingScale: undefined,
+        }),
+        this.headingWeight,
+      ).h1
+      : this.headingCuts.h1;
     this.headingTracking = tokens.headingTracking;
     this.headingCaps = tokens.headingCase === "uppercase";
+    this.headingAccent = tokens.headingColor === "accent";
+    this.headingAlign = tokens.headingAlign;
     this.numbered = settings.className.includes("fm-doc--numbered");
     for (const f of input.fonts ?? []) {
       this.embeddedWeight.set(f.name, f.weight);
@@ -1294,8 +1318,10 @@ class Builder {
       1,
       Math.min(6, Number.parseInt(open.tag.slice(1), 10) || 1),
     );
-    const cut = this.headingCuts[open.tag as FastrHeadingTag] ??
-      { em: 1, weight: this.headingWeight, fit: 1 };
+    const cut = this.coverDepth > 0 && open.tag === "h1"
+      ? this.coverTitleCut
+      : this.headingCuts[open.tag as FastrHeadingTag] ??
+        { em: 1, weight: this.headingWeight, fit: 1 };
     const px = this.bodyPx * cut.em;
     const p = this.pal;
     const base: RunStyle = {
@@ -1315,6 +1341,9 @@ class Builder {
     // the page's colour on the ink, its number in the accent's ink.
     const bar = classes.includes("fm-secbar");
     if (bar) base.color = hexOrUndefined(p.ground);
+    else if (this.headingAccent && this.coverDepth === 0) {
+      base.color = hexOrUndefined(p.accentText);
+    }
     if (this.numbered && classes.includes("fm-numbered")) {
       let prefix: string;
       if (classes.includes("fm-numbered--sec")) {
@@ -1346,7 +1375,8 @@ class Builder {
           !(open.attrGet("class") ?? "").split(/\s+/).includes("fm-top")
       ? undefined
       : HEADING_LEVELS[level - 1];
-    const align = alignOfClass(open.attrGet("class"));
+    const align = alignOfClass(open.attrGet("class")) ??
+      (this.coverDepth === 0 ? this.headingAlign : undefined);
     this.push(this.paragraph(children, {
       heading: style,
       keepNext: true,
@@ -2181,11 +2211,14 @@ class Builder {
           font: this.headingFont,
           size: fastrWordHalfPoints(px),
           bold: cut.weight >= 600 && !this.embeddedIsBold(this.headingFont),
-          color: hexOrUndefined(p.ink),
+          color: hexOrUndefined(this.headingAccent ? p.accentText : p.ink),
           allCaps: this.headingCaps,
           characterSpacing: trackingTwips(this.headingTracking, px),
         },
         paragraph: {
+          ...(this.headingAlign !== undefined
+            ? { alignment: WORD_ALIGN[this.headingAlign] }
+            : {}),
           spacing: {
             before: fastrWordTwips(
               px * cut.fit *
