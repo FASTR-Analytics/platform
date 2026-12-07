@@ -34,6 +34,7 @@ import {
   EMPTY_REPLY_PLACEHOLDER,
   getUserFacingAIErrorMessage,
   hashRequestPrefix,
+  keepsCallsRunAhead,
   limitToolResultImages,
   openConfirm,
   reconcileRequestPrefix,
@@ -208,7 +209,7 @@ type CallItems = {
 // rest, so a card joins once and never moves. The streaming list holds the
 // items of the blocks after those that have joined.
 type ReplyItemsJoin = {
-  joinedBlocks(): number;
+  joinedBlockCount(): number;
   join(
     content: ContentBlock[],
     end: number,
@@ -244,11 +245,12 @@ function parsesCleanly(
   }
 }
 
-// Race a handler await against the turn's abort signal. On abort the engine
-// stops waiting and synthesizes cancelled results — the abandoned handler's
-// late resolution is discarded (its side effects may still land, the same
-// class as any post-Stop side effect). This is what guarantees Stop always
-// finalizes the turn.
+// Race a handler await against its call's signal. On abort the engine stops
+// waiting: the loop answers the call as cancelled, and a call run ahead that
+// its reply's end drops answers nothing. The abandoned handler's late
+// resolution is discarded (its side effects may still land, the same class as
+// any post-Stop side effect). This is what guarantees Stop always finalizes
+// the turn.
 function raceAbort<T>(
   signal: AbortSignal,
   promise: Promise<T>,
@@ -437,10 +439,10 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
   // A call runs ahead, while its reply still streams, only when running it
   // before the model has finished asking changes nothing a person or a later
   // call can see but its own result and items, which a reply's end can drop
-  // together: a read whose card awaits no user, as an approval tool's always
-  // does. awaitsUserAction is read as the call is taken up, since a tool can
-  // set it after createAITool. A navigation tool moves the view whatever kind
-  // it declares.
+  // together: a read whose card awaits no user, where an approval tool's
+  // always awaits one. awaitsUserAction is read as the call is taken up,
+  // since a tool can set it after createAITool. A navigation tool moves the
+  // view whatever kind it declares.
   const runsAhead = (block: ToolUseBlock): boolean => {
     if (textEditorFor(block)) return false;
     const metadata = toolRegistry.getMetadata(block.name);
@@ -492,7 +494,7 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
   const replyItemsIn = (s: ConversationStore): ReplyItemsJoin => {
     const [displayItems, setDisplayItems] = s.displayItems;
     let reply: ReplyItems | null = null;
-    let joinedBlocks = 0;
+    let joinedBlockCount = 0;
     let callsDropped = false;
     const leave = (leaves: (part: ReplyPart) => boolean) => {
       callsDropped = true;
@@ -511,13 +513,13 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
       }
     };
     return {
-      joinedBlocks: () => joinedBlocks,
+      joinedBlockCount: () => joinedBlockCount,
       join: (content, end, inProgressCard) => {
         const parts = getReplyParts(
-          content.slice(joinedBlocks, end),
+          content.slice(joinedBlockCount, end),
           inProgressCard,
         );
-        joinedBlocks = end;
+        joinedBlockCount = end;
         const joined = joinReplyParts(displayItems(), reply, parts);
         reply = joined.reply;
         if (parts.some((part) => part.items.length > 0)) {
@@ -1732,7 +1734,7 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
         const next = reuseUnchanged(
           items(),
           getStreamingDisplayItems(
-            content.slice(replyItems.joinedBlocks()),
+            content.slice(replyItems.joinedBlockCount()),
             provisionalCard,
           ),
         );
@@ -1779,17 +1781,13 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
       finalMessage.stop_details,
     );
 
-    // A reply that ends to run its calls, or that halts, keeps what ran
-    // ahead: a halted reply is stored with every call answered, so a call
-    // that ran is answered with what it returned. Any other end drops it: a
-    // paused reply is sent again as it is, with no message after it to answer
-    // a call in. The rest of the reply joins: a reply whose calls run shows
-    // their cards at their places; one whose calls are answered with an
-    // error, or that has none, shows its text and thinking alone.
+    // The rest of the reply joins: a reply whose calls run shows their cards
+    // at their places; one whose calls are answered with an error, or that
+    // has none, shows its text and thinking alone.
     batch(() => {
       ts.messages[1](updatedMessages);
       turn.lastModelReplyIndex = updatedMessages.length - 1;
-      if (continuation.kind !== "run-tools" && continuation.kind !== "halt") {
+      if (!keepsCallsRunAhead(continuation)) {
         abandonRunAhead(turn);
         replyItems.dropCalls();
       }
@@ -1818,12 +1816,7 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
         toolUseBlocksOf(replyContent),
         (block) => ({
           aborted: false,
-          result: {
-            type: "tool_result",
-            tool_use_id: block.id,
-            content: stopped,
-            is_error: true,
-          },
+          result: buildCancelledToolResults([block], stopped)[0],
         }),
       );
       const stored = trimUnansweredServerToolUse(

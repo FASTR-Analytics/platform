@@ -7,20 +7,13 @@ import type {
   ChartUncertaintyValues,
   ChartValueAxisLimits,
   ChartValues,
-  CustomFigureStyle,
   DataDimension,
   DimensionMembership,
-  FigureFitReport,
   FigureInputsBase,
-  FigureOverflowCause,
   JsonArray,
-  LegendInput,
-  Measured,
-  MeasuredSurrounds,
+  MeasuredChartBase,
   MemberSortConfig,
   MergedChartOVStyle,
-  PaneLayout,
-  Primitive,
   ReferenceLineDataConfig,
   SecondValueAxisDataConfig,
   SecondValueAxisDataTransformed,
@@ -149,18 +142,8 @@ export function isChartOVDataTransformed(
 ///////////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////
 
-export type MeasuredChartOV = Measured<ChartOVInputs> & {
-  measuredSurrounds: MeasuredSurrounds;
-  extraHeightDueToSurrounds: number;
-  transformedData: ChartOVDataTransformed;
-  customFigureStyle: CustomFigureStyle;
-  mergedStyle: MergedChartOVStyle;
-  title?: string;
-  subtitle?: string;
-  footnote?: string | string[];
-  legend?: LegendInput;
-  primitives: Primitive[];
-  paneLayouts: PaneLayout[];
-  fitReport: FigureFitReport;
-  floorOverflowCauses: Extract<FigureOverflowCause, { where: "figure" }>[];
-};
+export type MeasuredChartOV = MeasuredChartBase<
+  ChartOVInputs,
+  ChartOVDataTransformed,
+  MergedChartOVStyle
+>;

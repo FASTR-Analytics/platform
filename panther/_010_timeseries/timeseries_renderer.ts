@@ -7,7 +7,7 @@ import { measureTimeseries } from "./_internal/measure_timeseries.ts";
 import { renderTimeseries } from "./_internal/render_timeseries.ts";
 import {
   getTimeseriesComponentSizes,
-  getTimeseriesSizingData,
+  resolveTimeseriesStyleAndData,
 } from "./_internal/get_size_info.ts";
 import {
   type ChartProbeSizing,
@@ -53,7 +53,7 @@ function measureTS(
   bounds: RectCoordsDims,
   inputs: TimeseriesInputs,
 ): MeasuredTimeseries {
-  const data = getTimeseriesSizingData(inputs);
+  const data = resolveTimeseriesStyleAndData(inputs).transformedData;
   return measureChartWithAutofit(
     rc,
     bounds,
@@ -108,7 +108,7 @@ export const TimeseriesRenderer: Renderer<
     width: number,
     inputs: TimeseriesInputs,
   ): SizeConstraints {
-    const data = getTimeseriesSizingData(inputs);
+    const data = resolveTimeseriesStyleAndData(inputs).transformedData;
     return getChartSizeConstraintsByMeasure(
       rc,
       width,

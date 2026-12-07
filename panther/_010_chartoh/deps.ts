@@ -9,16 +9,11 @@ export { getDimensionMembers } from "../_001_render_system/mod.ts";
 export type {
   DataDimension,
   DimensionMembership,
-  FigureFitReport,
-  FigureOverflowCause,
-  Measured,
   MemberSortConfig,
-  Primitive,
   RenderContext,
   Renderer,
   SizeConstraints,
 } from "../_001_render_system/mod.ts";
-export { CustomFigureStyle } from "../_003_figure_style/mod.ts";
 export type { MergedChartOHStyle } from "../_003_figure_style/mod.ts";
 export {
   buildCategoryAndValueLegendSeries,
@@ -28,6 +23,7 @@ export {
   categoryAxisExtent,
   categoryAxisSubChartExtentAt,
   countProportionalSlots,
+  estimateChartHeaderHeight,
   estimateMinSurroundsWidth,
   estimateMinYTextAxisWidth,
   estimateTierHeaderAndLabelGapWidth,
@@ -38,13 +34,12 @@ export {
   measureChart,
   measureChartWithAutofit,
   measureXValueAxisHeight,
-  PANE_HEADER_SAMPLE_MAX_W,
   referenceLinesOn,
   renderFigureBackground,
   renderFigurePrimitives,
+  resolveChartStyleAndData,
   resolveDefaultLegend,
   sampleSeriesInfos,
-  SIZING_SAMPLE,
   transformChartOVOrOHJson,
 } from "../_007_figure_core/mod.ts";
 export type {
@@ -57,8 +52,7 @@ export type {
   ContentStyleMemo,
   DataConfigIssue,
   FigureInputsBase,
-  LegendInput,
-  MeasuredSurrounds,
+  MeasuredChartBase,
   PaneGrid,
   PaneLayout,
   ReferenceLineDataConfig,

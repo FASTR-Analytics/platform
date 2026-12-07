@@ -7,7 +7,6 @@ import {
   buildCategoryAndValueLegendSeries,
   buildSecondValueAxisConfig,
   type ContentStyleMemo,
-  CustomFigureStyle,
   measureChart,
   type MergedChartOVStyle,
   type PaneGrid,
@@ -16,7 +15,7 @@ import {
   type RenderContext,
   type SimplifiedChartConfig,
 } from "../deps.ts";
-import { getChartOVDataTransformed } from "../get_chartov_data.ts";
+import { resolveChartOVStyleAndData } from "./get_size_info.ts";
 import type {
   ChartOVDataTransformed,
   ChartOVInputs,
@@ -28,22 +27,16 @@ export function measureChartOV(
   rcdWithSurrounds: RectCoordsDims,
   inputs: ChartOVInputs,
   paneGrid: PaneGrid,
-  fitScale?: number,
-  data?: ChartOVDataTransformed,
+  fitScale: number | undefined,
+  transformedData: ChartOVDataTransformed,
   // Skip content-primitive generation (probe-only); see measurePane.
   layoutOnly?: boolean,
   contentStyleMemo?: ContentStyleMemo,
 ): Omit<MeasuredChartOV, "fitReport" | "floorOverflowCauses"> {
-  const customFigureStyle = new CustomFigureStyle(
-    inputs.style,
+  const { mergedStyle } = resolveChartOVStyleAndData(
+    inputs,
     fitScale,
-  );
-  const mergedStyle = customFigureStyle.getMergedChartOVStyle();
-  // stacking is scale-independent, so pre-transformed data from the renderer
-  // entry point is identical to transforming here.
-  const transformedData = data ?? getChartOVDataTransformed(
-    inputs.data,
-    mergedStyle.content.bars.stacking === "stacked",
+    transformedData,
   );
 
   const config: SimplifiedChartConfig<

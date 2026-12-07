@@ -24,6 +24,37 @@ import {
 } from "./pane_grid_layout.ts";
 import type { FigureInputsBase } from "./types.ts";
 
+export function resolveChartStyleAndData<
+  TInputs extends FigureInputsBase & { data: unknown },
+  TData,
+  TStyle extends MergedChartStyleBase,
+>(
+  inputs: TInputs,
+  getMergedStyle: (customFigureStyle: CustomFigureStyle) => TStyle,
+  getDataTransformed: (data: TInputs["data"], stacked: boolean) => TData,
+  fitScale?: number,
+  transformedData?: TData,
+): {
+  customFigureStyle: CustomFigureStyle;
+  mergedStyle: TStyle;
+  transformedData: TData;
+} {
+  const customFigureStyle = new CustomFigureStyle(
+    inputs.style,
+    fitScale,
+    inputs.autofitSurrounds,
+  );
+  const mergedStyle = getMergedStyle(customFigureStyle);
+  return {
+    customFigureStyle,
+    mergedStyle,
+    transformedData: transformedData ?? getDataTransformed(
+      inputs.data,
+      mergedStyle.content.bars.stacking === "stacked",
+    ),
+  };
+}
+
 export function measureChart<
   TInputs extends FigureInputsBase,
   TData,
@@ -129,10 +160,6 @@ export function measureChart<
     transformedData,
     customFigureStyle,
     mergedStyle,
-    title,
-    subtitle,
-    footnote,
-    legend,
     primitives,
     paneLayouts,
   };

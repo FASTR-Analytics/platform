@@ -7,7 +7,7 @@ import { measureChartOV } from "./_internal/measure_chartov.ts";
 import { renderChartOV } from "./_internal/render_chartov.ts";
 import {
   getChartOVComponentSizes,
-  getChartOVSizingData,
+  resolveChartOVStyleAndData,
 } from "./_internal/get_size_info.ts";
 import {
   type ChartProbeSizing,
@@ -54,7 +54,7 @@ function measureOV(
   bounds: RectCoordsDims,
   inputs: ChartOVInputs,
 ): MeasuredChartOV {
-  const data = getChartOVSizingData(inputs);
+  const data = resolveChartOVStyleAndData(inputs).transformedData;
   return measureChartWithAutofit(
     rc,
     bounds,
@@ -106,7 +106,7 @@ export const ChartOVRenderer: Renderer<ChartOVInputs, MeasuredChartOV> = {
     width: number,
     inputs: ChartOVInputs,
   ): SizeConstraints {
-    const data = getChartOVSizingData(inputs);
+    const data = resolveChartOVStyleAndData(inputs).transformedData;
     return getChartSizeConstraintsByMeasure(
       rc,
       width,

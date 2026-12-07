@@ -7,7 +7,6 @@ import {
   buildCategoryAndValueLegendSeries,
   buildSecondValueAxisConfig,
   type ContentStyleMemo,
-  CustomFigureStyle,
   measureChart,
   type MergedChartOHStyle,
   type PaneGrid,
@@ -16,7 +15,7 @@ import {
   type RenderContext,
   type SimplifiedChartConfig,
 } from "../deps.ts";
-import { getChartOHDataTransformed } from "../get_chartoh_data.ts";
+import { resolveChartOHStyleAndData } from "./get_size_info.ts";
 import type {
   ChartOHDataTransformed,
   ChartOHInputs,
@@ -28,22 +27,16 @@ export function measureChartOH(
   rcdWithSurrounds: RectCoordsDims,
   inputs: ChartOHInputs,
   paneGrid: PaneGrid,
-  fitScale?: number,
-  data?: ChartOHDataTransformed,
+  fitScale: number | undefined,
+  transformedData: ChartOHDataTransformed,
   // Skip content-primitive generation (probe-only); see measurePane.
   layoutOnly?: boolean,
   contentStyleMemo?: ContentStyleMemo,
 ): Omit<MeasuredChartOH, "fitReport" | "floorOverflowCauses"> {
-  const customFigureStyle = new CustomFigureStyle(
-    inputs.style,
+  const { mergedStyle } = resolveChartOHStyleAndData(
+    inputs,
     fitScale,
-  );
-  const mergedStyle = customFigureStyle.getMergedChartOHStyle();
-  // stacking is scale-independent, so pre-transformed data from the renderer
-  // entry point is identical to transforming here.
-  const transformedData = data ?? getChartOHDataTransformed(
-    inputs.data,
-    mergedStyle.content.bars.stacking === "stacked",
+    transformedData,
   );
 
   const config: SimplifiedChartConfig<

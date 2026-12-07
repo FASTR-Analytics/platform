@@ -21,9 +21,8 @@ export const SIZING_SAMPLE = {
   valueAxisTickPct: "100%",
   textTick: "Category",
   periodTick: "2024",
-  paneHeader: "Region 001",
+  chartHeader: "Region 001",
 } as const;
-export const PANE_HEADER_SAMPLE_MAX_W = 400;
 
 export type PaneGrid = { nCols: number; nRows: number };
 
@@ -193,6 +192,17 @@ export function calculateMinLabelSubChartExtent(
   return labelHeight * 3;
 }
 
+export function estimateChartHeaderHeight(
+  rc: RenderContext,
+  headerTextStyle: TextInfoUnkeyed,
+): number {
+  return rc.mText(
+    SIZING_SAMPLE.chartHeader,
+    headerTextStyle,
+    CHART_HEADER_SAMPLE_MAX_W,
+  ).dims.h();
+}
+
 // Piecewise-linear formula with cumulative-marginal slopes matching the four
 // existing multipliers (1.0 / 0.5 / 0.2 / 0.1) but applied to incremental
 // points so g(n) is strictly monotone non-decreasing in nTimePoints.
@@ -203,8 +213,6 @@ export function calculateMinLabelSubChartExtent(
 //                n > 30        → g(n) = 11.5 + 0.1n
 //
 // Continuity verified at each breakpoint: g(5)=5, g(20)=12.5, g(30)=14.5.
-// tickLabelHeight is the height of the period tick-label text (basis reused
-// from the surrounding xAxisTickH measurement in get_size_info.ts).
 const TS_MIN_WIDTH_BREAKPOINTS = [
   { threshold: 5, slope: 1.0, intercept: 0 },
   { threshold: 20, slope: 0.5, intercept: 2.5 },
@@ -224,3 +232,5 @@ export function calculateTimeseriesMinSubChartWidth(
   // Unreachable (last threshold is Infinity) but needed for TS exhaustiveness.
   return nTimePoints * tickLabelHeight * 0.1;
 }
+
+const CHART_HEADER_SAMPLE_MAX_W = 400;

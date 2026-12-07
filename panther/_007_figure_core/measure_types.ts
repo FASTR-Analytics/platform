@@ -8,6 +8,7 @@ import type {
   DataDimension,
   FigureFitReport,
   FigureOverflowCause,
+  Measured,
   MeasuredText,
   MergedChartStyleBase,
   Primitive,
@@ -153,21 +154,19 @@ export type MeasuredAxes =
   }
   | { kind: "none"; xAxisRcd: RectCoordsDims };
 
-export type MeasuredChartBase<TInputs, TData, TStyle> = {
-  inputs: TInputs;
-  bounds: RectCoordsDims;
+export type MeasuredFigureBase<TInputs> = Measured<TInputs> & {
   measuredSurrounds: MeasuredSurrounds;
   extraHeightDueToSurrounds: number;
-  transformedData: TData;
   customFigureStyle: CustomFigureStyle;
-  mergedStyle: TStyle;
-  title?: string;
-  subtitle?: string;
-  footnote?: string | string[];
-  legend?: LegendInput;
   primitives: Primitive[];
-  // Per-pane geometry from measurePane — used by getIdealHeight decomposition.
-  paneLayouts: PaneLayout[];
   fitReport: FigureFitReport;
   floorOverflowCauses: Extract<FigureOverflowCause, { where: "figure" }>[];
 };
+
+export type MeasuredChartBase<TInputs, TData, TStyle> =
+  & MeasuredFigureBase<TInputs>
+  & {
+    transformedData: TData;
+    mergedStyle: TStyle;
+    paneLayouts: PaneLayout[];
+  };

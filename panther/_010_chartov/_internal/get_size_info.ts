@@ -9,29 +9,34 @@ import {
   calculateSubChartOuterInsets,
   categoryAxisExtent,
   type ChartComponentSizes,
-  CustomFigureStyle,
+  estimateChartHeaderHeight,
   estimateMinSurroundsWidth,
+  estimateMinXTextAxisHeight,
   estimateMinYValueAxesWidth,
   estimateTierHeaderAndLabelGapWidth,
   getDimensionMembers,
   maxNVisible,
   maxProportionalPaneCategoryAxisExtent,
   measureWidestWord,
-  PANE_HEADER_SAMPLE_MAX_W,
   type RenderContext,
+  resolveChartStyleAndData,
   resolveDefaultLegend,
-  SIZING_SAMPLE,
 } from "../deps.ts";
 import { getChartOVDataTransformed } from "../get_chartov_data.ts";
 import type { ChartOVDataTransformed, ChartOVInputs } from "../types.ts";
 
-export function getChartOVSizingData(
+export function resolveChartOVStyleAndData(
   inputs: ChartOVInputs,
-): ChartOVDataTransformed {
-  const stacked =
-    new CustomFigureStyle(inputs.style).getMergedChartOVStyle().content.bars
-      .stacking === "stacked";
-  return getChartOVDataTransformed(inputs.data, stacked);
+  fitScale?: number,
+  data?: ChartOVDataTransformed,
+) {
+  return resolveChartStyleAndData(
+    inputs,
+    (cs) => cs.getMergedChartOVStyle(),
+    getChartOVDataTransformed,
+    fitScale,
+    data,
+  );
 }
 
 export function getChartOVComponentSizes(
@@ -40,32 +45,11 @@ export function getChartOVComponentSizes(
   data: ChartOVDataTransformed,
   scale?: number,
 ): ChartComponentSizes {
-  const cs = new CustomFigureStyle(
-    inputs.style,
+  const { customFigureStyle: cs, mergedStyle: ms } = resolveChartOVStyleAndData(
+    inputs,
     scale,
-    inputs.autofitSurrounds,
+    data,
   );
-  const ms = cs.getMergedChartOVStyle();
-
-  const xAxisTickH = rc
-    .mText(
-      SIZING_SAMPLE.textTick,
-      ms.xTextAxis.text.xTextAxisTickLabels,
-      Infinity,
-    )
-    .dims.h();
-  const xAxisHeight = ms.grid.axisStrokeWidth +
-    xAxisTickH +
-    ms.xTextAxis.tickLength +
-    ms.xTextAxis.tickLabelGap;
-
-  const paneHeaderHeight = rc
-    .mText(
-      SIZING_SAMPLE.paneHeader,
-      ms.text.paneHeaders,
-      PANE_HEADER_SAMPLE_MAX_W,
-    )
-    .dims.h();
 
   const textStyle = ms.xTextAxis.text.xTextAxisTickLabels;
   const indicatorMembers = data.indicator.members;
@@ -150,8 +134,8 @@ export function getChartOVComponentSizes(
     nPanes: getDimensionMembers(data.pane).length,
     minSubChartWidth,
     minSubChartHeight,
-    xAxesHeight: xAxisHeight,
-    paneHeaderHeight,
+    xAxesHeight: estimateMinXTextAxisHeight(rc, ms.xTextAxis, ms.grid),
+    paneHeaderHeight: estimateChartHeaderHeight(rc, ms.text.paneHeaders),
     minYAxesWidth: estimateMinYValueAxesWidth(
       rc,
       data.yValueAxisLabel,

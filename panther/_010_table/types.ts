@@ -4,19 +4,13 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import type {
-  CustomFigureStyle,
-  FigureFitReport,
   FigureInputsBase,
-  FigureOverflowCause,
   JsonArray,
-  LegendInput,
-  Measured,
-  MeasuredSurrounds,
+  MeasuredFigureBase,
   MeasuredText,
   MembersAlongAxis,
   MemberSortConfig,
   MergedTableStyle,
-  Primitive,
   RectCoordsDims,
   TableCellInfo,
   TableCellStyle,
@@ -258,24 +252,12 @@ export type TableMeasuredInfo = {
   colGroupStrips: TableColStrip[];
 };
 
-export type MeasuredTable = Measured<TableInputs> & {
-  // Measured state
-  measuredSurrounds: MeasuredSurrounds;
-  extraHeightDueToSurrounds: number;
+export type MeasuredTable = MeasuredFigureBase<TableInputs> & {
   measuredInfo: TableMeasuredInfo;
-  primitives: Primitive[];
-  // Computed data. transformedData is RESOLVED: header labels have been
-  // through the header textFormatters (resolveTableHeaders), so it reproduces
-  // exactly what renders.
+  // transformedData is RESOLVED: header labels have been through the header
+  // textFormatters (resolveTableHeaders), so it reproduces exactly what
+  // renders.
   transformedData: TableDataTransformed;
-  customFigureStyle: CustomFigureStyle;
   mergedStyle: MergedTableStyle;
   columnMinMax: Map<number, ValueRange>;
-  // Display data
-  title?: string;
-  subtitle?: string;
-  footnote?: string | string[];
-  legend?: LegendInput;
-  fitReport: FigureFitReport;
-  floorOverflowCauses: Extract<FigureOverflowCause, { where: "figure" }>[];
 };

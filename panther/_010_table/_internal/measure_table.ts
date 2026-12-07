@@ -420,10 +420,6 @@ export function measureTable(
     customFigureStyle,
     mergedStyle,
     columnMinMax,
-    title,
-    subtitle,
-    footnote,
-    legend,
   };
 
   const tablePrimitives = generateTablePrimitives(mTable);

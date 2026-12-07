@@ -10,16 +10,15 @@ import {
 } from "./_internal/measure_table.ts";
 import { renderTable } from "./_internal/render_table.ts";
 import {
-  buildFitReport,
   CustomFigureStyle,
   findFitScaleWithFloor,
-  floorOverflowCauses,
   memoizeByScale,
   RectCoordsDims,
   type RenderContext,
   type Renderer,
   resolveFigureAutofitOptions,
   resolveFigureFloorScale,
+  runFitSearch,
   settleMinWidth,
   type SizeConstraints,
 } from "./deps.ts";
@@ -53,8 +52,6 @@ function measureWithAutofit(
   inputs: TableInputs,
 ): MeasuredTable {
   const autofitOpts = resolveFigureAutofitOptions(inputs.autofit);
-
-  // shrink-to-fit for BOTH width and height, with a legibility floor.
   const baseFontSizeDu = new CustomFigureStyle(inputs.style).baseFontSize;
   // One cache per autofit run: a column's word and natural widths depend on
   // the scale alone, so every measure at a scale, the final one and the
@@ -64,31 +61,17 @@ function measureWithAutofit(
   const getSizeAtScale = memoizeByScale((scale: number) =>
     sizeAtScale(rc, bounds.w(), inputs, scale, cache)
   );
-  const fit = findFitScaleWithFloor(
+  return runFitSearch(
     bounds.w(),
     bounds.h(),
-    {
-      minScale: autofitOpts.minScale,
-      maxScale: autofitOpts.maxScale,
-      baseFontSizeDu,
-      minFontSizeDu: autofitOpts.minFontSizeDu,
-    },
+    { ...autofitOpts, baseFontSizeDu },
     getSizeAtScale,
+    (scale, width) =>
+      width === bounds.w()
+        ? getSizeAtScale(scale)
+        : sizeAtScale(rc, width, inputs, scale, cache),
+    (scale) => measureTable(rc, bounds, inputs, scale, cache),
   );
-
-  return {
-    ...measureTable(rc, bounds, inputs, fit.fitScale, cache),
-    fitReport: buildFitReport(fit.fitScale, fit.floorScale, getSizeAtScale),
-    floorOverflowCauses: floorOverflowCauses(
-      bounds.w(),
-      bounds.h(),
-      fit,
-      (w) =>
-        w === bounds.w()
-          ? getSizeAtScale(fit.floorScale)
-          : sizeAtScale(rc, w, inputs, fit.floorScale, cache),
-    ),
-  };
 }
 
 export const TableRenderer: Renderer<TableInputs, MeasuredTable> = {

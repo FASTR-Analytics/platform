@@ -9,19 +9,18 @@ import {
   type ChartComponentSizes,
   type ChartProbeSizing,
   CustomFigureStyle,
+  estimateChartHeaderHeight,
   estimateMinSurroundsWidth,
   estimateTierHeaderAndLabelGapWidth,
   getChartSizeConstraintsByMeasure,
   getDimensionMembers,
   type LegendInput,
   measureChartWithAutofit,
-  PANE_HEADER_SAMPLE_MAX_W,
   RectCoordsDims,
   type RenderContext,
   type Renderer,
   resolveDefaultLegend,
   type SizeConstraints,
-  SIZING_SAMPLE,
 } from "./deps.ts";
 import type { MeasuredPie, PieDataTransformed, PieInputs } from "./types.ts";
 import { getPieDataTransformed } from "./get_pie_data.ts";
@@ -154,12 +153,7 @@ export function getPieComponentSizes(
   const nSlotRows = Math.ceil(nIndicators / nSlotCols);
   const headerAllowance = showsIndicatorHeaders(data, mergedStyle)
     ? ind.headerGap +
-      rc.mText(
-        SIZING_SAMPLE.paneHeader,
-        mergedStyle.pie.text.indicatorHeaders,
-        PANE_HEADER_SAMPLE_MAX_W,
-      ).dims
-        .h()
+      estimateChartHeaderHeight(rc, mergedStyle.pie.text.indicatorHeaders)
     : 0;
 
   // Categorical, not a scale legend: the swatches are the slices.
@@ -194,13 +188,10 @@ export function getPieComponentSizes(
           headerAllowance) +
       (nSlotRows - 1) * ind.gapY,
     xAxesHeight: 0,
-    paneHeaderHeight: rc
-      .mText(
-        SIZING_SAMPLE.paneHeader,
-        mergedStyle.text.paneHeaders,
-        PANE_HEADER_SAMPLE_MAX_W,
-      )
-      .dims.h(),
+    paneHeaderHeight: estimateChartHeaderHeight(
+      rc,
+      mergedStyle.text.paneHeaders,
+    ),
     minYAxesWidth: estimateTierHeaderAndLabelGapWidth(
       rc,
       data.tier,

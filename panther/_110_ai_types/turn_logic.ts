@@ -689,6 +689,15 @@ export function classifyTurnContinuation(
   return { kind: "done" };
 }
 
+// A reply that ends to run its calls, or that halts, is stored with every call
+// answered, so a call that ran ahead is answered with what it returned. Every
+// other end answers no call with its result: a paused reply is sent again as
+// it is, with no message after it, and the rest answer their calls with an
+// error.
+export function keepsCallsRunAhead(continuation: TurnContinuation): boolean {
+  return continuation.kind === "run-tools" || continuation.kind === "halt";
+}
+
 ////////////////////////////////////////////////////////////////////////////////
 // ERROR CLASSIFICATION
 ////////////////////////////////////////////////////////////////////////////////

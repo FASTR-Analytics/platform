@@ -9,7 +9,7 @@ import {
   calculateSubChartOuterInsets,
   categoryAxisExtent,
   type ChartComponentSizes,
-  CustomFigureStyle,
+  estimateChartHeaderHeight,
   estimateMinSurroundsWidth,
   estimateMinYTextAxisWidth,
   estimateTierHeaderAndLabelGapWidth,
@@ -17,21 +17,25 @@ import {
   maxNVisible,
   maxProportionalPaneCategoryAxisExtent,
   measureXValueAxisHeight,
-  PANE_HEADER_SAMPLE_MAX_W,
   type RenderContext,
+  resolveChartStyleAndData,
   resolveDefaultLegend,
-  SIZING_SAMPLE,
 } from "../deps.ts";
 import { getChartOHDataTransformed } from "../get_chartoh_data.ts";
 import type { ChartOHDataTransformed, ChartOHInputs } from "../types.ts";
 
-export function getChartOHSizingData(
+export function resolveChartOHStyleAndData(
   inputs: ChartOHInputs,
-): ChartOHDataTransformed {
-  const stacked =
-    new CustomFigureStyle(inputs.style).getMergedChartOHStyle().content.bars
-      .stacking === "stacked";
-  return getChartOHDataTransformed(inputs.data, stacked);
+  fitScale?: number,
+  data?: ChartOHDataTransformed,
+) {
+  return resolveChartStyleAndData(
+    inputs,
+    (cs) => cs.getMergedChartOHStyle(),
+    getChartOHDataTransformed,
+    fitScale,
+    data,
+  );
 }
 
 export function getChartOHComponentSizes(
@@ -40,12 +44,11 @@ export function getChartOHComponentSizes(
   data: ChartOHDataTransformed,
   scale?: number,
 ): ChartComponentSizes {
-  const cs = new CustomFigureStyle(
-    inputs.style,
+  const { customFigureStyle: cs, mergedStyle: ms } = resolveChartOHStyleAndData(
+    inputs,
     scale,
-    inputs.autofitSurrounds,
+    data,
   );
-  const ms = cs.getMergedChartOHStyle();
 
   const minSubChartWidth = calculateMinSubChartWidth(rc, ms.xValueAxis, [
     { axisLabel: data.xValueAxisLabel, axisStyle: ms.xValueAxis },
@@ -78,14 +81,6 @@ export function getChartOHComponentSizes(
     ms.grid,
     estimateTierHeaderAndLabelGapWidth(rc, data.tier, data.lane, ms),
   );
-
-  const paneHeaderHeight = rc
-    .mText(
-      SIZING_SAMPLE.paneHeader,
-      ms.text.paneHeaders,
-      PANE_HEADER_SAMPLE_MAX_W,
-    )
-    .dims.h();
 
   // minSubChartHeight — nIndicators × tick-label height (+ strokes).
   // Mirror of ChartOV's minSubChartWidth formula.
@@ -145,7 +140,7 @@ export function getChartOHComponentSizes(
     minSubChartWidth,
     minSubChartHeight,
     xAxesHeight,
-    paneHeaderHeight,
+    paneHeaderHeight: estimateChartHeaderHeight(rc, ms.text.paneHeaders),
     minYAxesWidth,
     surroundsMinWidth: estimateMinSurroundsWidth(
       rc,

@@ -8,14 +8,11 @@ import type {
   AlignV,
   ColorKeyOrString,
   Constraints,
-  CustomFigureStyle,
   DiagramNodeInfo,
-  FigureFitReport,
   FigureInputsBase,
   FigureOverflowCause,
   LayoutOptions,
-  Measured,
-  MeasuredSurrounds,
+  MeasuredFigureBase,
   Padding,
   PathSpec,
   Primitive,
@@ -191,18 +188,12 @@ export type SceneInputs = FigureInputsBase & {
 // custom elements' draws return, each wrapped as an "element" cause, and
 // `customOverflowPrimitiveKeys` the keys of the primitives of each custom
 // element whose draw returned one.
-export type MeasuredSceneFigure<I> = Measured<I> & {
-  measuredSurrounds: MeasuredSurrounds;
-  extraHeightDueToSurrounds: number;
-  customFigureStyle: CustomFigureStyle;
-  primitives: Primitive[];
+export type MeasuredSceneFigure<I> = MeasuredFigureBase<I> & {
   customOverflowCauses: Extract<FigureOverflowCause, { where: "element" }>[];
   customOverflowPrimitiveKeys: ReadonlySet<string>;
   scene: Scene;
   sf: number;
   origin: Pt;
-  fitReport: FigureFitReport;
-  floorOverflowCauses: Extract<FigureOverflowCause, { where: "figure" }>[];
 };
 
 export type MeasuredScene = MeasuredSceneFigure<SceneInputs>;

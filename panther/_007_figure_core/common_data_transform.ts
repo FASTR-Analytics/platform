@@ -89,6 +89,15 @@ export function getUncertaintyMemberId(
   return String(row[uncertaintyProp]);
 }
 
+export function isPointEstimateRow(
+  row: JsonArrayRow,
+  uncertainty: UncertaintyConfig | undefined,
+): boolean {
+  return uncertainty === undefined || !isRowBasedUncertainty(uncertainty) ||
+    getUncertaintyMemberId(row, uncertainty.uncertaintyProp) ===
+      uncertainty.peMemberId;
+}
+
 function collectDimensionIds(rows: JsonArrayRow[], prop: string): string[] {
   return [...new Set(rows.map((row) => getDimensionId(row, prop)))];
 }
@@ -633,25 +642,49 @@ export function fillValues(
   }
 }
 
-// Each bound is read from the rows of its member with uncertainty in rows, or
-// from its bound column of every row.
-export function getUncertaintyValues(
+export function buildValuesAndUncertaintyValues(
   rows: JsonArrayRow[],
-  uncertainty: UncertaintyConfig,
   valueProp: string,
-  createValues: () => ChartValues,
+  uncertainty: UncertaintyConfig | undefined,
   dimensions: DataDimensions,
+  nValues: number,
   getValueIndex: (row: JsonArrayRow) => number,
-): ChartUncertaintyValues {
-  const fillBound = (boundRows: JsonArrayRow[], column: string) => {
-    const values = createValues();
-    fillValues(values, boundRows, column, dimensions, getValueIndex);
-    return values;
+): {
+  values: ChartValues;
+  uncertaintyValues: ChartUncertaintyValues | undefined;
+} {
+  const nPanes = getDimensionMembers(dimensions.pane).length;
+  const nTiers = getDimensionMembers(dimensions.tier).length;
+  const nLanes = getDimensionMembers(dimensions.lane).length;
+  const nSerieses = getDimensionMembers(dimensions.series).length;
+  const buildValues = (
+    valueRows: JsonArrayRow[],
+    column: string,
+  ): ChartValues => {
+    const built = createEmptyChartValues(
+      nPanes,
+      nTiers,
+      nLanes,
+      nSerieses,
+      nValues,
+    );
+    fillValues(built, valueRows, column, dimensions, getValueIndex);
+    return built;
   };
+  const values = buildValues(
+    rows.filter((row) => isPointEstimateRow(row, uncertainty)),
+    valueProp,
+  );
+  if (uncertainty === undefined) {
+    return { values, uncertaintyValues: undefined };
+  }
   if (!isRowBasedUncertainty(uncertainty)) {
     return {
-      ub: fillBound(rows, uncertainty.ubProp),
-      lb: fillBound(rows, uncertainty.lbProp),
+      values,
+      uncertaintyValues: {
+        ub: buildValues(rows, uncertainty.ubProp),
+        lb: buildValues(rows, uncertainty.lbProp),
+      },
     };
   }
   const rowsOf = (memberId: string) =>
@@ -659,7 +692,10 @@ export function getUncertaintyValues(
       getUncertaintyMemberId(row, uncertainty.uncertaintyProp) === memberId
     );
   return {
-    ub: fillBound(rowsOf(uncertainty.ubMemberId), valueProp),
-    lb: fillBound(rowsOf(uncertainty.lbMemberId), valueProp),
+    values,
+    uncertaintyValues: {
+      ub: buildValues(rowsOf(uncertainty.ubMemberId), valueProp),
+      lb: buildValues(rowsOf(uncertainty.lbMemberId), valueProp),
+    },
   };
 }

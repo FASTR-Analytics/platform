@@ -71,6 +71,7 @@ export {
   fnv1a32,
   getUserFacingAIErrorMessage,
   hashRequestPrefix,
+  keepsCallsRunAhead,
   legacyStripEphemeralMarkers,
   limitToolDisplayStructured,
   limitToolResultImages,

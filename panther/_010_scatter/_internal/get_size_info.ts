@@ -10,15 +10,14 @@ import {
   calculateSubChartOuterInsets,
   type ChartComponentSizes,
   CustomFigureStyle,
+  estimateChartHeaderHeight,
   estimateMinSurroundsWidth,
   estimateMinYValueAxisWidth,
   estimateTierHeaderAndLabelGapWidth,
   getDimensionMembers,
   measureXValueAxisHeight,
-  PANE_HEADER_SAMPLE_MAX_W,
   type RenderContext,
   resolveDefaultLegend,
-  SIZING_SAMPLE,
 } from "../deps.ts";
 import type { ScatterDataTransformed, ScatterInputs } from "../types.ts";
 
@@ -60,13 +59,7 @@ export function getScatterComponentSizes(
       ms.grid,
       minSubChartWidth,
     ),
-    paneHeaderHeight: rc
-      .mText(
-        SIZING_SAMPLE.paneHeader,
-        ms.text.paneHeaders,
-        PANE_HEADER_SAMPLE_MAX_W,
-      )
-      .dims.h(),
+    paneHeaderHeight: estimateChartHeaderHeight(rc, ms.text.paneHeaders),
     minYAxesWidth: estimateMinYValueAxisWidth(
       rc,
       data.yValueAxisLabel,

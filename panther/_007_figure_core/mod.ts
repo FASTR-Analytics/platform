@@ -13,6 +13,11 @@ export {
   referenceLinesOn,
   type ValueAxisOfSeries,
 } from "./_axes/axis_configs.ts";
+export {
+  estimateMinXPeriodAxisHeight,
+  estimateXPeriodAxisTickLabelHeight,
+} from "./_axes/x_period/measure.ts";
+export { estimateMinXTextAxisHeight } from "./_axes/x_text/measure.ts";
 export { measureXValueAxisHeight } from "./_axes/x_value/measure.ts";
 export {
   estimateMinYValueAxesWidth,

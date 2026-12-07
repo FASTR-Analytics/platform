@@ -7,7 +7,7 @@ import { measureChartOH } from "./_internal/measure_chartoh.ts";
 import { renderChartOH } from "./_internal/render_chartoh.ts";
 import {
   getChartOHComponentSizes,
-  getChartOHSizingData,
+  resolveChartOHStyleAndData,
 } from "./_internal/get_size_info.ts";
 import {
   categoryAxisExtent,
@@ -263,7 +263,7 @@ function measureOH(
   bounds: RectCoordsDims,
   inputs: ChartOHInputs,
 ): MeasuredChartOH {
-  const data = getChartOHSizingData(inputs);
+  const data = resolveChartOHStyleAndData(inputs).transformedData;
   return measureChartWithAutofit(
     rc,
     bounds,
@@ -315,7 +315,7 @@ export const ChartOHRenderer: Renderer<ChartOHInputs, MeasuredChartOH> = {
     width: number,
     inputs: ChartOHInputs,
   ): SizeConstraints {
-    const data = getChartOHSizingData(inputs);
+    const data = resolveChartOHStyleAndData(inputs).transformedData;
     return getChartSizeConstraintsByMeasure(
       rc,
       width,

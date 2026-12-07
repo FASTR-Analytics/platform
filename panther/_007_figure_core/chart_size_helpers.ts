@@ -31,17 +31,13 @@ import {
   createContentStyleMemo,
 } from "./_content/content_style_memo.ts";
 import {
-  buildFitReport,
-  findFitScaleWithFloor,
-  floorOverflowCauses,
   type MembersAlongAxis,
   memoizeByScale,
   type PlaceOverflowCauses,
   resolveFigureAutofitOptions,
   resolveFigureFloorScale,
+  runFitSearch,
   settleMinWidth,
-  sizeFits,
-  stepDownPastPlaceCauses,
 } from "./autofit.ts";
 import {
   measureSurrounds,
@@ -572,59 +568,32 @@ export function measureChartWithAutofit<
   // fonts.
   const probed = probedAt(bounds.w());
 
-  const search = findFitScaleWithFloor(
+  return runFitSearch(
     bounds.w(),
     bounds.h(),
     {
-      minScale: autofitOpts.minScale,
-      maxScale: autofitOpts.maxScale,
+      ...autofitOpts,
       baseFontSizeDu: getSizes(1.0).customFigureStyle.baseFontSize,
-      minFontSizeDu: autofitOpts.minFontSizeDu,
     },
     probed.floorAt,
+    (scale, width) => {
+      const probedInWidth = width === bounds.w() ? probed : probedAt(width);
+      return {
+        ...probedInWidth.floorAt(scale),
+        membersAlong: probedInWidth.floorMembersAt(scale),
+      };
+    },
+    (scale) =>
+      measureFn(
+        rc,
+        bounds,
+        inputs,
+        probed.gridAt(scale),
+        scale,
+        getContentStyleMemo(scale),
+      ),
+    probed.naturalHeight(),
   );
-
-  const measureAt = memoizeByScale((scale: number) =>
-    measureFn(
-      rc,
-      bounds,
-      inputs,
-      probed.gridAt(scale),
-      scale,
-      getContentStyleMemo(scale),
-    )
-  );
-  const fit = {
-    fitScale: stepDownPastPlaceCauses(
-      search,
-      autofitOpts.maxScale,
-      (scale) => sizeFits(probed.floorAt(scale), bounds.w(), bounds.h()),
-      measureAt,
-    ),
-    floorScale: search.floorScale,
-  };
-
-  return {
-    ...measureAt(fit.fitScale),
-    fitReport: buildFitReport(
-      fit.fitScale,
-      fit.floorScale,
-      probed.floorAt,
-      probed.naturalHeight(),
-    ),
-    floorOverflowCauses: floorOverflowCauses(
-      bounds.w(),
-      bounds.h(),
-      fit,
-      (w) => {
-        const probedAtW = w === bounds.w() ? probed : probedAt(w);
-        return {
-          ...probedAtW.floorAt(fit.floorScale),
-          membersAlong: probedAtW.floorMembersAt(fit.floorScale),
-        };
-      },
-    ),
-  };
 }
 
 // The pane grid at each scale of one frame width. Under "auto" its columns

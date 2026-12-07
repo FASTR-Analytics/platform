@@ -39,7 +39,6 @@ export {
 export type {
   Arrowhead,
   DiagramNodeInfo,
-  FigureFitReport,
   FigureOverflowCause,
   Measured,
   MeasuredText,
@@ -57,11 +56,8 @@ export type {
 export { CustomFigureStyle } from "../_003_figure_style/mod.ts";
 export type { MergedSceneStyle } from "../_003_figure_style/mod.ts";
 export {
-  buildFitReport,
   estimateMinSurroundsWidth,
-  findFitScaleWithFloor,
   findOptimalScale,
-  floorOverflowCauses,
   generateSurroundsPrimitives,
   measureSurrounds,
   memoizeByScale,
@@ -69,10 +65,12 @@ export {
   renderFigurePrimitives,
   resolveFigureAutofitOptions,
   resolveFigureFloorScale,
+  runFitSearch,
   settleMinWidth,
 } from "../_007_figure_core/mod.ts";
 export type {
   FigureInputsBase,
+  MeasuredFigureBase,
   MeasuredSurrounds,
   SurroundsMinWidth,
 } from "../_007_figure_core/mod.ts";

@@ -61,7 +61,7 @@ export function getReplyParts(
 // that have joined, placed after its joined parts, and the reply with them
 // joined. A reply's first parts to join follow the list's last item, its
 // anchor. Its parts join in content order, a run at a time: while it streams,
-// those up to each call that runs before its end, and at its end, the rest.
+// those up to each call that runs ahead, and at its end, the rest.
 export function joinReplyParts(
   all: readonly DisplayItem[],
   reply: ReplyItems | null,
@@ -105,8 +105,6 @@ export function placeCallItems(
   };
 }
 
-// The item the reply's part at `index` stands after: the last item of the
-// parts before it, or the reply's anchor.
 function itemBefore(reply: ReplyItems, index: number): DisplayItem | null {
   return reply.parts.slice(0, index).flatMap((part) => part.items).at(-1) ??
     reply.anchor;

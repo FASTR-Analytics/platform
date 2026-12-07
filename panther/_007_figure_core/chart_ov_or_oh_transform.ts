@@ -16,27 +16,23 @@ import {
   type DimensionMembership,
   getDimensionMembers,
   type JsonArray,
-  type JsonArrayRow,
   type MemberSortConfig,
 } from "./deps.ts";
 import {
   buildDataDimension,
+  buildValuesAndUncertaintyValues,
   calculateChartValueAxes,
   type ChartOVOrOHProportional,
   type ChartUncertaintyValues,
   type ChartValues,
-  createEmptyChartValues,
   type DataDimensions,
   deriveVisibleIndicatorsByPane,
   deriveVisibleIndicatorsByPaneTierOrLane,
   deriveVisibleLanesByPane,
   deriveVisibleTiersByPane,
-  fillValues,
   getMemberIndex,
   getMemberIndices,
   getTierOrLaneKey,
-  getUncertaintyMemberId,
-  getUncertaintyValues,
   orderVisibleByPane,
   orderVisibleByPaneTierOrLane,
   resolveChartProportional,
@@ -45,14 +41,13 @@ import {
   type ValueSort,
 } from "./common_data_transform.ts";
 import { getChartOVOrOHReadRowsCheck } from "./chart_ov_or_oh_data_config_issues.ts";
-import {
-  type ChartValueAxisLimits,
-  isRowBasedUncertainty,
-  type ReferenceLineDataConfig,
-  type SecondValueAxisDataConfig,
-  type SecondValueAxisDataTransformed,
-  type SubChartTextDataConfig,
-  type UncertaintyConfig,
+import type {
+  ChartValueAxisLimits,
+  ReferenceLineDataConfig,
+  SecondValueAxisDataConfig,
+  SecondValueAxisDataTransformed,
+  SubChartTextDataConfig,
+  UncertaintyConfig,
 } from "./types.ts";
 import { getReadRowsOrThrow, type UnpivotConfig } from "./unpivot.ts";
 
@@ -147,13 +142,6 @@ export function transformChartOVOrOHJson(
     tierOrLaneKey,
   );
 
-  const pointEstimateRows = uncertainty && isRowBasedUncertainty(uncertainty)
-    ? rows.filter((row) =>
-      getUncertaintyMemberId(row, uncertainty.uncertaintyProp) ===
-        uncertainty.peMemberId
-    )
-    : rows;
-
   const buildDimension = (
     prop: string | undefined,
     sortConfig?: MemberSortConfig,
@@ -172,34 +160,18 @@ export function transformChartOVOrOHJson(
   const nPanes = getDimensionMembers(pane).length;
   const nTiers = getDimensionMembers(tier).length;
   const nLanes = getDimensionMembers(lane).length;
-  const nSerieses = getDimensionMembers(series).length;
   const nIndicators = indicator.members.length;
 
-  const createValues = () =>
-    createEmptyChartValues(nPanes, nTiers, nLanes, nSerieses, nIndicators);
   const dimensions: DataDimensions = { series, lane, tier, pane };
   const indicatorMembers = getMemberIndices(indicator);
-  const getIndicatorIndex = (row: JsonArrayRow) =>
-    getMemberIndex(indicatorMembers, row);
-
-  const values = createValues();
-  fillValues(
-    values,
-    pointEstimateRows,
+  const { values, uncertaintyValues } = buildValuesAndUncertaintyValues(
+    rows,
     valueProp,
+    uncertainty,
     dimensions,
-    getIndicatorIndex,
+    nIndicators,
+    (row) => getMemberIndex(indicatorMembers, row),
   );
-  const uncertaintyValues = uncertainty === undefined
-    ? undefined
-    : getUncertaintyValues(
-      rows,
-      uncertainty,
-      valueProp,
-      createValues,
-      dimensions,
-      getIndicatorIndex,
-    );
 
   const valueAxes = calculateChartValueAxes(
     { values, uncertaintyValues },

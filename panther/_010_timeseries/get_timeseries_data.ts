@@ -6,16 +6,13 @@
 import {
   assert,
   buildDataDimension,
+  buildValuesAndUncertaintyValues,
   calculateChartValueAxes,
-  createEmptyChartValues,
   type DataDimensions,
-  fillValues,
   getDimensionMembers,
   getReadRowsOrThrow,
   getTimeFromPeriodId,
-  getUncertaintyMemberId,
-  getUncertaintyValues,
-  isRowBasedUncertainty,
+  isPointEstimateRow,
   type JsonArray,
   type JsonArrayRow,
   type MemberSortConfig,
@@ -77,14 +74,10 @@ export function getTimeseriesDataJsonTransformed(
     getTimeseriesReadRowsCheck({ jsonArray, jsonDataConfig }),
   );
 
-  const isPointEstimate = (row: JsonArrayRow) =>
-    !uncertainty || !isRowBasedUncertainty(uncertainty) ||
-    getUncertaintyMemberId(row, uncertainty.uncertaintyProp) ===
-      uncertainty.peMemberId;
   // A given row is counted once, however many made rows it gives.
   const nBlankRows = new Set(
     rows.filter(({ row }) =>
-      hasBlankPeriod(row, periodProp) && isPointEstimate(row)
+      hasBlankPeriod(row, periodProp) && isPointEstimateRow(row, uncertainty)
     ).map(({ index }) => index),
   ).size;
 
@@ -114,9 +107,6 @@ export function getTimeseriesDataJsonTransformed(
   const nPanes = getDimensionMembers(pane).length;
   const nTiers = getDimensionMembers(tier).length;
   const nLanes = getDimensionMembers(lane).length;
-  const nSerieses = getDimensionMembers(series).length;
-  const createValues = () =>
-    createEmptyChartValues(nPanes, nTiers, nLanes, nSerieses, nTimePoints);
   const dimensions: DataDimensions = { series, lane, tier, pane };
   const getTimeIndex = (row: JsonArrayRow) => {
     const i_time = getTimeFromPeriodId(Number(row[periodProp]), periodType) -
@@ -124,25 +114,14 @@ export function getTimeseriesDataJsonTransformed(
     assert(i_time >= 0);
     return i_time;
   };
-
-  const values = createValues();
-  fillValues(
-    values,
-    placedRows.filter(isPointEstimate),
+  const { values, uncertaintyValues } = buildValuesAndUncertaintyValues(
+    placedRows,
     valueProp,
+    uncertainty,
     dimensions,
+    nTimePoints,
     getTimeIndex,
   );
-  const uncertaintyValues = uncertainty === undefined
-    ? undefined
-    : getUncertaintyValues(
-      placedRows,
-      uncertainty,
-      valueProp,
-      createValues,
-      dimensions,
-      getTimeIndex,
-    );
 
   const valueAxes = calculateChartValueAxes(
     { values, uncertaintyValues },

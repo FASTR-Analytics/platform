@@ -4,12 +4,9 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
-  buildFitReport,
   CustomFigureStyle,
   estimateMinSurroundsWidth,
-  findFitScaleWithFloor,
   findOptimalScale,
-  floorOverflowCauses,
   generateSurroundsPrimitives,
   isOverflow,
   measureSurrounds,
@@ -17,6 +14,7 @@ import {
   RectCoordsDims,
   resolveFigureAutofitOptions,
   resolveFigureFloorScale,
+  runFitSearch,
   settleMinWidth,
 } from "../deps.ts";
 import type {
@@ -214,33 +212,18 @@ export function measureSceneFigure<I extends FigureInputsBase>(
   );
   const rungAt = rungsIn(rc, bounds, inputs, surrounds1, source);
   const autofitOpts = resolveFigureAutofitOptions(inputs.autofit);
-  const getSizeAtScale = memoizeByScale((k: number) =>
-    sizeAtScale(rungAt(k), bounds, k)
-  );
-  const fit = findFitScaleWithFloor(
+  const getSizeAtScale = (k: number) => sizeAtScale(rungAt(k), bounds, k);
+  return runFitSearch(
     bounds.w(),
     bounds.h(),
-    {
-      minScale: autofitOpts.minScale,
-      maxScale: autofitOpts.maxScale,
-      baseFontSizeDu: cs1.baseFontSize,
-      minFontSizeDu: autofitOpts.minFontSizeDu,
-    },
+    { ...autofitOpts, baseFontSizeDu: cs1.baseFontSize },
     getSizeAtScale,
+    (k, width) =>
+      width === bounds.w()
+        ? getSizeAtScale(k)
+        : probeSceneSizes(rc, width, inputs, makeSource).sizeAt(k),
+    (k) => layoutScene(rc, bounds, inputs, rungAt(k), k),
   );
-  return {
-    ...layoutScene(rc, bounds, inputs, rungAt(fit.fitScale), fit.fitScale),
-    fitReport: buildFitReport(fit.fitScale, fit.floorScale, getSizeAtScale),
-    floorOverflowCauses: floorOverflowCauses(
-      bounds.w(),
-      bounds.h(),
-      fit,
-      (w) =>
-        w === bounds.w()
-          ? getSizeAtScale(fit.floorScale)
-          : probeSceneSizes(rc, w, inputs, makeSource).sizeAt(fit.floorScale),
-    ),
-  };
 }
 
 function probeSceneSizes(

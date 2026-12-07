@@ -24,9 +24,6 @@ export {
 } from "../_001_render_system/mod.ts";
 export type {
   DimensionMember,
-  FigureFitReport,
-  FigureOverflowCause,
-  Measured,
   MeasuredText,
   MemberSortConfig,
   Primitive,
@@ -49,10 +46,8 @@ export type {
   TableHeaderStyle,
 } from "../_003_figure_style/mod.ts";
 export {
-  buildFitReport,
   estimateMinSurroundsWidth,
   findFitScaleWithFloor,
-  floorOverflowCauses,
   generateSurroundsPrimitives,
   getColumnNamedTwiceIssues,
   getColumnNotInRowsIssues,
@@ -72,14 +67,14 @@ export {
   renderFigurePrimitives,
   resolveFigureAutofitOptions,
   resolveFigureFloorScale,
+  runFitSearch,
   settleMinWidth,
 } from "../_007_figure_core/mod.ts";
 export type {
   DataConfigField,
   DataConfigIssue,
   FigureInputsBase,
-  LegendInput,
-  MeasuredSurrounds,
+  MeasuredFigureBase,
   MembersAlongAxis,
   ReadRows,
   ReadRowsCheck,

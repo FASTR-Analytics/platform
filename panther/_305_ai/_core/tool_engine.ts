@@ -349,7 +349,8 @@ export async function processToolUses(
   // handler at execution (undefined for a chat with no view controller).
   // Handlers see a snapshot: createAITool calls it once, at handler entry.
   getView: (() => unknown) | undefined,
-  // The turn's abort signal, which Stop aborts; each handler gets it in its
+  // The call's abort signal, which Stop aborts, as does, for a call run
+  // ahead, the end of its reply that drops it; each handler gets it in its
   // context with the id of the call it answers.
   signal: AbortSignal,
   // The view the calls run in, the snapshot the gate admitted, stored with

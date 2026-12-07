@@ -8,6 +8,7 @@ import {
   type FigureFitReport,
   type FigureOverflowCause,
   isOverflow,
+  type Measured,
 } from "./deps.ts";
 import type { FigureAutofitOptions } from "./types.ts";
 
@@ -17,6 +18,13 @@ export type ResolvedFigureAutofitOptions = {
   minScale: number;
   maxScale: number;
   minFontSizeDu: number;
+};
+
+export type FitSearchConfig = {
+  minScale: number;
+  maxScale: number;
+  minFontSizeDu: number;
+  baseFontSizeDu: number;
 };
 
 // shrink-to-fit is the default: undefined / true both enable it. An explicit
@@ -49,17 +57,12 @@ export function resolveFigureAutofitOptions(
 // The shrink-to-fit floor: never shrink below the larger of minScale and the
 // scale at which the base font would hit the min-font floor. Clamped to 1
 // (shrink-to-fit never grows).
-export function computeFloorScale(opts: {
-  minScale: number;
-  maxScale: number;
-  baseFontSizeDu: number;
-  minFontSizeDu: number;
-}): number {
-  const fromFont = opts.baseFontSizeDu > 0
-    ? opts.minFontSizeDu / opts.baseFontSizeDu
-    : opts.minScale;
-  const floor = Math.max(opts.minScale, fromFont);
-  return Math.min(floor, opts.maxScale, 1);
+export function computeFloorScale(config: FitSearchConfig): number {
+  const fromFont = config.baseFontSizeDu > 0
+    ? config.minFontSizeDu / config.baseFontSizeDu
+    : config.minScale;
+  const floor = Math.max(config.minScale, fromFont);
+  return Math.min(floor, config.maxScale, 1);
 }
 
 // The scale a figure's minimum height is measured at. A figure that opted out
@@ -171,15 +174,6 @@ export function findOptimalScale(
   return bestScale;
 }
 
-export function sizeFits(
-  size: { minWidth: number; idealHeight: number },
-  availableWidth: number,
-  availableHeight: number,
-): boolean {
-  return !isOverflow(size.minWidth, availableWidth) &&
-    !isOverflow(size.idealHeight, availableHeight);
-}
-
 export function findOptimalScaleForBounds(
   availableWidth: number,
   availableHeight: number,
@@ -242,19 +236,14 @@ export function memoizeByScale<T>(
 export function findFitScaleWithFloor(
   availableWidth: number,
   availableHeight: number,
-  opts: {
-    minScale: number;
-    maxScale: number;
-    baseFontSizeDu: number;
-    minFontSizeDu: number;
-  },
+  config: FitSearchConfig,
   getSizeAtScale: (scale: number) => { minWidth: number; idealHeight: number },
 ): { fitScale: number; floorScale: number } {
-  const floorScale = computeFloorScale(opts);
+  const floorScale = computeFloorScale(config);
   const fitScale = findOptimalScaleForBounds(
     availableWidth,
     availableHeight,
-    { minScale: floorScale, maxScale: opts.maxScale },
+    { minScale: floorScale, maxScale: config.maxScale },
     getSizeAtScale,
   );
   return { fitScale, floorScale };
@@ -392,23 +381,70 @@ export function floorOverflowCauses(
   ];
 }
 
-// Single chokepoint for assembling the fit report — shared by the chart and
-// table autofit paths so the two can never drift. minW/minH are at the APPLIED
-// fitScale (how snug is this render); naturalH is the ideal height at scale 1.
-// Pass a memoized getSizeAtScale: every scale used here was already probed by
-// the fit search, so report assembly costs nothing extra.
-export function buildFitReport(
-  fitScale: number,
-  floorScale: number,
+// The fit report states the figure's size at the scale it is drawn at, how
+// snug the drawing is, and its natural height at scale 1, which a figure whose
+// size function holds its floor rather than its natural height, as a chart's
+// does, passes as `naturalH`.
+export function runFitSearch<
+  TMeasured extends Measured<unknown> & PlaceOverflowCauses,
+>(
+  availableWidth: number,
+  availableHeight: number,
+  config: FitSearchConfig,
   getSizeAtScale: (scale: number) => { minWidth: number; idealHeight: number },
-  naturalHOverride?: number,
-): FigureFitReport {
-  const atFit = getSizeAtScale(fitScale);
-  return {
-    fitScale,
-    floorScale,
-    minW: atFit.minWidth,
-    minH: atFit.idealHeight,
-    naturalH: naturalHOverride ?? getSizeAtScale(1.0).idealHeight,
+  getSizeInWidth: (
+    scale: number,
+    width: number,
+  ) => {
+    minWidth: number;
+    idealHeight: number;
+    membersAlong?: Partial<Record<"height" | "width", MembersAlongAxis>>;
+  },
+  measureAtScale: (scale: number) => TMeasured,
+  naturalH?: number,
+): TMeasured & {
+  fitReport: FigureFitReport;
+  floorOverflowCauses: Extract<FigureOverflowCause, { where: "figure" }>[];
+} {
+  const getSize = memoizeByScale(getSizeAtScale);
+  const measureAt = memoizeByScale(measureAtScale);
+  const search = findFitScaleWithFloor(
+    availableWidth,
+    availableHeight,
+    config,
+    getSize,
+  );
+  const fit = {
+    fitScale: stepDownPastPlaceCauses(
+      search,
+      config.maxScale,
+      (scale) => sizeFits(getSize(scale), availableWidth, availableHeight),
+      measureAt,
+    ),
+    floorScale: search.floorScale,
   };
+  return {
+    ...measureAt(fit.fitScale),
+    fitReport: {
+      ...fit,
+      minW: getSize(fit.fitScale).minWidth,
+      minH: getSize(fit.fitScale).idealHeight,
+      naturalH: naturalH ?? getSize(1.0).idealHeight,
+    },
+    floorOverflowCauses: floorOverflowCauses(
+      availableWidth,
+      availableHeight,
+      fit,
+      (width) => getSizeInWidth(fit.floorScale, width),
+    ),
+  };
+}
+
+function sizeFits(
+  size: { minWidth: number; idealHeight: number },
+  availableWidth: number,
+  availableHeight: number,
+): boolean {
+  return !isOverflow(size.minWidth, availableWidth) &&
+    !isOverflow(size.idealHeight, availableHeight);
 }

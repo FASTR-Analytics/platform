@@ -9,6 +9,7 @@ import {
   type ChartComponentSizes,
   type ChartProbeSizing,
   CustomFigureStyle,
+  estimateChartHeaderHeight,
   estimateMinSurroundsWidth,
   estimateTierHeaderAndLabelGapWidth,
   getChartSizeConstraintsByMeasure,
@@ -17,13 +18,11 @@ import {
   isAutoScaleLegendConfig,
   type LegendInput,
   measureChartWithAutofit,
-  PANE_HEADER_SAMPLE_MAX_W,
   RectCoordsDims,
   type RenderContext,
   type Renderer,
   resolveAutoScaleLegend,
   type SizeConstraints,
-  SIZING_SAMPLE,
 } from "./deps.ts";
 import type { MapDataTransformed, MapInputs, MeasuredMap } from "./types.ts";
 import type { MergedMapStyle } from "./deps.ts";
@@ -146,13 +145,10 @@ export function getMapComponentSizes(
       labelBudget.insideBoxHeight,
     ),
     xAxesHeight: 0,
-    paneHeaderHeight: rc
-      .mText(
-        SIZING_SAMPLE.paneHeader,
-        mergedStyle.text.paneHeaders,
-        PANE_HEADER_SAMPLE_MAX_W,
-      )
-      .dims.h(),
+    paneHeaderHeight: estimateChartHeaderHeight(
+      rc,
+      mergedStyle.text.paneHeaders,
+    ),
     minYAxesWidth: estimateTierHeaderAndLabelGapWidth(
       rc,
       data.tier,

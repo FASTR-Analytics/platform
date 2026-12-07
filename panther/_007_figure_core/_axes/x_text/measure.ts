@@ -10,9 +10,23 @@ import type {
   RectCoordsDims,
   RenderContext,
 } from "../../deps.ts";
+import { SIZING_SAMPLE } from "../../dimension_helpers.ts";
 import type { OverhangClearance, YAxisWidthInfoBase } from "../../types.ts";
 import { computeSlotExtent } from "../slot_layout.ts";
 import type { XTextAxisMeasuredInfo } from "./types.ts";
+
+export function estimateMinXTextAxisHeight(
+  rc: RenderContext,
+  sx: MergedXTextAxisStyle,
+  sg: MergedGridStyle,
+): number {
+  return measureXTextAxisHeight(
+    sx,
+    sg,
+    rc.mText(SIZING_SAMPLE.textTick, sx.text.xTextAxisTickLabels, Infinity)
+      .dims.h(),
+  );
+}
 
 // The tick labels wrap at the slots the category clearance leaves.
 export function measureXTextAxis(
@@ -81,12 +95,11 @@ export function measureXTextAxis(
     );
   }
 
-  const heightIncludingXAxisStrokeWidth = sx.tickPosition === "center"
-    ? gridStyle.axisStrokeWidth +
-      sx.tickLength +
-      sx.tickLabelGap +
-      maxIndicatorTickLabelHeight
-    : gridStyle.axisStrokeWidth + sx.tickLabelGap + maxIndicatorTickLabelHeight;
+  const heightIncludingXAxisStrokeWidth = measureXTextAxisHeight(
+    sx,
+    gridStyle,
+    maxIndicatorTickLabelHeight,
+  );
 
   const xAxisRcd = innerRcd.getAdjusted((prev) => ({
     x: prev.x() + yAxisWidthIncludingStroke,
@@ -100,4 +113,14 @@ export function measureXTextAxis(
     verticalTickLabelMaxHeight,
     xAxisRcd,
   };
+}
+
+function measureXTextAxisHeight(
+  sx: MergedXTextAxisStyle,
+  sg: MergedGridStyle,
+  tickLabelHeight: number,
+): number {
+  return sx.tickPosition === "center"
+    ? sg.axisStrokeWidth + sx.tickLength + sx.tickLabelGap + tickLabelHeight
+    : sg.axisStrokeWidth + sx.tickLabelGap + tickLabelHeight;
 }

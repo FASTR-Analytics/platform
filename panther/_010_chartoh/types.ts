@@ -7,20 +7,13 @@ import type {
   ChartUncertaintyValues,
   ChartValueAxisLimits,
   ChartValues,
-  CustomFigureStyle,
   DataDimension,
   DimensionMembership,
-  FigureFitReport,
   FigureInputsBase,
-  FigureOverflowCause,
   JsonArray,
-  LegendInput,
-  Measured,
-  MeasuredSurrounds,
+  MeasuredChartBase,
   MemberSortConfig,
   MergedChartOHStyle,
-  PaneLayout,
-  Primitive,
   ReferenceLineDataConfig,
   SecondValueAxisDataConfig,
   SecondValueAxisDataTransformed,
@@ -129,18 +122,8 @@ export function isChartOHDataTransformed(
   return (d as ChartOHDataTransformed).isTransformed === true;
 }
 
-export type MeasuredChartOH = Measured<ChartOHInputs> & {
-  measuredSurrounds: MeasuredSurrounds;
-  extraHeightDueToSurrounds: number;
-  transformedData: ChartOHDataTransformed;
-  customFigureStyle: CustomFigureStyle;
-  mergedStyle: MergedChartOHStyle;
-  title?: string;
-  subtitle?: string;
-  footnote?: string | string[];
-  legend?: LegendInput;
-  primitives: Primitive[];
-  paneLayouts: PaneLayout[];
-  fitReport: FigureFitReport;
-  floorOverflowCauses: Extract<FigureOverflowCause, { where: "figure" }>[];
-};
+export type MeasuredChartOH = MeasuredChartBase<
+  ChartOHInputs,
+  ChartOHDataTransformed,
+  MergedChartOHStyle
+>;

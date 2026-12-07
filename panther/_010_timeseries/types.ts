@@ -7,20 +7,13 @@ import type {
   ChartUncertaintyValues,
   ChartValueAxisLimits,
   ChartValues,
-  CustomFigureStyle,
   DataDimension,
-  FigureFitReport,
   FigureInputsBase,
-  FigureOverflowCause,
   JsonArray,
-  LegendInput,
-  Measured,
-  MeasuredSurrounds,
+  MeasuredChartBase,
   MemberSortConfig,
   MergedTimeseriesStyle,
-  PaneLayout,
   PeriodType,
-  Primitive,
   ReferenceLineDataConfig,
   SecondValueAxisDataConfig,
   SecondValueAxisDataTransformed,
@@ -118,18 +111,8 @@ export function isTimeseriesDataTransformed(
   return (d as TimeseriesDataTransformed).isTransformed === true;
 }
 
-export type MeasuredTimeseries = Measured<TimeseriesInputs> & {
-  measuredSurrounds: MeasuredSurrounds;
-  extraHeightDueToSurrounds: number;
-  transformedData: TimeseriesDataTransformed;
-  customFigureStyle: CustomFigureStyle;
-  mergedStyle: MergedTimeseriesStyle;
-  title?: string;
-  subtitle?: string;
-  footnote?: string | string[];
-  legend?: LegendInput;
-  primitives: Primitive[];
-  paneLayouts: PaneLayout[];
-  fitReport: FigureFitReport;
-  floorOverflowCauses: Extract<FigureOverflowCause, { where: "figure" }>[];
-};
+export type MeasuredTimeseries = MeasuredChartBase<
+  TimeseriesInputs,
+  TimeseriesDataTransformed,
+  MergedTimeseriesStyle
+>;

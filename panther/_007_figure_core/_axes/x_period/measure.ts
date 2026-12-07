@@ -10,6 +10,7 @@ import type {
   RectCoordsDims,
   RenderContext,
 } from "../../deps.ts";
+import { SIZING_SAMPLE } from "../../dimension_helpers.ts";
 import type { OverhangClearance, YAxisWidthInfoBase } from "../../types.ts";
 import { computeSlotExtent } from "../slot_layout.ts";
 import {
@@ -21,6 +22,26 @@ import {
   labelFitsSpan,
 } from "./helpers.ts";
 import type { XPeriodAxisMeasuredInfo } from "./types.ts";
+
+export function estimateXPeriodAxisTickLabelHeight(
+  rc: RenderContext,
+  sx: MergedXPeriodAxisStyle,
+): number {
+  return rc.mText(
+    SIZING_SAMPLE.periodTick,
+    sx.text.xPeriodAxisTickLabels,
+    Infinity,
+  ).dims.h();
+}
+
+export function estimateMinXPeriodAxisHeight(
+  rc: RenderContext,
+  sx: MergedXPeriodAxisStyle,
+  sg: MergedGridStyle,
+): number {
+  return sg.axisStrokeWidth + estimateXPeriodAxisTickLabelHeight(rc, sx) +
+    sx.periodLabelLargeTopPadding;
+}
 
 // The axis's type is chosen from the slot extent its category clearance
 // leaves.

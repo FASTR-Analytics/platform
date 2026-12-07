@@ -7,7 +7,6 @@ import {
   buildCategoryAndValueLegendSeries,
   buildSecondValueAxisConfig,
   type ContentStyleMemo,
-  CustomFigureStyle,
   measureChart,
   type MergedTimeseriesStyle,
   type PaneGrid,
@@ -16,7 +15,7 @@ import {
   type RenderContext,
   type SimplifiedChartConfig,
 } from "../deps.ts";
-import { getTimeseriesDataTransformed } from "../get_timeseries_data.ts";
+import { resolveTimeseriesStyleAndData } from "./get_size_info.ts";
 import type {
   MeasuredTimeseries,
   TimeseriesDataTransformed,
@@ -28,22 +27,16 @@ export function measureTimeseries(
   rcdWithSurrounds: RectCoordsDims,
   inputs: TimeseriesInputs,
   paneGrid: PaneGrid,
-  fitScale?: number,
-  data?: TimeseriesDataTransformed,
+  fitScale: number | undefined,
+  transformedData: TimeseriesDataTransformed,
   // Skip content-primitive generation (probe-only); see measurePane.
   layoutOnly?: boolean,
   contentStyleMemo?: ContentStyleMemo,
 ): Omit<MeasuredTimeseries, "fitReport" | "floorOverflowCauses"> {
-  const customFigureStyle = new CustomFigureStyle(
-    inputs.style,
+  const { mergedStyle } = resolveTimeseriesStyleAndData(
+    inputs,
     fitScale,
-  );
-  const mergedStyle = customFigureStyle.getMergedTimeseriesStyle();
-  // stacking is scale-independent, so pre-transformed data from the renderer
-  // entry point is identical to transforming here.
-  const transformedData = data ?? getTimeseriesDataTransformed(
-    inputs.data,
-    mergedStyle.content.bars.stacking === "stacked",
+    transformedData,
   );
 
   const config: SimplifiedChartConfig<

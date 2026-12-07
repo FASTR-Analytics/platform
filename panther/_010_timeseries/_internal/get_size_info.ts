@@ -9,26 +9,32 @@ import {
   calculateSubChartOuterInsets,
   calculateTimeseriesMinSubChartWidth,
   type ChartComponentSizes,
-  CustomFigureStyle,
+  estimateChartHeaderHeight,
   estimateMinSurroundsWidth,
+  estimateMinXPeriodAxisHeight,
   estimateMinYValueAxesWidth,
   estimateTierHeaderAndLabelGapWidth,
+  estimateXPeriodAxisTickLabelHeight,
   getDimensionMembers,
-  PANE_HEADER_SAMPLE_MAX_W,
   type RenderContext,
+  resolveChartStyleAndData,
   resolveDefaultLegend,
-  SIZING_SAMPLE,
 } from "../deps.ts";
 import { getTimeseriesDataTransformed } from "../get_timeseries_data.ts";
 import type { TimeseriesDataTransformed, TimeseriesInputs } from "../types.ts";
 
-export function getTimeseriesSizingData(
+export function resolveTimeseriesStyleAndData(
   inputs: TimeseriesInputs,
-): TimeseriesDataTransformed {
-  const stacked =
-    new CustomFigureStyle(inputs.style).getMergedTimeseriesStyle().content.bars
-      .stacking === "stacked";
-  return getTimeseriesDataTransformed(inputs.data, stacked);
+  fitScale?: number,
+  data?: TimeseriesDataTransformed,
+) {
+  return resolveChartStyleAndData(
+    inputs,
+    (cs) => cs.getMergedTimeseriesStyle(),
+    getTimeseriesDataTransformed,
+    fitScale,
+    data,
+  );
 }
 
 export function getTimeseriesComponentSizes(
@@ -37,35 +43,12 @@ export function getTimeseriesComponentSizes(
   data: TimeseriesDataTransformed,
   scale?: number,
 ): ChartComponentSizes {
-  const cs = new CustomFigureStyle(
-    inputs.style,
-    scale,
-    inputs.autofitSurrounds,
-  );
-  const ms = cs.getMergedTimeseriesStyle();
-
-  const xAxisTickH = rc
-    .mText(
-      SIZING_SAMPLE.periodTick,
-      ms.xPeriodAxis.text.xPeriodAxisTickLabels,
-      Infinity,
-    )
-    .dims.h();
-  const xAxisHeight = ms.grid.axisStrokeWidth +
-    xAxisTickH +
-    ms.xPeriodAxis.periodLabelLargeTopPadding;
-
-  const paneHeaderHeight = rc
-    .mText(
-      SIZING_SAMPLE.paneHeader,
-      ms.text.paneHeaders,
-      PANE_HEADER_SAMPLE_MAX_W,
-    )
-    .dims.h();
+  const { customFigureStyle: cs, mergedStyle: ms } =
+    resolveTimeseriesStyleAndData(inputs, scale, data);
 
   const minSubChartWidth = calculateTimeseriesMinSubChartWidth(
     data.period.nTimePoints,
-    xAxisTickH,
+    estimateXPeriodAxisTickLabelHeight(rc, ms.xPeriodAxis),
   );
 
   const resolvedLegendLabels = resolveDefaultLegend(
@@ -89,8 +72,8 @@ export function getTimeseriesComponentSizes(
     nPanes: getDimensionMembers(data.pane).length,
     minSubChartWidth,
     minSubChartHeight,
-    xAxesHeight: xAxisHeight,
-    paneHeaderHeight,
+    xAxesHeight: estimateMinXPeriodAxisHeight(rc, ms.xPeriodAxis, ms.grid),
+    paneHeaderHeight: estimateChartHeaderHeight(rc, ms.text.paneHeaders),
     minYAxesWidth: estimateMinYValueAxesWidth(
       rc,
       data.yValueAxisLabel,

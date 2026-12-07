@@ -255,9 +255,10 @@ export type AIToolEarlierCall = {
   structured: unknown;
 };
 
-// What a handler gets beside its input: the tool_use id the call answers, the
-// abort signal of the turn it runs in, which Stop aborts first, and the
-// conversation's earlier calls, oldest first.
+// What a handler gets beside its input: the tool_use id the call answers; the
+// call's abort signal, which Stop aborts first, and which the end of a reply
+// that drops a call run ahead aborts; and the conversation's earlier calls,
+// oldest first.
 export type AIToolCallContext = {
   toolUseId: string;
   signal: AbortSignal;
