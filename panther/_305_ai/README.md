@@ -2,7 +2,7 @@
 
 Minimal API for building AI applications with Claude.
 
-All AI chat responses stream. The reply in flight shows as display items derived from the streamed message: each run of text and each thinking summary is its own item as it streams, a started tool call shows a loading card from its block's start, and the completed reply replaces them.
+All AI chat responses stream. The reply in flight shows as display items derived from the streamed message: each run of text and each thinking summary is its own item as it streams, a started tool call shows a loading card from its block's start, and the completed reply replaces them, in the order the model wrote its blocks. Each call's card stands at its place until the call returns, and its final item then takes the card's place. A call of a tool declared `kind: "read"` whose card awaits no user runs while the reply still streams, once the model has moved on to its next block, when every call before it in the reply ran so too: its card takes its place then, and the model reads its result with the others once the reply has ended. So a read must change nothing the user or a later call can see beyond its own result and card (protocols/PROTOCOL_UI_AI_CHAT.md, rule 20).
 
 Architecture and contract reference (turn model, wire format, views, gating, interactions, approval, navigation): see the repo-root **DOC_AI_CHAT.md**. This README is the quickstart.
 

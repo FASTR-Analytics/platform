@@ -318,8 +318,9 @@ export function resolveErrorMessage(
   return safeLabel(metadata?.errorMessage, input, `Tool feedback: ${toolName}`);
 }
 
-// One block's in-progress item. Used by getInProgressItems for the upfront
-// batch and by the chat loop for awaitsUserAction tools at block start.
+// One call's in-progress card, from its complete input: the card a completed
+// reply shows at the call's place, and the one the chat loop creates when the
+// block of a call whose card awaits the user starts.
 export function buildInProgressItem(
   block: { id: string; name: string; input: unknown },
   toolRegistry: ToolRegistry,
@@ -339,26 +340,6 @@ export function buildInProgressItem(
     toolInput: block.input,
     label,
   };
-}
-
-export function getInProgressItems(
-  content: ContentBlock[],
-  toolRegistry: ToolRegistry,
-): DisplayItem[] {
-  const toolUseBlocks = content.filter(
-    (block): block is ContentBlock & { type: "tool_use" } =>
-      block.type === "tool_use",
-  );
-
-  return toolUseBlocks
-    // awaitsUserAction tools (approval, ask_user_questions) are excluded
-    // from the upfront batch: their card is created when their block STARTS
-    // executing, so an interactive card never renders before its resolver
-    // is wired and never shows alongside a generic spinner.
-    .filter((block) =>
-      toolRegistry.getMetadata(block.name)?.awaitsUserAction !== true
-    )
-    .map((block) => buildInProgressItem(block, toolRegistry));
 }
 
 export async function processToolUses(

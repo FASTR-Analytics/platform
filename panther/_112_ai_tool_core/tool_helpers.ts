@@ -23,9 +23,16 @@ import type {
 
 export { AIToolFailure } from "./tool_failure.ts";
 
-// "write" drives approval policy (approvalPolicy.requireForKind, Feature 4);
-// "read"/"nav" are forward metadata (actions-registry stamping, catalog
-// grouping) with no engine behavior today.
+// What a call does. "write" drives approval policy
+// (approvalPolicy.requireForKind, Feature 4). "read" is a promise: the call
+// changes nothing a person or a later call can see beyond its own result and
+// items, and a record of the read itself (a log line, a last-read time), and
+// it is correct when its result goes unread. On it the chat runs a call while
+// the reply that asks for it still streams, and drops its result and items
+// when that reply is stopped or fails, and the MCP door sends it as
+// readOnlyHint, on which a client runs the call out of order with others. A
+// read whose card awaits the user sets awaitsUserAction, and so runs only
+// once its reply has ended. "nav" moves the user's view.
 export type AIToolKind = "read" | "write" | "nav";
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -197,10 +204,10 @@ export type ToolUIMetadata<TInput = unknown> = {
   approval?: ErasedApprovalConfig;
 
   // True for tools whose in-progress state is an interactive card awaiting
-  // the user (approval tools, ask_user_questions). Excluded from the upfront
-  // in-progress batch — the card is created when its block STARTS executing,
-  // so a click can never land before the handler wires its resolver — and
-  // protected from the queue path's clearInProgressItems.
+  // the user (approval tools, ask_user_questions). A completed reply shows
+  // such a call no card: its card is created at the call's place when its
+  // block STARTS executing, so a click can never land before the handler
+  // wires its resolver.
   awaitsUserAction?: boolean;
 
   // Engine-internal: the view REGISTRY this tool was typed against

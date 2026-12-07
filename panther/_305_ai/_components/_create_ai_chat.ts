@@ -59,6 +59,7 @@ import {
 } from "../_core/conversation_store.ts";
 import type {
   ActiveTurn,
+  CallOutcome,
   ConversationStore,
   PendingDecisionOutcome,
 } from "../_core/conversation_store.ts";
@@ -67,15 +68,20 @@ import { saveConversation } from "../_core/persistence.ts";
 import {
   getDisplayItemsFromMessage,
   getEarlierCalls,
+  getReplyParts,
   getStreamingDisplayItems,
+  type InProgressCardLookup,
+  joinReplyParts,
+  placeCallItems,
   type ProvisionalCardLookup,
+  type ReplyItems,
+  type ReplyPart,
 } from "../_core/display_items.ts";
 import { SERVER_TOOL_LABELS } from "../deps.ts";
 import {
   buildInProgressItem,
   buildToolDisplay,
   checkViewGate,
-  getInProgressItems,
   processToolUses,
   resolveErrorMessage,
   resolveSuccessMessage,
@@ -181,6 +187,44 @@ type ToolUseBlock = {
   name: string;
   input: unknown;
 };
+
+function toolUseBlocksOf(content: ContentBlock[]): ToolUseBlock[] {
+  return content.filter((block): block is ToolUseBlock =>
+    block.type === "tool_use"
+  );
+}
+
+// A call's items among the completed items: every write places them at the
+// call's place, so they replace one another there.
+type CallItems = {
+  set(items: DisplayItem[]): void;
+  add(items: DisplayItem[]): void;
+  remove(item: DisplayItem): void;
+};
+
+// A reply's items among the completed items. Its blocks join as they are
+// known whole, in content order, a run at a time: those up to each call taken
+// up to run ahead, as far as its in-progress card, and at the reply's end the
+// rest, so a card joins once and never moves. The streaming list holds the
+// items of the blocks after those that have joined.
+type ReplyItemsJoin = {
+  joinedBlocks(): number;
+  join(
+    content: ContentBlock[],
+    end: number,
+    inProgressCard: InProgressCardLookup,
+  ): void;
+  callItems(toolUseId: string): CallItems;
+  // The calls' items leave, and every later write of theirs writes nothing.
+  dropCalls(): void;
+  // Every item of the reply leaves, and every later write of its calls'
+  // writes nothing.
+  remove(): void;
+};
+
+const ABANDONED: CallOutcome = { aborted: true };
+
+const CANCELLED_BY_USER = "Tool execution cancelled by user";
 
 // Would this block's input survive the tool's own schema? Used to decide
 // whether a navigation tool's attribution window should open at all — a
@@ -372,6 +416,38 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
     };
   };
 
+  // A call's card at its place, from its complete input: the card a call
+  // taken up to run ahead joins with, and each card of a completed reply
+  // whose calls are to run. A call whose card awaits the user (approval,
+  // ask_user_questions) has none until its block starts, so an interactive
+  // card never renders before its resolver is wired and never shows beside a
+  // generic spinner.
+  const inProgressCard: InProgressCardLookup = (block) =>
+    toolRegistry.getMetadata(block.name)?.awaitsUserAction
+      ? null
+      : buildInProgressItem(block, toolRegistry);
+
+  // The built-in text editor's handler, for a call of it: the loop runs it
+  // itself, never through the registry.
+  const textEditorFor = (block: ToolUseBlock) =>
+    block.name === "str_replace_based_edit_tool"
+      ? config.textEditorHandler
+      : undefined;
+
+  // A call runs ahead, while its reply still streams, only when running it
+  // before the model has finished asking changes nothing a person or a later
+  // call can see but its own result and items, which a reply's end can drop
+  // together: a read whose card awaits no user, as an approval tool's always
+  // does. awaitsUserAction is read as the call is taken up, since a tool can
+  // set it after createAITool. A navigation tool moves the view whatever kind
+  // it declares.
+  const runsAhead = (block: ToolUseBlock): boolean => {
+    if (textEditorFor(block)) return false;
+    const metadata = toolRegistry.getMetadata(block.name);
+    return metadata?.kind === "read" && !metadata.awaitsUserAction &&
+      !metadata.attributesNavigation;
+  };
+
   // Queue API — conversation-scoped (the queue lives on ConversationStore).
   // enqueueMessage never materializes a display item: queued bubbles derive
   // from the queue signal itself, so clearing the queue clears the bubbles
@@ -411,19 +487,80 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
     );
   };
 
-  // Public surface (the queue path calls this when typing mid-turn):
-  // engine-managed pending cards are outside its reach — an interactive
-  // card awaiting the user (ask_user_questions, approval spinners) must
-  // survive a queued message; only plain spinners are cleared. The
-  // engine-internal clearInProgressItemsIn (batch end, Stop) clears all.
-  const clearInProgressItems = () => {
-    const [displayItems, setDisplayItems] = store().displayItems;
-    setDisplayItems(
-      displayItems().filter((item) =>
-        item.type !== "tool_in_progress" ||
-        toolRegistry.getMetadata(item.toolName)?.awaitsUserAction === true
-      ),
-    );
+  // A write that changes none of a call's items writes nothing, and nor does
+  // a join of blocks that have no item.
+  const replyItemsIn = (s: ConversationStore): ReplyItemsJoin => {
+    const [displayItems, setDisplayItems] = s.displayItems;
+    let reply: ReplyItems | null = null;
+    let joinedBlocks = 0;
+    let callsDropped = false;
+    const leave = (leaves: (part: ReplyPart) => boolean) => {
+      callsDropped = true;
+      if (reply === null) return;
+      const gone = reply.parts.flatMap((part) =>
+        leaves(part) ? part.items : []
+      );
+      reply = {
+        anchor: reply.anchor,
+        parts: reply.parts.map((part) =>
+          leaves(part) ? { toolUseId: part.toolUseId, items: [] } : part
+        ),
+      };
+      if (gone.length > 0) {
+        setDisplayItems(displayItems().filter((item) => !gone.includes(item)));
+      }
+    };
+    return {
+      joinedBlocks: () => joinedBlocks,
+      join: (content, end, inProgressCard) => {
+        const parts = getReplyParts(
+          content.slice(joinedBlocks, end),
+          inProgressCard,
+        );
+        joinedBlocks = end;
+        const joined = joinReplyParts(displayItems(), reply, parts);
+        reply = joined.reply;
+        if (parts.some((part) => part.items.length > 0)) {
+          setDisplayItems(joined.items);
+        }
+      },
+      callItems: (toolUseId) => {
+        const update = (next: (current: DisplayItem[]) => DisplayItem[]) => {
+          if (reply === null || callsDropped) return;
+          const current =
+            reply.parts.find((part) => part.toolUseId === toolUseId)?.items ??
+              [];
+          const items = next(current);
+          if (
+            items.length === current.length &&
+            items.every((item, i) => item === current[i])
+          ) return;
+          const placed = placeCallItems(
+            displayItems(),
+            reply,
+            toolUseId,
+            items,
+          );
+          reply = placed.reply;
+          setDisplayItems(placed.items);
+        };
+        return {
+          set: (items) => update(() => items),
+          add: (items) => update((current) => [...current, ...items]),
+          remove: (item) =>
+            update((current) => current.filter((other) => other !== item)),
+        };
+      },
+      dropCalls: () => leave((part) => part.toolUseId !== null),
+      remove: () => leave(() => true),
+    };
+  };
+
+  // Abandons every call of the reply in flight that runs ahead, on its own
+  // signal: a call still running or still to start returns nothing to the
+  // turn.
+  const abandonRunAhead = (turn: ActiveTurn) => {
+    for (const call of turn.runAhead) call.drop.abort();
   };
 
   // Resolves the ACTIVE conversation's pending approval decision — the
@@ -539,6 +676,7 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
       firstIndex: null,
       lastModelReplyIndex: -1,
       carriers: [],
+      runAhead: [],
     };
     s.activeTurn[1](turn);
     return turn;
@@ -844,8 +982,10 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
       }
       turn.activeStream = null;
       batch(() => {
-        // A stopped reply keeps what it streamed; its cards go, since their
-        // calls are answered as cancelled.
+        // A stopped reply keeps what it streamed, its text and thinking each
+        // once: what joined with a call that ran ahead stays, and the
+        // streaming list's follows it. Its cards go, since their calls are
+        // answered as cancelled or dropped with the reply.
         if (turn.abort.signal.aborted) {
           addDisplayItemsTo(
             ts,
@@ -897,15 +1037,12 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
   // the turn, documented trade-off). Runs inside the turn's protected
   // region; every consumer callback throw is mapped, never a wedged lock.
 
-  const removeDisplayItemFrom = (s: ConversationStore, item: DisplayItem) => {
-    const [displayItems, setDisplayItems] = s.displayItems;
-    setDisplayItems(displayItems().filter((i) => i !== item));
-  };
-
+  // The lifecycle writes the call's items as it moves on. Its tool_success or
+  // tool_error line is the loop's to place, so a lifecycle the loop stopped
+  // waiting for at Stop places none.
   type ApprovalLifecycleOutput = {
     result: ToolResult;
-    errorItem?: DisplayItem;
-    successItem?: DisplayItem;
+    finalItem?: DisplayItem;
   };
 
   function approvalErrorOutput(
@@ -921,7 +1058,7 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
         content: parts.content,
         is_error: true,
       },
-      errorItem: {
+      finalItem: {
         type: "tool_error",
         toolName: block.name,
         errorMessage: resolveErrorMessage(metadata, block.name, block.input),
@@ -939,6 +1076,7 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
     turn: ActiveTurn,
     block: ToolUseBlock,
     tool: AIToolWithMetadata,
+    items: CallItems,
   ): Promise<ApprovalLifecycleOutput> {
     const ts = turn.store;
     const metadata = tool.metadata;
@@ -961,7 +1099,7 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
       result: {
         type: "tool_result",
         tool_use_id: block.id,
-        content: "Tool execution cancelled by user",
+        content: CANCELLED_BY_USER,
         is_error: true,
       },
     });
@@ -969,16 +1107,14 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
       decision: "approved" | "declined" | "auto_approved" | "auto_declined",
       title: string,
     ) => {
-      addDisplayItemsTo(ts, [
-        { type: "approval_decision", toolName, title, decision },
-      ]);
+      items.add([{ type: "approval_decision", toolName, title, decision }]);
     };
 
-    // A spinner while propose runs (this block was excluded from the
-    // upfront batch); removed before the card appears and in the finally —
-    // an awaiting tool never shows a spinner alongside its real card.
+    // A spinner while propose runs (the reply showed this call no card);
+    // removed before the card appears and in the finally — an awaiting tool
+    // never shows a spinner alongside its real card.
     const progressItem = buildInProgressItem(block, toolRegistry);
-    addDisplayItemsTo(ts, [progressItem]);
+    items.add([progressItem]);
 
     let cardItem: DisplayItem | null = null;
     let settled = false;
@@ -1034,7 +1170,7 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
         // owns its display (no generic tool_success item).
         const skipText = String(prep.skip);
         if (metadata.displayComponent) {
-          addDisplayItemsTo(ts, [{
+          items.add([{
             type: "tool_display",
             toolName,
             input: block.input,
@@ -1045,7 +1181,7 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
         }
         return {
           result: normalResult(skipText),
-          successItem: {
+          finalItem: {
             type: "tool_success",
             toolName,
             toolInput: block.input,
@@ -1086,7 +1222,7 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
       // (review M3: it used to linger through the modal and customProposalUI
       // paths for the whole decision window); the finally's removal stays
       // as the backstop for the arms above.
-      removeDisplayItemFrom(ts, progressItem);
+      items.remove(progressItem);
 
       const runCommit = async (): Promise<ApprovalLifecycleOutput> => {
         try {
@@ -1102,7 +1238,7 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
             viewSnapshotOf(viewAtStart?.view),
             run,
           );
-          addDisplayItemsTo(ts, [display.item]);
+          items.add([display.item]);
           return { result: normalResult(display.content) };
         } catch (err) {
           // Approved-then-failed: the timeline keeps the recorded approval
@@ -1260,7 +1396,7 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
           preview,
           sessionCheckbox,
         };
-        addDisplayItemsTo(ts, [cardItem]);
+        items.add([cardItem]);
       }
 
       const outcome = await decisionPromise;
@@ -1322,10 +1458,195 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
       // clears an unsettled decision BEFORE the turn's finally save runs
       // (the card is never persisted; saveConversation strips it as a
       // second backstop).
-      removeDisplayItemFrom(ts, progressItem);
-      if (cardItem) removeDisplayItemFrom(ts, cardItem);
+      items.remove(progressItem);
+      if (cardItem) items.remove(cardItem);
       clearPending();
     }
+  }
+
+  // Runs one call, as the loop runs a reply's calls and as a call taken up to
+  // run ahead runs: the text editor's, or a tool's through the view gate, the
+  // approval lifecycle or its handler, raced against `signal`. Each of its
+  // items takes its place as the call moves on, its final item in its card's
+  // place when it returns, and a call that leaves none loses its card then.
+  async function runCall(
+    turn: ActiveTurn,
+    block: ToolUseBlock,
+    items: CallItems,
+    signal: AbortSignal,
+  ): Promise<CallOutcome> {
+    const textEditor = textEditorFor(block);
+    if (textEditor) {
+      // The handler contract is "return Error: strings, don't throw" —
+      // enforce it here; a throw would propagate after the assistant
+      // tool_use message was persisted but before any tool_result,
+      // stranding the conversation.
+      let result: string;
+      try {
+        result = textEditor(block.input);
+      } catch (err) {
+        result = `Error: ${err instanceof Error ? err.message : String(err)}`;
+      }
+      const isError = result.startsWith("Error:");
+      items.set(
+        isError
+          ? [{
+            type: "tool_error",
+            toolName: block.name,
+            errorMessage: `Tool feedback: ${block.name}`,
+            errorDetails: result,
+            toolInput: block.input,
+          }]
+          : [],
+      );
+      return {
+        aborted: false,
+        result: {
+          type: "tool_result",
+          tool_use_id: block.id,
+          content: result,
+          is_error: isError,
+        },
+      };
+    }
+
+    // Soft gate (Feature 2): refuse an out-of-view execution before the
+    // handler runs — ONE snapshot of the live view per call, at its start,
+    // checked against the turn's reference (the view the model was last
+    // told), so a nav tool changing the view mid-turn is seen by the very
+    // next call's check and a move of the view's identity under the turn
+    // refuses the call instead of running it against what the user moved
+    // to. The handler keeps the live accessor.
+    const vc = config.viewController;
+    const live = vc ? vc._snapshot() : undefined;
+    const gated = live
+      ? checkViewGate(block, toolRegistry, live.view, turn.viewReference)
+      : null;
+    if (gated) {
+      items.set([gated.errorItem]);
+      return { aborted: false, result: gated.result };
+    }
+
+    const blockTool = toolRegistry.get(block.name);
+
+    // Approval lifecycle (Feature 4) — raced like any handler await so Stop
+    // finalizes the turn even mid-decision or mid-propose (stopGeneration
+    // also resolves the pending decision, so the detached lifecycle cleans
+    // up its card).
+    if (blockTool?.metadata.approval) {
+      const outcome = await raceAbort(
+        signal,
+        runApprovalLifecycle(turn, block, blockTool, items),
+      );
+      if (outcome.aborted) return ABANDONED;
+      if (outcome.value.finalItem) items.add([outcome.value.finalItem]);
+      return { aborted: false, result: outcome.value.result };
+    }
+
+    // Interactive-card tools without approval (ask_user_questions): the
+    // reply showed this call no card — create it at block start, in the
+    // same synchronous section as the handler call below, so a click can
+    // never land before the handler wires its resolver. Its final item
+    // replaces it when the call returns; Stop reaches the handler through
+    // the signal in its context.
+    if (blockTool?.metadata.awaitsUserAction) {
+      items.set([buildInProgressItem(block, toolRegistry)]);
+    }
+
+    // Use existing tool processing for custom tools — raced against the
+    // signal so Stop finalizes the turn even when a handler never resolves.
+    // AI-navigation attribution (createNavigationTool): open the
+    // controller's window around the WHOLE execution, so any
+    // setView/clearView the app's routing fires — synchronously inside
+    // onAiNavigation, or from a mount effect it triggers — is stamped
+    // origin "ai" and dropped from the __navigation digest instead of
+    // reading as "User navigated". The window is a TIME window
+    // (navAttributionMs): the mark after execution EXTENDS it rather than
+    // closing it, which is what covers a route still settling. (A
+    // fire-and-forget router that settles beyond that needs the public
+    // markAINavigation() escape hatch — see the tool's contract.)
+    //
+    // Gated on the input PARSING, not just on the tool: attribution used to
+    // live inside the nav handler, i.e. after validation, and a
+    // schema-rejected call opened no window. Opening one here for a call
+    // that never executes would stamp the user's own next navigation as
+    // AI-origin and swallow it from the digest.
+    const attributesNav = blockTool?.metadata.attributesNavigation === true &&
+      vc !== undefined && parsesCleanly(blockTool, block.input);
+    if (attributesNav) vc.markAINavigation();
+    const outcome = await raceAbort(
+      signal,
+      processToolUses(
+        [block],
+        toolRegistry,
+        vc ? () => vc.current() : undefined,
+        signal,
+        viewSnapshotOf(live?.view),
+        getEarlierCalls(turn.store.displayItems[0]()),
+      ).finally(() => {
+        if (attributesNav) vc.markAINavigation();
+      }),
+    );
+    if (outcome.aborted) return ABANDONED;
+    const { results: [result], errorItems, successItems, displayItems } =
+      outcome.value;
+    items.set([...displayItems, ...successItems, ...errorItems]);
+    return { aborted: false, result };
+  }
+
+  // Takes a call up to run ahead. It starts once the call before it has
+  // returned, as calls run one at a time in block order, and runs as the loop
+  // runs a call, on a signal of its own that aborts at Stop and when the
+  // reply's end drops what ran ahead. Its result is held on the turn.
+  function takeUp(turn: ActiveTurn, block: ToolUseBlock, items: CallItems) {
+    const drop = new AbortController();
+    const signal = AbortSignal.any([turn.abort.signal, drop.signal]);
+    const before: Promise<unknown> = turn.runAhead.at(-1)?.outcome ??
+      Promise.resolve();
+    const outcome = before.then(() =>
+      signal.aborted ? ABANDONED : runCall(turn, block, items, signal)
+    );
+    // A call the reply's end drops is never awaited, so a rejection of its
+    // run must not surface as unhandled; every end that keeps a call awaits
+    // it, and a rejection fails the turn there, as the loop's does.
+    outcome.catch(() => {});
+    turn.runAhead.push({ toolUseId: block.id, drop, outcome });
+  }
+
+  // Answers a reply's calls in block order, one at a time: a call that ran
+  // ahead with what it returned, once it has, and every other with what
+  // `answer` gives it. At Stop, the call it lands on and every call after it
+  // are answered as cancelled, and a call that ran ahead and returned before
+  // it keeps its result.
+  //
+  // CONTRACT: tool blocks execute SEQUENTIALLY, one at a time, in block
+  // order, a call that runs ahead among them. The approval lifecycle's one
+  // pending decision per conversation depends on it. Any future
+  // parallelization must first add an explicit approval serialization queue.
+  async function answerCalls(
+    turn: ActiveTurn,
+    blocks: ToolUseBlock[],
+    answer: (block: ToolUseBlock) => CallOutcome | Promise<CallOutcome>,
+  ): Promise<ToolResult[]> {
+    const results: ToolResult[] = [];
+    for (const [index, block] of blocks.entries()) {
+      const ranAhead = turn.runAhead.find((call) =>
+        call.toolUseId === block.id
+      );
+      const outcome = ranAhead
+        ? await ranAhead.outcome
+        : turn.abort.signal.aborted
+        ? ABANDONED
+        : await answer(block);
+      if (outcome.aborted) {
+        results.push(
+          ...buildCancelledToolResults(blocks.slice(index), CANCELLED_BY_USER),
+        );
+        break;
+      }
+      results.push(outcome.result);
+    }
+    return results;
   }
 
   async function streamWithToolLoop(
@@ -1368,30 +1689,75 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
       betas,
     });
     turn.activeStream = stream;
+    turn.runAhead = [];
+    const replyItems = replyItemsIn(ts);
+    // No call runs ahead in a request at the continuation cap, since a reply's
+    // calls there are answered with the cap's error.
+    let holdsBack = classifyTurnContinuation(
+      "tool_use",
+      depth,
+      maxTurnContinuations,
+    ).kind !== "run-tools";
+    let decided = 0;
 
-    // Only a block's start and its text or thinking deltas can change what
-    // the list shows: a card never shows its block's partial input.
+    // A block is known whole when a later block starts: a block's own end is
+    // not that, since the stop reason that says a reply was cut arrives after
+    // its last block's end. Then each call of the blocks before it is taken
+    // up, in order, until one that does not run ahead holds back every call
+    // after it. Only a block's start and its text or thinking deltas can
+    // change what the list shows: a card never shows its block's partial
+    // input.
     stream.on("streamEvent", (event, snapshot) => {
-      const shown = event.type === "content_block_start" ||
+      const started = event.type === "content_block_start";
+      const shown = started ||
         (event.type === "content_block_delta" &&
           (event.delta.type === "text_delta" ||
             event.delta.type === "thinking_delta"));
       if (!shown) return;
-      const [items, setItems] = ts.streamingItems;
-      const next = reuseUnchanged(
-        items(),
-        getStreamingDisplayItems(
-          snapshot.content as ContentBlock[],
-          provisionalCard,
-        ),
-      );
-      if (next !== items()) setItems(next);
+      const content = snapshot.content as ContentBlock[];
+      batch(() => {
+        if (started) {
+          for (; decided < event.index; decided++) {
+            const block = content[decided];
+            if (block.type !== "tool_use" || holdsBack) continue;
+            if (turn.abort.signal.aborted || !runsAhead(block)) {
+              holdsBack = true;
+              continue;
+            }
+            replyItems.join(content, decided + 1, inProgressCard);
+            takeUp(turn, block, replyItems.callItems(block.id));
+          }
+        }
+        const [items, setItems] = ts.streamingItems;
+        const next = reuseUnchanged(
+          items(),
+          getStreamingDisplayItems(
+            content.slice(replyItems.joinedBlocks()),
+            provisionalCard,
+          ),
+        );
+        if (next !== items()) setItems(next);
+      });
     });
 
-    // Wait for completion
-    const finalMessage = await stream.finalMessage();
+    // A failed stream leaves none of the reply's items, and a Stop its text
+    // and thinking, so what ran ahead is dropped at either.
+    const finalMessage = await stream.finalMessage().catch((err: unknown) => {
+      batch(() => {
+        abandonRunAhead(turn);
+        if (turn.abort.signal.aborted) replyItems.dropCalls();
+        else replyItems.remove();
+      });
+      throw err;
+    });
     turn.activeStream = null;
-    if (turn.abort.signal.aborted) return;
+    if (turn.abort.signal.aborted) {
+      batch(() => {
+        abandonRunAhead(turn);
+        replyItems.dropCalls();
+      });
+      return;
+    }
 
     // Carry the latest container id forward — a continuation response may
     // return a fresh container, or none (keep the current one then).
@@ -1404,16 +1770,6 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
     };
 
     const updatedMessages = [...currentMessages, assistantMsg];
-    batch(() => {
-      ts.messages[1](updatedMessages);
-      turn.lastModelReplyIndex = updatedMessages.length - 1;
-      if (replyContent.length > 0) {
-        processMessageForDisplayTo(ts, assistantMsg);
-      }
-
-      ts.isStreaming[1](false);
-      ts.streamingItems[1]([]);
-    });
 
     // Stop-reason → next-action mapping is pure logic in turn_logic.ts.
     const continuation = classifyTurnContinuation(
@@ -1423,24 +1779,63 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
       finalMessage.stop_details,
     );
 
+    // A reply that ends to run its calls, or that halts, keeps what ran
+    // ahead: a halted reply is stored with every call answered, so a call
+    // that ran is answered with what it returned. Any other end drops it: a
+    // paused reply is sent again as it is, with no message after it to answer
+    // a call in. The rest of the reply joins: a reply whose calls run shows
+    // their cards at their places; one whose calls are answered with an
+    // error, or that has none, shows its text and thinking alone.
+    batch(() => {
+      ts.messages[1](updatedMessages);
+      turn.lastModelReplyIndex = updatedMessages.length - 1;
+      if (continuation.kind !== "run-tools" && continuation.kind !== "halt") {
+        abandonRunAhead(turn);
+        replyItems.dropCalls();
+      }
+      replyItems.join(
+        replyContent,
+        replyContent.length,
+        continuation.kind === "run-tools" ? inProgressCard : () => null,
+      );
+      ts.isStreaming[1](false);
+      ts.streamingItems[1]([]);
+    });
+
     if (continuation.kind === "halt") {
       // A truncated (or refused) turn can still contain complete tool_use
       // blocks that will now never run — resolve them with error results,
       // exactly like cap-tools, or the persisted conversation ends in an
       // assistant turn with unresolved tool_use and every subsequent send
       // 400s (permanently bricking the conversation). A server_tool_use cut
-      // off mid-call bricks it the same way, so it is trimmed.
-      const cancelled = buildCancelledToolResults(
-        replyContent,
-        `Tool execution stopped: ${continuation.message}`,
+      // off mid-call bricks it the same way, so it is trimmed. A call that
+      // ran ahead is answered with what it returned, once it has, its images
+      // held to the turn's cap.
+      if (turn.runAhead.length > 0) ts.isProcessingTools[1](true);
+      const stopped = `Tool execution stopped: ${continuation.message}`;
+      const answered = await answerCalls(
+        turn,
+        toolUseBlocksOf(replyContent),
+        (block) => ({
+          aborted: false,
+          result: {
+            type: "tool_result",
+            tool_use_id: block.id,
+            content: stopped,
+            is_error: true,
+          },
+        }),
       );
       const stored = trimUnansweredServerToolUse(
         updatedMessages,
         EMPTY_REPLY_PLACEHOLDER,
       );
       batch(() => {
-        const next = cancelled.length > 0
-          ? [...stored, { role: "user" as const, content: cancelled }]
+        const next = answered.length > 0
+          ? [...stored, {
+            role: "user" as const,
+            content: limitToolResultImages(stored, answered),
+          }]
           : stored;
         if (next !== updatedMessages) {
           ts.messages[1](next);
@@ -1517,200 +1912,18 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
 
     // Handle tool execution manually since streaming doesn't support toolRunner
     if (continuation.kind === "run-tools") {
-      // Filter tool_use blocks
-      const toolUseBlocks = replyContent.filter(
-        (block): block is ToolUseBlock => block.type === "tool_use",
-      );
       ts.isProcessingTools[1](true);
-
-      // Show in-progress items
-      const inProgressItems = getInProgressItems(
-        replyContent,
-        toolRegistry,
-      );
-      addDisplayItemsTo(ts, inProgressItems);
-
-      // Process tools - handle text editor tool specially
-      const allResults: ToolResult[] = [];
-      const allErrorItems: DisplayItem[] = [];
-      const allSuccessItems: DisplayItem[] = [];
-
-      // CONTRACT: tool blocks execute SEQUENTIALLY, one at a time, in
-      // block order. The approval lifecycle's one pending decision per
-      // conversation depends on it. Any future parallelization must first add
-      // an explicit approval serialization queue.
-      for (const block of toolUseBlocks) {
-        if (turn.abort.signal.aborted) {
-          allResults.push(
-            ...buildCancelledToolResults(
-              toolUseBlocks.slice(toolUseBlocks.indexOf(block)),
-              "Tool execution cancelled by user",
-            ),
-          );
-          break;
-        }
-
-        // Handle built-in text editor tool locally
-        if (
-          block.name === "str_replace_based_edit_tool" &&
-          config.textEditorHandler
-        ) {
-          // The handler contract is "return Error: strings, don't throw" —
-          // enforce it here; a throw would propagate after the assistant
-          // tool_use message was persisted but before any tool_result,
-          // stranding the conversation.
-          let result: string;
-          try {
-            result = config.textEditorHandler(block.input);
-          } catch (err) {
-            result = `Error: ${
-              err instanceof Error ? err.message : String(err)
-            }`;
-          }
-          const isError = result.startsWith("Error:");
-          allResults.push({
-            type: "tool_result",
-            tool_use_id: block.id,
-            content: result,
-            is_error: isError,
-          });
-          if (isError) {
-            allErrorItems.push({
-              type: "tool_error",
-              toolName: block.name,
-              errorMessage: `Tool feedback: ${block.name}`,
-              errorDetails: result,
-              toolInput: block.input,
-            });
-          }
-        } else {
-          // Soft gate (Feature 2): refuse an out-of-view execution before
-          // the handler runs — ONE snapshot of the live view per block,
-          // checked against the turn's reference (the view the model was
-          // last told), so a nav tool changing the view mid-turn is seen by
-          // the very next block's check and a move of the view's identity
-          // under the turn refuses the call instead of running it against
-          // what the user moved to. The handler keeps the live accessor.
-          const vc = config.viewController;
-          const live = vc ? vc._snapshot() : undefined;
-          const gated = live
-            ? checkViewGate(block, toolRegistry, live.view, turn.viewReference)
-            : null;
-          if (gated) {
-            allResults.push(gated.result);
-            allErrorItems.push(gated.errorItem);
-            continue;
-          }
-
-          const blockTool = toolRegistry.get(block.name);
-
-          // Approval lifecycle (Feature 4) — raced like any handler await
-          // so Stop finalizes the turn even mid-decision or mid-propose
-          // (stopGeneration also resolves the pending decision, so the
-          // detached lifecycle cleans up its card).
-          if (blockTool?.metadata.approval) {
-            const outcome = await raceAbort(
-              turn.abort.signal,
-              runApprovalLifecycle(turn, block, blockTool),
-            );
-            if (outcome.aborted) {
-              allResults.push(
-                ...buildCancelledToolResults(
-                  toolUseBlocks.slice(toolUseBlocks.indexOf(block)),
-                  "Tool execution cancelled by user",
-                ),
-              );
-              break;
-            }
-            allResults.push(outcome.value.result);
-            if (outcome.value.errorItem) {
-              allErrorItems.push(outcome.value.errorItem);
-            }
-            if (outcome.value.successItem) {
-              allSuccessItems.push(outcome.value.successItem);
-            }
-            continue;
-          }
-
-          // Interactive-card tools without approval (ask_user_questions):
-          // their card was excluded from the upfront batch — create it at
-          // block start, in the same synchronous section as the handler
-          // call below, so a click can never land before the handler wires
-          // its resolver. Cleared by the batch-end clearInProgressItemsIn
-          // like every spinner; Stop reaches the handler through the turn's
-          // signal in its context.
-          if (blockTool?.metadata.awaitsUserAction) {
-            addDisplayItemsTo(ts, [buildInProgressItem(block, toolRegistry)]);
-          }
-
-          // Use existing tool processing for custom tools — raced against
-          // the turn's abort signal so Stop finalizes the turn even when a
-          // handler never resolves.
-          // AI-navigation attribution (createNavigationTool): open the
-          // controller's window around the WHOLE execution, so any
-          // setView/clearView the app's routing fires — synchronously inside
-          // onAiNavigation, or from a mount effect it triggers — is stamped
-          // origin "ai" and dropped from the __navigation digest instead of
-          // reading as "User navigated". The window is a TIME window
-          // (navAttributionMs): the mark after execution EXTENDS it rather
-          // than closing it, which is what covers a route still settling. (A
-          // fire-and-forget router that settles beyond that needs the public
-          // markAINavigation() escape hatch — see the tool's contract.)
-          //
-          // Gated on the input PARSING, not just on the tool: attribution
-          // used to live inside the nav handler, i.e. after validation, and
-          // a schema-rejected call opened no window. Opening one here for a
-          // call that never executes would stamp the user's own next
-          // navigation as AI-origin and swallow it from the digest.
-          const attributesNav = blockTool?.metadata.attributesNavigation ===
-              true &&
-            vc !== undefined && parsesCleanly(blockTool!, block.input);
-          if (attributesNav) vc!.markAINavigation();
-          const outcome = await raceAbort(
+      const allResults = await answerCalls(
+        turn,
+        toolUseBlocksOf(replyContent),
+        (block) =>
+          runCall(
+            turn,
+            block,
+            replyItems.callItems(block.id),
             turn.abort.signal,
-            processToolUses(
-              [block],
-              toolRegistry,
-              vc ? () => vc.current() : undefined,
-              turn.abort.signal,
-              viewSnapshotOf(live?.view),
-              getEarlierCalls(ts.displayItems[0]()),
-            ).finally(() => {
-              if (attributesNav) vc!.markAINavigation();
-            }),
-          );
-          if (outcome.aborted) {
-            allResults.push(
-              ...buildCancelledToolResults(
-                toolUseBlocks.slice(toolUseBlocks.indexOf(block)),
-                "Tool execution cancelled by user",
-              ),
-            );
-            break;
-          }
-          const { results, errorItems, successItems, displayItems } =
-            outcome.value;
-          allResults.push(...results);
-          allErrorItems.push(...errorItems);
-          allSuccessItems.push(...successItems);
-          if (displayItems.length > 0) {
-            addDisplayItemsTo(ts, displayItems);
-          }
-        }
-      }
-
-      // Clear in-progress items now that tools are done
-      clearInProgressItemsIn(ts);
-
-      // Add success items to display
-      if (allSuccessItems.length > 0) {
-        addDisplayItemsTo(ts, allSuccessItems);
-      }
-
-      // Add error items to display
-      if (allErrorItems.length > 0) {
-        addDisplayItemsTo(ts, allErrorItems);
-      }
+          ),
+      );
 
       // Check the turn's own conversation queue for user messages to inject
       // alongside tool results. Their display bubbles materialize here (they
@@ -1911,7 +2124,6 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
     queuedMessages,
     pendingUserAction,
     decideApproval,
-    clearInProgressItems,
     conversationId,
     getNextTurnPreview,
     whenIdle,

@@ -228,10 +228,8 @@ export function MessageList(p: Props) {
     );
   };
 
-  const regularItems = () =>
-    p.displayItems.filter((item) => item.type !== "tool_in_progress");
-  const toolInProgressItems = () =>
-    p.displayItems.filter((item) => item.type === "tool_in_progress");
+  const showsInProgressCard = () =>
+    p.displayItems.some((item) => item.type === "tool_in_progress");
 
   return (
     <div class="ui-gap mx-auto flex w-full max-w-(--ai-chat-content-width) flex-col">
@@ -240,22 +238,20 @@ export function MessageList(p: Props) {
           (p.queuedTexts?.length ?? 0) > 0}
         fallback={p.fallbackContent ? p.fallbackContent({}) : null}
       >
-        <For each={regularItems()}>{(item) => renderItem(item)}</For>
+        <For each={p.displayItems}>{(item) => renderItem(item)}</For>
 
         <Index each={p.streamingItems}>{renderStreamingItem}</Index>
 
         <Show
           when={(p.isStreaming || p.isLoading) &&
-            p.streamingItems.length === 0 &&
-            toolInProgressItems().length === 0 && !p.awaitingDecision}
+            p.streamingItems.length === 0 && !showsInProgressCard() &&
+            !p.awaitingDecision}
         >
           <div class="text-base-content-muted text-sm italic">
             <SpinningCursor class="mr-1 inline-block" />
             Thinking...
           </div>
         </Show>
-
-        <For each={toolInProgressItems()}>{(item) => renderItem(item)}</For>
 
         <Show when={(p.queuedTexts?.length ?? 0) > 0}>
           <For each={p.queuedTexts}>

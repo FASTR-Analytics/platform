@@ -4,7 +4,6 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
-  batch,
   type Component,
   createMemo,
   createSignal,
@@ -59,7 +58,6 @@ export function AIChat(p: Props) {
     displayItems,
     isLoading,
     isStreaming,
-    isProcessingTools,
     streamingItems,
     sendMessage,
     stopGeneration,
@@ -69,7 +67,6 @@ export function AIChat(p: Props) {
     queuedMessages,
     pendingUserAction,
     decideApproval,
-    clearInProgressItems,
   } = p.chat ?? createAIChat();
   const [inputValue, setInputValue] = createSignal("");
   const recallHistory = createMemo(() => getRecallHistory(messages()));
@@ -155,11 +152,8 @@ export function AIChat(p: Props) {
     setInputValue("");
     recallWalk = undefined;
 
-    if (isLoading() || isProcessingTools()) {
-      batch(() => {
-        enqueueMessage(message);
-        if (isProcessingTools()) clearInProgressItems();
-      });
+    if (isLoading()) {
+      enqueueMessage(message);
     } else {
       sendMessage(message);
     }

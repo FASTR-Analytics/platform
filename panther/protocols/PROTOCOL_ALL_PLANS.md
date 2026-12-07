@@ -27,8 +27,8 @@ Plans are run by an orchestrator: one session that holds the queue and Tim's pri
 ### Roles
 
 - **The orchestrator** is the session given the plans to run: "Do PLAN_NAME.md", or a list. It holds the queue and Tim's priorities, starts each piece of work as soon as nothing orders it after another, and never builds a plan's step itself. Its own work is integration: creating each panther worktree and its branch, merging a branch into panther's `main` and running the floor there, removing a merged branch and its worktree, syncing consumers and making good what a sync breaks in one, filing plans, and recording where each plan stands. It checks every report against git and the gates before the next piece of work, and it carries Tim's directions to the agents.
-- **A plan agent** is given one step of one plan, in one place, with the brief. It builds the step itself, never through an agent of its own, and reports at the step's commit; the orchestrator starts a fresh plan agent for the next step. The agent of a plan's last step goes on through the plan's one review, the fix, the re-review and the close. It never creates a branch or a worktree, never merges and never syncs.
-- **A review agent** is spawned by the plan agent, in a fresh context, as "The cadence" says.
+- **A plan agent** is given one step of one plan, in one place, with the brief. It builds the step itself, never through an agent of its own, and reports at the step's commit; the orchestrator starts a fresh plan agent for the next step. After the last step's build, the orchestrator starts the plan's one review, then a fresh agent for the fix, the re-review and the close, as "The cadence" says. A plan agent never creates a branch or a worktree, never merges and never syncs.
+- **A review agent** is started by the orchestrator, in a fresh context, as "The cadence" says.
 
 Work runs at once wherever no `Start when:` orders one plan after another and no two plans share a place.
 
@@ -43,7 +43,7 @@ Work runs at once wherever no `Start when:` orders one plan after another and no
 What each plan agent is told, in this order:
 
 1. Its place, and that it never touches another.
-2. Its instruction, "Do the next step of PLAN_NAME.md", built by the agent itself and ending at that step's commit; for the plan's last step, then on through its one review, the fix, the re-review and the close.
+2. Its instruction, "Do the next step of PLAN_NAME.md", built by the agent itself and ending at that step's commit. The review, the fix, the re-review and the close are each a fresh agent's, with a brief of their own ("Fresh agents").
 3. What it reads first, and that a consumer's code is evidence only.
 4. Tim's priority for the work.
 5. Its rules:
@@ -85,6 +85,14 @@ A check that calls a model spends on its key: one runs at a time across all agen
 
 Every piece of work ends at a commit, so stopping anywhere leaves a clean state, and a stopped plan says in its last commit what is not done. An agent stopped by a usage limit or by its session's end keeps its work and its context, and is resumed with a message, never started again. Before a session ends, the orchestrator writes where each plan stands into the plan or its list, and commits.
 
+### Fresh agents
+
+Every agent's context is kept small, because an agent deep in its context reads less carefully and is no place for a decision.
+
+- Each round of work has a fresh agent: a step, each refinement after a check or a reading, the fix, the re-review, the close, a handover. An agent is resumed only to finish the round it is in: to take Tim's answer to its question, or to stop at a commit. A new round's brief is built from the last commit and, where the round needs them, files that hold what the last round found.
+- An agent whose context has grown large is told to stop at its next green commit and list, in its commit or its report, what is done and what is not. A fresh agent takes the rest from that commit and the list, which the orchestrator writes to a file outside the repo.
+- Every brief tells its agent to read only what its work needs, by range, and to grep for the rest.
+
 ## The plan agent
 
 ### Start
@@ -97,13 +105,13 @@ A plan agent works the one step the **Next step** line names, and the step's bui
 
 **Build.** Build step N as its section says, inside its Surface, until the step's gates and the floor are green, and commit, moving the **Next step** line to `Do N+1`; the last step's build commit leaves the line where it is. Where a step says "several commits", each is green on its own. The commit body records each gate's command and its result. An agent that cannot finish commits what it has, says in the message what is not done, and leaves the line unchanged.
 
-**Review.** After the last step's build, spawn an independent review agent in a fresh context. It reads and runs, and writes only in a scratch copy, never the repo. Its instruction, and nothing else:
+**Review.** After the last step's build, the orchestrator starts the review in fresh contexts: one agent, or several, each given the instruction below for some of the plan's steps, so that no agent reads the whole plan's work. Together they are the one review. Each reads and runs, writes only in a scratch copy, never the repo, and writes its findings to a file outside the repo, which the fix reads. Its instruction, and nothing else but the steps it covers:
 
 > Read PLAN_NAME.md from disk and every commit of the plan (`git log --grep "PLAN_NAME"`). For each step, check four things: nothing outside the step's Surface changed (every file outside it is a finding, and so is a file the step added to its Surface that the step's change does not reach); every item of the step's Deliverable is in the code, read in the code and never in a commit message; every gate in the step's Gates and in the floor passed: each build commit records each gate's command and result, so check each claim against the commit (a baseline diff matches the declared patterns, and each new test covers the Deliverable), and run a gate only if the commit does not record its result (a gate you cannot run is itself a finding); each fix is held by a test: mutate the fix in a scratch copy and confirm a test fails. A scratch copy made with `git worktree add` is removed with `git worktree remove` before you report. Read the whole surface once and report every defect in that one pass, each as a stated edit: file, line, the edit. Change nothing.
 
-**Fix.** The plan agent judges each finding against the code and the plan: it applies each one that is correct, inside the plan's Surfaces, and makes the work better, and it rejects the rest, the fix commit's body naming each rejected finding and why. A correct finding that belongs to other work goes where "Findings not fixed" says. A finding that contradicts a ruling stops the plan with the question for Tim, and one whose edit fails a gate is reported with the gate's output. Run the gates that read a file the fix changed (a fix to docs or the plan runs none), and commit.
+**Fix.** A fresh fix agent judges each finding against the code and the plan. The fix may be split across fresh agents by the files the findings touch, so that no two agents edit one file at once and none runs the scene rig while another changes what it captures. A fix agent applies each finding that is correct, inside the plan's Surfaces, and makes the work better, and it rejects the rest, the fix commit's body naming each rejected finding and why. A correct finding that belongs to other work goes where "Findings not fixed" says. A finding that contradicts a ruling stops the plan with the question for Tim, and one whose edit fails a gate is reported with the gate's output. Run the gates that read a file the fix changed (a fix to docs or the plan runs none), and commit.
 
-**Re-review.** Spawn an independent re-review agent in a fresh context, with this instruction: read the review's findings and the fix commit; check that each applied edit landed and that the gates that read a file the fix changed pass; report, and change nothing. It never widens the review: a defect it sees outside the findings is reported, not fixed, and does not hold the close. A review with no findings, or with none applied, has no re-review.
+**Re-review.** The orchestrator starts an independent re-review agent in a fresh context, with this instruction: read the review's findings and the fix commits; check that each applied edit landed and that the gates that read a file the fix changed pass; report, and change nothing. It never widens the review: a defect it sees outside the findings is reported, not fixed, and does not hold the close. A review with no findings, or with none applied, has no re-review.
 
 **Close.** Delete the plan file in one commit, its residue moved to the standing docs. When the steps after the last code step are not code, such as deploys, that commit cuts the file to those steps and what they need instead, because the standing docs now describe the code.
 

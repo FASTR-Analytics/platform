@@ -16,6 +16,111 @@ export type ProvisionalCardLookup = (
   toolName: string,
 ) => { label: string | undefined } | null;
 
+type ToolUseBlock = Extract<ContentBlock, { type: "tool_use" }>;
+
+export type InProgressCardLookup = (block: ToolUseBlock) => DisplayItem | null;
+
+// The items of a reply's whole blocks, in the order the model wrote them, as
+// parts: each call is a part of its own, holding the in-progress card the
+// lookup gives its block or none, and each run of the reply's other items is
+// a part. A call's items stay in its part, so they stand at the call's place:
+// after the items of every block before its block, before the items of every
+// block after it.
+export type ReplyPart = { toolUseId: string | null; items: DisplayItem[] };
+
+// A reply's parts as they stand among the completed items: together, right
+// after `anchor`, the item before them when the first of them joined, or
+// first where there was none.
+export type ReplyItems = { anchor: DisplayItem | null; parts: ReplyPart[] };
+
+export function getReplyParts(
+  content: ContentBlock[],
+  inProgressCard: InProgressCardLookup,
+): ReplyPart[] {
+  const parts: ReplyPart[] = [];
+  let run: ContentBlock[] = [];
+  const flushRun = () => {
+    const items = getDisplayItemsFromBlocks(run, "assistant", () => null);
+    if (items.length > 0) parts.push({ toolUseId: null, items });
+    run = [];
+  };
+  for (const block of content) {
+    if (block.type !== "tool_use") {
+      run.push(block);
+      continue;
+    }
+    flushRun();
+    const card = inProgressCard(block);
+    parts.push({ toolUseId: block.id, items: card ? [card] : [] });
+  }
+  flushRun();
+  return parts;
+}
+
+// The completed items with `parts`, the parts of a reply's blocks after those
+// that have joined, placed after its joined parts, and the reply with them
+// joined. A reply's first parts to join follow the list's last item, its
+// anchor. Its parts join in content order, a run at a time: while it streams,
+// those up to each call that runs before its end, and at its end, the rest.
+export function joinReplyParts(
+  all: readonly DisplayItem[],
+  reply: ReplyItems | null,
+  parts: ReplyPart[],
+): { items: DisplayItem[]; reply: ReplyItems } {
+  const joined = reply ?? { anchor: all.at(-1) ?? null, parts: [] };
+  return {
+    items: insertAfter(
+      all,
+      itemBefore(joined, joined.parts.length),
+      parts.flatMap((part) => part.items),
+    ),
+    reply: { anchor: joined.anchor, parts: [...joined.parts, ...parts] },
+  };
+}
+
+// The completed items with a call's items replaced by `next` at its place,
+// and the reply's parts with the call's part holding them. The place is read
+// from the parts before the call's own, never from the list's end, so an item
+// added below the reply while its calls run stays below it.
+export function placeCallItems(
+  all: readonly DisplayItem[],
+  reply: ReplyItems,
+  toolUseId: string,
+  next: DisplayItem[],
+): { items: DisplayItem[]; reply: ReplyItems } {
+  const index = reply.parts.findIndex((part) => part.toolUseId === toolUseId);
+  const current = reply.parts[index].items;
+  return {
+    items: insertAfter(
+      all.filter((item) => !current.includes(item)),
+      itemBefore(reply, index),
+      next,
+    ),
+    reply: {
+      anchor: reply.anchor,
+      parts: reply.parts.map((part, i) =>
+        i === index ? { toolUseId, items: next } : part
+      ),
+    },
+  };
+}
+
+// The item the reply's part at `index` stands after: the last item of the
+// parts before it, or the reply's anchor.
+function itemBefore(reply: ReplyItems, index: number): DisplayItem | null {
+  return reply.parts.slice(0, index).flatMap((part) => part.items).at(-1) ??
+    reply.anchor;
+}
+
+function insertAfter(
+  all: readonly DisplayItem[],
+  before: DisplayItem | null,
+  items: DisplayItem[],
+): DisplayItem[] {
+  const at = before === null ? 0 : all.indexOf(before) + 1;
+  return [...all.slice(0, at), ...items, ...all.slice(at)];
+}
+
 export function getDisplayItemsFromMessage(
   message: MessageParam,
 ): DisplayItem[] {

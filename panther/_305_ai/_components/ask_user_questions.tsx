@@ -71,10 +71,10 @@ export function createAskUserQuestionsTool(): AIToolWithMetadata<
       th: "ผู้ใช้ตอบคำถามแล้ว",
     }),
   });
-  // Engine-managed card: excluded from the upfront in-progress batch and
-  // created when its block starts executing. Pane unmount does not cancel the
-  // question (a hidden pane leaves it pending and recoverable); the Cancel
-  // button and Stop do.
+  // Engine-managed card: a completed reply shows this call no card, and the
+  // engine creates it at the call's place when its block starts executing.
+  // Pane unmount does not cancel the question (a hidden pane leaves it
+  // pending and recoverable); the Cancel button and Stop do.
   tool.metadata.awaitsUserAction = true;
   return tool;
 }

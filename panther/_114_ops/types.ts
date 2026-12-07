@@ -20,6 +20,14 @@ import type {
   zType,
 } from "./deps.ts";
 
+// What an op does, and the kind its projected tool declares. A "read" changes
+// nothing a person or a later call can see beyond its own result, and a
+// record of the read itself (its provenance record, a last-read time), and is
+// correct when its result goes unread: the chat runs a read's call while the
+// reply that asks for it still streams, and drops its result when that reply
+// is stopped or fails. A "write" changes data, with its approval or its
+// stated exemption. A "nav" moves the user's view and never leaves the
+// browser.
 export type OpKind = "read" | "write" | "nav";
 
 // Where a call entered. ui/ai arrive through the HTTP door (the client

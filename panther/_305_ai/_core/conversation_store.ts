@@ -6,6 +6,7 @@
 import type { GateView, MessageParam } from "../deps.ts";
 import { batch, createSignal } from "solid-js";
 import type { DisplayItem } from "./types.ts";
+import type { ToolResult } from "./tool_engine.ts";
 import type { ProposalPreview } from "../deps.ts";
 import {
   clearConversationPersistence,
@@ -54,6 +55,23 @@ export type ActiveTurn = {
   // interaction drain it carried: each released carrier's drain is restored,
   // latest first.
   carriers: Array<{ index: number; restore: (() => void) | null }>;
+  // The calls of the reply in flight that run ahead, in block order. Emptied
+  // as each request is sent.
+  runAhead: CallRunAhead[];
+};
+
+// How a call's run ended: its result, or abandoned when its signal aborted.
+export type CallOutcome =
+  | { aborted: true }
+  | { aborted: false; result: ToolResult };
+
+// A call that runs while its reply still streams. Its signal aborts at Stop
+// and when `drop` aborts, which the reply's end does when it drops what ran
+// ahead. `outcome` settles once the call has run, or once it is abandoned.
+export type CallRunAhead = {
+  toolUseId: string;
+  drop: AbortController;
+  outcome: Promise<CallOutcome>;
 };
 
 export type QueuedMessage = {
