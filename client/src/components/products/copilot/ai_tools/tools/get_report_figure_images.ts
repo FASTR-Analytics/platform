@@ -17,7 +17,7 @@ import {
 } from "../../_shared/mod.ts";
 import { asImagesLabel, visualizationsLabel } from "./tool_labels.ts";
 import { describeFigureUnavailableForAI } from "./figure_unavailable_for_ai.ts";
-import { liveBundleOrRefuse } from "./report_editor.ts";
+import { liveBundleOrRefuse, reportFigureIdOf } from "./report_editor.ts";
 
 export function createGetReportFigureImagesTool() {
   return createAITool({
@@ -25,7 +25,13 @@ export function createGetReportFigureImagesTool() {
     ...copilotToolContract("get_report_figure_images"),
     handler: async (input, view) => {
       const ctx = view.context;
-      const figureIds = [...new Set(input.figureIds)];
+      const figureIds = [
+        ...new Set(
+          input.figureIds.map((id) =>
+            reportFigureIdOf(view.params.reportId, id)
+          ),
+        ),
+      ];
       const bundles = figureIds.map((figureId) =>
         liveBundleOrRefuse(ctx, figureId, "read")
       );

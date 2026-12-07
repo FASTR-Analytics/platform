@@ -24,6 +24,7 @@ import {
   productScope,
   type ProductSummary,
   referencedReportEmbedIds,
+  REPORT_STYLE_UNSAVED_ID,
   type ReportBackbone,
   reportBackboneTheme,
   type ReportConfig,
@@ -758,9 +759,11 @@ export function ReportEditor(p: Props) {
         getBackbone: () => {
           const backbone = getReportBackbone(config());
           const style = customStyle();
-          return backbone === undefined || style === undefined
-            ? undefined
-            : { label: style.label, backbone };
+          return backbone === undefined || style === undefined ? undefined : {
+            label: style.label,
+            backbone,
+            saved: style.id !== REPORT_STYLE_UNSAVED_ID,
+          };
         },
         getLook: () => getReportLookParts(config()).look,
         proposeLook: (proposal) => {

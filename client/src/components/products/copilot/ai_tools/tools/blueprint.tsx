@@ -333,8 +333,16 @@ export function getClientToolsForDeckBlueprints(): AnyAITool[] {
       const state = await readDeckState(view.params.deckId, view.context);
       return describeRun(run, view.context.getDeckLabel(), state);
     },
-    inProgressLabel: "Reading the blueprint...",
-    completionMessage: () => "Read the blueprint",
+    inProgressLabel: t3({
+      en: "Getting the blueprint...",
+      fr: "Récupération du modèle...",
+      pt: "A obter o modelo...",
+    }),
+    successMessage: t3({
+      en: "Retrieved the blueprint",
+      fr: "Modèle récupéré",
+      pt: "Modelo obtido",
+    }),
   });
 
   const propose = createAITool({
@@ -409,7 +417,11 @@ export function getClientToolsForDeckBlueprints(): AnyAITool[] {
       fr: "En attente de votre validation du plan...",
       pt: "A aguardar a sua revisão do plano...",
     }),
-    completionMessage: () => "Outline approved, deck prepared",
+    successMessage: t3({
+      en: "Prepared the deck from the approved outline",
+      fr: "Présentation préparée selon le plan approuvé",
+      pt: "Apresentação preparada segundo o plano aprovado",
+    }),
   });
   // Engine-managed card, as ask_user_questions: created when its block
   // starts, answered by Build or Cancel, cancelled by Stop.

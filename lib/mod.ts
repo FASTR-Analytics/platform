@@ -37,6 +37,7 @@ export * from "../report-forge/engine/mod.ts";
 // The platform's own report theme, registered with the engine on load.
 export * from "./report_legacy_theme.ts";
 export * from "./report_live_figures.ts";
+export * from "./report_figure_placement.ts";
 export * from "./slide_text_offsets.ts";
 export * from "./deck_blueprint.ts";
 export * from "./report_backbone.ts";

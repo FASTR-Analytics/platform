@@ -154,6 +154,73 @@ export async function validateMetricInputs(
   );
 }
 
+type FilterForAI = {
+  disOpt: DisaggregationOption;
+  values: (string | number)[];
+};
+
+// A value written as a number where the id is zero-padded (month 4 for "04")
+// names exactly one id, so it is read as that id instead of refused.
+function canonicalValueId(
+  value: string | number,
+  ids: { id: string }[],
+): string | undefined {
+  const text = String(value);
+  if (ids.some((dv) => dv.id === text)) return text;
+  if (!/^\d+$/.test(text)) return undefined;
+  const numeric = ids.filter((dv) =>
+    /^\d+$/.test(dv.id) && Number(dv.id) === Number(text)
+  );
+  return numeric.length === 1 ? numeric[0].id : undefined;
+}
+
+// A READ's filters, resolved against the metric's real values: each value
+// becomes the id the data holds. With dropUnknown, a value the metric holds
+// no data for is left out and named in a note, as long as the filter keeps at
+// least one value: the indicator list in the system prompt is the instance's,
+// and one metric's data often holds fewer, so refusing the whole read cost a
+// round in most conversations. A filter left with no value, and every unknown
+// value without dropUnknown, is refused as before. Reads only: an edit path
+// stores what it is given, so it keeps the strict validator below.
+export function resolveReadFilters(
+  valueInfo: ResultsValueInfoForPresentationObject,
+  metricId: string,
+  filters: FilterForAI[],
+  dropUnknown: boolean,
+): { filters: FilterForAI[]; notes: string[] } {
+  const notes: string[] = [];
+  const resolved = filters.map((filter): FilterForAI => {
+    const dimValues = valueInfo.disaggregationPossibleValues[filter.disOpt];
+    if (dimValues === undefined || dimValues.status !== "ok") return filter;
+    const kept: (string | number)[] = [];
+    const unknown: (string | number)[] = [];
+    for (const value of filter.values) {
+      const id = canonicalValueId(value, dimValues.values);
+      if (id === undefined) unknown.push(value);
+      else kept.push(id === String(value) ? value : id);
+    }
+    if (unknown.length === 0) return { ...filter, values: kept };
+    if (!dropUnknown || kept.length === 0) {
+      // The strict validator writes the refusal, with the valid values.
+      return filter;
+    }
+    notes.push(
+      `Filter "${filter.disOpt}": this metric holds no data for ${
+        unknown.join(", ")
+      }, so the read left ${unknown.length === 1 ? "it" : "them"} out. Read: ${
+        kept.join(", ")
+      }. The metric holds: ${
+        formatValueListForAI(dimValues.values, unknown.map(String), {
+          metricId,
+          disOpt: filter.disOpt,
+        })
+      }`,
+    );
+    return { ...filter, values: kept };
+  });
+  return { filters: resolved, notes };
+}
+
 export function validateMetricInputsAgainstValueInfo(
   valueInfo: ResultsValueInfoForPresentationObject,
   metricId: string,

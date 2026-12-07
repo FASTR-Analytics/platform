@@ -150,14 +150,14 @@ Deno.test("the AI agrees a brief and an outline only on an untouched report", as
   );
   const fresh = getEditingReportInstructions("R", { untouched: true });
   assertStringIncludes(fresh, "## Starting this report: brief, sections");
-  assertStringIncludes(
-    fresh,
-    '"These sections look good", "Add or remove sections"',
-  );
+  // The sections and the plan are shown on cards, not written in chat.
+  assertStringIncludes(fresh, "call propose_report_outline");
+  assertStringIncludes(fresh, "call propose_report_plan");
   assertStringIncludes(fresh, "what the report should be called");
   assertStringIncludes(fresh, "with the agreed title as the cover's title");
   assertStringIncludes(fresh, "WAIT");
-  assertStringIncludes(fresh, '"Yes, write it", "No", "Keep planning"');
+  assertStringIncludes(fresh, "**Yes, write it**");
+  assertStringIncludes(fresh, "held to the plan's page range");
   assertStringIncludes(fresh, "get_available_metrics");
   const written = getEditingReportInstructions("R", { untouched: false });
   assert(!written.includes("Starting this report"));

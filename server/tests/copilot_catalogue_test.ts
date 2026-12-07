@@ -65,7 +65,13 @@ const GROUPS = {
     "insert_figure",
     "replace_figure",
     "update_report_figure",
+    "set_report_look",
+    "adopt_example_report",
+    "save_report_backbone",
   ],
+  // The sections card and the plan card of a new report: each waits for the
+  // person's answer and writes nothing.
+  report_plan: ["propose_report_outline", "propose_report_plan"],
   figure_editor: [
     "get_figure_editor",
     "get_figure_editor_image",
@@ -98,6 +104,7 @@ const PACKAGE_TOOL_GROUPS: Group[] = [
   "drafts",
   "report_reads",
   "report_writes",
+  "report_plan",
   "figure_editor",
 ];
 
@@ -133,7 +140,7 @@ const VIEWS: {
   {
     id: "editing_report",
     hasPackage: true,
-    groups: [...PRODUCT, "report_reads", "report_writes"],
+    groups: [...PRODUCT, "report_reads", "report_writes", "report_plan"],
   },
   {
     id: "editing_report_figure",
@@ -278,6 +285,7 @@ const REQUIREMENTS: Record<string, string> = Object.fromEntries([
   ...GROUPS.deck_writes.map((t) => [t, "product_edit"]),
   ["propose_blueprint_outline", "product_edit"],
   ...GROUPS.report_writes.map((t) => [t, "product_edit"]),
+  ...GROUPS.report_plan.map((t) => [t, "product_edit"]),
   ["update_figure_editor", "product_edit"],
 ]);
 

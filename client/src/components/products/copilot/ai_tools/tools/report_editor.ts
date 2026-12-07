@@ -17,6 +17,7 @@ import {
   copilotToolContract,
   describeReportBackboneForBrief,
   type FastrLook,
+  fastrLookNotes,
   fastrLookProblems,
   fastrPageTemplatesLookup,
   type FastrReportTheme,
@@ -26,13 +27,14 @@ import {
   getDataFromConfig,
   getFastrReportTheme,
   getReplicateByProp,
-  insertAfterReportHeading,
+  insertReportFigure,
   type MetricWithStatus,
   normalizeFastrLook,
   type PeriodBounds,
   periodFilterHasBounds,
   replaceReportEmbedTokens,
   reportBackboneTheme,
+  reportFiguresUnderHeadings,
   reportLiveFigures,
   resolveFigureMetric,
   type ResultsValueInfoForPresentationObject,
@@ -40,7 +42,11 @@ import {
   t3,
   type TranslatableString,
 } from "lib";
-import { FASTR_PAGE_MUST_FIX, reportBackboneAllowsPlain } from "lib";
+import {
+  FASTR_PAGE_MUST_FIX,
+  reportBackboneAllowsPlain,
+  type ReportPagesRange,
+} from "lib";
 import {
   applyFigureConfigPatch,
   assertNoSlotCollision,
@@ -52,6 +58,7 @@ import { getResultsValueInfoForPresentationObjectFromCacheOrFetch } from "~/stat
 import { getReportDetailFromCacheOrFetch } from "~/state/products/t2_report_detail";
 import { describeReportPages } from "./report_page_map";
 import { createGetReportFigureImagesTool } from "./get_report_figure_images.ts";
+import { agreedReportPages, forgetAgreedReportPages } from "./report_plan.tsx";
 import { resolveLogoUrl } from "~/generate_slide_deck/fastr_logos";
 import {
   copilotViewController,
@@ -95,6 +102,16 @@ function liveFiguresOf(
   ctx: EditingReportContext,
 ): Record<string, FigureBlock> {
   return reportLiveFigures(ctx.getBody(), ctx.getFigures());
+}
+
+// The keys an accepted draft's new figures were written under, per report,
+// each with the id it became. After Accept the model asked for its figures by
+// those keys in three runs of four, and every such call failed
+// (2026-12-03): the figure tools read a key as the id it became.
+const acceptedFigureKeys = new Map<string, Map<string, string>>();
+
+export function reportFigureIdOf(reportId: string, idOrKey: string): string {
+  return acceptedFigureKeys.get(reportId)?.get(idOrKey) ?? idOrKey;
 }
 
 function liveFigureOrRefuse(
@@ -233,29 +250,113 @@ ${parts.join("\n\n")}`;
 // rewrite is laid out once more at the proposal itself. A layout that cannot
 // run is reported, never read as clean pages: swallowing one proposed a draft
 // with two half-empty pages unchecked (2026-11-05).
-async function pageProblemsOf(
+type LaidOutPages = {
+  // How many pages, and each page's fill line without its blocks.
+  count: number;
+  fills: string[];
+  // The "Problems:" block, or undefined when the pages are set.
+  problems: string | undefined;
+};
+
+function readPageMap(pages: string): LaidOutPages {
+  const heads = pages.split("\n").filter((l) => /^Page \d+ of \d+/.test(l));
+  const at = pages.indexOf("\nProblems:\n");
+  return {
+    count: heads.length,
+    fills: heads.map((h) => h.replace(/^Page (\d+) of \d+/, "$1")),
+    problems: at < 0 ? undefined : pages.slice(at + 1),
+  };
+}
+
+async function layOutPages(
   ctx: EditingReportContext,
   reportId: string,
   draft: { body: string; figures: Record<string, FigureBlock> },
-): Promise<string | undefined | { layoutFailed: string }> {
+): Promise<LaidOutPages | { layoutFailed: string }> {
   const res = await getReportDetailFromCacheOrFetch(reportId);
   if (!res.success) return { layoutFailed: res.err };
-  let pages: string;
   try {
-    pages = await describeReportPages(
-      {
-        ...res.data,
-        body: draft.body,
-        figures: { ...ctx.getFigures(), ...draft.figures },
-        images: ctx.getImages(),
-      },
-      (imgFile) => resolveLogoUrl(imgFile),
+    return readPageMap(
+      await describeReportPages(
+        {
+          ...res.data,
+          body: draft.body,
+          figures: { ...ctx.getFigures(), ...draft.figures },
+          images: ctx.getImages(),
+        },
+        (imgFile) => resolveLogoUrl(imgFile),
+      ),
     );
   } catch (e) {
     return { layoutFailed: e instanceof Error ? e.message : String(e) };
   }
-  const at = pages.indexOf("\nProblems:\n");
-  return at < 0 ? undefined : pages.slice(at + 1);
+}
+
+// What an accept message says about the pages, so the model knows how the
+// report now prints without a layout call of its own. After Accept it said "I
+// haven't checked the layout" or guessed the page count (2026-12-03).
+function pagesLine(laidOut: LaidOutPages): string {
+  if (laidOut.count === 0) return "";
+  return `\n\nThe report is now ${laidOut.count} page${
+    laidOut.count === 1 ? "" : "s"
+  } (${laidOut.fills.join("; ")}). ${
+    laidOut.problems === undefined
+      ? "Its pages have no problems."
+      : `Its pages have problems: say which in your reply and offer to fix them.\n\n${laidOut.problems}`
+  }`;
+}
+
+const PAGES_AFTER_ACCEPT_MS = 10_000;
+
+// The pages of the report as it stands after an accepted edit. A layout that
+// fails or takes too long says so rather than holding the accept message.
+async function pagesAfterAccept(
+  ctx: EditingReportContext,
+  reportId: string,
+): Promise<string> {
+  const laidOut = await Promise.race([
+    layOutPages(ctx, reportId, { body: ctx.getBody(), figures: {} }),
+    new Promise<{ layoutFailed: string }>((resolve) =>
+      setTimeout(
+        () => resolve({ layoutFailed: "it took too long" }),
+        PAGES_AFTER_ACCEPT_MS,
+      )
+    ),
+  ]);
+  return "layoutFailed" in laidOut
+    ? "\n\nThe pages were not laid out after this edit: call get_report_pages if the page count matters."
+    : pagesLine(laidOut);
+}
+
+// The agreed length against a draft's page count: `over` is a problem like
+// any other page problem (held, counted, waivable); `under` holds the draft
+// once. Two agreed lengths were missed by a third and a half with no word to
+// the user (15 to 20 pages agreed, 12 written; 25 to 35 agreed, 15 written,
+// 2026-12-03), and one brief of 2 to 4 pages came out at 6.
+function lengthProblem(
+  count: number,
+  pages: ReportPagesRange | undefined,
+): { over?: string; under?: string } {
+  if (pages === undefined || count === 0) return {};
+  const agreed = pages.min === pages.max
+    ? `${pages.min} page${pages.min === 1 ? "" : "s"}`
+    : `${pages.min} to ${pages.max} pages`;
+  if (count > pages.max) {
+    return {
+      over:
+        `- LENGTH: the draft is ${count} pages and the agreed length is ${agreed}. Cut it to ${pages.max} at most: drop the weakest section or figure, shorten the readings, never shrink a figure to make room.`,
+    };
+  }
+  if (count < pages.min) {
+    return {
+      under: `The draft is ${count} page${
+        count === 1 ? "" : "s"
+      } and the agreed length is ${agreed}. Either extend it with edit_report_draft, using only what the data supports (a section the plan named and the draft left thin or dropped, a further breakdown with its reading), or, if the data cannot fill the agreed length, call edit_report_draft with no edits to propose it as it stands and tell the user plainly that the report is ${count} page${
+        count === 1 ? "" : "s"
+      }, not ${agreed}, and why. Never pad.`,
+    };
+  }
+  return {};
 }
 
 // A whole-report draft rewrite_report laid out and could not propose yet: its
@@ -275,6 +376,10 @@ type HeldReportDraft = {
   // Page-problem refusals of this draft so far (rewrite_report's own
   // included): see DRAFT_PAGE_REFUSALS.
   pageRefusals: number;
+  // The agreed length (rewrite_report's `pages`, or the plan card's).
+  pages?: ReportPagesRange;
+  // The draft was already held once for being shorter than agreed.
+  shortRefused?: boolean;
 };
 
 // A draft refused this many times for its pages is proposed with what is
@@ -350,8 +455,10 @@ export function getClientToolsForReportEditor(
     }
     let newBody = edit.newBody;
     const addFigures: Record<string, FigureBlock> = {};
+    const idOfKey = new Map<string, string>();
     for (const [key, block] of draft.added) {
       const id = crypto.randomUUID();
+      idOfKey.set(key, id);
       const swapped = replaceReportEmbedTokens(
         newBody,
         "figure",
@@ -366,27 +473,54 @@ export function getClientToolsForReportEditor(
       newBody = swapped.body;
       addFigures[id] = block;
     }
-    const laidOut = await pageProblemsOf(ctx, reportId, {
+    const laidOut = await layOutPages(ctx, reportId, {
       body: newBody,
       figures: addFigures,
     });
     // A layout that did not run leaves the pages unknown: the draft stays
     // held, and only acceptPageProblems (given after this refusal) lets it
     // through unchecked.
-    if (typeof laidOut === "object" && opts.acceptPageProblems !== true) {
+    if ("layoutFailed" in laidOut && opts.acceptPageProblems !== true) {
       throw new AIToolFailure(
         `Not proposed: the draft's pages could not be laid out (${laidOut.layoutFailed}), so they are unchecked. The draft is held: call edit_report_draft with no edits to lay it out again. Only if it fails again, call it with acceptPageProblems: true and tell the user the pages were not checked.`,
       );
     }
-    const problems = typeof laidOut === "object" ? undefined : laidOut;
+    const pages = "layoutFailed" in laidOut ? undefined : laidOut;
+    const length = lengthProblem(pages?.count ?? 0, draft.pages);
+    // A figure straight under its heading: the brief forbids it and nothing
+    // checked it. A house style whose figures follow their headings directly
+    // (no sentence announces a figure) is not held to it.
+    const bare = ctx.getBackbone()?.backbone.structure?.figureIntro === false
+      ? []
+      : reportFiguresUnderHeadings(newBody);
+    const extra = [
+      ...(length.over === undefined ? [] : [length.over]),
+      ...(bare.length === 0 ? [] : [
+        `- FIGURE UNDER HEADING: ${
+          bare.map((h) => `"${h}"`).join(", ")
+        }. A section opens with a sentence or two before its figure: put the figure after the section's opening paragraph.`,
+      ]),
+    ];
+    // Over the agreed length and a bare figure are page problems like the
+    // layout's own: held, counted and waivable with the rest.
+    const problems = extra.length === 0
+      ? pages?.problems
+      : pages?.problems === undefined
+      ? `Problems:\n${extra.join("\n")}`
+      : `${pages.problems}\n${extra.join("\n")}`;
     if (opts.firstLook && draft.added.size > 0) {
+      // Said here, so not held for again.
+      if (length.under !== undefined) draft.shortRefused = true;
       const data = await describeNewFigureData(env, metrics, draft.added);
       return {
         skip: [
           "Not proposed yet: the draft is held while you check it against its figures.",
           problems === undefined
-            ? "Its pages are set."
+            ? `Its pages are set${
+              pages === undefined ? "" : ` (${pages.count} pages)`
+            }.`
             : `Its pages have problems the reader would see.\n\n${problems}`,
+          ...(length.under === undefined ? [] : [length.under]),
           data,
           `Rewrite every sentence whose numbers disagree with its figure's data (same period, same areas, same values)${
             problems === undefined ? "" : " and fix every page problem"
@@ -417,6 +551,14 @@ export function getClientToolsForReportEditor(
           : `Not proposed: the draft's pages have problems the reader would see.\n\n${problems}\n\n${HELD_DRAFT_HINT} Only if one cannot be fixed, call edit_report_draft with acceptPageProblems: true and tell the user which remain; a problem marked ${FASTR_PAGE_MUST_FIX} cannot be waived. ${budget}`,
       );
     }
+    // Shorter than agreed, with its pages otherwise set: held once, so the
+    // model either extends it or proposes it and says so.
+    if (length.under !== undefined && !draft.shortRefused) {
+      draft.shortRefused = true;
+      throw new AIToolFailure(
+        `Not proposed yet: shorter than agreed. ${length.under}`,
+      );
+    }
     const unresolved = problems !== undefined && !waived;
     const prep = ctx.proposeEdit({
       newBody,
@@ -435,12 +577,34 @@ export function getClientToolsForReportEditor(
         if (heldReportDrafts.get(reportId) === draft) {
           heldReportDrafts.delete(reportId);
         }
+        forgetAgreedReportPages(reportId);
         copilotViewController.markAIEdit(`product:${reportId}`);
+        if (idOfKey.size > 0) {
+          acceptedFigureKeys.set(
+            reportId,
+            new Map([...(acceptedFigureKeys.get(reportId) ?? []), ...idOfKey]),
+          );
+        }
+        const ids = idOfKey.size === 0
+          ? ""
+          : `\n\nThe draft's figures are now figures of the report, each under an id: ${
+            [...idOfKey].map(([key, id]) => `${key} = ${id}`).join("; ")
+          }. The figure tools take either.`;
+        // A part the user skipped changed the body from the one laid out.
+        const pagesNote = skipped.length === 0 && pages !== undefined
+          ? pagesLine({ ...pages, problems: unresolved ? problems : undefined })
+          : await pagesAfterAccept(ctx, reportId);
+        const short = length.under === undefined
+          ? ""
+          : `\n\nThe report is shorter than the agreed length. Add nothing to it now: in your reply give its page count against the length agreed, say why, and offer what the data could still support, for the user to choose.`;
         return (
           "The user ACCEPTED the rewrite; it is now applied to the report." +
           reportSkippedNote(skipped) +
+          ids +
+          pagesNote +
+          short +
           (unresolved
-            ? `\n\nIt was proposed after ${DRAFT_PAGE_REFUSALS} page refusals, with these problems left: tell the user which pages are affected and offer to fix them.\n\n${problems}`
+            ? `\n\nIt was proposed after ${DRAFT_PAGE_REFUSALS} page refusals, with the problems above left: tell the user which pages are affected and offer to fix them.`
             : "")
         );
       },
@@ -489,7 +653,11 @@ export function getClientToolsForReportEditor(
       ...copilotToolContract("get_report_figure"),
       handler: async (input, view) => {
         const ctx = view.context;
-        const bundle = liveBundleOrRefuse(ctx, input.figureId, "read");
+        const figureId = reportFigureIdOf(
+          view.params.reportId,
+          input.figureId,
+        );
+        const bundle = liveBundleOrRefuse(ctx, figureId, "read");
         const { lines, metric, config } = readFigureMetricForAI(
           metrics,
           bundle,
@@ -519,8 +687,12 @@ export function getClientToolsForReportEditor(
     createAITool({
       viewRegistry: copilotViews,
       ...copilotToolContract("update_report_figure"),
-      handler: async (input, view) => {
+      handler: async (given, view) => {
         const ctx = view.context;
+        const input = {
+          ...given,
+          figureId: reportFigureIdOf(view.params.reportId, given.figureId),
+        };
         const bundle = liveBundleOrRefuse(ctx, input.figureId, "edited");
         // An empty patch would re-resolve the figure unchanged and falsely
         // report success.
@@ -796,6 +968,8 @@ export function getClientToolsForReportEditor(
             allowLiteralColors: input.allowLiteralColors,
             plain: input.plain,
             pageRefusals: 0,
+            pages: checkedPages(input.pages) ??
+              agreedReportPages(view.params.reportId),
           }, {
             acceptPageProblems: input.acceptPageProblems,
             firstLook: true,
@@ -874,7 +1048,8 @@ export function getClientToolsForReportEditor(
               );
               return (
                 `The user ACCEPTED the rewrite of section "${input.sectionHeading}"; it is now applied.` +
-                reportSkippedNote(skipped)
+                reportSkippedNote(skipped) +
+                await pagesAfterAccept(ctx, view.params.reportId)
               );
             },
           };
@@ -894,12 +1069,38 @@ export function getClientToolsForReportEditor(
       approval: {
         propose: async (input, view) => {
           const ctx = view.context;
-          const edit = replaceReportText(
-            ctx.getBody(),
-            input,
-            embedIdsOf(ctx),
-          );
-          if (!edit.ok) return refusedTextEdit(edit);
+          // The first replacement and any further ones, each against the
+          // body as the ones before it left it: one diff, one decision.
+          const { moreEdits, ...first } = input;
+          const edits = [first, ...(moreEdits ?? [])];
+          let body = ctx.getBody();
+          let summary = "";
+          for (const [i, one] of edits.entries()) {
+            const edit = replaceReportText(
+              body,
+              { ...one, allowLiteralColors: input.allowLiteralColors },
+              embedIdsOf(ctx),
+            );
+            if (!edit.ok) {
+              if (edits.length === 1) return refusedTextEdit(edit);
+              // One that changes nothing is dropped; any other refusal
+              // refuses the whole call, so nothing is half proposed.
+              if (edit.unchanged) continue;
+              throw new AIToolFailure(
+                `Replacement ${
+                  i + 1
+                } of ${edits.length}: ${edit.error} Nothing was proposed.`,
+              );
+            }
+            body = edit.newBody;
+            summary = summary === "" ? edit.summary : summary;
+          }
+          const edit = {
+            newBody: body,
+            summary: edits.length > 1
+              ? `${edits.length} text replacements`
+              : summary,
+          };
           const prep = ctx.proposeEdit({
             newBody: edit.newBody,
             summary: edit.summary,
@@ -915,8 +1116,11 @@ export function getClientToolsForReportEditor(
                 `product:${view.params.reportId}`,
               );
               return (
-                "The user ACCEPTED the edit; it is now applied to the report." +
-                reportSkippedNote(skipped)
+                `The user ACCEPTED the edit${
+                  edits.length > 1 ? ` (${edits.length} replacements)` : ""
+                }; it is now applied to the report.` +
+                reportSkippedNote(skipped) +
+                await pagesAfterAccept(ctx, view.params.reportId)
               );
             },
           };
@@ -944,18 +1148,22 @@ export function getClientToolsForReportEditor(
           const id = crypto.randomUUID();
           const caption = (input.caption ?? "").replace(/\s+/g, " ").trim();
           const token = buildReportEmbedToken("figure", id, caption);
-          const result = insertAfterReportHeading(
+          const result = insertReportFigure(
             ctx.getBody(),
-            input.afterHeading,
+            { afterText: input.afterText, afterHeading: input.afterHeading },
             token,
+            input.reading,
           );
           if ("error" in result) {
             throw new AIToolFailure(result.error);
           }
+          validateReportBodyLength(result.newBody);
           const prep = ctx.proposeEdit({
             newBody: result.newBody,
             addFigures: { [id]: figureBlock },
-            summary: caption ? `Insert figure: ${caption}` : "Insert figure",
+            summary: `${
+              caption ? `Insert figure: ${caption}` : "Insert figure"
+            }${input.reading?.trim() ? ", with its reading" : ""}`,
           });
           if ("skip" in prep) return prep;
           return {
@@ -973,6 +1181,7 @@ export function getClientToolsForReportEditor(
                 (skipped.length
                   ? " If the figure token was in a skipped change, the figure is unreferenced and will be pruned."
                   : "") +
+                await pagesAfterAccept(ctx, view.params.reportId) +
                 `\n\n${await describeNewFigureData(
                   env,
                   metrics,
@@ -995,8 +1204,12 @@ export function getClientToolsForReportEditor(
       viewRegistry: copilotViews,
       ...copilotToolContract("replace_figure"),
       approval: {
-        propose: async (input, view) => {
+        propose: async (given, view) => {
           const ctx = view.context;
+          const input = {
+            ...given,
+            figureId: reportFigureIdOf(view.params.reportId, given.figureId),
+          };
           const replaced = liveFigureOrRefuse(ctx, input.figureId);
           const chartTitle = input.figure.chartTitle ??
             replaced.bundle?.config.t.caption;
@@ -1092,6 +1305,7 @@ export function getClientToolsForReportEditor(
                 (skipped.length
                   ? " If the token swap was in a skipped change, the old figure may still be referenced and the new one unreferenced (it will be pruned)."
                   : "") +
+                await pagesAfterAccept(ctx, view.params.reportId) +
                 `\n\n${await describeNewFigureData(
                   env,
                   metrics,
@@ -1126,6 +1340,9 @@ export function getClientToolsForReportEditor(
             ...(input.headingWeight
               ? { headingWeight: input.headingWeight }
               : {}),
+            ...(input.headingColor ? { headingColor: input.headingColor } : {}),
+            ...(input.headingAlign ? { headingAlign: input.headingAlign } : {}),
+            ...(input.headingScale ? { headingScale: input.headingScale } : {}),
             ...(input.corners ? { corners: input.corners } : {}),
           };
           if (input.fonts === "theme") delete next.fonts;
@@ -1148,7 +1365,7 @@ export function getClientToolsForReportEditor(
               );
               return `The user KEPT the new look; the report is now on the "${theme}" theme${
                 look ? ` with its own look: ${describeLook(look)}` : ""
-              }.`;
+              }.${lookNotes(theme, look)}`;
             },
           };
         },
@@ -1159,9 +1376,9 @@ export function getClientToolsForReportEditor(
         pt: "A propor um novo estilo...",
       }),
       successMessage: t3({
-        en: "Look proposed",
-        fr: "Style proposé",
-        pt: "Estilo proposto",
+        en: "Not proposed: the report already has this look",
+        fr: "Non proposé : le rapport a déjà ce style",
+        pt: "Não proposto: o relatório já tem este estilo",
       }),
     }),
 
@@ -1218,7 +1435,9 @@ export function getClientToolsForReportEditor(
               return [
                 `The user KEPT the example's style: it is now this report's (theme "${theme}"${
                   b.look.style ? `, ${describeLook(b.look.style)}` : ""
-                }), and its :::report line is in the body. Write the report to this house style:`,
+                }), and its :::report line is in the body.${
+                  lookNotes(theme, b.look.style)
+                } Write the report to this house style:`,
                 describeReportBackboneForBrief(drafted.label, b),
                 ...(drafted.warnings.length > 0
                   ? [
@@ -1234,14 +1453,14 @@ export function getClientToolsForReportEditor(
         },
       },
       inProgressLabel: t3({
-        en: "Reading the example's style...",
-        fr: "Lecture du style de l'exemple...",
-        pt: "A ler o estilo do exemplo...",
+        en: "Proposing the example's style...",
+        fr: "Proposition du style de l'exemple...",
+        pt: "A propor o estilo do exemplo...",
       }),
       successMessage: t3({
-        en: "Example style proposed",
-        fr: "Style de l'exemple proposé",
-        pt: "Estilo do exemplo proposto",
+        en: "Not proposed: the report already has this style",
+        fr: "Non proposé : le rapport a déjà ce style",
+        pt: "Não proposto: o relatório já tem este estilo",
       }),
     }),
 
@@ -1291,7 +1510,11 @@ export function getClientToolsForReportEditor(
                 input.onlyThisReport
                   ? "offered to this report only"
                   : "offered to every report on the instance"
-              }); the report now uses it. Others pick it in the theme picker under Report backbones.`;
+              }); the report now uses it.${
+                input.onlyThisReport
+                  ? ""
+                  : " Others pick it in the theme picker under Report backbones."
+              }`;
             } catch (e) {
               throw new AIToolFailure(
                 e instanceof Error ? e.message : String(e),
@@ -1301,17 +1524,42 @@ export function getClientToolsForReportEditor(
         }),
       },
       inProgressLabel: t3({
-        en: "Saving the report backbone...",
-        fr: "Enregistrement de l'ossature de rapport...",
-        pt: "A guardar a estrutura de relatório...",
+        en: "Proposing to save the report backbone...",
+        fr: "Proposition d'enregistrer l'ossature de rapport...",
+        pt: "A propor guardar a estrutura de relatório...",
       }),
       successMessage: t3({
-        en: "Report backbone saved",
-        fr: "Ossature de rapport enregistrée",
-        pt: "Estrutura de relatório guardada",
+        en: "Not proposed: the report backbone was not saved",
+        fr: "Non proposé : l'ossature de rapport n'a pas été enregistrée",
+        pt: "Não proposto: a estrutura de relatório não foi guardada",
       }),
     }),
   ];
+}
+
+// rewrite_report's own `pages`, refused when its ends are the wrong way round.
+function checkedPages(
+  pages: ReportPagesRange | undefined,
+): ReportPagesRange | undefined {
+  if (pages !== undefined && pages.min > pages.max) {
+    throw new AIToolFailure(
+      `pages.min (${pages.min}) is more than pages.max (${pages.max}).`,
+    );
+  }
+  return pages;
+}
+
+// What a kept look will not show as its name says (the engine's
+// fastrLookNotes), and what no look can set, so the model reports a
+// difference instead of claiming a match: asked to copy an example whose
+// headings were small and coloured, it reported "numbered blue headings in
+// regular weight" over headings that printed large, black and bold
+// (2026-12-03).
+function lookNotes(theme: string, look: FastrLook | undefined): string {
+  const notes = look ? fastrLookNotes(theme, look) : [];
+  return `${
+    notes.length > 0 ? ` ${notes.join(" ")}` : ""
+  } You cannot see the page: describe the look to the user by what was set (above), not as a match to anything. A look cannot set an exact heading size, a typeface for the headings alone, underlined headings or the text's own size and spacing, so where the user's request or an example needs one of those, say it was not reproduced.`;
 }
 
 // A look in words, for the model: what it sets over the theme.
@@ -1327,6 +1575,9 @@ function describeLook(look: FastrLook): string {
   if (look.fonts) parts.push(`fonts ${look.fonts}`);
   if (look.headingCase) parts.push(`headings ${look.headingCase}`);
   if (look.headingWeight) parts.push(`heading weight ${look.headingWeight}`);
+  if (look.headingColor) parts.push(`heading colour ${look.headingColor}`);
+  if (look.headingAlign) parts.push(`headings ${look.headingAlign}`);
+  if (look.headingScale) parts.push(`heading scale ${look.headingScale}`);
   if (look.corners) parts.push(`corners ${look.corners}`);
   return parts.length > 0 ? parts.join("; ") : "nothing over the theme";
 }

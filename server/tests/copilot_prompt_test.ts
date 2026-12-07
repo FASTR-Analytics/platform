@@ -500,3 +500,16 @@ Deno.test("the figure editor brief says when to look at the figure and that an i
     "the client's figure editor brief no longer carries FIGURE_EDITOR_LOOK_LINE",
   );
 });
+
+// The user's interface language rides the conversation as a fact about the
+// user: the rule alone lost to a report whose house style is in another
+// language.
+Deno.test("the user-language block names the interface language and where it applies", async () => {
+  const { buildUserLanguageBlock } = await import(
+    "../../lib/ai_tools/build_system_prompt.ts"
+  );
+  const block = buildUserLanguageBlock("fr");
+  assertStringIncludes(block, "the user's interface is set to French");
+  assertStringIncludes(block, "language their own message is written in");
+  assertStringIncludes(buildUserLanguageBlock("en"), "reply in English");
+});

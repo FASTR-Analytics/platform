@@ -262,7 +262,10 @@ export type EditingReportContext = PackageViewContext & {
   getTheme: () => string;
   // The report backbone the report is written to, and its style's name: the
   // brief's "house style" section (describeReportBackboneForBrief).
-  getBackbone: () => { label: string; backbone: ReportBackbone } | undefined;
+  // `saved`: one from the library, not an example's reading still unsaved.
+  getBackbone: () =>
+    | { label: string; backbone: ReportBackbone; saved: boolean }
+    | undefined;
   // The report's own look over its theme (config.fastrLook), if any.
   getLook: () => FastrLook | undefined;
   proposeEdit: (proposal: ReportEditProposal) => ReportEditProposalResult;

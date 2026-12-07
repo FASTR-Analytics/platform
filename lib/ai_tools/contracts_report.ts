@@ -3,7 +3,10 @@ import { z } from "zod";
 import {
   FASTR_FONT_PAIR_IDS,
   FASTR_LOOK_CORNERS,
+  FASTR_LOOK_HEADING_ALIGNS,
   FASTR_LOOK_HEADING_CASES,
+  FASTR_LOOK_HEADING_COLORS,
+  FASTR_LOOK_HEADING_SCALES,
   FASTR_LOOK_HEADING_WEIGHTS,
   FASTR_MD_SYNTAX_DOC,
   FASTR_PAGE_TEMPLATE_TOOL_DESCRIPTION,
@@ -48,10 +51,33 @@ const draftEditsSchema = z.array(z.strictObject({
 
 const lookHex = z.string().regex(/^#[0-9a-fA-F]{6}$/).describe("#rrggbb");
 
+// A report's agreed length, in printed pages. The plan card states it, and
+// a whole draft is held to it (report_editor.ts).
+export const reportPagesSchema = z.strictObject({
+  min: z.number().int().min(1).max(200),
+  max: z.number().int().min(1).max(200),
+});
+export type ReportPagesRange = z.infer<typeof reportPagesSchema>;
+
+// What the person answered on the outline card and on the plan card: the
+// tools' structured output, which their cards in the transcript are drawn
+// from.
+export const reportOutlineDecisionSchema = z.strictObject({
+  decision: z.enum(["approved", "changes"]),
+  changes: z.string().optional(),
+});
+export type ReportOutlineDecision = z.infer<typeof reportOutlineDecisionSchema>;
+
+export const reportPlanDecisionSchema = z.strictObject({
+  decision: z.enum(["write", "revise", "stop"]),
+  changes: z.string().optional(),
+});
+export type ReportPlanDecision = z.infer<typeof reportPlanDecisionSchema>;
+
 export const REPORT_TOOL_CONTRACTS = {
   set_report_look: {
     description:
-      `Propose a new LOOK for the report: its base theme, its four colours, its typefaces, how its headings are set and the corners of its boxes. The look is not in the body: it never changes the text, and the report keeps its page breaks whatever look it takes. The report repaints in the proposed look on screen and the user chooses Keep or Discard; nothing is saved before Keep. Only the fields you give change; the rest stay as the report has them (reset: true first drops the report's own look back to its theme's). Use it when the user asks to change the style, colours, fonts or feel of the report, names colours (a brand, a flag), or asks for a report to look like another document; never restyle unprompted. Page furniture (frame, header, footer, numbered figures) and cover colours are written in the body (the :::report line and the cover's attributes) with the text tools, not here.
+      `Propose a new LOOK for the report: its base theme, its four colours, its typefaces, how its headings are set (capitals, weight, colour, alignment, scale) and the corners of its boxes. The look is not in the body: it never changes the text, and the report keeps its page breaks whatever look it takes, except under headingScale compact, whose smaller headings let more onto a page. A look cannot set an exact heading size, a typeface for the headings alone, underlined headings or the text's own size and spacing: when the user asks for one of those, or an example has it, say so plainly instead of claiming a match you cannot see. The report repaints in the proposed look on screen and the user chooses Keep or Discard; nothing is saved before Keep. Only the fields you give change; the rest stay as the report has them (reset: true first drops the report's own look back to its theme's). Use it when the user asks to change the style, colours, fonts or feel of the report, names colours (a brand, a flag), or asks for a report to look like another document; never restyle unprompted. Page furniture (frame, header, footer, numbered figures) and cover colours are written in the body (the :::report line and the cover's attributes) with the text tools, not here.
 
 Themes (the base design: how headings are ruled, how boxes and figures are framed):
 ${reportThemeLinesForAI()}
@@ -78,6 +104,15 @@ Colours: paper is the page, ink the text, accent the theme's colour (headings' r
         "uppercase sets headings in capitals.",
       ),
       headingWeight: z.enum(FASTR_LOOK_HEADING_WEIGHTS).optional(),
+      headingColor: z.enum(FASTR_LOOK_HEADING_COLORS).optional().describe(
+        "accent sets the headings in the accent colour (the section number with them); ink in the text colour.",
+      ),
+      headingAlign: z.enum(FASTR_LOOK_HEADING_ALIGNS).optional().describe(
+        "center centres the headings; left sets them at the left margin.",
+      ),
+      headingScale: z.enum(FASTR_LOOK_HEADING_SCALES).optional().describe(
+        "compact sets the section headings only a little larger than the text, as a word-processed bulletin does; normal is the theme's own sizes. Unlike the rest of a look, compact moves page breaks: check the pages after it.",
+      ),
       corners: z.enum(FASTR_LOOK_CORNERS).optional().describe(
         "sharp: square boxes (most office documents); soft: slightly rounded; round: rounded.",
       ),
@@ -110,6 +145,36 @@ ${reportBackboneDraftFieldsDoc()}`,
       ),
       onlyThisReport: z.boolean().describe(
         "true: only this report may use it; false: every report on the instance.",
+      ),
+    }),
+  },
+
+  propose_report_outline: {
+    description:
+      'Show the user the sections you intend to write for this report, on a card, before any detailed plan: each section\'s heading and one line on what it covers, in plain words and in the language the user writes in (no metric ids, template names or other internal names). The card is the ONLY way the user sees the list, so never ask about sections with ask_user_questions and never rely on your own text to show them. The user presses "These sections look good" or says what to add, remove or change; the result is their answer. On changes, revise the list and call this again with the whole revised list. Call it alone in its response.',
+    kind: "read",
+    inputSchema: z.strictObject({
+      sections: z.array(z.strictObject({
+        heading: z.string().min(1).max(160).describe(
+          "The section's heading as the report will print it.",
+        ),
+        covers: z.string().min(1).max(400).describe(
+          "One line on what the section covers.",
+        ),
+      })).min(1).max(40),
+    }),
+  },
+
+  propose_report_plan: {
+    description:
+      'Show the user the full plan for this report, on a card, once the sections are agreed: the plan as markdown and the report\'s length in pages. The card is the ONLY way the user sees the plan, so never ask whether to write it with ask_user_questions. Write the plan for the person reading it, who knows their data but not this report format or your tools: for each section its heading, what it will say, the charts or tables it will show (described by what they show), and the headline numbers you found; then the designed pages, each by what the reader will see. No metric ids, presets, block, template or layout names, page-fill percentages or tool names. `pages` is the length you commit to: size it to what the data you read can fill (about one page for each chart with its reading, plus the designed pages), and if that is shorter than the length the user asked for, say so in the plan. The user presses "Yes, write it", "Keep planning" (with what to change) or "No"; the result is their answer. On "Yes, write it" the page range is remembered and the draft is held to it. Call it alone in its response.',
+    kind: "read",
+    inputSchema: z.strictObject({
+      plan: z.string().min(1).max(12000).describe(
+        "The plan in plain markdown: a heading or bold line per section, short lines under it.",
+      ),
+      pages: reportPagesSchema.describe(
+        "The report's length in printed pages, cover and designed pages included: the fewest and the most you will deliver.",
       ),
     }),
   },
@@ -233,6 +298,9 @@ ${FASTR_MD_SYNTAX_DOC}`,
       acceptPageProblems: z.boolean().optional().describe(
         "Leave unset: a draft whose pages have problems is held, and the waiver goes on edit_report_draft after a refusal. Set true ONLY for a problem you cannot fix, and tell the user which remain. It never waives a problem marked MUST FIX (a page more than half empty).",
       ),
+      pages: reportPagesSchema.optional().describe(
+        'The report\'s agreed length in printed pages. Omit it after an approved propose_report_plan, whose range is remembered. Give it when the user stated a length and there was no plan card ("just write a three-page brief"). A draft longer than max is held until it is cut; a draft shorter than min is held once, to be extended with what the data supports or proposed with the shortfall stated to the user.',
+      ),
     }),
   },
 
@@ -264,12 +332,15 @@ ${FASTR_MD_SYNTAX_DOC}`,
 
   replace_text: {
     description:
-      "Propose a targeted edit: replace an exact run of text (oldText) with newText. oldText must match the current body VERBATIM (whitespace and markup included) and occur exactly once — if it appears multiple times, pass occurrenceIndex (1-based) or include more surrounding text to make it unique. Use this for small/sentence-level edits, or to act on the user's current selection. Keep any figure/image tokens you intend to retain. The user reviews a diff and accepts or rejects — nothing is applied silently.",
+      "Propose a targeted edit: replace an exact run of text (oldText) with newText. oldText must match the current body VERBATIM (whitespace and markup included) and occur exactly once — if it appears multiple times, pass occurrenceIndex (1-based) or include more surrounding text to make it unique. Use this for small/sentence-level edits, or to act on the user's current selection. Several corrections found together (numbers checked against figures, a term changed throughout) go in ONE call: the first as oldText/newText and the rest in moreEdits, so the user reviews one diff and decides once instead of once per correction. Keep any figure/image tokens you intend to retain. The user reviews a diff and accepts or rejects — nothing is applied silently.",
     kind: "write",
     inputSchema: z.strictObject({
       oldText: z.string(),
       newText: z.string(),
       occurrenceIndex: z.number().int().positive().optional(),
+      moreEdits: draftEditsSchema.describe(
+        "Further replacements for the SAME proposal, applied in order after the first, each against the body as the edits before it left it. All or none: one that does not match refuses the whole call.",
+      ),
       allowLiteralColors: z.boolean().optional().describe(
         "Set true ONLY when the user explicitly asked for specific literal colours, gradients or image backgrounds (bg=...). Without it, newly-added literal bg= values are rejected — use tones, which follow the theme.",
       ),
@@ -278,12 +349,20 @@ ${FASTR_MD_SYNTAX_DOC}`,
 
   insert_figure: {
     description:
-      "Propose inserting a live data figure. The `figure` is a `from_metric` block: a metric plus one of its presets (get metricIds and presets from get_available_metrics), exactly like slide figures, resolved under the report's own results package and scope. Optionally place it after a heading (afterHeading must match an existing heading's text, or the call errors; omit to append at the end) and give a caption. The user reviews a diff; on accept the figure is added to the report and its token inserted.",
+      "Propose inserting a live data figure, with the text that reads it, as ONE proposal. The `figure` is a `from_metric` block: a metric plus one of its presets (get metricIds and presets from get_available_metrics), exactly like slide figures, resolved under the report's own results package and scope. Place it with `afterText`: an exact run of text from the body, and the figure goes after the paragraph that holds it. That is how a figure lands where it belongs, after its section's opening paragraph and never straight under the heading. `afterHeading` puts it on the line under a heading (its text must match an existing heading, or the call errors): use it only for a section that has no paragraph yet. With neither, it is appended at the end. Give `reading` whenever the body has no text that reads this figure: one or two paragraphs set right after it, written from data you have already read for the same period and areas, so the user decides once on the figure and its text together. The user reviews a diff; on accept the figure is added to the report and its token inserted, and the result gives the figure's data to check the reading against.",
     kind: "write",
     inputSchema: z.strictObject({
       figure: AiFigureFromMetricSchema,
       caption: z.string().optional(),
-      afterHeading: z.string().optional(),
+      afterText: z.string().optional().describe(
+        "An exact run of text from the body (verbatim, unique): the figure goes after the paragraph that holds it.",
+      ),
+      afterHeading: z.string().optional().describe(
+        "A heading's text: the figure goes straight under it. Only for a section with no paragraph yet; otherwise use afterText.",
+      ),
+      reading: z.string().max(4000).optional().describe(
+        "One or two paragraphs that read the figure, placed right after it. FASTR Markdown prose, no heading.",
+      ),
     }),
   },
 

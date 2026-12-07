@@ -1,6 +1,6 @@
 // =============================================================================
 // A report's own LOOK over its theme: colours, a typeface pairing, the
-// headings' case and weight, corners. The engine's (report-forge/engine/
+// headings' case, weight, colour, alignment and scale, corners. The engine's (report-forge/engine/
 // report_fastr_looks.ts, FastrLook); this is its stored and wire schema.
 // Stored on the report as config.fastrLook beside config.fastrTheme, and on
 // a report backbone as look.style, so a backbone carries a look to every
@@ -11,7 +11,10 @@ import { z } from "zod";
 import {
   FASTR_FONT_PAIR_IDS,
   FASTR_LOOK_CORNERS,
+  FASTR_LOOK_HEADING_ALIGNS,
   FASTR_LOOK_HEADING_CASES,
+  FASTR_LOOK_HEADING_COLORS,
+  FASTR_LOOK_HEADING_SCALES,
   FASTR_LOOK_HEADING_WEIGHTS,
   type FastrFontPairId,
   type FastrLook,
@@ -33,6 +36,9 @@ export const fastrLookSchema = z.strictObject({
     .optional(),
   headingCase: z.enum(FASTR_LOOK_HEADING_CASES).optional(),
   headingWeight: z.enum(FASTR_LOOK_HEADING_WEIGHTS).optional(),
+  headingColor: z.enum(FASTR_LOOK_HEADING_COLORS).optional(),
+  headingAlign: z.enum(FASTR_LOOK_HEADING_ALIGNS).optional(),
+  headingScale: z.enum(FASTR_LOOK_HEADING_SCALES).optional(),
   corners: z.enum(FASTR_LOOK_CORNERS).optional(),
 });
 

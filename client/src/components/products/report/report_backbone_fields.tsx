@@ -190,6 +190,34 @@ export function ReportBackboneFields(p: Props) {
             onChange={(c) =>
               setStyle({ headingWeight: c ? "regular" : "bold" })}
           />
+          <Checkbox
+            label={t3({
+              en: "Headings in the accent colour",
+              fr: "Titres dans la couleur d'accent",
+              pt: "Títulos na cor de destaque",
+            })}
+            checked={style().headingColor === "accent"}
+            onChange={(c) => setStyle({ headingColor: c ? "accent" : "ink" })}
+          />
+          <Checkbox
+            label={t3({
+              en: "Headings centred",
+              fr: "Titres centrés",
+              pt: "Títulos centrados",
+            })}
+            checked={style().headingAlign === "center"}
+            onChange={(c) => setStyle({ headingAlign: c ? "center" : "left" })}
+          />
+          <Checkbox
+            label={t3({
+              en: "Small headings",
+              fr: "Petits titres",
+              pt: "Títulos pequenos",
+            })}
+            checked={style().headingScale === "compact"}
+            onChange={(c) =>
+              setStyle({ headingScale: c ? "compact" : "normal" })}
+          />
         </div>
         <div class="flex flex-wrap gap-4">
           <Checkbox
@@ -774,10 +802,9 @@ export function ReportBackboneFields(p: Props) {
               pt: "Língua (ex. pt)",
             })}
             value={b().voice?.language ?? ""}
-            onChange={(v) =>
-              set({
-                voice: { ...b().voice, language: v.trim() || undefined },
-              })}
+            onChange={(v) => set({
+              voice: { ...b().voice, language: v.trim() || undefined },
+            })}
             fullWidth
           />
           <Select

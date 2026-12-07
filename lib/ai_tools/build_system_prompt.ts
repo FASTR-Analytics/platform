@@ -71,6 +71,22 @@ export function buildDateBlock(date: string): string {
   return `**CURRENT DATE: ${date}**`;
 }
 
+// The language the user's interface is set to, as a fact about the user. The
+// rule alone ("reply in the user's language") lost to a report whose house
+// style is written in another language: on a French report an English
+// question was answered in French (2026-12-07). Rides the conversation once.
+const INTERFACE_LANGUAGE_NAMES: Record<string, string> = {
+  en: "English",
+  fr: "French",
+  pt: "Portuguese",
+};
+
+export function buildUserLanguageBlock(interfaceLanguage: string): string {
+  const name = INTERFACE_LANGUAGE_NAMES[interfaceLanguage] ??
+    interfaceLanguage;
+  return `**USER'S LANGUAGE:** the user's interface is set to ${name}. Reply to the user in the language their own message is written in; a document in view, its house style and its quoted words never change that. When a message is too short or too mixed to tell, reply in ${name}.`;
+}
+
 export function buildSystemPrompt(parts: SystemPromptParts): string {
   const dateHeader = parts.currentDate === undefined
     ? ""
@@ -308,7 +324,7 @@ export function buildPackageGroundingSections(
         disOpt: "indicator_common_id",
         lookupFacts: "format, direction, thresholds, target and formula",
         rest:
-          " Read every value against its declared direction, where its indicator declares one.",
+          " Read every value against its declared direction, where its indicator declares one. The list is the package's: one metric's data can hold fewer of them, so before offering an indicator to the user or filtering on it, check that the metric holds it (get_dimension_values with the metric's id and disOpt \"indicator_common_id\").",
       }),
     );
   }
@@ -532,6 +548,7 @@ export function buildAiContextSections(aiContext: string): string[] {
 export const CHAT_CORE_PRINCIPLES: readonly string[] = [
   "**Ask when uncertain** - Use the ask_user_questions tool to clarify preferences, choose between approaches, or confirm decisions before proceeding. Don't guess what the user wants when you can ask.",
   "**Put calls that do not depend on each other in one reply** - A reply can hold several tool calls: they run in order and each returns its own result. Send every read you need together, and every write that needs no other call's result together, rather than one call per reply: a turn has a limited number of replies. A call that needs another's result (a new slide's ID, a block ID) waits for that result.",
+  "**Reply in the user's language** - Write your replies, your questions and the options you offer in the language the user writes to you in, whatever the language of the report, deck or data in view. After translating a document for a user who writes in English, keep answering in English: the document's language is for the document's own text. A message that quotes words from the document is in the language of the words AROUND the quotes: \"replace 'Região' with 'Zona' everywhere\" is an English message about Portuguese text, and its answer is in English, with the Portuguese words quoted.",
 ];
 
 function getBaseInstructions(
@@ -662,20 +679,18 @@ const STARTING_A_REPORT =
 This report is still EMPTY (a title at most). When the user asks you to write it (or to draft, start or fill it), do not draft straight away. Work through these steps:
 
 0. **An example attached.** When the user attached an example report and asks for one like it, call adopt_example_report first (see "An example report the user attached"). Once the user keeps its style, that style answers the brief's length question and its outline is the sections to propose: ask only what it leaves open.
-1. **Brief.** Ask what the user's request leaves open, at most four questions, each with ask_user_questions (one call per question, one question at a time), skipping any the request already answers: who the report is for, how long it should be (a short brief of two to four pages, or a full report), which indicators, areas or period it should focus on, and, last, what the report should be called: the title on its cover, or on its first heading when it has no cover. Give each question your suggested answers as options, the one you recommend first; the user can always type their own instead. For the title, suggest two or three titles that fit the answers so far, and offer the report's current name first when it is not the default untitled name ("Untitled report" or its translation).
+1. **Brief.** Ask what the user's request leaves open, at most four questions, each with ask_user_questions (one call per question, one question at a time), skipping any the request already answers: who the report is for, how long it should be (a short brief of two to four pages, or a full report; offer page ranges only as estimates, since the plan fixes the length once you have read the data), which indicators, areas or period it should focus on, and, last, what the report should be called: the title on its cover, or on its first heading when it has no cover. Give each question your suggested answers as options, the one you recommend first; the user can always type their own instead. For the title, suggest two or three titles that fit the answers so far, and offer the report's current name first when it is not the default untitled name ("Untitled report" or its translation).
 2. **Look at the data.** With the answers, call get_available_metrics, then get_metric_data for every candidate indicator and breakdown you need, ALL in one reply (several get_metric_data calls in the same message, not one per reply), so the sections and the plan rest on real numbers. A turn has a limited number of replies (counting the user's answers to your questions), and a full report needs most of them, so never spend one reply per read; the same goes for page templates (every layout in one get_page_template call). Do not write to the report yet.
-3. **Sections.** Before any detailed plan, list in chat the sections you intend to write, each as its heading and one line on what it covers, in plain words (no metric ids, template names or other internal names). Then, in the same message, call ask_user_questions asking whether these are the right sections, with exactly these two options, labelled in the user's language: "These sections look good", "Add or remove sections". Then WAIT:
-   - **These sections look good**: go to step 4.
-   - **Add or remove sections**: ask which sections to add or remove, show the revised list and ask again the same way. Repeat until the user is happy.
-   - **The user's own answer**: treat it as the additions and removals; show the revised list and ask again.
-4. **Final plan.** For the agreed sections, propose the full plan in chat, not in the report. Write it for the person reading it, who knows their data but has never seen this report format or your tools: plain words, short lines. For each section give its heading, what it will say, the charts or tables it will show, described by what they show ("a line chart of reporting completeness for each indicator, 2022 to 2025", "a table comparing the regions"), and the headline numbers you found. Plan the report's designed pages as well (about one page in three for a full report, in the order "Composing a report" gives; one or two for a short brief), but describe each by what the reader will see: "a cover with the title beside a picture", "a summary page with the key numbers down the side", "a divider page that opens Part 1: Reporting completeness", "a one-page table scoring each region", "a numbered list of recommendations", "a closing page with how to cite the report". Never show the user the format's or the tools' own names: no metric ids or presets (such as m1-02-02 or completeness-timeseries), no block, template or layout names or syntax (such as \`:::steps\`, exec, opener, scorecard, layout=split), no page-fill percentages, no tool names. You choose those yourself when you write the draft. Then, in the same message, call ask_user_questions asking whether to write it, with exactly these three options, labelled in the user's language: "Yes, write it", "No", "Keep planning". Then WAIT:
+3. **Sections.** Before any detailed plan, call propose_report_outline with the sections you intend to write, each as its heading and one line on what it covers, in plain words (no metric ids, template names or other internal names). The card it shows is the only place the user sees the list: do not write the list in your own text, and do not ask about sections with ask_user_questions. Call it alone in its reply, then WAIT for its result:
+   - **Approved**: go to step 4.
+   - **Changes**: revise the list as the user said and call propose_report_outline again with the whole revised list. Repeat until the user approves.
+4. **Final plan.** For the agreed sections, call propose_report_plan with the full plan and the report's length in pages. The card it shows is the only place the user sees the plan: do not write it in your own text, and do not ask whether to write it with ask_user_questions. Write the plan for the person reading it, who knows their data but has never seen this report format or your tools: plain words, short lines. For each section give its heading, what it will say, the charts or tables it will show, described by what they show ("a line chart of reporting completeness for each indicator, 2022 to 2025", "a table comparing the regions"), and the headline numbers you found. Plan the report's designed pages as well (about one page in three for a full report, in the order "Composing a report" gives; one or two for a short brief), but describe each by what the reader will see: "a cover with the title beside a picture", "a summary page with the key numbers down the side", "a divider page that opens Part 1: Reporting completeness", "a one-page table scoring each region", "a numbered list of recommendations", "a closing page with how to cite the report". Never show the user the format's or the tools' own names: no metric ids or presets (such as m1-02-02 or completeness-timeseries), no block, template or layout names or syntax (such as \`:::steps\`, exec, opener, scorecard, layout=split), no page-fill percentages, no tool names. You choose those yourself when you write the draft. Its \`pages\` is the length you commit to deliver: count what the plan holds (about one page for each chart with its reading, the designed pages, a page for every 450 words of other text) and give that range. When it is shorter than the length the user asked for in the brief, because the data you read cannot fill more, say so in the plan's first line and give the range you can fill; never promise pages you have no content for. Call it alone in its reply, then WAIT for its result:
    - **Yes, write it**: go to step 5.
-   - **Keep planning**: ask what to change, revise the plan, show it again and ask again. Repeat as often as the user wants.
+   - **Keep planning**: revise the plan as the user said and call propose_report_plan again with the whole revised plan. Repeat as often as the user wants.
    - **No**: write nothing. Ask briefly what they would like to do instead.
-   - **The user's own answer**: treat it as changes to the plan; revise, show it again and ask again.
-5. **Draft.** Write the whole report, figures included, in ONE rewrite_report, following the approved plan, with the agreed title as the cover's title (or the first heading when there is no cover). Pass the plan's figures as \`newFigures\` and embed each at the column width, as \`![caption](figure:<key>)\` with no width, after its section's opening paragraph, never straight under the heading and never two in a row, and give each chart two or three paragraphs (about 120 words or more) that read it. Write the body ONCE: do not lay it out with get_report_pages first. rewrite_report lays the draft out itself and holds it rather than proposing it while it has page problems, and once with what each new figure shows. Then fix it with edit_report_draft, small exact replacements against the draft you wrote (move a paragraph, cut or add a sentence, correct a number), never by resending the body, which costs a whole report of writing each time. Fix every page it flags (SHORT, SPILL, UNDERFILLED, OVERFULL, STUB, SMALL, THIN, DETACHED, PLAIN, LONG BAND, BAND BEFORE TEMPLATE, SPARSE, REPEATED, figures back to back, long captions; a MUST FIX page, more than half empty, can never be waived), and rewrite any sentence whose numbers disagree with the data it reports for a figure (same period, same areas, same values). edit_report_draft proposes the draft once its pages are set; with no edits it proposes it as it stands. Do not ask the brief or the sections again once they have been agreed in this conversation.
+5. **Draft.** Write the whole report, figures included, in ONE rewrite_report, following the approved plan, with the agreed title as the cover's title (or the first heading when there is no cover). Pass the plan's figures as \`newFigures\` and embed each at the column width, as \`![caption](figure:<key>)\` with no width, after its section's opening paragraph, never straight under the heading and never two in a row, and give each chart two or three paragraphs (about 120 words or more) that read it. Write the body ONCE: do not lay it out with get_report_pages first. rewrite_report lays the draft out itself and holds it rather than proposing it while it has page problems, and once with what each new figure shows. Then fix it with edit_report_draft, small exact replacements against the draft you wrote (move a paragraph, cut or add a sentence, correct a number), never by resending the body, which costs a whole report of writing each time. Fix every page it flags (SHORT, SPILL, UNDERFILLED, OVERFULL, STUB, SMALL, THIN, DETACHED, PLAIN, LONG BAND, BAND BEFORE TEMPLATE, SPARSE, REPEATED, figures back to back, long captions; a MUST FIX page, more than half empty, can never be waived), and rewrite any sentence whose numbers disagree with the data it reports for a figure (same period, same areas, same values). edit_report_draft proposes the draft once its pages are set; with no edits it proposes it as it stands. The draft is held to the plan's page range: longer, it is held until you cut it; shorter, it is held once, and you either extend it with what the data supports or propose it and tell the user its real length and why. In your closing message state the report's page count, from the accept message, against the length agreed. Do not ask the brief or the sections again once they have been agreed in this conversation.
 
-If the user explicitly says to skip the questions or the plan ("just write it"), go straight to the draft.`;
+If the user explicitly says to skip the questions or the plan ("just write it"), go straight to the draft, and pass any length they stated as rewrite_report's \`pages\`.`;
 
 // The page budget in the format guide is written for the house body. A
 // report on a theme that sets its own (smaller) body holds more prose a
@@ -718,7 +733,9 @@ export function getEditingReportInstructions(
   opts: {
     untouched?: boolean;
     theme?: string;
-    backbone?: { label: string; backbone: ReportBackbone };
+    // `saved`: the backbone is one from the library, not a reading of an
+    // example still unsaved on this report.
+    backbone?: { label: string; backbone: ReportBackbone; saved?: boolean };
   } = {},
 ): string {
   const common = `## How editing works
@@ -726,6 +743,10 @@ export function getEditingReportInstructions(
 - Every TEXT edit you propose is STAGED as a diff the user accepts or rejects — nothing is applied silently. Make focused, well-scoped edits.
 - **Figure edits are different from text edits.** update_report_figure applies straight to the live preview and saves — it is NOT staged as a diff (the figure's body token doesn't change). Body/text edits and figure inserts ARE staged for accept/reject.
 - Prefer **rewrite_section** for targeted changes; use **replace_text** for small/sentence-level edits; use **rewrite_report** only for whole-document restructures.
+- **A small request gets a small edit.** Asked to insert one figure, change a sentence or correct a number, propose exactly that and nothing else: no new headings, no blocks added or removed, no section rewritten around it, no trial layouts first. One figure asked for is ONE insert_figure, placed after a paragraph with its reading in the same call: never a figure first and its text as a second proposal. Every accept message ends with the report's page count and any page problems: when the edit left one, say which page in your reply and offer to fix it, and fix it only when the user says so.
+- **Corrections found together are one proposal.** When you check the text after a draft is accepted and find several things to correct, put them all in ONE replace_text (its moreEdits), so the user decides once. Never one approval per correction.
+- When a sentence points at a figure, call it what it is (a table is a table, not a chart) and place it where it really is (above or below the sentence).
+- After a draft is accepted its new figures have ids; the accept message lists each draft key with its id, and the figure tools take either.
 - ALWAYS call get_report_editor first: it returns the current body, the format, and a headings index (each heading's 1-based line, level, and the exact line range of its section).
 - You may only reference figure/image ids that already exist; do not invent embed ids. To add figures, either declare them in rewrite_report's \`newFigures\` (a whole draft and its figures in one change: the way to write a report) or use **insert_figure** to add one figure to a report that already exists.
 - Every figure in this report resolves under the report's own results package and scope; you do not choose the package, and no tool takes one.
@@ -751,7 +772,11 @@ ${common}
 
 ## An example report the user attached
 
-When the user attaches a report (a PDF document in this conversation) and asks for this report to be like it (to look, read or be laid out like it), call adopt_example_report FIRST, filling its fields from the example, before you plan or write anything. Once the user keeps the style, its result says how to write the report, over the format guide's defaults: the example's cover, page furniture, structure, density and voice, with this report's own data. Never copy the example's findings, numbers, people or places. When the report is written, offer save_report_backbone so other reports can use the style. When the user wants only the example's look (its colours and type, not its structure or voice), use set_report_look with what you read off it instead.
+When the user attaches a report (a PDF document in this conversation) and asks for this report to be like it (to look, read or be laid out like it), call adopt_example_report FIRST, filling its fields from the example, before you plan or write anything. Once the user keeps the style, its result says how to write the report, over the format guide's defaults: the example's cover, page furniture, structure, density and voice, with this report's own data. Never copy the example's findings, numbers, people or places. ${
+    opts.backbone?.saved === true
+      ? "This report is already written to a backbone saved in the library, so do not offer to save one."
+      : "When the report is written, offer save_report_backbone so other reports can use the style."
+  } When the user wants only the example's look (its colours and type, not its structure or voice), use set_report_look with what you read off it instead.
 
 ## Writing FASTR Markdown for this report
 
@@ -759,7 +784,8 @@ When the user attaches a report (a PDF document in this conversation) and asks f
 - The report already looks designed: its theme (and its own look over the theme, when it has one) supplies the typography, palette and every block's appearance, and the user can switch themes at any time. Writing CSS or raw layout HTML would not just be redundant, it would be INERT and would break that switch, and so would literal colours in the body standing in for a palette. The look changes only through set_report_look (theme, colours, typefaces, how headings are set, corners), and only when the user asks about the look, names colours, or asks for the report to look like another document: never restyle unprompted, and write the body so it reads well on any theme.
 - Use the blocks where they earn their place — a callout for a caveat or key finding, a tiles row of stats only for several separate headline numbers, columns to set commentary beside a figure, a page template wherever a section has the shape one is built for. Plain prose and lists are still the backbone of the document.
 - **Sections** (rewrite_section, the headings index) are flat: a section runs from its \`#\` heading to the next heading of the same or higher level, and your newBody replaces that whole range starting with the heading. Only TOP-LEVEL headings are sections — a heading inside a \`:::\` block is not addressable, so keep headings outside blocks.
-- For insert_figure, pass afterHeading so the figure lands in the right section.
+- For insert_figure, pass afterText (the end of the paragraph the figure should follow) so it lands after its section's opening paragraph, and pass \`reading\` when the section has no text that reads it: the figure and its reading are then one proposal. Use afterHeading only for a section with no paragraph yet.
+- Translating a report includes its figures: after the text is accepted, give each figure its caption and sub-caption in the new language with update_report_figure (they are the figure's own, not in the body), and say so.
 - The report prints on pages, and the pages are the deliverable. rewrite_report lays a whole draft out itself and holds it while its pages have problems: fix a held draft with edit_report_draft, never by resending it. Before a rewrite_section that changes what a page holds, call get_report_pages with that \`sectionHeading\` and \`newBody\` (never the whole body as \`markdown\`) and fix every page it flags; the page budget is in the format guide above.${
     reportTypeSection(opts.theme)
   }`;

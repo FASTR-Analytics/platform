@@ -10,6 +10,13 @@ export * from "./env.ts";
 export * from "./copilot_catalogue.ts";
 export type { BlueprintOutlineToolInput } from "./contracts_deck.ts";
 export {
+  type ReportOutlineDecision,
+  reportOutlineDecisionSchema,
+  type ReportPagesRange,
+  type ReportPlanDecision,
+  reportPlanDecisionSchema,
+} from "./contracts_report.ts";
+export {
   AI_HFA_DETAILS_MAX,
   type HfaCodeRoundInput,
   type HfaIndicatorUpdateInput,
