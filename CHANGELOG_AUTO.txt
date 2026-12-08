@@ -1,3 +1,5 @@
+[TBD] [user] [fixed] - Highlight boxes on slides now align more accurately with content
+[TBD] [admin] [fixed] - Improved accuracy of block highlight overlays on slides
 [2.20.1] [user] [added] - You can now name and choose a folder when creating a visualization
 [2.20.1] [user] [changed] - Visualization name defaults to the metric label but is editable
 [2.20.1] [admin] [changed] - Creating a visualization now prompts for a name and folder
