@@ -170,7 +170,7 @@ Deno.test("every slide tool tells a slide through describeSlide", () => {
   for (const fn of ["describeSlideForAI", "slideTextField"]) {
     assertCalls(`describeSlide in ${pagePath}`, describe, fn);
   }
-  const libPath = "lib/ai_tools/slide_fit_for_ai.ts";
+  const libPath = "lib/ai_tools/slide_for_ai.ts";
   const forAI = functionBody(source(libPath), "describeSlideForAI");
   for (const fn of ["describePage", "describePageFit", "slidePageNames"]) {
     assertCalls(`describeSlideForAI in ${libPath}`, forAI, fn);
