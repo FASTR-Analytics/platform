@@ -30,6 +30,7 @@ import type {
   DividerDragUpdate,
   LayoutItemSwapUpdate,
   LayoutNode,
+  MeasuredLayoutNode,
   MeasuredPage,
 } from "panther";
 import {
@@ -1541,43 +1542,36 @@ export function SlideEditor(p: Props) {
   );
 }
 
-type MeasuredNodeLike = {
-  type: "item" | "rows" | "cols";
-  id: string;
-  rpd: { x(): number; y(): number; w(): number; h(): number };
-  children?: MeasuredNodeLike[];
-};
-
 // Map each block's layout-node id to its rectangle in page (DU) coordinates.
 // Mirrors panther's collectItemHitRegions (cols children take the parent column
 // height) so highlight boxes line up exactly with the canvas hit regions.
-function buildIdRectMap(
-  root: MeasuredNodeLike,
+function buildIdRectMap<U>(
+  root: MeasuredLayoutNode<U>,
 ): Map<string, { x: number; y: number; w: number; h: number }> {
   const map = new Map<string, { x: number; y: number; w: number; h: number }>();
-  function walk(node: MeasuredNodeLike) {
+  function walk(node: MeasuredLayoutNode<U>) {
     if (node.type === "item") {
       map.set(node.id, {
-        x: node.rpd.x(),
-        y: node.rpd.y(),
-        w: node.rpd.w(),
-        h: node.rpd.h(),
+        x: node.rcd.x(),
+        y: node.rcd.y(),
+        w: node.rcd.w(),
+        h: node.rcd.h(),
       });
     } else if (node.type === "cols") {
-      for (const child of node.children ?? []) {
+      for (const child of node.children) {
         if (child.type === "item") {
           map.set(child.id, {
-            x: child.rpd.x(),
-            y: child.rpd.y(),
-            w: child.rpd.w(),
-            h: node.rpd.h(),
+            x: child.rcd.x(),
+            y: child.rcd.y(),
+            w: child.rcd.w(),
+            h: node.rcd.h(),
           });
         } else {
           walk(child);
         }
       }
     } else {
-      for (const child of node.children ?? []) walk(child);
+      for (const child of node.children) walk(child);
     }
   }
   walk(root);
@@ -1660,9 +1654,7 @@ function PeerSelectionOverlay(p: {
     const sy = r.height / PAGE_HEIGHT_DU;
     // Body blocks (freeform layout items) keyed by node id.
     const blockRects = m.type === "freeform"
-      ? buildIdRectMap(
-        (m as unknown as { mLayout: MeasuredNodeLike }).mLayout,
-      )
+      ? buildIdRectMap(m.mLayout)
       : new Map<string, { x: number; y: number; w: number; h: number }>();
     // Root title/header text fields keyed by their panther text-primitive id
     // ("coverTitle", "headerText", …). Rects come straight from panther's hit
