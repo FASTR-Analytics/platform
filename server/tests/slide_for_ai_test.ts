@@ -234,9 +234,9 @@ Deno.test("a slide's line is the slide, then what its page shows, then how it fi
     const sentence of [
       'The header field is "Coverage by district".',
       "The page's content is the stack of blocks a1b, c3d, and e5f.",
-      "The stack of blocks a1b, c3d, and e5f holds the cell of block a1b and the row of blocks c3d and e5f, stacked from top to bottom.",
+      "The stack of blocks a1b, c3d, and e5f holds block a1b and the row of blocks c3d and e5f, stacked from top to bottom.",
       'Block a1b is a text: "Coverage rose in every district."',
-      "The row of blocks c3d and e5f holds the cell of block c3d and the cell of block e5f, side by side from left to right.",
+      "The row of blocks c3d and e5f holds block c3d and block e5f, side by side from left to right.",
       "Block c3d is a figure.",
       "The values are Zomba: 25%; Blantyre: 50%.",
       "Block e5f is an image.",
