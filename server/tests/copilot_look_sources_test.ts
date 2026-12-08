@@ -149,9 +149,10 @@ Deno.test("every slide write that takes a text block refuses a table or an image
   }
 });
 
-// The model is told how a slide fits the page in one description whichever
-// tool reads the slide in full, so no tool may word it itself.
-Deno.test("every slide tool states how a slide fits through describeSlideFit", () => {
+// The model is told what a slide shows and how it fits the page in one
+// function whichever tool reads or writes the slide in full, so no tool may
+// word either itself.
+Deno.test("every slide tool tells a slide through describeSlide", () => {
   for (
     const path of [
       TOOLS + "slide_write_result.ts",
@@ -160,14 +161,19 @@ Deno.test("every slide tool states how a slide fits through describeSlideFit", (
       SLIDE_AI + "simplify_slide_for_ai.ts",
     ]
   ) {
-    assertCalls(path, source(path), "describeSlideFit");
+    assertCalls(path, source(path), "describeSlide");
   }
-  // It is panther's description of the measured page, under the slide
+  // It is panther's descriptions of the measured page, under the slide
   // fields the model writes with.
   const pagePath = SLIDE_AI + "measure_slide.ts";
-  const describe = functionBody(source(pagePath), "describeSlideFit");
-  for (const fn of ["describeSlideFitForAI", "slideTextField"]) {
-    assertCalls(`describeSlideFit in ${pagePath}`, describe, fn);
+  const describe = functionBody(source(pagePath), "describeSlide");
+  for (const fn of ["describeSlideForAI", "slideTextField"]) {
+    assertCalls(`describeSlide in ${pagePath}`, describe, fn);
+  }
+  const libPath = "lib/ai_tools/slide_fit_for_ai.ts";
+  const forAI = functionBody(source(libPath), "describeSlideForAI");
+  for (const fn of ["describePage", "describePageFit", "slidePageNames"]) {
+    assertCalls(`describeSlideForAI in ${libPath}`, forAI, fn);
   }
   // The deck outline says only whether each slide fits, in lib's words.
   const outlinePath = SLIDE_AI + "get_deck_summary.ts";
@@ -175,14 +181,16 @@ Deno.test("every slide tool states how a slide fits through describeSlideFit", (
 });
 
 // An image cannot say what was shrunk or what does not fit, so each figure
-// look tells the model in panther's description of the measure it drew.
-Deno.test("every figure look states how its figure fits through describeFigureFit", () => {
+// look tells the model what the figure it drew shows and how it fits, in
+// panther's descriptions of its inputs and of the measure it drew.
+Deno.test("every figure look states what its figure shows and how it fits through describeFigure and describeFigureFit", () => {
   for (
     const path of [
       TOOLS + "get_report_figure_images.ts",
       TOOLS + "get_figure_editor_image.ts",
     ]
   ) {
+    assertCalls(path, source(path), "describeFigure");
     assertCalls(path, source(path), "describeFigureFit");
   }
 });
@@ -215,21 +223,26 @@ Deno.test("every fit the model is told comes from the page measurement", () => {
   assertCalls(renderPath, source(renderPath), "PageRenderer.measure");
 });
 
-Deno.test("get_report_figure and get_report_figure_images find a figure through the same function", () => {
+Deno.test("get_report_figure and get_report_figure_images find a figure and read it as the report draws it through the same functions", () => {
   const editorPath = TOOLS + "report_editor.ts";
-  assertCalls(
-    `get_report_figure in ${editorPath}`,
-    segment(
-      source(editorPath),
-      '...copilotToolContract("get_report_figure"),',
-      "createAITool(",
-    ),
-    "liveBundleOrRefuse",
+  const editor = source(editorPath);
+  const read = segment(
+    editor,
+    '...copilotToolContract("get_report_figure"),',
+    "createAITool(",
   );
   const lookPath = TOOLS + "get_report_figure_images.ts";
   const look = source(lookPath);
-  assertCalls(lookPath, look, "liveBundleOrRefuse");
-  assertCalls(lookPath, look, "getFigureLook");
+  for (const fn of ["liveBundleOrRefuse", "reportFigureLookOrRefuse"]) {
+    assertCalls(`get_report_figure in ${editorPath}`, read, fn);
+    assertCalls(lookPath, look, fn);
+  }
+  assertCalls(`get_report_figure in ${editorPath}`, read, "describeFigure");
+  assertCalls(
+    `reportFigureLookOrRefuse in ${editorPath}`,
+    functionBody(editor, "reportFigureLookOrRefuse"),
+    "getFigureLook",
+  );
 });
 
 Deno.test("the report's embed and its view context draw a figure through one builder", () => {
@@ -248,9 +261,28 @@ Deno.test("the report's embed and its view context draw a figure through one bui
   );
 });
 
-Deno.test("get_figure_editor_image draws the editor's preview through the context's getter", () => {
+Deno.test("get_figure_editor and get_figure_editor_image read the editor's preview through the context's getter and tell it through one function", () => {
   const lookPath = TOOLS + "get_figure_editor_image.ts";
-  assertCalls(lookPath, source(lookPath), "getPreview");
+  const look = source(lookPath);
+  assertCalls(lookPath, look, "getPreview");
+  assertCalls(lookPath, look, "describePreviewForAI");
+  assertCalls(
+    `describePreviewForAI in ${lookPath}`,
+    functionBody(look, "describePreviewForAI"),
+    "describeFigure",
+  );
+  const toolsPath = TOOLS + "figure_editor.ts";
+  const read = segment(
+    source(toolsPath),
+    '...copilotToolContract("get_figure_editor"),',
+    "createGetFigureEditorImageTool(",
+  );
+  assertCalls(`get_figure_editor in ${toolsPath}`, read, "getPreview");
+  assertCalls(
+    `get_figure_editor in ${toolsPath}`,
+    read,
+    "describePreviewForAI",
+  );
   const editorPath =
     "client/src/components/_shared/figure_editor/figure_editor.tsx";
   const editor = source(editorPath);

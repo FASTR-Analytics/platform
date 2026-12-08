@@ -28,6 +28,7 @@ export * from "./format_products_list_for_ai.ts";
 export * from "./format_text_window_for_ai.ts";
 export * from "./format_value_list_for_ai.ts";
 export * from "./hfa_time_points_for_ai.ts";
+export * from "./new_figures_for_ai.ts";
 export * from "./read_bounds.ts";
 export * from "./slide_fit_for_ai.ts";
 export * from "./slide_text_for_ai.ts";

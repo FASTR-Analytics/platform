@@ -206,7 +206,7 @@ export function figureEditorKeepLine(
 }
 
 const FIGURE_EDITOR_TOOLS_LINES =
-  `get_figure_editor reads the draft as it stands in the editor (metric, type, disaggregations and their display slots, filters, the replicant, the period and the captions). update_figure_editor changes the draft in place: pass only the fields to change; the change shows in the editor at once. The chart type can be changed here, which is the one place it can. ${FIGURE_EDITOR_LOOK_LINE}`;
+  `get_figure_editor reads the draft as it stands in the editor (metric, type, disaggregations and their display slots, filters, the replicant, the period and the captions), then says what its preview shows. update_figure_editor changes the draft in place: pass only the fields to change; the change shows in the editor at once, and the result says what the figure then shows. The chart type can be changed here, which is the one place it can. ${FIGURE_EDITOR_LOOK_LINE}`;
 
 export function getFigureEditorInstructions(
   label: string,

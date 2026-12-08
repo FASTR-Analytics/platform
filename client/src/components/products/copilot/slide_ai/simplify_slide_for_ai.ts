@@ -1,4 +1,5 @@
 import type {
+  ContentBlock,
   ContentSlide,
   CoverSlide,
   MetricWithStatus,
@@ -6,7 +7,6 @@ import type {
   Slide,
   SlideDeckConfig,
 } from "lib";
-import { getDataFromConfig } from "lib";
 import {
   formatFigureConfigForAI,
   readFigureMetricForAI,
@@ -16,12 +16,13 @@ import {
   layoutNodeToStructure,
   type LayoutStructure,
 } from "./layout_structure.ts";
-import { describeSlideFit, measureSlide } from "./measure_slide.ts";
+import { describeSlide, measureSlide } from "./measure_slide.ts";
 import type { ClientAIToolEnv } from "~/components/instance/copilot/mod.ts";
 
 // A slide's own settings as stored; a content slide's layout is replaced by
-// its blocks and their arrangement. `page` comes first so that how the slide
-// fits the page is read before its content.
+// each block's settings and the blocks' arrangement in spans. `page` comes
+// first: what the slide's page shows, every block's text and every figure's
+// values among it, and how it fits the page, which no other field restates.
 export type SimplifiedSlide =
   | { page: string } & CoverSlide
   | { page: string } & SectionSlide
@@ -29,6 +30,39 @@ export type SimplifiedSlide =
     blocks: Array<{ id: string; summary: string }>;
     _layout: { description: string; structure: LayoutStructure | null };
   };
+
+async function summarizeBlock(
+  env: ClientAIToolEnv,
+  metrics: MetricWithStatus[],
+  block: ContentBlock,
+): Promise<string> {
+  if (block.type === "text") {
+    const background = block.style?.textBackground;
+    return background ? `Text (textBackground: ${background})` : "Text";
+  }
+  if (block.type === "image") {
+    return `Image: ${
+      JSON.stringify({ imgFile: block.imgFile, style: block.style })
+    }`;
+  }
+  if (!block.bundle) return "Figure (no data)";
+  const bundle = block.bundle;
+  const { lines, metric, config } = readFigureMetricForAI(metrics, bundle);
+  let cfg: string;
+  try {
+    cfg = await formatFigureConfigForAI(
+      env,
+      metric,
+      config,
+      bundle.dateRange,
+    );
+  } catch (err) {
+    cfg = `Figure (metric: ${
+      metric?.id ?? bundle.metricId
+    }, type: ${config.d.type}) — config unavailable: ${err}`;
+  }
+  return ["Figure", ...lines, cfg].join("\n");
+}
 
 export async function simplifySlideForAI(
   env: ClientAIToolEnv,
@@ -39,76 +73,24 @@ export async function simplifySlideForAI(
 ): Promise<SimplifiedSlide> {
   if (slide.type === "cover" || slide.type === "section") {
     const page = await measureSlide(slide, deckConfig);
-    return { page: describeSlideFit(slideId, page), ...slide };
+    return { page: describeSlide(slideId, page), ...slide };
   }
 
   const { layout, ...settings } = slide;
-  const blocks = extractBlocksFromLayout(layout);
-  const [simplifiedBlocks, page] = await Promise.all([
-    Promise.all(blocks.map(async ({ id, block }) => {
-      if (block.type === "text") {
-        const background = block.style?.textBackground;
-        return {
-          id,
-          summary: background
-            ? `Text (textBackground: ${background}): ${block.markdown}`
-            : `Text: ${block.markdown}`,
-        };
-      } else if (block.type === "image") {
-        return {
-          id,
-          summary: `Image: ${
-            JSON.stringify({ imgFile: block.imgFile, style: block.style })
-          }`,
-        };
-      } else {
-        // Figure block
-        if (block.bundle) {
-          const bundle = block.bundle;
-          const { lines, metric, config } = readFigureMetricForAI(
-            metrics,
-            bundle,
-          );
-          const metricId = metric?.id ?? bundle.metricId;
-          let cfg: string;
-          try {
-            cfg = await formatFigureConfigForAI(
-              env,
-              metric,
-              config,
-              bundle.dateRange,
-            );
-          } catch (err) {
-            cfg =
-              `Figure (metric: ${metricId}, type: ${config.d.type}) — config unavailable: ${err}`;
-          }
-          let data: string;
-          try {
-            data = await getDataFromConfig(
-              env,
-              metricId,
-              metrics,
-              config,
-            );
-          } catch (err) {
-            data = `(data unavailable: ${err})`;
-          }
-          return {
-            id,
-            summary: ["Figure", ...lines, cfg, "", data].join("\n"),
-          };
-        } else {
-          return { id, summary: "Figure (no data)" };
-        }
-      }
-    })),
+  const [blocks, page] = await Promise.all([
+    Promise.all(
+      extractBlocksFromLayout(layout).map(async ({ id, block }) => ({
+        id,
+        summary: await summarizeBlock(env, metrics, block),
+      })),
+    ),
     measureSlide(slide, deckConfig),
   ]);
 
   return {
-    page: describeSlideFit(slideId, page),
+    page: describeSlide(slideId, page),
     ...settings,
-    blocks: simplifiedBlocks,
+    blocks,
     _layout: layoutNodeToStructure(layout),
   };
 }

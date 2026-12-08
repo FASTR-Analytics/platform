@@ -1,9 +1,10 @@
-import { AIToolFailure, createAITool } from "panther";
+import { AIToolFailure, createAITool, describeFigure } from "panther";
 import {
   copilotToolContract,
   type MetricWithStatus,
   type PeriodBounds,
   periodFilterHasBounds,
+  resolveTS,
   type ResultsValueInfoForPresentationObject,
   t3,
   validateMetricInputs,
@@ -24,7 +25,10 @@ import {
 } from "~/components/instance/copilot/mod.ts";
 import type { ClientAIToolEnv } from "~/components/instance/copilot/mod.ts";
 import { formatFigureConfigForAI } from "../../_shared/mod.ts";
-import { createGetFigureEditorImageTool } from "./get_figure_editor_image.ts";
+import {
+  createGetFigureEditorImageTool,
+  describePreviewForAI,
+} from "./get_figure_editor_image.ts";
 
 export type FigureEditorViewState = Extract<
   CopilotViewState,
@@ -77,13 +81,14 @@ export function getClientToolsForFigureEditor(
       ...copilotToolContract("get_figure_editor"),
       handler: async (_input, view) => {
         const preview = view.context.getPreview();
-        return await formatFigureConfigForAI(
+        const config = await formatFigureConfigForAI(
           env,
           metrics.find((m) => m.id === view.context.getMetric().id) ??
             view.context.getMetric(),
           view.context.getDraftConfig(),
           preview.status === "ready" ? preview.dateRange : undefined,
         );
+        return `${config}\n${describePreviewForAI(preview)}`;
       },
       inProgressLabel: t3({
         en: "Getting the visualization editor...",
@@ -190,12 +195,13 @@ export function getClientToolsForFigureEditor(
           metric,
           dataBounds,
         );
-        const newBundle = await resolveBundleFromMetricAndConfig(
-          view.context.getScope(),
-          metric,
-          newConfig,
-          view.context.getLocalization(),
-        );
+        const { bundle: newBundle, inputs } =
+          await resolveBundleFromMetricAndConfig(
+            view.context.getScope(),
+            metric,
+            newConfig,
+            view.context.getLocalization(),
+          );
         assertNoSlotCollision(
           newConfig,
           metric,
@@ -203,7 +209,7 @@ export function getClientToolsForFigureEditor(
           newBundle.items,
         );
 
-        // Formatted before the draft changes, and as get_figure_editor prints
+        // Written before the draft changes, and as get_figure_editor prints
         // it: the check below and the apply share one tick, and a throw after
         // the apply would report an applied change as failed.
         const draft = await formatFigureConfigForAI(
@@ -212,6 +218,7 @@ export function getClientToolsForFigureEditor(
           newConfig,
           newBundle.dateRange,
         );
+        const shows = resolveTS(describeFigure(inputs), "en");
 
         assertFigureEditorStillOpen(view);
         view.context.applyDraftConfig(newConfig);
@@ -219,7 +226,7 @@ export function getClientToolsForFigureEditor(
         const reportText = report.map((l) => `- ${l}`).join("\n");
         return `Updated the figure editor's draft.\n${reportText}\nThe change shows in the editor. ${
           figureEditorKeepLineFor(view.id, view.context)
-        }\nThe draft's config:\n${draft}`;
+        }\nThe draft's config:\n${draft}\n${shows}`;
       },
       inProgressLabel: t3({
         en: "Updating the visualization...",

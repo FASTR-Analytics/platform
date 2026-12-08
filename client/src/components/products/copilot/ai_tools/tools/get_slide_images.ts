@@ -1,6 +1,6 @@
 import { AIToolOutput, createAITool, plural } from "panther";
 import { copilotToolContract, t3 } from "lib";
-import { describeSlideFit, renderSlideImage } from "../../slide_ai/mod.ts";
+import { describeSlide, renderSlideImage } from "../../slide_ai/mod.ts";
 import { describeToolImage } from "../../_shared/mod.ts";
 import { asImagesLabel, slidesLabel } from "./tool_labels.ts";
 import { copilotViews } from "~/components/instance/copilot/mod.ts";
@@ -32,7 +32,7 @@ export function createGetSlideImagesTool() {
             }`
             : "No slide could be drawn.",
           ...looks.map(({ slideId, look }) =>
-            describeSlideFit(
+            describeSlide(
               slideId,
               look instanceof Error ? look : look.measured,
             )

@@ -10,8 +10,8 @@ import {
   readFigureMetricForAI,
 } from "../../_shared/mod.ts";
 import {
+  describeSlide,
   describeSlideBlocks,
-  describeSlideFit,
   extractBlocksFromLayout,
   measuredOrRefuse,
   measureSlide,
@@ -72,7 +72,7 @@ export async function prepareSlideWriteResult(
     [
       done,
       ...blocks,
-      describeSlideFit(slideId, page),
+      describeSlide(slideId, page),
       ...figures,
     ].join("\n");
 }

@@ -1,8 +1,13 @@
 import {
+  describePage,
   describePageFit,
+  type LayoutNode,
+  type LayoutNodeId,
   type MeasuredPage,
-  type PageFitNames,
+  type PageContentItem,
   type PageHeaderFooterPartId,
+  type PageInputs,
+  type PageNames,
   type PageStackPartId,
   type TranslatableString,
 } from "@timroberton/panther";
@@ -50,14 +55,97 @@ function fieldName(field: string): TranslatableString {
   };
 }
 
+const LIST = {
+  en: new Intl.ListFormat("en", { type: "conjunction" }),
+  fr: new Intl.ListFormat("fr", { type: "conjunction" }),
+  pt: new Intl.ListFormat("pt", { type: "conjunction" }),
+};
+
+// Thai is joined by hand, as panther joins it: CLDR runs the last id into
+// the word before it.
+function thaiList(ids: readonly string[]): string {
+  return ids.length < 2
+    ? ids.join("")
+    : `${ids.slice(0, -1).join(" ")} และ ${ids[ids.length - 1]}`;
+}
+
+// A rows or cols node holding one block is that block's cell, as a row of
+// spans gives each block one; one holding more is a stack, its nodes top to
+// bottom, or a row, its nodes side by side.
+function containerName(
+  type: "rows" | "cols",
+  blockIds: readonly string[],
+): TranslatableString {
+  if (blockIds.length === 0) {
+    return type === "rows"
+      ? {
+        en: "an empty stack",
+        fr: "une pile vide",
+        pt: "uma pilha vazia",
+        th: "กลุ่มแนวตั้งที่ว่าง",
+      }
+      : {
+        en: "an empty row",
+        fr: "une rangée vide",
+        pt: "uma linha vazia",
+        th: "แถวที่ว่าง",
+      };
+  }
+  if (blockIds.length === 1) {
+    const id = blockIds[0];
+    return {
+      en: `the cell of block ${id}`,
+      fr: `la cellule du bloc ${id}`,
+      pt: `a célula do bloco ${id}`,
+      th: `ช่องของบล็อก ${id}`,
+    };
+  }
+  const en = LIST.en.format(blockIds);
+  const fr = LIST.fr.format(blockIds);
+  const pt = LIST.pt.format(blockIds);
+  const th = thaiList(blockIds);
+  return type === "rows"
+    ? {
+      en: `the stack of blocks ${en}`,
+      fr: `la pile des blocs ${fr}`,
+      pt: `a pilha dos blocos ${pt}`,
+      th: `กลุ่มแนวตั้งของบล็อก ${th}`,
+    }
+    : {
+      en: `the row of blocks ${en}`,
+      fr: `la rangée des blocs ${fr}`,
+      pt: `a linha dos blocos ${pt}`,
+      th: `แถวของบล็อก ${th}`,
+    };
+}
+
+function blockIdsOf(node: LayoutNode<PageContentItem>): string[] {
+  return node.type === "item" ? [node.id] : node.children.flatMap(blockIdsOf);
+}
+
+function containerNames(
+  node: LayoutNode<PageContentItem>,
+): [LayoutNodeId, TranslatableString][] {
+  return node.type === "item" ? [] : [
+    [node.id, containerName(node.type, blockIdsOf(node))],
+    ...node.children.flatMap(containerNames),
+  ];
+}
+
 // The slide's names in the words the model writes with: a block by its id, a
-// cover's, a section's, a header's or a footer's text by the slide field
-// `slideFieldOf` maps its primitive id to, and a logo row by its deck setting.
-export function slidePageFitNames(
+// rows or cols node by the blocks it holds, since the model never sees a
+// container's id, a cover's, a section's, a header's or a footer's text by
+// the slide field `slideFieldOf` maps its primitive id to, and a logo row by
+// its deck setting.
+export function slidePageNames(
+  page: PageInputs,
   slideFieldOf: (primitiveId: string) => string | undefined,
-): PageFitNames {
+): PageNames {
+  const containers = new Map(
+    page.type === "freeform" ? containerNames(page.content) : [],
+  );
   return {
-    node: blockName,
+    node: (id) => containers.get(id) ?? blockName(id),
     part: (id) => {
       const logos = LOGO_ROWS[id];
       if (logos !== undefined) return logos;
@@ -67,11 +155,11 @@ export function slidePageFitNames(
   };
 }
 
-// What every slide tool tells the model of how a slide fits its page: which
-// slide, then panther's description of its measured page under the slide's
-// names, in English, as the rest of what the model reads is written.
-// `slideId` is null for a draft, which has none.
-export function describeSlideFitForAI(
+// What every slide tool tells the model of a slide: which slide, then
+// panther's descriptions of what its measured page shows and of how it fits,
+// under the slide's names, in English, as the rest of what the model reads
+// is written. `slideId` is null for a draft, which has none.
+export function describeSlideForAI(
   slideId: string | null,
   page: MeasuredPage | Error,
   slideFieldOf: (primitiveId: string) => string | undefined,
@@ -80,13 +168,12 @@ export function describeSlideFitForAI(
   if (page instanceof Error) {
     return `${subject}: could not be measured: ${page.message}`;
   }
-  const fit = resolveTS(
-    describePageFit(page, slidePageFitNames(slideFieldOf)),
-    "en",
-  );
+  const names = slidePageNames(page.inputs, slideFieldOf);
+  const shows = resolveTS(describePage(page.inputs, names), "en");
+  const fit = resolveTS(describePageFit(page, names), "en");
   return page.overflow
-    ? `${subject}: ${fit} The slide is broken until it fits.`
-    : `${subject}: ${fit}`;
+    ? `${subject}: ${shows} ${fit} The slide is broken until it fits.`
+    : `${subject}: ${shows} ${fit}`;
 }
 
 // The deck outline says only whether a slide fits: how it fits is a

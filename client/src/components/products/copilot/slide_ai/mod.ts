@@ -16,9 +16,10 @@ export type {
   LayoutStructureCell,
 } from "./layout_structure.ts";
 export {
-  describeSlideFit,
+  describeSlide,
   measuredOrRefuse,
   measureSlide,
 } from "./measure_slide.ts";
 export { renderSlideImage } from "./render_slide_image.ts";
 export { resolveFigureFromMetric } from "./resolve_figure_from_metric.ts";
+export type { ResolvedFigure } from "./resolve_figure_from_metric.ts";

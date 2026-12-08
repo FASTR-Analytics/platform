@@ -190,7 +190,7 @@ Deno.test("the deck brief reads a slide once a turn and takes a write's result a
   );
   assertStringIncludes(
     brief,
-    "A write's result carries what the write left: the slide's block IDs, its layout, how it fits the page and the config of each figure the write built or changed.",
+    "A write's result carries what the write left: the slide's block IDs, its layout, what its page shows and how it fits the page, and the config of each figure the write built or changed.",
   );
   assert(!brief.includes("before changing any slide"));
 });

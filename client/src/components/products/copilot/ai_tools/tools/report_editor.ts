@@ -8,18 +8,18 @@ import {
   rewriteReportBody,
   rewriteReportSection,
 } from "report-forge/ai";
-import { AIToolFailure, createAITool } from "panther";
+import { AIToolFailure, createAITool, describeFigure } from "panther";
 import {
   type AiFigureFromMetric,
   buildReportEmbedToken,
   collapseFastrBlankRuns,
   copilotToolContract,
+  describeNewFiguresForAI,
   fastrPageTemplatesLookup,
   type FastrReportTheme,
   type FigureBlock,
   type FigureBundle,
   findReportEmbeds,
-  getDataFromConfig,
   getFastrReportTheme,
   getReplicateByProp,
   insertAfterReportHeading,
@@ -29,6 +29,7 @@ import {
   replaceReportEmbedTokens,
   reportLiveFigures,
   resolveFigureMetric,
+  resolveTS,
   type ResultsValueInfoForPresentationObject,
   rewriteReportEmbedToken,
   t3,
@@ -38,6 +39,7 @@ import { FASTR_PAGE_MUST_FIX, reportBackboneAllowsPlain } from "lib";
 import {
   applyFigureConfigPatch,
   assertNoSlotCollision,
+  awaitFigureBoundaries,
   describeFigureConfigPatchEffect,
   resolveBundleFromMetricAndConfig,
   validateFigureConfigEdit,
@@ -46,12 +48,17 @@ import { getResultsValueInfoForPresentationObjectFromCacheOrFetch } from "~/stat
 import { getReportDetailFromCacheOrFetch } from "~/state/products/t2_report_detail";
 import { describeReportPages } from "./report_page_map";
 import { createGetReportFigureImagesTool } from "./get_report_figure_images.ts";
+import { describeFigureUnavailableForAI } from "./figure_unavailable_for_ai.ts";
 import { resolveLogoUrl } from "~/generate_slide_deck/fastr_logos";
 import {
   copilotViewController,
   copilotViews,
+  type ReportFigureDraw,
 } from "~/components/instance/copilot/mod.ts";
-import { resolveFigureFromMetric } from "../../slide_ai/mod.ts";
+import {
+  type ResolvedFigure,
+  resolveFigureFromMetric,
+} from "../../slide_ai/mod.ts";
 import {
   editFigureMetricForAI,
   formatFigureConfigForAI,
@@ -120,6 +127,31 @@ export function liveBundleOrRefuse(
   return bundle;
 }
 
+// A live figure as the report draws it, once its map boundaries have loaded.
+export async function reportFigureLookOrRefuse(
+  ctx: EditingReportContext,
+  figureId: string,
+  bundle: FigureBundle,
+): Promise<{ draw: ReportFigureDraw; ground: string }> {
+  await awaitFigureBoundaries(bundle);
+  const look = ctx.getFigureLook(figureId);
+  if (!look) {
+    throw new AIToolFailure(
+      `Figure "${figureId}" is no longer in this report. Call get_report_editor.`,
+    );
+  }
+  return look;
+}
+
+// Why the report cannot draw a figure, in English, as its embed says it.
+export function reportFigureDrawFailure(
+  draw: Exclude<ReportFigureDraw, { ok: true }>,
+): string {
+  return "unavailable" in draw
+    ? describeFigureUnavailableForAI(draw.unavailable)
+    : draw.err;
+}
+
 // A text edit the package refused. A body that broke a rule is a tool
 // failure; a body identical to the current one is a no-decision result (no
 // dialog was shown), which is panther's {skip}.
@@ -150,8 +182,8 @@ async function resolveNewFigures(
   ctx: EditingReportContext,
   newFigures: NewFigure[] | undefined,
   metrics: MetricWithStatus[],
-): Promise<Map<string, FigureBlock>> {
-  const out = new Map<string, FigureBlock>();
+): Promise<Map<string, ResolvedFigure>> {
+  const out = new Map<string, ResolvedFigure>();
   if (!newFigures || newFigures.length === 0) return out;
   const taken = new Set(Object.keys(ctx.getFigures()));
   for (const f of newFigures) {
@@ -162,7 +194,7 @@ async function resolveNewFigures(
     }
     taken.add(f.key);
   }
-  const blocks = await Promise.all(newFigures.map(async (f) => {
+  const figures = await Promise.all(newFigures.map(async (f) => {
     try {
       return await resolveFigureFromMetric(ctx.getScope(), f.figure, metrics);
     } catch (e) {
@@ -171,53 +203,17 @@ async function resolveNewFigures(
       );
     }
   }));
-  newFigures.forEach((f, i) => out.set(f.key, blocks[i]));
+  newFigures.forEach((f, i) => out.set(f.key, figures[i]));
   return out;
 }
 
-// What each new figure will show, as the data excerpt get_metric_data gives
-// for the same query: the prose around a figure has to quote ITS period and
-// areas, not a number read earlier for another one.
-const FIGURE_DATA_MAX_CHARS = 4000;
-
-async function describeNewFigureData(
-  env: ClientAIToolEnv,
-  metrics: MetricWithStatus[],
-  figures: Map<string, FigureBlock>,
-): Promise<string> {
-  const parts = await Promise.all(
-    [...figures].map(async ([key, block]) => {
-      const bundle = block.bundle;
-      if (!bundle) return `### figure:${key}\n(no data)`;
-      let data: string;
-      try {
-        data = await getDataFromConfig(
-          env,
-          bundle.metricId,
-          metrics,
-          bundle.config,
-        );
-      } catch (e) {
-        data = `(could not read its data: ${
-          e instanceof Error ? e.message : String(e)
-        })`;
-      }
-      if (data.length > FIGURE_DATA_MAX_CHARS) {
-        data = `${
-          data.slice(0, FIGURE_DATA_MAX_CHARS)
-        }\n… (cut; call get_metric_data for the rest)`;
-      }
-      const caption = bundle.config.t.caption;
-      return `### figure:${key}${
-        caption ? ` ("${caption}")` : ""
-      } · ${bundle.config.d.type}\n${data}`;
-    }),
+// What each new figure shows, from the inputs its write built: the prose
+// around a figure has to quote ITS period and areas, not a number read
+// earlier for another one.
+function describeNewFigures(figures: Map<string, ResolvedFigure>): string {
+  return describeNewFiguresForAI(
+    [...figures].map(([key, { inputs }]) => ({ key, inputs })),
   );
-  return `## What each new figure shows
-
-Every number the prose quotes about a figure must match it: the same period, the same areas, the same values. Where the text was written from other data, rewrite it from these.
-
-${parts.join("\n\n")}`;
 }
 
 // The problems the page map finds in a body about to be proposed, or
@@ -263,7 +259,7 @@ type HeldReportDraft = {
   // As the model wrote it: new figures embedded by their keys, so an edit
   // quotes the text the model has.
   body: string;
-  added: Map<string, FigureBlock>;
+  added: Map<string, ResolvedFigure>;
   allowLiteralColors?: boolean;
   plain?: boolean;
   // Page-problem refusals of this draft so far (rewrite_report's own
@@ -317,7 +313,7 @@ export function getClientToolsForReportEditor(
   // every new figure embedded, its pages laid out), and propose it only once
   // it passes. `firstLook` is rewrite_report's own call: a draft that adds
   // figures is held once with what each figure shows, so the prose is read
-  // against the data before the user sees it.
+  // against the figures before the user sees it.
   async function proposeHeldDraft(
     view: { context: EditingReportContext; params: { reportId: string } },
     draft: HeldReportDraft,
@@ -344,7 +340,7 @@ export function getClientToolsForReportEditor(
     }
     let newBody = edit.newBody;
     const addFigures: Record<string, FigureBlock> = {};
-    for (const [key, block] of draft.added) {
+    for (const [key, { block }] of draft.added) {
       const id = crypto.randomUUID();
       const swapped = replaceReportEmbedTokens(
         newBody,
@@ -374,15 +370,14 @@ export function getClientToolsForReportEditor(
     }
     const problems = typeof laidOut === "object" ? undefined : laidOut;
     if (opts.firstLook && draft.added.size > 0) {
-      const data = await describeNewFigureData(env, metrics, draft.added);
       return {
         skip: [
           "Not proposed yet: the draft is held while you check it against its figures.",
           problems === undefined
             ? "Its pages are set."
             : `Its pages have problems the reader would see.\n\n${problems}`,
-          data,
-          `Rewrite every sentence whose numbers disagree with its figure's data (same period, same areas, same values)${
+          describeNewFigures(draft.added),
+          `Rewrite every sentence whose numbers disagree with what its figure shows (same period, same areas, same values)${
             problems === undefined ? "" : " and fix every page problem"
           } with edit_report_draft: each edit an exact oldText from the draft as you wrote it, and its newText. Call edit_report_draft with no edits to propose the draft as it stands. Do not resend the whole body.`,
         ].join("\n\n"),
@@ -488,13 +483,14 @@ export function getClientToolsForReportEditor(
           metrics,
           bundle,
         );
-        const text = await formatFigureConfigForAI(
-          env,
-          metric,
-          config,
-          bundle.dateRange,
-        );
-        return [...lines, text].join("\n");
+        const [text, look] = await Promise.all([
+          formatFigureConfigForAI(env, metric, config, bundle.dateRange),
+          reportFigureLookOrRefuse(ctx, input.figureId, bundle),
+        ]);
+        const shows = look.draw.ok
+          ? resolveTS(describeFigure(look.draw.inputs), "en")
+          : `The figure cannot be drawn: ${reportFigureDrawFailure(look.draw)}`;
+        return [...lines, text, shows].join("\n");
       },
       inProgressLabel: t3({
         en: "Getting a visualization of the report...",
@@ -610,12 +606,13 @@ export function getClientToolsForReportEditor(
           ),
         ];
 
-        const newBundle = await resolveBundleFromMetricAndConfig(
-          view.context.getScope(),
-          metric,
-          newConfig,
-          bundle.localization,
-        );
+        const { bundle: newBundle, inputs } =
+          await resolveBundleFromMetricAndConfig(
+            view.context.getScope(),
+            metric,
+            newConfig,
+            bundle.localization,
+          );
         assertNoSlotCollision(
           newConfig,
           metric,
@@ -623,7 +620,7 @@ export function getClientToolsForReportEditor(
           newBundle.items,
         );
 
-        // Formatted before the write, and as get_report_figure prints it: a
+        // Written before the write, and as get_report_figure prints it: a
         // throw once the figure is saved would report a saved change as failed.
         const resulting = await formatFigureConfigForAI(
           env,
@@ -631,6 +628,7 @@ export function getClientToolsForReportEditor(
           newConfig,
           newBundle.dateRange,
         );
+        const shows = resolveTS(describeFigure(inputs), "en");
 
         const saved = await ctx.applyFigureUpdate(input.figureId, {
           type: "figure",
@@ -646,7 +644,7 @@ export function getClientToolsForReportEditor(
         copilotViewController.markAIEdit(`product:${view.params.reportId}`);
         return `Updated figure ${input.figureId}.\n${
           report.map((l) => `- ${l}`).join("\n")
-        }\nThe preview is updated and saved.\nFigure ${input.figureId}:\n${resulting}`;
+        }\nThe preview is updated and saved.\nFigure ${input.figureId}:\n${resulting}\n${shows}`;
       },
       inProgressLabel: t3({
         en: "Updating a visualization of the report...",
@@ -727,7 +725,9 @@ export function getClientToolsForReportEditor(
           body,
           figures: reportLiveFigures(body, {
             ...ctx.getFigures(),
-            ...Object.fromEntries(added),
+            ...Object.fromEntries(
+              [...added].map(([key, { block }]) => [key, block]),
+            ),
           }),
           images: ctx.getImages(),
           config: { ...res.data.config, fastrTheme: theme },
@@ -737,11 +737,7 @@ export function getClientToolsForReportEditor(
           (imgFile) => resolveLogoUrl(imgFile),
         );
         if (added.size === 0) return pages;
-        return `${pages}\n\n${await describeNewFigureData(
-          env,
-          metrics,
-          added,
-        )}`;
+        return `${pages}\n\n${describeNewFigures(added)}`;
       },
     }),
 
@@ -925,12 +921,13 @@ export function getClientToolsForReportEditor(
       approval: {
         propose: async (input, view) => {
           const ctx = view.context;
-          const figureBlock = await resolveFigureFromMetric(
+          const figure = await resolveFigureFromMetric(
             view.context.getScope(),
             input.figure,
             metrics,
           );
           const id = crypto.randomUUID();
+          const shows = describeNewFigures(new Map([[id, figure]]));
           const caption = (input.caption ?? "").replace(/\s+/g, " ").trim();
           const token = buildReportEmbedToken("figure", id, caption);
           const result = insertAfterReportHeading(
@@ -943,7 +940,7 @@ export function getClientToolsForReportEditor(
           }
           const prep = ctx.proposeEdit({
             newBody: result.newBody,
-            addFigures: { [id]: figureBlock },
+            addFigures: { [id]: figure.block },
             summary: caption ? `Insert figure: ${caption}` : "Insert figure",
           });
           if ("skip" in prep) return prep;
@@ -962,11 +959,7 @@ export function getClientToolsForReportEditor(
                 (skipped.length
                   ? " If the figure token was in a skipped change, the figure is unreferenced and will be pruned."
                   : "") +
-                `\n\n${await describeNewFigureData(
-                  env,
-                  metrics,
-                  new Map([[id, figureBlock]]),
-                )}`
+                `\n\n${shows}`
               );
             },
           };
@@ -1015,12 +1008,13 @@ export function getClientToolsForReportEditor(
           // id. This read is not the proposal's base, so it may precede the
           // await.
           if (!rewritable(ctx.getBody())) refuseUnrewritable();
-          const figureBlock = await resolveFigureFromMetric(
+          const figure = await resolveFigureFromMetric(
             view.context.getScope(),
             { ...input.figure, chartTitle },
             metrics,
           );
           const newId = crypto.randomUUID();
+          const shows = describeNewFigures(new Map([[newId, figure]]));
           const overrideCaption = input.caption !== undefined
             ? input.caption.replace(/\s+/g, " ").trim()
             : undefined;
@@ -1055,12 +1049,12 @@ export function getClientToolsForReportEditor(
           validateReportBodyLength(newBody);
           validateReportTokensResolve(
             newBody,
-            { ...ctx.getFigures(), [newId]: figureBlock },
+            { ...ctx.getFigures(), [newId]: figure.block },
             ctx.getImages(),
           );
           const prep = ctx.proposeEdit({
             newBody,
-            addFigures: { [newId]: figureBlock },
+            addFigures: { [newId]: figure.block },
             summary: overrideCaption !== undefined && embedCount > 1
               ? `Replace figure (new caption applied to all ${embedCount} embeds)`
               : "Replace figure",
@@ -1081,11 +1075,7 @@ export function getClientToolsForReportEditor(
                 (skipped.length
                   ? " If the token swap was in a skipped change, the old figure may still be referenced and the new one unreferenced (it will be pruned)."
                   : "") +
-                `\n\n${await describeNewFigureData(
-                  env,
-                  metrics,
-                  new Map([[newId, figureBlock]]),
-                )}`
+                `\n\n${shows}`
               );
             },
           };

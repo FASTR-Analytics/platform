@@ -9,7 +9,7 @@ import {
   RectCoordsDims,
 } from "panther";
 import type { Slide, SlideDeckConfig } from "lib";
-import { describeSlideFitForAI, PAGE_HEIGHT_DU, PAGE_WIDTH_DU } from "lib";
+import { describeSlideForAI, PAGE_HEIGHT_DU, PAGE_WIDTH_DU } from "lib";
 import { convertSlideToPageInputs } from "~/generate_slide_deck/convert_slide_to_page_inputs";
 import { slideTextField } from "~/components/products/slide_deck/slide_editor/mod.ts";
 import { describeUndrawableTextBlock } from "./layout_structure.ts";
@@ -71,14 +71,14 @@ export function measuredOrRefuse(page: SlideMeasure): MeasuredPage {
   return page;
 }
 
-// What every tool that reads or writes a slide in full tells the model of how
-// it fits the page, with the slide editor's map from a text's primitive id to
-// its slide field.
-export function describeSlideFit(
+// What every tool that reads or writes a slide in full tells the model of it,
+// what its page shows and how it fits, with the slide editor's map from a
+// text's primitive id to its slide field.
+export function describeSlide(
   slideId: string | null,
   page: SlideMeasure,
 ): string {
-  return describeSlideFitForAI(
+  return describeSlideForAI(
     slideId,
     page,
     (id) => slideTextField(id)?.field,

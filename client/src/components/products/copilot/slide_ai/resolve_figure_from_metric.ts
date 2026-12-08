@@ -5,7 +5,7 @@ import type {
   PackageScope,
 } from "lib";
 import { validateMetricInputs } from "lib";
-import { AIToolFailure } from "panther";
+import { AIToolFailure, type FigureInputs } from "panther";
 import { resolveBundleFromMetricAndConfig } from "~/generate_visualization/mod";
 import { getAdminAreaLevelFromMapConfig } from "~/generate_visualization/get_admin_area_level_from_config";
 import { createCopilotAIToolEnv } from "~/components/instance/copilot/mod.ts";
@@ -16,6 +16,10 @@ import {
 import { geoJsonFamilyFor } from "~/state/instance/t2_geojson";
 import { buildConfigFromPreset } from "./build_config_from_preset";
 
+// A figure block the adapter built, with the inputs the renderer builds from
+// its bundle.
+export type ResolvedFigure = { block: FigureBlock; inputs: FigureInputs };
+
 // AI adapter: builds the config from the preset + AI overrides, runs AI-specific
 // input validation, then delegates to the shared core (which validates the
 // replicant strictly and re-resolves the bundle) under the target product's
@@ -24,7 +28,7 @@ export async function resolveFigureFromMetric(
   scope: PackageScope,
   block: AiFigureFromMetric,
   metrics: MetricWithStatus[],
-): Promise<FigureBlock> {
+): Promise<ResolvedFigure> {
   const { metricId } = block;
 
   const { resultsValue, config } = buildConfigFromPreset(block, metrics);
@@ -59,11 +63,11 @@ export async function resolveFigureFromMetric(
     periodFilter,
   );
 
-  const bundle = await resolveBundleFromMetricAndConfig(
+  const { bundle, inputs } = await resolveBundleFromMetricAndConfig(
     scope,
     resultsValue,
     config,
     getSnapshotInstanceLocalization(),
   );
-  return { type: "figure", bundle };
+  return { block: { type: "figure", bundle }, inputs };
 }

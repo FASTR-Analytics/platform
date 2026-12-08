@@ -3,14 +3,15 @@ import {
   AIToolOutput,
   createAITool,
   CustomFigureStyle,
+  describeFigure,
   describeFigureFit,
+  type FigureInputs,
   getFigureAsCanvas,
   loadFontsWithTimeout,
   type MeasuredFigure,
   plural,
 } from "panther";
 import { copilotToolContract, resolveTS, t3 } from "lib";
-import { awaitFigureBoundaries } from "~/generate_visualization/mod";
 import { copilotViews } from "~/components/instance/copilot/mod.ts";
 import {
   describeToolImage,
@@ -18,8 +19,11 @@ import {
   type ToolImage,
 } from "../../_shared/mod.ts";
 import { asImagesLabel, visualizationsLabel } from "./tool_labels.ts";
-import { describeFigureUnavailableForAI } from "./figure_unavailable_for_ai.ts";
-import { liveBundleOrRefuse } from "./report_editor.ts";
+import {
+  liveBundleOrRefuse,
+  reportFigureDrawFailure,
+  reportFigureLookOrRefuse,
+} from "./report_editor.ts";
 
 export function createGetReportFigureImagesTool() {
   return createAITool({
@@ -31,21 +35,16 @@ export function createGetReportFigureImagesTool() {
       const bundles = figureIds.map((figureId) =>
         liveBundleOrRefuse(ctx, figureId, "read")
       );
-      const images: ToolImage<MeasuredFigure>[] = [];
+      const drawn: {
+        inputs: FigureInputs;
+        image: ToolImage<MeasuredFigure>;
+      }[] = [];
       for (const [i, figureId] of figureIds.entries()) {
-        await awaitFigureBoundaries(bundles[i]);
-        const look = ctx.getFigureLook(figureId);
-        if (!look) {
-          throw new AIToolFailure(
-            `Figure "${figureId}" is no longer in this report. Call get_report_editor.`,
-          );
-        }
+        const look = await reportFigureLookOrRefuse(ctx, figureId, bundles[i]);
         if (!look.draw.ok) {
           throw new AIToolFailure(
             `Figure "${figureId}" cannot be drawn: ${
-              "unavailable" in look.draw
-                ? describeFigureUnavailableForAI(look.draw.unavailable)
-                : look.draw.err
+              reportFigureDrawFailure(look.draw)
             }`,
           );
         }
@@ -53,27 +52,27 @@ export function createGetReportFigureImagesTool() {
         await loadFontsWithTimeout(
           new CustomFigureStyle(inputs.style).getFontsToRegister(),
         );
-        images.push(
-          encodeToolImage(
+        drawn.push({
+          inputs,
+          image: encodeToolImage(
             (widthPx) => getFigureAsCanvas(inputs, widthPx),
             look.ground,
           ),
-        );
+        });
       }
       return new AIToolOutput({
         text: [
           `Images of figures, in this order: ${
-            figureIds.map((id, i) => describeToolImage(id, images[i])).join(
-              ", ",
-            )
+            figureIds.map((id, i) => describeToolImage(id, drawn[i].image))
+              .join(", ")
           }`,
           ...figureIds.map((id, i) =>
             `Figure ${id}: ${
-              resolveTS(describeFigureFit(images[i].measured), "en")
-            }`
+              resolveTS(describeFigure(drawn[i].inputs), "en")
+            } ${resolveTS(describeFigureFit(drawn[i].image.measured), "en")}`
           ),
         ].join("\n"),
-        images: images.map((i) => i.image),
+        images: drawn.map((d) => d.image.image),
       });
     },
     inProgressLabel: (input) => {

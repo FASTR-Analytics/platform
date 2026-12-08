@@ -3,6 +3,7 @@ import {
   AIToolOutput,
   createAITool,
   CustomFigureStyle,
+  describeFigure,
   describeFigureFit,
   getFigureAsCanvas,
   loadFontsWithTimeout,
@@ -25,14 +26,14 @@ function english(text: FigureEditorPreviewText): string {
 }
 
 // Why the preview shows no figure, in the preview's own words.
-function previewRefusal(
+function previewWithoutFigure(
   preview: Exclude<FigureEditorPreview, { status: "ready" }>,
 ): string {
   switch (preview.status) {
     case "loading":
       return `The figure editor's preview is still loading${
         preview.msg ? ` ("${english(preview.msg)}")` : ""
-      }, so there is no figure to look at yet. Look again once it shows the figure.`;
+      }, so it shows no figure yet. Call this tool again once it does.`;
     case "notice":
       return `The figure editor's preview shows no figure. It says: "${preview.msg.en}"`;
     case "error":
@@ -46,6 +47,14 @@ function previewRefusal(
   }
 }
 
+// What the editor's preview shows, in English for the model: panther's
+// description of the figure it draws, or why it draws none.
+export function describePreviewForAI(preview: FigureEditorPreview): string {
+  return preview.status === "ready"
+    ? resolveTS(describeFigure(preview.inputs), "en")
+    : previewWithoutFigure(preview);
+}
+
 // `assertStillOpen` is update_figure_editor's check, handed in rather than
 // imported so this file and the group that registers it do not import each other.
 export function createGetFigureEditorImageTool(
@@ -57,7 +66,7 @@ export function createGetFigureEditorImageTool(
     handler: async (_input, view) => {
       const preview = view.context.getPreview();
       if (preview.status !== "ready") {
-        throw new AIToolFailure(previewRefusal(preview));
+        throw new AIToolFailure(describePreviewForAI(preview));
       }
       await loadFontsWithTimeout(
         new CustomFigureStyle(preview.inputs.style).getFontsToRegister(),
@@ -70,7 +79,9 @@ export function createGetFigureEditorImageTool(
       return new AIToolOutput({
         text: `Image of the figure in the editor's preview: ${
           describeToolImage(view.context.getLabel(), image)
-        }\n${resolveTS(describeFigureFit(image.measured), "en")}`,
+        }\n${describePreviewForAI(preview)} ${
+          resolveTS(describeFigureFit(image.measured), "en")
+        }`,
         images: [image.image],
       });
     },

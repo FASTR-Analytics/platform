@@ -185,7 +185,7 @@ export function createUpdateFigureTool(
         ),
       ];
 
-      const newBundle = await resolveBundleFromMetricAndConfig(
+      const { bundle: newBundle } = await resolveBundleFromMetricAndConfig(
         view.context.getScope(),
         metric,
         newConfig,

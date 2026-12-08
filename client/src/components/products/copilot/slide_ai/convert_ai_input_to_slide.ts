@@ -68,8 +68,8 @@ export async function convertAiInputToSlide(
     }
 
     try {
-      const figureBlock = await resolveFigureFromMetric(scope, block, metrics);
-      resolvedBlocks.push(figureBlock);
+      const figure = await resolveFigureFromMetric(scope, block, metrics);
+      resolvedBlocks.push(figure.block);
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : String(err);
       throw new AIToolFailure(

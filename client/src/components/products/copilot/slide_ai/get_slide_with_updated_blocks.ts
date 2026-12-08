@@ -72,12 +72,12 @@ export async function getSlideWithUpdatedBlocks(
       updateMap.set(update.blockId, update.newContent);
     } else {
       try {
-        const figureBlock = await resolveFigureFromMetric(
+        const figure = await resolveFigureFromMetric(
           scope,
           update.newContent,
           metrics,
         );
-        updateMap.set(update.blockId, figureBlock);
+        updateMap.set(update.blockId, figure.block);
       } catch (err) {
         const errMsg = err instanceof Error ? err.message : String(err);
         throw new Error(

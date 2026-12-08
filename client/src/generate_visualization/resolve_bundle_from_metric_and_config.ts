@@ -9,7 +9,7 @@ import type {
   ResultsValue,
 } from "lib";
 import { getFetchConfigFromPresentationObjectConfig, t3 } from "lib";
-import { AIToolFailure } from "panther";
+import { AIToolFailure, type FigureInputs } from "panther";
 import { unwrap } from "solid-js/store";
 import { assertReplicantValid } from "./assert_replicant_valid";
 import {
@@ -30,6 +30,10 @@ import {
 import { getSnapshotInstanceState } from "~/state/instance/t1_store";
 import { getPresentationObjectItemsFromCacheOrFetch } from "~/state/products/t2_figure_data";
 
+// A bundle the resolver built, with the inputs the renderer's own derivation
+// built from it.
+export type ResolvedBundle = { bundle: FigureBundle; inputs: FigureInputs };
+
 // Unified figure resolver: given a metric + a full config, validate the
 // replicant (strict, throw with the valid-value list, matching the from_metric
 // policy), then re-query items and build a FigureBundle stamped with the pair
@@ -45,7 +49,7 @@ export async function resolveBundleFromMetricAndConfig(
   metric: MetricWithStatus,
   config: PresentationObjectConfig,
   localization: FigureLocalization,
-): Promise<FigureBundle> {
+): Promise<ResolvedBundle> {
   if (scope === undefined) {
     throw new AIToolFailure("No results package to resolve under");
   }
@@ -93,8 +97,7 @@ export async function resolveBundleFromMetricAndConfig(
     config,
     localization,
   );
-  assertBundleRenders(bundle);
-  return bundle;
+  return { bundle, inputs: assertBundleRenders(bundle) };
 }
 
 // A map draws the boundaries its package was generated with, or, for a
@@ -140,7 +143,7 @@ async function assertMapBoundariesAvailable(
 // The renderer's own derivation, run before the commit: a bundle it rejects
 // would otherwise be stored, shown as "could not be displayed", and reported
 // as a success.
-function assertBundleRenders(bundle: FigureBundle): void {
+function assertBundleRenders(bundle: FigureBundle): FigureInputs {
   let built: FigureInputsResult;
   try {
     built = buildFigureInputs(bundle);
@@ -158,6 +161,7 @@ function assertBundleRenders(bundle: FigureBundle): void {
       } No changes were applied.`,
     );
   }
+  return built.inputs;
 }
 
 function describeUnavailableForAI(reason: FigureUnavailable): string {

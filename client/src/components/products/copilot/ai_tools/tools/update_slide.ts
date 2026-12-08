@@ -246,7 +246,8 @@ async function resolveLayoutSpec(
         builtFigureIds.push(id);
         resolvedRow.push({
           id,
-          block: await resolveFigureFromMetric(scope, cell.block, metrics),
+          block: (await resolveFigureFromMetric(scope, cell.block, metrics))
+            .block,
           span,
         });
       }

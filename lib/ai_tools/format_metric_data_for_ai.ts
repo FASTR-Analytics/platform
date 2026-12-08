@@ -10,7 +10,6 @@ import type {
   MetricFormatAs,
   MetricWithStatus,
   PeriodBounds,
-  PresentationObjectConfig,
 } from "../types/mod.ts";
 import type { TranslatableString } from "../translate/types.ts";
 import { ICEH_STRAT_INFO } from "../types/iceh_strats.ts";
@@ -26,7 +25,6 @@ import {
   inferPeriodFormatFromValue,
   periodOption,
 } from "../types/period_options.ts";
-import { getFiltersWithReplicant } from "../get_fetch_config_from_po.ts";
 import { isSampleNProp, sampleNProp } from "../sample_n.ts";
 import { csvCell } from "../utils.ts";
 import { AIToolFailure } from "@timroberton/panther";
@@ -49,7 +47,6 @@ export async function getMetricDataForAI(
   metrics: MetricWithStatus[],
   valuesFilter?: string[],
   aiDescription?: MetricAIDescription,
-  periodFilterOverride?: GenericLongFormFetchConfig["periodFilter"],
 ): Promise<string> {
   const {
     metricId,
@@ -64,27 +61,24 @@ export async function getMetricDataForAI(
     disOpt: DisaggregationOption;
     values: (string | number)[];
   }[];
-  const dateRangeFilter = inferPeriodFilter(startDate, endDate);
-  const periodFilter = periodFilterOverride ?? dateRangeFilter;
+  const periodFilter = inferPeriodFilter(startDate, endDate);
 
   const metric = metrics.find((m) => m.id === metricId);
   if (!metric) throw new AIToolFailure(`Metric "${metricId}" not found`);
 
   // ONE value-info read serves two purposes: validating the query's filters
   // and date range against the metric's real dimensions and bounds (fail
-  // fast, before the items query: a caller-supplied periodFilterOverride is
-  // engine-typed, not a model input, and is not checked), and the "Period
-  // coverage" line: the metric's FULL range, independent of this query's
-  // filters, which lets the model tell "the data ends here" from "I didn't
-  // ask for later periods". Context, not data: a failed read skips both
-  // rather than failing the tool.
+  // fast, before the items query), and the "Period coverage" line: the
+  // metric's FULL range, independent of this query's filters, which lets the
+  // model tell "the data ends here" from "I didn't ask for later periods".
+  // Context, not data: a failed read skips both rather than failing the tool.
   const valueInfoRes = await env.getResultsValueInfo(metricId);
   if (valueInfoRes.success) {
     validateMetricInputsAgainstValueInfo(
       valueInfoRes.data,
       metricId,
       filters,
-      dateRangeFilter,
+      periodFilter,
     );
   }
   const periodCoverage = valueInfoRes.success
@@ -230,7 +224,7 @@ function formatItemsAsMarkdown(
   metric: MetricWithStatus,
   disaggregations: DisaggregationOption[],
   filters?: { disOpt: DisaggregationOption; values: (string | number)[] }[],
-  periodFilter?: GenericLongFormFetchConfig["periodFilter"],
+  periodFilter?: ReturnType<typeof inferPeriodFilter>,
   aiDescription?: MetricAIDescription,
   indicatorMetadata?: IndicatorMetadata[],
   // null = the metric is not time-indexed; undefined = unknown (value info
@@ -329,32 +323,11 @@ function formatItemsAsMarkdown(
   }
 
   if (periodFilter) {
-    if (periodFilter.filterType === "custom") {
-      lines.push(
-        `**Period filter:** ${
-          inferPeriodFormatFromValue(periodFilter.min) ?? "unknown"
-        } from ${periodFilter.min} to ${periodFilter.max}`,
-      );
-    } else if (periodFilter.filterType === "from_month") {
-      // from_month's stored max is ignored at query time ("to present").
-      lines.push(
-        `**Period filter:** from ${periodFilter.min} to present (extends automatically as new data lands)`,
-      );
-    } else if (periodFilter.filterType === "last_n_months") {
-      lines.push(`**Period filter:** last ${periodFilter.nMonths} months`);
-    } else if (periodFilter.filterType === "last_calendar_year") {
-      lines.push(`**Period filter:** last calendar year`);
-    } else if (periodFilter.filterType === "last_n_calendar_years") {
-      lines.push(
-        `**Period filter:** last ${periodFilter.nYears} calendar years`,
-      );
-    } else if (periodFilter.filterType === "last_calendar_quarter") {
-      lines.push(`**Period filter:** last calendar quarter`);
-    } else if (periodFilter.filterType === "last_n_calendar_quarters") {
-      lines.push(
-        `**Period filter:** last ${periodFilter.nQuarters} calendar quarters`,
-      );
-    }
+    lines.push(
+      `**Period filter:** ${
+        inferPeriodFormatFromValue(periodFilter.min) ?? "unknown"
+      } from ${periodFilter.min} to ${periodFilter.max}`,
+    );
     lines.push("");
   }
 
@@ -677,43 +650,4 @@ function formatValueWithN(
     return formatted;
   }
   return `${formatted} (n=${n})`;
-}
-
-export async function getDataFromConfig(
-  env: AIToolEnv,
-  metricId: string,
-  metrics: MetricWithStatus[],
-  config: PresentationObjectConfig,
-  aiDescription?: MetricAIDescription,
-): Promise<string> {
-  const disaggregations = config.d.disaggregateBy.map((d) => d.disOpt);
-  if (config.d.type === "timeseries") {
-    if (!config.d.timeseriesGrouping) {
-      throw new Error("Timeseries config missing timeseriesGrouping");
-    }
-    disaggregations.push(config.d.timeseriesGrouping);
-  }
-
-  // Fold in the replicant pin so the excerpt matches what the figure renders
-  // (the figure's items are filtered to selectedReplicantValue). Only when a
-  // value is actually selected: otherwise getFiltersWithReplicant would pin the
-  // "UNSELECTED" sentinel and return no rows (the viz editor's live config may
-  // leave the replicant unresolved).
-  const filters = config.d.selectedReplicantValue
-    ? getFiltersWithReplicant(config)
-    : config.d.filterBy;
-
-  const query: AiMetricQuery = {
-    metricId,
-    disaggregations,
-    filters,
-  };
-  return await getMetricDataForAI(
-    env,
-    query,
-    metrics,
-    config.d.valuesFilter,
-    aiDescription,
-    config.d.periodFilter,
-  );
 }
