@@ -48,7 +48,7 @@ export {
 } from "docx";
 export type {
   AlignmentType as IAlignmentType,
-  DocPropertiesOptions,
+  IImageOptions,
   INumberingOptions,
   ISectionPropertiesOptions,
   IStylesOptions,

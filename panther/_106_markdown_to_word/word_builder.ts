@@ -8,7 +8,7 @@ import type {
   PageBreakRules,
 } from "./converter.ts";
 import type {
-  DocPropertiesOptions,
+  IImageOptions,
   ImageMap,
   MarkdownInline,
   MergedMarkdownStyle,
@@ -506,11 +506,15 @@ function buildParagraph(
   }
 }
 
+// docx 9.5.1, the floor of panther's docx range, does not export
+// DocPropertiesOptions, the type of an ImageRun's altText.
+type ImageRunAltText = NonNullable<IImageOptions["altText"]>;
+
 function createImageRun(
   imageData: string,
   width: number | undefined,
   height: number | undefined,
-  altText: DocPropertiesOptions,
+  altText: ImageRunAltText,
   merged: MergedMarkdownStyle,
   wordConfig: WordSpecificConfig,
 ): ImageRun {
