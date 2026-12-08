@@ -31,11 +31,24 @@ export type PptxGenJSInstance = {
   stream: (props?: { outputType?: string }) => Promise<unknown>;
 };
 
+// Inches, or a share of the slide written as a percentage.
+export type PptxCoord = number | `${number}%`;
+
+export type PptxImageOptions =
+  & ({ data: string } | { path: string })
+  & {
+    x: PptxCoord;
+    y: PptxCoord;
+    w: PptxCoord;
+    h: PptxCoord;
+    altText?: string;
+  };
+
 export type PptxSlide = {
   addText: (
     text: string | unknown[],
     options?: Record<string, unknown>,
   ) => void;
   addShape: (type: string, options?: Record<string, unknown>) => void;
-  addImage: (options: Record<string, unknown>) => void;
+  addImage: (options: PptxImageOptions) => void;
 };

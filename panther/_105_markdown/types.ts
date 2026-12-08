@@ -40,6 +40,7 @@ export type ImageMap = Map<string, {
   dataUrl: string;
   width: number;
   height: number;
+  altText?: string;
 }>;
 
 // =============================================================================

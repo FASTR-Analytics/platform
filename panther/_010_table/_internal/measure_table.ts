@@ -498,7 +498,7 @@ function shareRowSpace(rowHeights: number[], extraSpace: number): number[] {
 // One cell-info builder for the cells measureTable draws and the passes that
 // measure their word and natural widths, so a column is sized by the strings
 // it draws.
-function buildTableCellInfo(
+export function buildTableCellInfo(
   value: string | number,
   i_row: number,
   i_col: number,
@@ -530,7 +530,7 @@ function buildTableCellInfo(
   };
 }
 
-function computeColumnMinMax(
+export function computeColumnMinMax(
   aoa: (string | number)[][],
   nRows: number,
   colIndices: number[],
@@ -563,7 +563,7 @@ function computeColumnMinMax(
   return result;
 }
 
-function resolveFormattedCellString(
+export function resolveFormattedCellString(
   cellInfo: TableCellInfo,
   textFormatter: TableCellInfoFunc<string> | "none",
 ): string | undefined {

@@ -7,6 +7,7 @@ import {
   FigureRenderer,
   getBackgroundBaseColor,
   getColor,
+  getFigureAltText,
   isPatternConfig,
   type MeasuredFreeformPage,
   type MeasuredImage,
@@ -18,6 +19,7 @@ import {
   type PageContentItem,
   RectCoordsDims,
   type RenderContext,
+  t3,
   walkLayout,
 } from "./deps.ts";
 import type {
@@ -421,6 +423,7 @@ function addContentItem(
       slide.addImage({
         data: canvas.toDataURL("png"),
         ...rcdToSlidePosition(contentRcd),
+        altText: t3(getFigureAltText(mItem.mFigure.inputs)),
       });
       return;
     }

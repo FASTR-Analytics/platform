@@ -4,63 +4,20 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
-  coreMarkdownToWord,
-  type CustomMarkdownStyleOptions,
-  DEFAULT_WORD_SPECIFIC_CONFIG,
   type Document,
-  type FigureMap,
-  type ImageMap,
+  markdownToWordWithFigures,
+  type MarkdownToWordWithFiguresConfig,
   type MeasuredFigure,
-  type WordSpecificConfig,
 } from "./deps.ts";
 import { getFigureAsDataUrlBrowser } from "./figure_to_image.ts";
 
-export type MarkdownToWordBrowserConfig = {
-  style?: CustomMarkdownStyleOptions;
-  wordConfig?: WordSpecificConfig;
-  images?: ImageMap;
-  figures?: FigureMap;
-  pageBreakRules?: {
-    h1AlwaysNewPage?: boolean;
-    h2AlwaysNewPage?: boolean;
-    h3AlwaysNewPage?: boolean;
-  };
-};
+export type MarkdownToWordBrowserConfig = MarkdownToWordWithFiguresConfig;
 
-const DEFAULT_FIGURE_DPI = 150;
-
-export async function markdownToWordBrowser(
+export function markdownToWordBrowser(
   markdown: string,
   config?: MarkdownToWordBrowserConfig,
 ): Promise<
   { document: Document; measuredFigures: Map<string, MeasuredFigure> }
 > {
-  const mergedImages: ImageMap = new Map(config?.images ?? []);
-  const measuredFigures = new Map<string, MeasuredFigure>();
-
-  if (config?.figures) {
-    const maxWidthInches = config?.wordConfig?.image?.maxWidthInches ??
-      DEFAULT_WORD_SPECIFIC_CONFIG.image?.maxWidthInches ??
-      6.9;
-    const figureWidthPx = Math.round(maxWidthInches * DEFAULT_FIGURE_DPI);
-
-    for (const [key, figureInputs] of config.figures) {
-      const { measured, ...image } = await getFigureAsDataUrlBrowser(
-        figureInputs,
-        figureWidthPx,
-      );
-      mergedImages.set(key, image);
-      measuredFigures.set(key, measured);
-    }
-  }
-
-  return {
-    document: coreMarkdownToWord(markdown, {
-      style: config?.style,
-      wordConfig: config?.wordConfig,
-      images: mergedImages.size > 0 ? mergedImages : undefined,
-      pageBreakRules: config?.pageBreakRules,
-    }),
-    measuredFigures,
-  };
+  return markdownToWordWithFigures(markdown, config, getFigureAsDataUrlBrowser);
 }

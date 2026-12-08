@@ -130,9 +130,10 @@ function getTableDataJsonTransformed(
     rowComboToIndex,
   );
 
-  // Replace undefined placeholders with dots
   const aoaWithMissing = aoa.map((row) =>
-    row.map((cell) => (cell === UNDEFINED_PLACEHOLDER ? "." : cell))
+    row.map((cell) =>
+      cell === UNDEFINED_PLACEHOLDER ? NO_VALUE_CELL_TEXT : cell
+    )
   );
 
   // An all-undefined matrix (nProp set but nothing resolved) carries no
@@ -188,6 +189,9 @@ type PromotedDimensionProps = {
 ///////////////////////////////////////////////////////////////////////////////
 
 const UNDEFINED_PLACEHOLDER = "___";
+
+// The text a table writes in a cell its rows hold no value for.
+export const NO_VALUE_CELL_TEXT = ".";
 
 // A group prop with no member prop produces exactly one blank member per group
 // (see buildStructuredDataDimensions) — a group-header tier over an empty member tier.

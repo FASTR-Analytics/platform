@@ -36,6 +36,14 @@ export * from "./_010_table/mod.ts";
 export * from "./_010_timeseries/mod.ts";
 export * from "./_011_figure_renderer/mod.ts";
 export * from "./_011_uncertainty_client/mod.ts";
+// _012_figure_description: curated, since its mod.ts also exports the sentence
+// builders _122_page_description takes, which are not panther's public API.
+export {
+  describeFigure,
+  describeFigureFit,
+  type FigureDescriptionOptions,
+  getFigureAltText,
+} from "./_012_figure_description/mod.ts";
 export * from "./_012_image_renderer/mod.ts";
 export * from "./_012_sequence/mod.ts";
 export * from "./_013_docs_core/mod.ts";
@@ -94,7 +102,7 @@ export * from "./_114_ops/mod.ts";
 export * from "./_115_clerk_identity/mod.ts";
 export * from "./_116_ai_one_shot/mod.ts";
 export * from "./_121_page/mod.ts";
-export * from "./_122_fit_description/mod.ts";
+export * from "./_122_page_description/mod.ts";
 export * from "./_122_pdf/mod.ts";
 export * from "./_122_pptx/mod.ts";
 export * from "./_123_tool_image/mod.ts";

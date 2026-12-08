@@ -4,122 +4,24 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
+  type Excess,
+  excessOf,
+  figurePartSentences,
+  type Format,
   isOverflow,
+  joinSentences,
   type LayoutNodeId,
   type LayoutOverflowCause,
   type MeasuredPage,
+  pageFigureBelowFloorSentences,
   type PageHeaderFooterPartId,
   type PageOverflowCause,
-  type PageStackPartId,
-  type TranslatableString,
-} from "./deps.ts";
-import {
-  figurePartSentences,
-  pageFigureBelowFloorSentences,
-} from "./_internal/figure_sentences.ts";
-import {
-  type Excess,
-  excessOf,
-  type Format,
-  joinSentences,
   ptOf,
   say,
+  type TranslatableString,
   type Words,
-} from "./_internal/language.ts";
-
-// A node's name starts the sentences about it, its first letter capitalised,
-// so in every language it is a noun phrase for one thing that reads there:
-// "block a1b", "le bloc a1b", never "a1b". A part's name is set after a colon
-// or "for", and may be plural.
-export type PageFitNames = {
-  node: (id: LayoutNodeId) => TranslatableString;
-  part?: (
-    id: PageStackPartId | PageHeaderFooterPartId,
-  ) => TranslatableString | undefined;
-};
-
-type PartId = PageStackPartId | PageHeaderFooterPartId;
-
-const PART_WORDS: Readonly<Record<PartId, TranslatableString>> = {
-  coverTitle: {
-    en: "the cover's title",
-    fr: "le titre de la couverture",
-    pt: "o título da capa",
-    th: "ชื่อเรื่องบนหน้าปก",
-  },
-  coverSubtitle: {
-    en: "the cover's subtitle",
-    fr: "le sous-titre de la couverture",
-    pt: "o subtítulo da capa",
-    th: "ชื่อรองบนหน้าปก",
-  },
-  coverAuthor: {
-    en: "the cover's author",
-    fr: "l'auteur de la couverture",
-    pt: "o autor da capa",
-    th: "ชื่อผู้เขียนบนหน้าปก",
-  },
-  coverDate: {
-    en: "the cover's date",
-    fr: "la date de la couverture",
-    pt: "a data da capa",
-    th: "วันที่บนหน้าปก",
-  },
-  coverLogos: {
-    en: "the cover's logos",
-    fr: "les logos de la couverture",
-    pt: "os logótipos da capa",
-    th: "โลโก้บนหน้าปก",
-  },
-  sectionTitle: {
-    en: "the section's title",
-    fr: "le titre de la section",
-    pt: "o título da secção",
-    th: "ชื่อหัวข้อของส่วนนี้",
-  },
-  sectionSubtitle: {
-    en: "the section's subtitle",
-    fr: "le sous-titre de la section",
-    pt: "o subtítulo da secção",
-    th: "ชื่อรองของส่วนนี้",
-  },
-  headerText: {
-    en: "the header's text",
-    fr: "le texte de l'en-tête",
-    pt: "o texto do cabeçalho",
-    th: "ข้อความของส่วนหัว",
-  },
-  subHeaderText: {
-    en: "the header's subtitle",
-    fr: "le sous-titre de l'en-tête",
-    pt: "o subtítulo do cabeçalho",
-    th: "ข้อความรองของส่วนหัว",
-  },
-  dateText: {
-    en: "the header's date",
-    fr: "la date de l'en-tête",
-    pt: "a data do cabeçalho",
-    th: "วันที่ของส่วนหัว",
-  },
-  headerLogos: {
-    en: "the header's logos",
-    fr: "les logos de l'en-tête",
-    pt: "os logótipos do cabeçalho",
-    th: "โลโก้ของส่วนหัว",
-  },
-  footerText: {
-    en: "the footer's text",
-    fr: "le texte du pied de page",
-    pt: "o texto do rodapé",
-    th: "ข้อความของส่วนท้าย",
-  },
-  footerLogos: {
-    en: "the footer's logos",
-    fr: "les logos du pied de page",
-    pt: "os logótipos do rodapé",
-    th: "โลโก้ของส่วนท้าย",
-  },
-};
+} from "./deps.ts";
+import { type PageNames, partName } from "./_internal/page_names.ts";
 
 const FITS: Words<null> = {
   en: () => "The content fits the page.",
@@ -479,16 +381,18 @@ type HeaderFooterArgs = {
 
 function headerFooterNeed(
   ids: PageHeaderFooterPartId[],
-  partName: (id: PartId) => TranslatableString,
+  names: PageNames,
 ): HeaderFooterNeed {
   const logos = ids.find((id) => id === "headerLogos" || id === "footerLogos");
-  const texts = ids.filter((id) => id !== logos).map(partName);
+  const texts = ids.filter((id) => id !== logos).map((id) =>
+    partName(names, id)
+  );
   return texts.length === 0 && logos !== undefined
-    ? { kind: "logos", logos: partName(logos) }
+    ? { kind: "logos", logos: partName(names, logos) }
     : {
       kind: "word",
       texts,
-      logos: logos === undefined ? undefined : partName(logos),
+      logos: logos === undefined ? undefined : partName(names, logos),
     };
 }
 
@@ -594,7 +498,7 @@ type FigureCause = Extract<PageOverflowCause, { where: "figure" }>;
 function layoutSentences(
   measured: MeasuredPage,
   cause: LayoutCause,
-  names: PageFitNames,
+  names: PageNames,
 ): TranslatableString[] {
   const excess = excessOf(cause.need, cause.available);
   const named = cause.neededBy.map((n) => names.node(n.id));
@@ -638,7 +542,7 @@ function layoutSentences(
 function figureBelowFloor(
   measured: MeasuredPage,
   id: LayoutNodeId,
-  names: PageFitNames,
+  names: PageNames,
   axis: LayoutCause["axis"],
 ): TranslatableString[] {
   const item = measured.type === "freeform"
@@ -657,7 +561,7 @@ function figureBelowFloor(
 
 function figureSentences(
   causes: FigureCause[],
-  names: PageFitNames,
+  names: PageNames,
 ): TranslatableString[] {
   const byItem = new Map<LayoutNodeId, FigureCause["cause"][]>();
   for (const { item, cause } of causes) {
@@ -669,15 +573,17 @@ function figureSentences(
   ]);
 }
 
+// How a measured page fits the rect it was measured in. It says nothing of
+// what the page shows: describePage says that, from the inputs. A caller that
+// wants both calls both, describePage first.
 export function describePageFit(
   measured: MeasuredPage,
-  names: PageFitNames,
+  names: PageNames,
 ): TranslatableString {
   const causes = measured.overflowCauses;
   if (causes.length === 0) {
     return say(FITS, null);
   }
-  const partName = (id: PartId) => names.part?.(id) ?? PART_WORDS[id];
   return joinSentences([
     say(DOES_NOT_FIT, null),
     ...causes.flatMap((c) =>
@@ -687,14 +593,14 @@ export function describePageFit(
       switch (c.where) {
         case "stack":
           return [say(STACK, {
-            names: c.neededBy.map((n) => partName(n.id)),
+            names: c.neededBy.map((n) => partName(names, n.id)),
             axis: c.axis,
             excess: excessOf(c.need, c.available),
           })];
         case "header":
         case "footer":
           return [say(HEADER_FOOTER, {
-            need: headerFooterNeed(c.neededBy.map((n) => n.id), partName),
+            need: headerFooterNeed(c.neededBy.map((n) => n.id), names),
             where: c.where,
             excess: excessOf(c.need, c.available),
           })];

@@ -21,6 +21,42 @@ export type MissingKeyPaths<C, M, P extends string = ""> = {
 
 export type AssertNoMissingKeys<T extends never> = T;
 
+// Every key path of T, so a table keyed by them holds a field added to T to a
+// decision. Nested plain objects and the element of an array of them are
+// walked, and an optional key counts. A leaf is a function; a union, a union
+// of object types too, since the keys its members share would cover none of
+// what each adds; an array of a leaf; an object with an index signature,
+// whose keys are data, not fields; and a value whose type is identical to
+// one of Leaf's. Identical, not assignable each way: two objects whose fields
+// are all optional are each assignable to the other once they share one
+// field.
+export type KeyPaths<T, Leaf = never, P extends string = ""> = {
+  [K in keyof T & string]-?: IsKeyPathLeaf<NonNullable<T[K]>, Leaf> extends true
+    ? `${P}${K}`
+    : KeyPaths<ArrayElement<NonNullable<T[K]>>, Leaf, `${P}${K}.`>;
+}[keyof T & string];
+
+type IsKeyPathLeaf<T, Leaf> = [T] extends [(...args: never[]) => unknown] ? true
+  : IsUnion<T> extends true ? true
+  : [T] extends [readonly (infer E)[]] ? IsKeyPathLeaf<E, Leaf>
+  : IsOneOf<T, Leaf> extends true ? true
+  : [T] extends [object] ? string extends keyof T ? true : false
+  : true;
+
+type ArrayElement<T> = T extends readonly (infer E)[] ? ArrayElement<E> : T;
+
+type IsUnion<T, U = T> = T extends unknown ? [U] extends [T] ? false : true
+  : never;
+
+type IsOneOf<T, Leaf> = true extends (
+  Leaf extends unknown ? IsIdentical<T, Leaf> : never
+) ? true
+  : false;
+
+type IsIdentical<A, B> = (<G>() => G extends A ? 1 : 2) extends
+  (<G>() => G extends B ? 1 : 2) ? true
+  : false;
+
 // The default level of a style cascade is authored as a plain literal and its
 // type is derived from it (`type DefaultXStyle = typeof _DS`), so each value
 // has to be widened from its literal type to the union the option actually

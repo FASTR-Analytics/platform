@@ -15,7 +15,6 @@ export type { FontInfo } from "../_001_font/mod.ts";
 export { RectCoordsDims } from "../_001_geometry/mod.ts";
 export { CanvasRenderContext } from "../_002_canvas/mod.ts";
 export { CustomFigureStyle } from "../_003_figure_style/mod.ts";
-export type { CustomMarkdownStyleOptions } from "../_004_markdown_style/mod.ts";
 export { CustomStyle } from "../_006_style/mod.ts";
 export type { CustomStyleOptions } from "../_006_style/mod.ts";
 export {
@@ -30,11 +29,10 @@ export { Csv } from "../_100_csv/mod.ts";
 export { buildMarkdownPageContents } from "../_105_markdown/mod.ts";
 export type { FigureMap, ImageMap } from "../_105_markdown/mod.ts";
 export {
-  coreMarkdownToWord,
-  DEFAULT_WORD_SPECIFIC_CONFIG,
+  markdownToWordWithFigures,
   wordDocumentToBlob,
 } from "../_106_markdown_to_word/mod.ts";
-export type { WordSpecificConfig } from "../_106_markdown_to_word/mod.ts";
+export type { MarkdownToWordWithFiguresConfig } from "../_106_markdown_to_word/mod.ts";
 export {
   buildFreeformPages,
   getFontsForPage,

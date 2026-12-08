@@ -8,6 +8,7 @@ import type {
   PageBreakRules,
 } from "./converter.ts";
 import type {
+  DocPropertiesOptions,
   ImageMap,
   MarkdownInline,
   MergedMarkdownStyle,
@@ -400,6 +401,11 @@ function buildParagraph(
           imageInfo.dataUrl,
           element.width ?? imageInfo.width,
           element.height ?? imageInfo.height,
+          {
+            name: element.src,
+            title: element.alt,
+            description: imageInfo.altText ?? element.alt,
+          },
           merged,
           wordConfig,
         );
@@ -504,6 +510,7 @@ function createImageRun(
   imageData: string,
   width: number | undefined,
   height: number | undefined,
+  altText: DocPropertiesOptions,
   merged: MergedMarkdownStyle,
   wordConfig: WordSpecificConfig,
 ): ImageRun {
@@ -554,6 +561,7 @@ function createImageRun(
       width: widthPixels,
       height: heightPixels,
     },
+    altText,
   });
 }
 

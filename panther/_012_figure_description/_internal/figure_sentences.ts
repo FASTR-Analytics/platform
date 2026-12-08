@@ -525,9 +525,9 @@ const PAGE_DRAWS: Words<{ key: DrawsKey; name: TranslatableString }> = {
   },
 };
 
-type MemberNoun = "columns" | "rows" | "categories";
+export type MemberNoun = "columns" | "rows" | "categories";
 
-const MEMBER_NOUNS: Readonly<
+export const MEMBER_NOUNS: Readonly<
   Record<Language, Readonly<Record<MemberNoun, readonly [string, string]>>>
 > = {
   en: {
@@ -554,171 +554,140 @@ const MEMBER_NOUNS: Readonly<
 
 // How many of its members the room a figure has would hold: any that many of
 // them, and no more, said once, so a reader need not read a trailing clause
-// again to find that any of them will do.
+// again to find that any of them will do. Never how many members the figure
+// has: what the figure shows states that, and a reader given both reads it
+// there first.
 const MEMBERS: Words<
   {
     axis: Axis;
-    count: number;
     fitCount: number;
     noun: MemberNoun;
     subject: Subject;
   }
 > = {
-  en: ({ axis, count, fitCount, noun, subject }, f) => {
+  en: ({ axis, fitCount, noun, subject }, f) => {
     const [one, many] = MEMBER_NOUNS.en[noun];
     const room = subject.kind === "figure"
       ? `The ${axis} it is drawn at`
       : `The ${axis} the element has`;
-    if (count === 1) {
-      return `${room} would not hold its only ${one}.`;
-    }
-    const n = f.count(count);
     if (fitCount === 0) {
-      return `${room} would hold none of its ${n} ${many}.`;
+      return `${room} would not hold even one ${one}.`;
     }
-    return fitCount === 1
-      ? `${room} would hold only one ${one}, any one of its ${n}.`
-      : `${room} would hold any ${
-        f.count(fitCount)
-      } of its ${n} ${many}, but no more.`;
+    return `${room} would hold any ${
+      f.count(fitCount)
+    } of its ${many}, but no more.`;
   },
-  fr: ({ axis, count, fitCount, noun, subject }, f) => {
+  fr: ({ axis, fitCount, noun, subject }, f) => {
     const [one, many] = MEMBER_NOUNS.fr[noun];
     const dim = DIMENSION.fr[axis];
     const room = subject.kind === "figure"
       ? `La ${dim} dont elle dispose`
       : `La ${dim} dont dispose l'élément`;
-    if (count === 1) {
-      return `${room} ne pourrait pas contenir sa seule ${one}.`;
-    }
-    const n = f.count(count);
     if (fitCount === 0) {
-      return `${room} ne pourrait contenir aucune de ses ${n} ${many}.`;
+      return `${room} ne pourrait pas contenir une seule ${one}.`;
     }
     return fitCount === 1
-      ? `${room} ne pourrait contenir qu'une seule de ses ${n} ${many}, quelle qu'elle soit.`
+      ? `${room} ne pourrait contenir que ${
+        f.count(fitCount)
+      } de ses ${many}, quelle qu'elle soit.`
       : `${room} ne pourrait contenir que ${
         f.count(fitCount)
-      } de ses ${n} ${many}, quelles qu'elles soient.`;
+      } de ses ${many}, quelles qu'elles soient.`;
   },
-  pt: ({ axis, count, fitCount, noun, subject }, f) => {
+  pt: ({ axis, fitCount, noun, subject }, f) => {
     const [one, many] = MEMBER_NOUNS.pt[noun];
     const dim = DIMENSION.pt[axis];
     const room = subject.kind === "figure"
       ? `A ${dim} de que dispõe`
       : `A ${dim} de que o elemento dispõe`;
-    if (count === 1) {
-      return `${room} não comportaria a sua única ${one}.`;
-    }
-    const n = f.count(count);
     if (fitCount === 0) {
-      return `${room} não comportaria nenhuma das suas ${n} ${many}.`;
+      return `${room} não comportaria sequer uma ${one}.`;
     }
     return fitCount === 1
-      ? `${room} só comportaria uma ${one}, qualquer uma das suas ${n}.`
+      ? `${room} comportaria qualquer ${
+        f.count(fitCount)
+      } das suas ${many}, mas não mais.`
       : `${room} comportaria quaisquer ${
         f.count(fitCount)
-      } das suas ${n} ${many}, mas não mais.`;
+      } das suas ${many}, mas não mais.`;
   },
-  th: ({ axis, count, fitCount, noun, subject }, f) => {
+  th: ({ axis, fitCount, noun, subject }, f) => {
     const [word, unit] = MEMBER_NOUNS.th[noun];
     const dim = DIMENSION.th[axis];
     const room = subject.kind === "figure" ? `${dim}ที่มี` : `${dim}ที่องค์ประกอบนี้มี`;
-    if (count === 1) {
-      return `${room}ไม่พอสำหรับ${word}เดียวที่มี`;
-    }
-    const n = f.count(count);
     if (fitCount === 0) {
-      return `${room}ไม่พอสำหรับ${word}ใดเลยจากทั้งหมด ${n} ${unit}`;
+      return `${room}ไม่พอสำหรับ${word}แม้แต่${unit}เดียว`;
     }
-    return fitCount === 1
-      ? `${room}พอสำหรับ${word}ใดก็ได้หนึ่ง${unit}จากทั้งหมด ${n} ${unit} แต่ไม่พอสำหรับมากกว่านั้น`
-      : `${room}พอสำหรับ${word}ใดก็ได้ ${
-        f.count(fitCount)
-      } ${unit}จากทั้งหมด ${n} ${unit} แต่ไม่พอสำหรับมากกว่านั้น`;
+    return `${room}พอสำหรับ${word}ใดก็ได้ ${
+      f.count(fitCount)
+    } ${unit} แต่ไม่พอสำหรับมากกว่านั้น`;
   },
 };
 
 // How many members of a figure on a page the room its block gives it along an
-// axis would hold, said of the figure in the block, as its draws sentence is.
+// axis would hold, said of the figure in the block, as its draws sentence is,
+// and never how many it has, as MEMBERS never does.
 const PAGE_MEMBERS: Words<
   {
     axis: Axis;
-    count: number;
     fitCount: number;
     noun: MemberNoun;
     name: TranslatableString;
   }
 > = {
-  en: ({ axis, count, fitCount, noun, name }, f) => {
+  en: ({ axis, fitCount, noun, name }, f) => {
     const [one, many] = MEMBER_NOUNS.en[noun];
     const owner = noun === "categories" ? "chart" : "table";
     const room = `The ${axis} ${f.name(name)} gives the ${owner}`;
-    if (count === 1) {
-      return `${room} would not hold its only ${one}.`;
-    }
-    const n = f.count(count);
     if (fitCount === 0) {
-      return `${room} would hold none of its ${n} ${many}.`;
+      return `${room} would not hold even one ${one}.`;
     }
-    return fitCount === 1
-      ? `${room} would hold only one ${one}, any one of its ${n}.`
-      : `${room} would hold any ${
-        f.count(fitCount)
-      } of its ${n} ${many}, but no more.`;
+    return `${room} would hold any ${
+      f.count(fitCount)
+    } of its ${many}, but no more.`;
   },
-  fr: ({ axis, count, fitCount, noun, name }, f) => {
+  fr: ({ axis, fitCount, noun, name }, f) => {
     const [one, many] = MEMBER_NOUNS.fr[noun];
     const toOwner = noun === "categories" ? "au graphique" : "au tableau";
     const room = `La ${DIMENSION.fr[axis]} que ${
       f.name(name)
     } donne ${toOwner}`;
-    if (count === 1) {
-      return `${room} ne pourrait pas contenir sa seule ${one}.`;
-    }
-    const n = f.count(count);
     if (fitCount === 0) {
-      return `${room} ne pourrait contenir aucune de ses ${n} ${many}.`;
+      return `${room} ne pourrait pas contenir une seule ${one}.`;
     }
     return fitCount === 1
-      ? `${room} ne pourrait contenir qu'une seule de ses ${n} ${many}, quelle qu'elle soit.`
+      ? `${room} ne pourrait contenir que ${
+        f.count(fitCount)
+      } de ses ${many}, quelle qu'elle soit.`
       : `${room} ne pourrait contenir que ${
         f.count(fitCount)
-      } de ses ${n} ${many}, quelles qu'elles soient.`;
+      } de ses ${many}, quelles qu'elles soient.`;
   },
-  pt: ({ axis, count, fitCount, noun, name }, f) => {
+  pt: ({ axis, fitCount, noun, name }, f) => {
     const [one, many] = MEMBER_NOUNS.pt[noun];
     const toOwner = noun === "categories" ? "ao gráfico" : "à tabela";
     const room = `A ${DIMENSION.pt[axis]} que ${f.name(name)} dá ${toOwner}`;
-    if (count === 1) {
-      return `${room} não comportaria a sua única ${one}.`;
-    }
-    const n = f.count(count);
     if (fitCount === 0) {
-      return `${room} não comportaria nenhuma das suas ${n} ${many}.`;
+      return `${room} não comportaria sequer uma ${one}.`;
     }
     return fitCount === 1
-      ? `${room} só comportaria uma ${one}, qualquer uma das suas ${n}.`
+      ? `${room} comportaria qualquer ${
+        f.count(fitCount)
+      } das suas ${many}, mas não mais.`
       : `${room} comportaria quaisquer ${
         f.count(fitCount)
-      } das suas ${n} ${many}, mas não mais.`;
+      } das suas ${many}, mas não mais.`;
   },
-  th: ({ axis, count, fitCount, noun, name }, f) => {
+  th: ({ axis, fitCount, noun, name }, f) => {
     const [word, unit] = MEMBER_NOUNS.th[noun];
     const owner = noun === "categories" ? "แผนภูมิ" : "ตาราง";
     const room = `${DIMENSION.th[axis]}ที่${f.name(name)} ให้แก่${owner}`;
-    if (count === 1) {
-      return `${room}ไม่พอสำหรับ${word}เดียวที่มี`;
-    }
-    const n = f.count(count);
     if (fitCount === 0) {
-      return `${room}ไม่พอสำหรับ${word}ใดเลยจากทั้งหมด ${n} ${unit}`;
+      return `${room}ไม่พอสำหรับ${word}แม้แต่${unit}เดียว`;
     }
-    return fitCount === 1
-      ? `${room}พอสำหรับ${word}ใดก็ได้หนึ่ง${unit}จากทั้งหมด ${n} ${unit} แต่ไม่พอสำหรับมากกว่านั้น`
-      : `${room}พอสำหรับ${word}ใดก็ได้ ${
-        f.count(fitCount)
-      } ${unit}จากทั้งหมด ${n} ${unit} แต่ไม่พอสำหรับมากกว่านั้น`;
+    return `${room}พอสำหรับ${word}ใดก็ได้ ${
+      f.count(fitCount)
+    } ${unit} แต่ไม่พอสำหรับมากกว่านั้น`;
   },
 };
 
@@ -1159,7 +1128,6 @@ function memberSentences(
 ): TranslatableString[] {
   return cause.members === undefined ? [] : [say(MEMBERS, {
     axis: cause.axis,
-    count: cause.members.count,
     fitCount: cause.members.fitCount,
     noun: memberNoun(measured, cause.axis),
     subject,
@@ -1178,7 +1146,6 @@ export function pageFigureBelowFloorSentences(
     say(PAGE_DRAWS, { key: drawsKey(measured, cause), name }),
     ...(cause.members === undefined ? [] : [say(PAGE_MEMBERS, {
       axis: cause.axis,
-      count: cause.members.count,
       fitCount: cause.members.fitCount,
       noun: memberNoun(measured, cause.axis),
       name,

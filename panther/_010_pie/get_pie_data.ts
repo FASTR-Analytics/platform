@@ -119,7 +119,7 @@ function transformPieData(d: PieDataJson): PieDataTransformed {
 
 // Stable synthetic id, so a seriesColorFunc keyed on .id can colour the
 // grouped slice. Mirrors "--remainder"/"--center".
-const OTHER_SERIES_ID = "--other";
+export const OTHER_SERIES_ID = "--other";
 
 // Collapses every named series whose share of the GLOBAL sum (across every
 // pie) is below threshold into one summed series, placed after the kept named

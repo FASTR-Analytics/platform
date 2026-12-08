@@ -227,7 +227,7 @@ const REMAINDER_HEADER: DimensionMember = {
   label: "",
 };
 
-function buildPieSliceInfo(
+export function buildPieSliceInfo(
   data: PieDataTransformed,
   indices: PieIndices,
   i_series: number,

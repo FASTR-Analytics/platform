@@ -3,15 +3,17 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import type { MeasuredMarkdown, TranslatableString } from "./deps.ts";
-import { NEED, OTHER_AXIS_FITS } from "./_internal/figure_sentences.ts";
 import {
   type Excess,
   excessOf,
   joinSentences,
+  type MeasuredMarkdown,
+  NEED,
+  OTHER_AXIS_FITS,
   say,
+  type TranslatableString,
   type Words,
-} from "./_internal/language.ts";
+} from "./deps.ts";
 
 const FITS: Words<null> = {
   en: () => "The text fits the space it is drawn in.",
