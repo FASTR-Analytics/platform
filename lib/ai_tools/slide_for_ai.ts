@@ -158,22 +158,26 @@ export function slidePageNames(
 // What every slide tool tells the model of a slide: which slide, then
 // panther's descriptions of what its measured page shows and of how it fits,
 // under the slide's names, in English, as the rest of what the model reads
-// is written. `slideId` is null for a draft, which has none.
+// is written. Both are resolved before the line is written from the slide's
+// id, since a write resolves its result before it lands and learns a created
+// slide's id after. `slideId` is null for a draft, which has none.
 export function describeSlideForAI(
-  slideId: string | null,
   page: MeasuredPage | Error,
   slideFieldOf: (primitiveId: string) => string | undefined,
-): string {
-  const subject = slideId === null ? "Draft slide" : `Slide ${slideId}`;
+): (slideId: string | null) => string {
   if (page instanceof Error) {
-    return `${subject}: could not be measured: ${page.message}`;
+    return (slideId) =>
+      `${slideSubject(slideId)}: could not be measured: ${page.message}`;
   }
   const names = slidePageNames(page.inputs, slideFieldOf);
   const shows = resolveTS(describePage(page.inputs, names), "en");
   const fit = resolveTS(describePageFit(page, names), "en");
-  return page.overflow
-    ? `${subject}: ${shows} ${fit} The slide is broken until it fits.`
-    : `${subject}: ${shows} ${fit}`;
+  const broken = page.overflow ? " The slide is broken until it fits." : "";
+  return (slideId) => `${slideSubject(slideId)}: ${shows} ${fit}${broken}`;
+}
+
+function slideSubject(slideId: string | null): string {
+  return slideId === null ? "Draft slide" : `Slide ${slideId}`;
 }
 
 // The deck outline says only whether a slide fits: how it fits is a

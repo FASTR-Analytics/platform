@@ -75,12 +75,7 @@ export function measuredOrRefuse(page: SlideMeasure): MeasuredPage {
 // what its page shows and how it fits, with the slide editor's map from a
 // text's primitive id to its slide field.
 export function describeSlide(
-  slideId: string | null,
   page: SlideMeasure,
-): string {
-  return describeSlideForAI(
-    slideId,
-    page,
-    (id) => slideTextField(id)?.field,
-  );
+): (slideId: string | null) => string {
+  return describeSlideForAI(page, (id) => slideTextField(id)?.field);
 }

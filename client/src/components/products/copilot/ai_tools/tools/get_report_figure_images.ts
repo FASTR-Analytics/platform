@@ -3,15 +3,13 @@ import {
   AIToolOutput,
   createAITool,
   CustomFigureStyle,
-  describeFigure,
-  describeFigureFit,
   type FigureInputs,
   getFigureAsCanvas,
   loadFontsWithTimeout,
   type MeasuredFigure,
   plural,
 } from "panther";
-import { copilotToolContract, resolveTS, t3 } from "lib";
+import { copilotToolContract, describeFigureForAI, t3 } from "lib";
 import { copilotViews } from "~/components/instance/copilot/mod.ts";
 import {
   describeToolImage,
@@ -68,8 +66,8 @@ export function createGetReportFigureImagesTool() {
           }`,
           ...figureIds.map((id, i) =>
             `Figure ${id}: ${
-              resolveTS(describeFigure(drawn[i].inputs), "en")
-            } ${resolveTS(describeFigureFit(drawn[i].image.measured), "en")}`
+              describeFigureForAI(drawn[i].inputs, drawn[i].image.measured)
+            }`
           ),
         ].join("\n"),
         images: drawn.map((d) => d.image.image),

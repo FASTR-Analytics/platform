@@ -104,8 +104,7 @@ export async function getMetricDataForAI(
 
   // Build fetchConfig. The admin-area roll-up row is DELIBERATELY excluded from
   // AI data: a total row mixed into the long-form rows would invite double
-  // counting in the model's sums. Callers that mirror a viz with the roll-up
-  // enabled must say so in the context text (see format_viz_editor_for_ai).
+  // counting in the model's sums.
   const fetchConfig: GenericLongFormFetchConfig = metric
       .catalogExpressionEvaluation
     // A catalog-evaluated metric: the wire carries the declared ingredient

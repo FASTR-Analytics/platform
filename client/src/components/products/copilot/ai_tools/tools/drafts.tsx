@@ -72,7 +72,7 @@ export function getClientToolsForDrafts(
         const page = measuredOrRefuse(
           await measureSlide(convertedSlide, deckConfig),
         );
-        return `Slide preview displayed to user.\n${describeSlide(null, page)}`;
+        return `Slide preview displayed to user.\n${describeSlide(page)(null)}`;
       },
       displayComponent: (props: {
         input: {

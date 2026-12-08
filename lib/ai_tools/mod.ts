@@ -19,6 +19,7 @@ export * from "./build_system_prompt.ts";
 export * from "./reference_catalog.ts";
 export * from "./source_header.ts";
 export * from "./content_validators.ts";
+export * from "./figure_for_ai.ts";
 export * from "./format_deck_settings_for_ai.ts";
 export * from "./format_dimension_values_for_ai.ts";
 export * from "./format_hfa_indicators_for_ai.ts";

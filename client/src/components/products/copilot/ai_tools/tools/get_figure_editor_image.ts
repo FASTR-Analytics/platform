@@ -3,12 +3,10 @@ import {
   AIToolOutput,
   createAITool,
   CustomFigureStyle,
-  describeFigure,
-  describeFigureFit,
   getFigureAsCanvas,
   loadFontsWithTimeout,
 } from "panther";
-import { copilotToolContract, resolveTS, t3 } from "lib";
+import { copilotToolContract, describeFigureForAI, t3 } from "lib";
 import {
   copilotViews,
   type FigureEditorPreview,
@@ -51,7 +49,7 @@ function previewWithoutFigure(
 // description of the figure it draws, or why it draws none.
 export function describePreviewForAI(preview: FigureEditorPreview): string {
   return preview.status === "ready"
-    ? resolveTS(describeFigure(preview.inputs), "en")
+    ? describeFigureForAI(preview.inputs)
     : previewWithoutFigure(preview);
 }
 
@@ -79,9 +77,7 @@ export function createGetFigureEditorImageTool(
       return new AIToolOutput({
         text: `Image of the figure in the editor's preview: ${
           describeToolImage(view.context.getLabel(), image)
-        }\n${describePreviewForAI(preview)} ${
-          resolveTS(describeFigureFit(image.measured), "en")
-        }`,
+        }\n${describeFigureForAI(preview.inputs, image.measured)}`,
         images: [image.image],
       });
     },

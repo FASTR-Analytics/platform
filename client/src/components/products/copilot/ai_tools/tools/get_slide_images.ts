@@ -32,9 +32,8 @@ export function createGetSlideImagesTool() {
             }`
             : "No slide could be drawn.",
           ...looks.map(({ slideId, look }) =>
-            describeSlide(
+            describeSlide(look instanceof Error ? look : look.measured)(
               slideId,
-              look instanceof Error ? look : look.measured,
             )
           ),
         ].join("\n"),

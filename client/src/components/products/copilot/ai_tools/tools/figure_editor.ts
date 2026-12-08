@@ -1,10 +1,10 @@
-import { AIToolFailure, createAITool, describeFigure } from "panther";
+import { AIToolFailure, createAITool } from "panther";
 import {
   copilotToolContract,
+  describeFigureForAI,
   type MetricWithStatus,
   type PeriodBounds,
   periodFilterHasBounds,
-  resolveTS,
   type ResultsValueInfoForPresentationObject,
   t3,
   validateMetricInputs,
@@ -218,7 +218,7 @@ export function getClientToolsForFigureEditor(
           newConfig,
           newBundle.dateRange,
         );
-        const shows = resolveTS(describeFigure(inputs), "en");
+        const shows = describeFigureForAI(inputs);
 
         assertFigureEditorStillOpen(view);
         view.context.applyDraftConfig(newConfig);

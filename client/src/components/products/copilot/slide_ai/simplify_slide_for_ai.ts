@@ -73,7 +73,7 @@ export async function simplifySlideForAI(
 ): Promise<SimplifiedSlide> {
   if (slide.type === "cover" || slide.type === "section") {
     const page = await measureSlide(slide, deckConfig);
-    return { page: describeSlide(slideId, page), ...slide };
+    return { page: describeSlide(page)(slideId), ...slide };
   }
 
   const { layout, ...settings } = slide;
@@ -88,7 +88,7 @@ export async function simplifySlideForAI(
   ]);
 
   return {
-    page: describeSlide(slideId, page),
+    page: describeSlide(page)(slideId),
     ...settings,
     blocks,
     _layout: layoutNodeToStructure(layout),

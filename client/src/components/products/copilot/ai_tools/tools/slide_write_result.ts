@@ -42,9 +42,10 @@ async function describeBuiltFigure(
 // The contract is PROTOCOL_APP_AI_TOOLS.md "The round budget".
 //
 // Called BEFORE the write, and the function it returns after it, with the
-// sentence: formatting a figure's config reads the package, and a throw once
-// the write has landed would report a landed write as failed. The slide's ID
-// comes with the sentence, since a created slide has none before the write.
+// sentence: formatting a figure's config reads the package and describing the
+// slide runs panther's descriptions, and a throw once the write has landed
+// would report a landed write as failed. The slide's ID comes with the
+// sentence, since a created slide has none before the write.
 export async function prepareSlideWriteResult(
   env: ClientAIToolEnv,
   metrics: MetricWithStatus[],
@@ -68,11 +69,12 @@ export async function prepareSlideWriteResult(
   const blocks = slide.type === "content"
     ? describeSlideBlocks(slide.layout)
     : [];
+  const slideLine = describeSlide(page);
   return (slideId, done) =>
     [
       done,
       ...blocks,
-      describeSlide(slideId, page),
+      slideLine(slideId),
       ...figures,
     ].join("\n");
 }

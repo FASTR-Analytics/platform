@@ -1,5 +1,5 @@
-import { describeFigure, type FigureInputs } from "@timroberton/panther";
-import { resolveTS } from "../translate/mod.ts";
+import type { FigureInputs } from "@timroberton/panther";
+import { describeFigureForAI } from "./figure_for_ai.ts";
 
 // A figure a report write adds, under the key or id its body embeds it by,
 // with the inputs the write built for it.
@@ -15,7 +15,7 @@ export function describeNewFiguresForAI(
     "## What each new figure shows",
     "Every number the prose quotes about a figure must match it: the same period, the same areas, the same values. Where the text was written from other data, rewrite it from these.",
     ...figures.map(({ key, inputs }) =>
-      `### figure:${key}\n${resolveTS(describeFigure(inputs), "en")}`
+      `### figure:${key}\n${describeFigureForAI(inputs)}`
     ),
   ].join("\n\n");
 }

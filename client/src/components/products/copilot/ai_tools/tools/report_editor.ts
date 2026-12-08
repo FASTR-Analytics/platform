@@ -8,12 +8,13 @@ import {
   rewriteReportBody,
   rewriteReportSection,
 } from "report-forge/ai";
-import { AIToolFailure, createAITool, describeFigure } from "panther";
+import { AIToolFailure, createAITool } from "panther";
 import {
   type AiFigureFromMetric,
   buildReportEmbedToken,
   collapseFastrBlankRuns,
   copilotToolContract,
+  describeFigureForAI,
   describeNewFiguresForAI,
   fastrPageTemplatesLookup,
   type FastrReportTheme,
@@ -29,7 +30,6 @@ import {
   replaceReportEmbedTokens,
   reportLiveFigures,
   resolveFigureMetric,
-  resolveTS,
   type ResultsValueInfoForPresentationObject,
   rewriteReportEmbedToken,
   t3,
@@ -487,10 +487,15 @@ export function getClientToolsForReportEditor(
           formatFigureConfigForAI(env, metric, config, bundle.dateRange),
           reportFigureLookOrRefuse(ctx, input.figureId, bundle),
         ]);
-        const shows = look.draw.ok
-          ? resolveTS(describeFigure(look.draw.inputs), "en")
-          : `The figure cannot be drawn: ${reportFigureDrawFailure(look.draw)}`;
-        return [...lines, text, shows].join("\n");
+        return [
+          ...lines,
+          text,
+          look.draw.ok
+            ? describeFigureForAI(look.draw.inputs)
+            : `The figure cannot be drawn: ${
+              reportFigureDrawFailure(look.draw)
+            }`,
+        ].join("\n");
       },
       inProgressLabel: t3({
         en: "Getting a visualization of the report...",
@@ -628,7 +633,7 @@ export function getClientToolsForReportEditor(
           newConfig,
           newBundle.dateRange,
         );
-        const shows = resolveTS(describeFigure(inputs), "en");
+        const shows = describeFigureForAI(inputs);
 
         const saved = await ctx.applyFigureUpdate(input.figureId, {
           type: "figure",

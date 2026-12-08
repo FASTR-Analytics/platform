@@ -8,15 +8,13 @@
 // editor's map from a text's primitive id to its slide field
 // (SLIDE_TEXT_FIELDS, through slideTextField), which FIELDS reads from its
 // source: the module imports the client's panther, which the server's
-// typecheck cannot resolve. Each page is measured by panther under a canvas
-// whose text metrics are a formula (a character is 0.6 of its font size
-// wide), so no font is loaded.
+// typecheck cannot resolve. Each page is measured by panther under the
+// formula canvas, so no font is loaded.
 //
 //   deno test -A --no-check server/tests/slide_for_ai_test.ts
 
 import { assertEquals, assertStringIncludes } from "@std/assert";
 import {
-  CanvasRenderContext,
   describePage,
   describePageFit,
   type FigureInputs,
@@ -35,6 +33,7 @@ import {
   resolveTS,
   slidePageNames,
 } from "lib";
+import { formulaRenderContext } from "./_formula_canvas.ts";
 
 const FIELDS: Record<string, string> = Object.fromEntries(
   [
@@ -66,27 +65,8 @@ const PARTS: readonly (PageStackPartId | PageHeaderFooterPartId)[] = [
 ];
 
 function measure(inputs: PageInputs): MeasuredPage {
-  let fontPx = 16;
-  const ctx = {
-    set font(value: string) {
-      fontPx = Number(value.match(/(\d+(?:\.\d+)?)px/)?.[1] ?? fontPx);
-    },
-    get font(): string {
-      return `${fontPx}px mock`;
-    },
-    measureText: (text: string) => ({
-      width: text.length * 0.6 * fontPx,
-      fontBoundingBoxAscent: 0.8 * fontPx,
-      fontBoundingBoxDescent: 0.2 * fontPx,
-    }),
-  };
   return PageRenderer.measure(
-    new CanvasRenderContext(
-      ctx as unknown as CanvasRenderingContext2D,
-      () => {
-        throw new Error("The mock canvas has no layers");
-      },
-    ),
+    formulaRenderContext(),
     new RectCoordsDims([0, 0, PAGE_WIDTH_DU, PAGE_HEIGHT_DU]),
     inputs,
   );
@@ -247,7 +227,7 @@ Deno.test("a slide names a block by its id, a rows or cols node by the blocks it
 
 Deno.test("a slide's line is the slide, then what its page shows, then how it fits, then whether it is broken", () => {
   assertEquals(
-    describeSlideForAI("s1x", slide, fieldOf),
+    describeSlideForAI(slide, fieldOf)("s1x"),
     `Slide s1x: ${shown(slide)} ${fit(slide)}`,
   );
   for (
@@ -268,18 +248,18 @@ Deno.test("a slide's line is the slide, then what its page shows, then how it fi
   const titleTooWide = measure({ type: "cover", title: "w".repeat(400) });
   for (const page of [tooTall, titleTooWide]) {
     assertEquals(
-      describeSlideForAI("a1b", page, fieldOf),
+      describeSlideForAI(page, fieldOf)("a1b"),
       `Slide a1b: ${shown(page)} ${fit(page)}${BROKEN}`,
     );
     assertEquals(
-      describeSlideForAI(null, page, fieldOf),
+      describeSlideForAI(page, fieldOf)(null),
       `Draft slide: ${shown(page)} ${fit(page)}${BROKEN}`,
     );
   }
   assertStringIncludes(fit(tooTall), "Block a1b and block c3d");
   assertStringIncludes(fit(titleTooWide), "the title field");
   assertEquals(
-    describeSlideForAI("a1b", new Error("no such image"), fieldOf),
+    describeSlideForAI(new Error("no such image"), fieldOf)("a1b"),
     "Slide a1b: could not be measured: no such image",
   );
 });

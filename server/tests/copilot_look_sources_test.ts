@@ -180,18 +180,100 @@ Deno.test("every slide tool tells a slide through describeSlide", () => {
   assertCalls(outlinePath, source(outlinePath), "describeSlideFitInOutline");
 });
 
+// Describing a slide runs panther's descriptions, and a throw once a slide
+// write has landed would report a landed write as failed, so the slide's line
+// is resolved before the write and only written from the slide's id after it.
+Deno.test("a slide write describes the slide before the write lands", () => {
+  const path = TOOLS + "slide_write_result.ts";
+  const where = `prepareSlideWriteResult in ${path}`;
+  const prepare = functionBody(source(path), "prepareSlideWriteResult");
+  const after = prepare.indexOf("return (slideId, done) =>");
+  assert(
+    after >= 0,
+    `${where} no longer returns the function the write calls once it lands`,
+  );
+  assertCalls(
+    `${where}, before the write`,
+    prepare.slice(0, after),
+    "describeSlide",
+  );
+});
+
+// What a block shows, a text block's markdown and a figure's values, is
+// stated once, by the slide's line, so get_slides' block summary restates
+// neither.
+Deno.test("get_slides' block summary leaves what a block shows to the slide's line", () => {
+  const path = SLIDE_AI + "simplify_slide_for_ai.ts";
+  const where = `summarizeBlock in ${path}`;
+  const summary = segment(
+    source(path),
+    "async function summarizeBlock(",
+    "\n}\n",
+  );
+  assert(
+    !summary.includes("markdown"),
+    `${where} restates a text block's markdown`,
+  );
+  assert(
+    !/\bdescribeFigure/.test(summary),
+    `${where} restates what a figure shows`,
+  );
+});
+
 // An image cannot say what was shrunk or what does not fit, so each figure
-// look tells the model what the figure it drew shows and how it fits, in
-// panther's descriptions of its inputs and of the measure it drew.
-Deno.test("every figure look states what its figure shows and how it fits through describeFigure and describeFigureFit", () => {
+// look's answer tells the model what the figure it drew shows and how it
+// fits, in panther's descriptions of its inputs and of the measure it drew.
+Deno.test("every figure look's answer states what its figure shows and how it fits through describeFigureForAI", () => {
   for (
     const path of [
       TOOLS + "get_report_figure_images.ts",
       TOOLS + "get_figure_editor_image.ts",
     ]
   ) {
-    assertCalls(path, source(path), "describeFigure");
-    assertCalls(path, source(path), "describeFigureFit");
+    assert(
+      /\bdescribeFigureForAI\([^()]*\.measured,?\s*\)/.test(
+        segment(source(path), "new AIToolOutput({", "images:"),
+      ),
+      `the answer in ${path} no longer states what the figure shows and how it fits through describeFigureForAI of its inputs and its measure`,
+    );
+  }
+});
+
+// A figure write states what the figure then shows, described before the
+// write lands, so a throw still means nothing changed.
+Deno.test("update_report_figure and update_figure_editor answer what the figure then shows, described before the write", () => {
+  for (
+    const [path, contract, write] of [
+      [
+        TOOLS + "report_editor.ts",
+        "update_report_figure",
+        "ctx.applyFigureUpdate(",
+      ],
+      [
+        TOOLS + "figure_editor.ts",
+        "update_figure_editor",
+        "view.context.applyDraftConfig(",
+      ],
+    ]
+  ) {
+    const where = `${contract} in ${path}`;
+    const handler = segment(
+      source(path),
+      `...copilotToolContract("${contract}"),`,
+      "inProgressLabel:",
+    );
+    const at = handler.indexOf(write);
+    assert(at >= 0, `${where} no longer writes through ${write}`);
+    assert(
+      handler.slice(0, at).includes(
+        "const shows = describeFigureForAI(inputs);",
+      ),
+      `${where} no longer describes the inputs it built before the write`,
+    );
+    assert(
+      handler.slice(at).includes("${shows}`"),
+      `${where} no longer answers what the figure shows`,
+    );
   }
 });
 
@@ -237,12 +319,55 @@ Deno.test("get_report_figure and get_report_figure_images find a figure and read
     assertCalls(`get_report_figure in ${editorPath}`, read, fn);
     assertCalls(lookPath, look, fn);
   }
-  assertCalls(`get_report_figure in ${editorPath}`, read, "describeFigure");
+  assertCalls(
+    `get_report_figure in ${editorPath}`,
+    read,
+    "describeFigureForAI",
+  );
   assertCalls(
     `reportFigureLookOrRefuse in ${editorPath}`,
     functionBody(editor, "reportFigureLookOrRefuse"),
     "getFigureLook",
   );
+});
+
+// A report write that adds figures tells the model what each one shows, so
+// the prose around it is checked against it, never against rows read before.
+Deno.test("every report tool that adds figures tells what each new figure shows", () => {
+  const path = TOOLS + "report_editor.ts";
+  const editor = source(path);
+  assertCalls(
+    `describeNewFigures in ${path}`,
+    segment(editor, "function describeNewFigures(", "\n}\n"),
+    "describeNewFiguresForAI",
+  );
+  assertCalls(
+    `proposeHeldDraft in ${path}`,
+    segment(editor, "async function proposeHeldDraft(", "\n  }\n"),
+    "describeNewFigures",
+  );
+  assertCalls(
+    `get_report_pages in ${path}`,
+    segment(
+      editor,
+      '...copilotToolContract("get_report_pages"),',
+      "createAITool(",
+    ),
+    "describeNewFigures",
+  );
+  for (const contract of ["insert_figure", "replace_figure"]) {
+    const where = `${contract} in ${path}`;
+    const tool = segment(
+      editor,
+      `...copilotToolContract("${contract}"),`,
+      "createAITool(",
+    );
+    assertCalls(where, tool, "describeNewFigures");
+    assert(
+      tool.includes("${shows}`"),
+      `${where} no longer answers what the new figure shows`,
+    );
+  }
 });
 
 Deno.test("the report's embed and its view context draw a figure through one builder", () => {
@@ -269,7 +394,7 @@ Deno.test("get_figure_editor and get_figure_editor_image read the editor's previ
   assertCalls(
     `describePreviewForAI in ${lookPath}`,
     functionBody(look, "describePreviewForAI"),
-    "describeFigure",
+    "describeFigureForAI",
   );
   const toolsPath = TOOLS + "figure_editor.ts";
   const read = segment(
