@@ -136,44 +136,28 @@ export const HOLDS: Words<
     arrangement: Arrangement;
   }
 > = {
-  en: ({ name, nodes, arrangement }, f) => {
-    const held = f.list(nodes.map(f.name));
-    return nodes.length === 1
-      ? `${lead(name, f)} holds ${held}.`
-      : `${lead(name, f)} holds ${held}, ${
-        arrangement === "stacked"
-          ? "stacked from top to bottom"
-          : "side by side from left to right"
-      }.`;
-  },
-  fr: ({ name, nodes, arrangement }, f) => {
-    const held = f.list(nodes.map(f.name));
-    return nodes.length === 1
-      ? `${lead(name, f)} contient ${held}.`
-      : `${lead(name, f)} contient, ${
-        arrangement === "stacked"
-          ? "de haut en bas"
-          : "côte à côte de gauche à droite"
-      }, ${held}.`;
-  },
-  pt: ({ name, nodes, arrangement }, f) => {
-    const held = f.list(nodes.map(f.name));
-    return nodes.length === 1
-      ? `${lead(name, f)} contém ${held}.`
-      : `${lead(name, f)} contém, ${
-        arrangement === "stacked"
-          ? "de cima para baixo"
-          : "lado a lado da esquerda para a direita"
-      }, ${held}.`;
-  },
-  th: ({ name, nodes, arrangement }, f) => {
-    const held = f.list(nodes.map(f.name));
-    return nodes.length === 1
-      ? `${f.name(name)} มี ${held}`
-      : `${f.name(name)} มี ${held} ${
-        arrangement === "stacked" ? "เรียงจากบนลงล่าง" : "วางเคียงกันจากซ้ายไปขวา"
-      }`;
-  },
+  en: ({ name, nodes, arrangement }, f) =>
+    `${lead(name, f)} holds ${f.list(nodes.map(f.name))}, ${
+      arrangement === "stacked"
+        ? "stacked from top to bottom"
+        : "side by side from left to right"
+    }.`,
+  fr: ({ name, nodes, arrangement }, f) =>
+    `${lead(name, f)} contient, ${
+      arrangement === "stacked"
+        ? "de haut en bas"
+        : "côte à côte de gauche à droite"
+    }, ${f.list(nodes.map(f.name))}.`,
+  pt: ({ name, nodes, arrangement }, f) =>
+    `${lead(name, f)} contém, ${
+      arrangement === "stacked"
+        ? "de cima para baixo"
+        : "lado a lado da esquerda para a direita"
+    }, ${f.list(nodes.map(f.name))}.`,
+  th: ({ name, nodes, arrangement }, f) =>
+    `${f.name(name)} มี ${f.list(nodes.map(f.name))} ${
+      arrangement === "stacked" ? "เรียงจากบนลงล่าง" : "วางเคียงกันจากซ้ายไปขวา"
+    }`,
 };
 
 export const TEXT_ITEM: Words<

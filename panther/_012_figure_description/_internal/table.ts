@@ -298,6 +298,7 @@ export function tableAltText(
       c.value === undefined || c.phrase.value === undefined ? [] : [{
         item: c.item,
         value: c.value,
+        excluded: row.excluded,
         at: {
           value: c.phrase.value,
           row: d.rows === undefined ? undefined : row.label ?? "",
@@ -306,7 +307,9 @@ export function tableAltText(
       }]
     )
   );
-  const sorted = byValueDescending(cells);
+  // A row kept out of its columns' ranges, such as a total, is not one of the
+  // values compared, as the description's ranks leave it out.
+  const sorted = byValueDescending(cells.filter((c) => !c.excluded));
   return [
     say(ALT_KIND, {
       kind: "table",

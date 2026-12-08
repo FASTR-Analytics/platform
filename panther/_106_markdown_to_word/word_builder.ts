@@ -508,13 +508,13 @@ function buildParagraph(
 
 // docx 9.5.1, the floor of panther's docx range, does not export
 // DocPropertiesOptions, the type of an ImageRun's altText.
-type ImageRunAltText = NonNullable<IImageOptions["altText"]>;
+type DocProperties = NonNullable<IImageOptions["altText"]>;
 
 function createImageRun(
   imageData: string,
   width: number | undefined,
   height: number | undefined,
-  altText: ImageRunAltText,
+  docProperties: DocProperties,
   merged: MergedMarkdownStyle,
   wordConfig: WordSpecificConfig,
 ): ImageRun {
@@ -565,7 +565,7 @@ function createImageRun(
       width: widthPixels,
       height: heightPixels,
     },
-    altText,
+    altText: docProperties,
   });
 }
 

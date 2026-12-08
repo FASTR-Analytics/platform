@@ -171,8 +171,6 @@ const MARKS: L<Readonly<Record<Mark, string>>> = {
   },
 };
 
-// Each "how" as the plural of its marks or places, with the article each
-// language puts before it.
 const memberNoun = (
   language: Language,
   the: string,
@@ -262,10 +260,7 @@ const HOWS: L<Readonly<Record<How, string>>> = {
   },
 };
 
-// What a figure's marks or places of one kind stand for, by the dimension's
-// column, and how many members it has: true however many charts, maps or pies
-// repeat them. Never "each mark stands for one ...", which a reader takes for
-// a count of 1.
+// Never "each mark stands for one ...", which a reader takes for a count of 1.
 function standsFor(
   language: Language,
   d: DimensionStatement,
@@ -654,7 +649,7 @@ export const DIMENSION: Words<
   DimensionStatement & { members: MemberList | undefined }
 > = {
   en: ({ name, how, count, members }, f) => {
-    const head = `${f.capital(standsFor("en", { name, how, count }, f))}`;
+    const head = f.capital(standsFor("en", { name, how, count }, f));
     if (members === undefined) {
       return `${head}.`;
     }
@@ -665,7 +660,7 @@ export const DIMENSION: Words<
       }, and the last three ${f.list(members.last)}.`;
   },
   fr: ({ name, how, count, members }, f) => {
-    const head = `${f.capital(standsFor("fr", { name, how, count }, f))}`;
+    const head = f.capital(standsFor("fr", { name, how, count }, f));
     if (members === undefined) {
       return `${head}.`;
     }
@@ -676,7 +671,7 @@ export const DIMENSION: Words<
       }, et les trois derniers ${f.list(members.last)}.`;
   },
   pt: ({ name, how, count, members }, f) => {
-    const head = `${f.capital(standsFor("pt", { name, how, count }, f))}`;
+    const head = f.capital(standsFor("pt", { name, how, count }, f));
     if (members === undefined) {
       return `${head}.`;
     }
@@ -2233,8 +2228,7 @@ export const GROUP: Words<HolderStatement> = {
     } ประกอบด้วย ${f.list(boxes.map(f.quote))}`,
 };
 
-// Where a diagram's text is written: beside a box, or at the head of a
-// column of boxes, which a diagram laid out left to right draws as a row.
+// A diagram laid out left to right draws a column as a row.
 export type DiagramTextAt =
   | { kind: "beside"; box: string }
   | { kind: "head"; across: "column" | "row"; boxes: string[] };
@@ -2335,9 +2329,9 @@ function clauses(
   }${parts[parts.length - 1]}`;
 }
 
-// What an alt text says a figure compares. A pie's slices are one for each
-// member, since readers told that the slices stand for a column took the two
-// slices the alt text then names for what the pie compares.
+// A pie's slices are one for each member, since readers told that the slices
+// stand for a column took the two slices the alt text then names for what the
+// pie compares.
 function comparedBy(
   language: Language,
   d: DimensionStatement,
@@ -2482,8 +2476,6 @@ export type CellAt = {
   column: string | undefined;
 };
 
-// Where a cell is: "in the row Blantyre and the column 2024"; nothing where
-// the table has neither rows nor columns of a dimension.
 function cellPlace(language: Language, cell: CellAt): string | undefined {
   const row = cell.row === undefined ? [] : [
     hasText(cell.row)
@@ -2524,7 +2516,6 @@ function cellPlace(language: Language, cell: CellAt): string | undefined {
   }[language];
 }
 
-// A cell's value, then where it is.
 function cellAtText(language: Language, cell: CellAt): string {
   const place = cellPlace(language, cell);
   return place === undefined
@@ -2532,8 +2523,6 @@ function cellAtText(language: Language, cell: CellAt): string {
     : `${cell.value}${language === "th" ? " " : ", "}${place}`;
 }
 
-// An always-stated cell, which the item that names it places in a row or a
-// column.
 function alwaysAt(
   cells: readonly CellAt[],
   say: (place: string, value: string) => string,
@@ -2545,8 +2534,6 @@ function alwaysAt(
   });
 }
 
-// A table's highest and lowest values, and each always-stated one, each by
-// the row and the column that hold it.
 export const ALT_TABLE_EXTREMES: Words<
   { top: CellAt; bottom: CellAt | undefined; always: CellAt[] }
 > = {

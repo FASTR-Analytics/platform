@@ -96,7 +96,8 @@ const MARKDOWN_BASE_STYLES = `
   [&_blockquote]:pt-[var(--md-bq-pt)] [&_blockquote]:pb-[var(--md-bq-pb)]
   [&_blockquote]:pl-[var(--md-bq-pl)] [&_blockquote]:pr-[var(--md-bq-pr)]
   [&_blockquote]:my-[var(--md-bq-my)]
-  [&_blockquote>*+*]:mt-[var(--md-bq-gap)]
+  [&_blockquote>:first-child]:mt-0 [&_blockquote>:last-child]:mb-0
+  [&_blockquote>:not(:first-child)]:mt-[var(--md-bq-gap)]
 
   [&_img]:mt-[var(--md-img-mt)] [&_img]:mb-[var(--md-img-mb)]
 

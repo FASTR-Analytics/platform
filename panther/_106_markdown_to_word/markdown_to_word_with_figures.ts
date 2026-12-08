@@ -41,8 +41,7 @@ export async function markdownToWordWithFigures(
   const images: ImageMap = new Map(config?.images ?? []);
   const measuredFigures = new Map<string, MeasuredFigure>();
   const maxWidthInches = config?.wordConfig?.image?.maxWidthInches ??
-    DEFAULT_WORD_SPECIFIC_CONFIG.image?.maxWidthInches ??
-    6.9;
+    DEFAULT_WORD_SPECIFIC_CONFIG.image!.maxWidthInches!;
   const figureWidthPx = Math.round(maxWidthInches * FIGURE_DPI);
 
   for (const [key, inputs] of config?.figures ?? []) {

@@ -25,7 +25,7 @@ import {
   type Where,
 } from "./figure_words.ts";
 import { say } from "./language.ts";
-import { firstAndLast } from "./values.ts";
+import { firstAndLast, isSummarised } from "./values.ts";
 
 export type DescriptionParts = TranslatableString[];
 
@@ -91,9 +91,7 @@ export function dimensionSentence(
     name: dimension.name,
     how,
     count: drawn.length,
-    members: labels.length <= 6 || listed
-      ? { kind: "listed", labels }
-      : memberList(labels, false),
+    members: memberList(labels, listed || !isSummarised(labels)),
   })];
 }
 

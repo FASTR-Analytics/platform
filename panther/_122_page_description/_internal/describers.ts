@@ -109,6 +109,18 @@ function isStated(node: LayoutNode<PageContentItem>): boolean {
     : node.children.some(isStated);
 }
 
+// A rows or cols node that holds one stated node arranges nothing, so it is
+// stated as that node, never as a node that holds it.
+function statedNode(
+  node: LayoutNode<PageContentItem>,
+): LayoutNode<PageContentItem> {
+  if (node.type === "item") {
+    return node;
+  }
+  const held = node.children.filter(isStated);
+  return held.length === 1 ? statedNode(held[0]) : node;
+}
+
 // Each node in layout order: a rows or cols node, then the nodes it holds,
 // each of them whole before the next.
 function nodeSentences(
@@ -116,20 +128,21 @@ function nodeSentences(
   names: PageNames,
   options: PageDescriptionOptions,
 ): Sentences {
-  if (node.type === "item") {
-    return contentItemDescriberOf(node.data)(
-      node.data,
-      node.id,
+  const stated = statedNode(node);
+  if (stated.type === "item") {
+    return contentItemDescriberOf(stated.data)(
+      stated.data,
+      stated.id,
       names,
       options,
     );
   }
-  const held = node.children.filter(isStated);
+  const held = stated.children.filter(isStated);
   return [
     say(HOLDS, {
-      name: names.node(node.id),
-      nodes: held.map((child) => names.node(child.id)),
-      arrangement: node.type === "rows" ? "stacked" : "side by side",
+      name: names.node(stated.id),
+      nodes: held.map((child) => names.node(statedNode(child).id)),
+      arrangement: stated.type === "rows" ? "stacked" : "side by side",
     }),
     ...held.flatMap((child) => nodeSentences(child, names, options)),
   ];
@@ -142,7 +155,7 @@ function contentSentences(
 ): Sentences {
   return isStated(content)
     ? [
-      say(CONTENT, { name: names.node(content.id) }),
+      say(CONTENT, { name: names.node(statedNode(content).id) }),
       ...nodeSentences(content, names, options),
     ]
     : [];
