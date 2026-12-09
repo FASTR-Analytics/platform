@@ -202,9 +202,12 @@ export function isUntouchedReport(r: {
   images: Record<string, unknown>;
 }): boolean {
   // A `:::report` header line alone (what picking a report backbone writes)
-  // is the page's setup, not anything written.
-  const text = r.body.replace(/^\s*:::report(\{[^}\n]*\})?[ \t]*(\n|$)/, "")
-    .trim();
+  // is the page's setup, not anything written. A quoted value may hold `}`
+  // (a footer's {Place} token), as the engine's fence parser allows.
+  const text = r.body.replace(
+    /^\s*:::report(\{(?:"[^"\n]*"|'[^'\n]*'|[^}"'\n])*\})?[ \t]*(\n|$)/,
+    "",
+  ).trim();
   return (text.length === 0 || /^#\s[^\n]*$/.test(text)) &&
     Object.keys(r.figures).length === 0 &&
     Object.keys(r.images).length === 0;
