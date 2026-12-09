@@ -1583,11 +1583,7 @@ export function ReportEditor(p: Props) {
   }): ReportLookProposalResult {
     return {
       preview: {
-        title: t3({
-          en: `New look: ${args.summary}`,
-          fr: `Nouveau style : ${args.summary}`,
-          pt: `Novo estilo: ${args.summary}`,
-        }),
+        title: args.summary,
         description: args.details.length > 0
           ? args.details.map((d) => `- ${d}`).join("\n")
           : undefined,

@@ -270,7 +270,8 @@ export type EditingReportContext = PackageViewContext & {
   getLook: () => FastrLook | undefined;
   proposeEdit: (proposal: ReportEditProposal) => ReportEditProposalResult;
   // set_report_look: the report in another theme and/or look, asked in the
-  // chat and saved on accept. `details`: the lines the question lists.
+  // chat and saved on accept. `summary`: the question's title, `details`:
+  // the lines it lists, both in the user's language and plain words.
   proposeLook: (proposal: {
     theme: string;
     look: FastrLook | undefined;

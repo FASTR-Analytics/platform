@@ -57,6 +57,7 @@ import {
 import { getResultsValueInfoForPresentationObjectFromCacheOrFetch } from "~/state/products/t2_figure_data";
 import { getReportDetailFromCacheOrFetch } from "~/state/products/t2_report_detail";
 import { describeReportPages } from "./report_page_map";
+import { backboneCardLines, lookCardLines } from "./report_look_card_lines.ts";
 import { createGetReportFigureImagesTool } from "./get_report_figure_images.ts";
 import { agreedReportPages, forgetAgreedReportPages } from "./report_plan.tsx";
 import { resolveLogoUrl } from "~/generate_slide_deck/fastr_logos";
@@ -1355,10 +1356,12 @@ export function getClientToolsForReportEditor(
           const prep = ctx.proposeLook({
             theme,
             look,
-            summary: input.summary,
-            details: [
-              `Theme: ${theme}${look ? `, ${describeLook(look)}` : ""}`,
-            ],
+            summary: t3({
+              en: `New look: ${input.summary}`,
+              fr: `Nouveau style : ${input.summary}`,
+              pt: `Novo estilo: ${input.summary}`,
+            }),
+            details: lookCardLines(theme, look),
           });
           if ("skip" in prep) return prep;
           return {
@@ -1397,35 +1400,16 @@ export function getClientToolsForReportEditor(
           const drafted = backboneFromDraft(input);
           const b = drafted.backbone;
           const theme = reportBackboneTheme(b) ?? ctx.getTheme();
-          const details = [
-            `Theme: ${theme}${
-              b.look.style ? `, ${describeLook(b.look.style)}` : ""
-            }`,
-            ...(b.look.report && Object.keys(b.look.report).length > 0
-              ? [
-                `Page: ${
-                  Object.entries(b.look.report).map(([k, v]) => `${k}=${v}`)
-                    .join(", ")
-                }`,
-              ]
-              : []),
-            ...(b.cover?.layout ? [`Cover: ${b.cover.layout}`] : []),
-            ...(b.length?.pagesMin !== undefined
-              ? [`Length: ${b.length.pagesMin}-${b.length.pagesMax} pages`]
-              : []),
-            ...(b.structure?.outline?.length
-              ? [
-                `Sections: ${
-                  b.structure.outline.map((o) => o.role).join(", ")
-                }`,
-              ]
-              : []),
-          ];
+          const details = backboneCardLines(theme, b);
           const prep = ctx.proposeBackbone({
             label: drafted.label,
             colors: drafted.colors,
             backbone: b,
-            summary: `the style of "${drafted.label}"`,
+            summary: t3({
+              en: `Use the look of "${drafted.label}"?`,
+              fr: `Adopter le style de « ${drafted.label} » ?`,
+              pt: `Adotar o estilo de "${drafted.label}"?`,
+            }),
             details,
           });
           if ("skip" in prep) return prep;
