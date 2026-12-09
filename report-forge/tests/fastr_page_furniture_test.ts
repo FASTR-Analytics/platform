@@ -13,10 +13,12 @@ import { Packer } from "docx";
 import JSZip from "jszip";
 import {
   buildFastrPagedCss,
+  buildFastrStructureCss,
   buildFastrWordDocument,
   createFastrMarkdownIt,
   fastrFrameGeometry,
   fastrPageFurnitureOf,
+  fastrSectionBarOf,
   parseContainerAttrs,
   readFastrDocumentSettings,
   renderFastrMarkdownToHtml,
@@ -141,6 +143,46 @@ Deno.test("section bars mark the section-level headings only", () => {
     lineAnchors: false,
   });
   assert(!off.includes("fm-secbar"));
+});
+
+Deno.test("barcolor fills the bars: a tone as a class, a hex inline", () => {
+  assertEquals(fastrSectionBarOf(undefined), { kind: "tone", tone: "ink" });
+  assertEquals(fastrSectionBarOf({ barcolor: "accent" }), {
+    kind: "tone",
+    tone: "accent",
+  });
+  // A light fill takes dark type, a dark one white; #abc is #aabbcc.
+  assertEquals(fastrSectionBarOf({ barcolor: "#00A3DD" }), {
+    kind: "color",
+    fill: "#00a3dd",
+    ink: "#1a1a1a",
+  });
+  assertEquals(fastrSectionBarOf({ barcolor: "#123" }), {
+    kind: "color",
+    fill: "#112233",
+    ink: "#ffffff",
+  });
+  // Neither a tone nor a hex: the ink, as bars have always been.
+  assertEquals(fastrSectionBarOf({ barcolor: "url(x)" }), {
+    kind: "tone",
+    tone: "ink",
+  });
+  const toned = renderFastrMarkdownToHtml(
+    BODY.replace("sections=bar", "sections=bar barcolor=accent"),
+    { lineAnchors: false },
+  );
+  assertEquals((toned.match(/fm-secbar--accent/g) ?? []).length, 2);
+  const hexed = renderFastrMarkdownToHtml(
+    BODY.replace("sections=bar", 'sections=bar barcolor="#00a3dd"'),
+    { lineAnchors: false },
+  );
+  assertStringIncludes(hexed, "background: #00a3dd");
+  assert(!hexed.includes("fm-secbar--"));
+  // The stylesheet carries a rule per tone but the ink, the default.
+  const css = buildFastrStructureCss();
+  assertStringIncludes(css, ".fm-secbar--accent");
+  assertStringIncludes(css, ".fm-secbar--warm");
+  assert(!css.includes(".fm-secbar--ink"));
 });
 
 Deno.test("Word gets a header, the footer's text, the rule and page borders", async () => {

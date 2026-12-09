@@ -244,7 +244,9 @@ Blocks (open with \`:::name{attributes}\`, close with a bare \`:::\`):
   sheet's edge a broad band of colour round a white page
   (\`framecolor=\` a tone or a colour, or two: the band's, then the inner
   line's); \`sections=bar\` sets the section headings as filled bars, their
-  numbers in a tab with \`numbering=sections\`.
+  numbers in a tab with \`numbering=sections\`; \`barcolor=\` the bars'
+  colour, a tone (\`accent\`, \`warm\`, \`paper\`; the ink when absent) or
+  a hex colour (\`barcolor="#00a3dd"\`), its text set to read on it.
   \`lang=fr|en|pt\` is the language the report is WRITTEN in, which its
   printed labels follow ("Tableau 2 :", "Source :"); keep it when it is
   there.

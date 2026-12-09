@@ -1295,9 +1295,11 @@ export function ReportToolbar(p: Props) {
             <PopoverRow
               active={psAttr("sections") === "bar"}
               onClick={() =>
-                p.onPatchPageSetup({
-                  sections: psAttr("sections") === "bar" ? undefined : "bar",
-                })}
+                p.onPatchPageSetup(
+                  psAttr("sections") === "bar"
+                    ? { sections: undefined, barcolor: undefined }
+                    : { sections: "bar" },
+                )}
             >
               <span class="rf:flex-1">
                 {t3({
@@ -1310,6 +1312,34 @@ export function ReportToolbar(p: Props) {
                 <Icon name="check" class="rf:h-3.5 rf:w-3.5" />
               </Show>
             </PopoverRow>
+            {/* The bars' fill (`barcolor=`, fastrSectionBarOf): a theme tone
+                or a fixed colour; "default" is the ink, as bars have been. */}
+            <Show when={psAttr("sections") === "bar"}>
+              <MenuFlyout
+                label={t3({
+                  en: "Bar colour",
+                  fr: "Couleur des bandeaux",
+                  pt: "Cor das faixas",
+                })}
+              >
+                <div class="rf:bg-base-100 rf:ui-pad-sm rf:shadow-floating rf:rounded rf:border">
+                  <GroundPanel
+                    scopeClass={scopeClass}
+                    tone={barToneOf(psAttr("barcolor"))}
+                    literal={barToneOf(psAttr("barcolor")) === "literal"
+                      ? psAttr("barcolor")
+                      : undefined}
+                    onTone={(tone) =>
+                      p.onPatchPageSetup({
+                        barcolor: tone === "default" || tone === "ink"
+                          ? undefined
+                          : tone,
+                      })}
+                    onLiteral={(c) => p.onPatchPageSetup({ barcolor: c })}
+                  />
+                </div>
+              </MenuFlyout>
+            </Show>
             <MenuGroupLabel
               first={false}
               label={t3({
@@ -2692,6 +2722,14 @@ function roleClassOf(role: FastrInkRole | undefined): string {
 // struck-through chip so the row reads as four colours and a none. `onPick`
 // fires after any swatch click so a popover caller can close; live hex typing
 // deliberately does not fire it.
+// `barcolor=` as GroundPanel reads a slot: "default" (absent, the ink), a
+// tone name, or "literal".
+function barToneOf(v: string | undefined): string {
+  if (v === undefined || v.trim() === "") return "default";
+  const tone = fastrToneOf(v);
+  return tone === "ink" ? "default" : tone ?? "literal";
+}
+
 function GroundPanel(p: {
   scopeClass: string;
   tone: string; // "default" | a tone name | "literal"

@@ -1,7 +1,7 @@
 {
-  "timestamp": "2026-12-09T03:39:58.155Z",
-  "sourceCommit": "9edc55f",
-  "sourceSubject": "A quoted fence value may hold braces, so a :::report footer with {tokens} no longer prints as text",
+  "timestamp": "2026-12-09T08:31:25.581Z",
+  "sourceCommit": "68d7257",
+  "sourceSubject": "Section bars take a colour of their own (barcolor=)",
   "sourceDirty": false,
   "target": "platform"
 }

@@ -22,7 +22,11 @@
 // =============================================================================
 
 import { escapeReportHtml } from "./embeds.ts";
-import { FASTR_GROUNDS } from "./report_fastr_themes.ts";
+import {
+  FASTR_GROUNDS,
+  type FastrGround,
+  hexLuminance,
+} from "./report_fastr_themes.ts";
 import {
   FASTR_ICONS,
   FASTR_PAGE_LAYOUTS,
@@ -923,6 +927,49 @@ export function readFastrDocumentSettings(body: string): FastrDocumentSettings {
 // The `:::report{…}` header's attributes, or undefined when the body has none.
 // The same walk as readFastrDocumentSettings: the first header wins and a
 // fence inside a code block is literal text.
+// ── Section bars ─────────────────────────────────────────────────────────────
+// `sections=bar` sets the section headings as filled bars; `barcolor=` is
+// their fill: a tone name (the bar takes that ground and its type, so a
+// re-theme keeps it readable) or a literal hex colour (set in white or
+// near-black, whichever reads on it). Absent, or a value neither, the ink,
+// as bars have always been. Print and the editor carry a tone as a class
+// (fm-secbar--accent, cm-fm-secbar--accent) and a literal as inline style;
+// Word shades the paragraph.
+export type FastrSectionBar =
+  | { kind: "tone"; tone: FastrGround }
+  | { kind: "color"; fill: string; ink: string };
+
+const BAR_HEX_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+
+export function fastrSectionBarOf(
+  attrs: FastrContainerAttrs | undefined,
+): FastrSectionBar {
+  const v = attrs?.["barcolor"];
+  const raw = typeof v === "string" ? v.trim() : "";
+  const tone = fastrToneOf(raw);
+  if (tone !== undefined && tone !== "default") return { kind: "tone", tone };
+  if (BAR_HEX_RE.test(raw)) {
+    const fill = raw.length === 4
+      ? `#${[...raw.slice(1)].map((c) => c + c).join("")}`.toLowerCase()
+      : raw.toLowerCase();
+    // White or near-black, whichever stands further from the fill in
+    // contrast (WCAG's 0.179 crossover).
+    const l = hexLuminance(fill) ?? 0;
+    return { kind: "color", fill, ink: l > 0.179 ? "#1a1a1a" : "#ffffff" };
+  }
+  return { kind: "tone", tone: "ink" };
+}
+
+// A literal bar as the inline style print and the editor put on it. Standard
+// properties only, the ones DOMPurify keeps.
+export function fastrSectionBarStyle(
+  bar: FastrSectionBar,
+): string | undefined {
+  return bar.kind === "color"
+    ? `background: ${bar.fill}; box-shadow: 0 0 0 0.3em ${bar.fill}; color: ${bar.ink}`
+    : undefined;
+}
+
 export function fastrReportHeaderAttrs(
   body: string,
 ): FastrContainerAttrs | undefined {

@@ -115,6 +115,8 @@ import {
   fastrPageTemplate,
   fastrParagraphAligns,
   fastrReportHeaderAttrs,
+  fastrSectionBarOf,
+  fastrSectionBarStyle,
   fastrSourceLabel,
   fastrStripInlineSyntax,
   fastrSuffixInsertOffset,
@@ -4473,7 +4475,15 @@ function buildSurfaceLines(state: EditorState): DecorationSet {
     .className.includes("fm-doc--numbered");
   // sections=bar: the section headings are set as bars (fm-secbar), at the
   // same level the renderer finds.
-  const barred = fastrReportHeaderAttrs(head)?.["sections"] === "bar";
+  const reportAttrs = fastrReportHeaderAttrs(head);
+  const barred = reportAttrs?.["sections"] === "bar";
+  // Its fill (`barcolor=`), as print sets it: a tone a class, a literal
+  // colour inline style.
+  const secBar = fastrSectionBarOf(reportAttrs);
+  const secBarClass = secBar.kind === "tone" && secBar.tone !== "ink"
+    ? ` cm-fm-secbar--${secBar.tone}`
+    : "";
+  const secBarStyle = fastrSectionBarStyle(secBar);
   let secLevel = 0;
   if (numbered || barred) {
     let d = 0;
@@ -4616,13 +4626,16 @@ function buildSurfaceLines(state: EditorState): DecorationSet {
     const m = HEADING_LINE_RE.exec(text);
     if (m) {
       const level = m[1].length;
-      const bar = barred && depth === 0 && level === secLevel
-        ? " cm-fm-secbar"
-        : "";
+      const isBar = barred && depth === 0 && level === secLevel;
+      const bar = isBar ? ` cm-fm-secbar${secBarClass}` : "";
+      const gap = gapAttrs(index);
+      const attributes = isBar && secBarStyle !== undefined
+        ? { style: gap ? `${gap.style}; ${secBarStyle}` : secBarStyle }
+        : gap;
       ranges.push(
         Decoration.line({
           class: `cm-fm-h${m[1].length}${bar}${gapCls(index)}`,
-          attributes: gapAttrs(index),
+          attributes,
         })
           .range(from),
       );

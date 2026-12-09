@@ -1338,6 +1338,21 @@ ${d}.fm-secbar.fm-numbered--sec::before, ${d}.cm-fm-secbar .cm-fm-secnum {
   color: var(--fm-accent-ground-ink);
   box-decoration-break: clone;
 }
+/* barcolor=<tone>: the bar on that ground, in its type (fastrSectionBarOf).
+   An accent bar's number tab goes to the ink, or it would vanish into it. */
+${
+    FASTR_GROUNDS.filter((g) => g !== "ink").map((g) =>
+      `${d}.fm-secbar--${g}, ${d}.cm-line.cm-fm-secbar--${g} {
+  background: var(--fm-${g}-ground);
+  color: var(--fm-${g}-ground-ink);
+  box-shadow: 0 0 0 0.3em var(--fm-${g}-ground);
+}`
+    ).join("\n")
+  }
+${d}.fm-secbar--accent.fm-numbered--sec::before, ${d}.cm-fm-secbar--accent .cm-fm-secnum {
+  background: var(--fm-ink-ground);
+  color: var(--fm-ink-ground-ink);
+}
 
 /* ── Table of contents ────────────────────────────────────────────────────── */
 /* The list is the document's own outline (the renderer fills it in), so the

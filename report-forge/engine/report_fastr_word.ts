@@ -77,6 +77,8 @@ import {
   fastrSheetPx,
   fastrSurfaceTone,
   fastrTocOptions,
+  fastrReportHeaderAttrs,
+  fastrSectionBarOf,
   readFastrDocumentSettings,
   rgbChannel,
 } from "./fastr_markdown_blocks.ts";
@@ -444,6 +446,9 @@ class Builder {
   private readonly tokens: readonly Token[];
   private readonly input: FastrWordBuildInput;
   private readonly c: Derived;
+  // sections=bar's fill and type (`barcolor=`): the ink and the page, as
+  // bars have always been, unless the header names another.
+  private readonly secBar: { fill: string; ink: string } | undefined;
   private readonly page: FastrPageSetup;
   private readonly figureSettings: FastrFigureSettings;
   private readonly sheetPx: [number, number];
@@ -531,6 +536,12 @@ class Builder {
     this.headingAccent = tokens.headingColor === "accent";
     this.headingAlign = tokens.headingAlign;
     this.numbered = settings.className.includes("fm-doc--numbered");
+    const bar = fastrSectionBarOf(fastrReportHeaderAttrs(input.body));
+    if (bar.kind === "color") this.secBar = { fill: bar.fill, ink: bar.ink };
+    else if (bar.tone !== "ink") {
+      const g = this.c.grounds[bar.tone];
+      this.secBar = { fill: g.color, ink: g.ink };
+    }
     for (const f of input.fonts ?? []) {
       this.embeddedWeight.set(f.name, f.weight);
     }
@@ -1340,7 +1351,9 @@ class Builder {
     // sections=bar: the bar is the paragraph's shading, the heading set in
     // the page's colour on the ink, its number in the accent's ink.
     const bar = classes.includes("fm-secbar");
-    if (bar) base.color = hexOrUndefined(p.ground);
+    const barFill = this.secBar?.fill ?? p.ink;
+    const barInk = this.secBar?.ink ?? p.ground;
+    if (bar) base.color = hexOrUndefined(barInk);
     else if (this.headingAccent && this.coverDepth === 0) {
       base.color = hexOrUndefined(p.accentText);
     }
@@ -1357,7 +1370,7 @@ class Builder {
       children.push(
         this.textRun(prefix, {
           ...base,
-          color: bar ? hexOrUndefined(p.ground) : hexOrUndefined(p.accentText),
+          color: bar ? hexOrUndefined(barInk) : hexOrUndefined(p.accentText),
         }),
       );
     }
@@ -1386,7 +1399,7 @@ class Builder {
         ? {
           shading: {
             type: ShadingType.CLEAR,
-            fill: hexOrUndefined(p.ink),
+            fill: hexOrUndefined(barFill),
             color: "auto",
           },
         }
