@@ -1,5 +1,10 @@
-[TBD] [user] [fixed] - Highlight boxes on slides now align more accurately with content
-[TBD] [admin] [fixed] - Improved accuracy of block highlight overlays on slides
+[2.20.2] [user] [changed] - Style proposals from the assistant now appear inline in the chat instead of as a separate banner
+[2.20.2] [user] [changed] - "Keep" and "Discard" buttons for style changes replaced with standard chat accept/decline controls
+[2.20.2] [user] [changed] - Style proposal confirmation button now says "Apply" instead of "Keep"
+[2.20.2] [admin] [changed] - AI style proposals now appear in the chat instead of a separate banner
+[2.20.2] [admin] [changed] - "Keep" and "Discard" buttons replaced with standard accept/decline in chat
+[2.20.2] [user] [fixed] - Highlight boxes on slides now align more accurately with content
+[2.20.2] [admin] [fixed] - Improved accuracy of block highlight overlays on slides
 [2.20.1] [user] [added] - You can now name and choose a folder when creating a visualization
 [2.20.1] [user] [changed] - Visualization name defaults to the metric label but is editable
 [2.20.1] [admin] [changed] - Creating a visualization now prompts for a name and folder
