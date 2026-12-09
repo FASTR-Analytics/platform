@@ -236,7 +236,8 @@ Blocks (open with \`:::name{attributes}\`, close with a bare \`:::\`):
   when the user asks, and keep it when the report already has it:
   \`header="…"\` a line centred at the top of every page; \`footer="…"\`
   in place of the title at the foot (\`footer=none\` keeps the page number
-  alone); \`pagenumbers=none\` prints no page number (with \`footer=none\`
+  alone; the page number prints by itself, in the report's language, so it
+  is never written in either line); \`pagenumbers=none\` prints no page number (with \`footer=none\`
   the foot is empty); \`footerrule="#ce1126 #fcd116 #009460"\` a stripe of
   colours under the footer; \`frame=line|double|bold|heavy|mat\` a border
   round every page, heavy a broad band with a fine line inside it, mat the

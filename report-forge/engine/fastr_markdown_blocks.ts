@@ -98,8 +98,12 @@ export type FastrContainerFence =
 // Each whitespace run belongs to the part it precedes, so no two runs can
 // trade spaces: three adjacent optional `[ \t]*` backtracked cubically on a
 // long run of spaces before a stray `{` (seconds per line).
+// A quoted value may hold `}`: a `:::report` footer carries tokens like
+// `{Place}`, and the first of them used to end the block, so the whole line
+// fell to the paragraph rule and printed as text. The three branches start
+// on different characters, so the block still matches in one pass.
 const FENCE_RE =
-  /^(:{3,})(?:[ \t]*([A-Za-z][A-Za-z0-9-]*))?(?:[ \t]*(\{[^}]*\}))?[ \t]*$/;
+  /^(:{3,})(?:[ \t]*([A-Za-z][A-Za-z0-9-]*))?(?:[ \t]*(\{(?:"[^"]*"|'[^']*'|[^}"'])*\}))?[ \t]*$/;
 const ATTR_RE =
   /([A-Za-z_][A-Za-z0-9_-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'}]+)))?/g;
 
@@ -2640,9 +2644,11 @@ export function fastrContainerStackUpTo(
 // rest rather than guessing.
 const BARE_ATTR_VALUE_RE = /^[A-Za-z0-9_.:#%+\-\/]+$/;
 
-export function serializeAttrValue(value: string): string {
-  // A fence is one line and FENCE_RE's `\{[^}]*\}` cannot survive a `}`.
-  const clean = value.replace(/[}\r\n]/g, "");
+// `braces`: the value may keep `}` (a fence's quoted value; FENCE_RE reads
+// past it). An embed's `{…}` block cannot, so there it is dropped.
+export function serializeAttrValue(value: string, braces = false): string {
+  // A fence is one line.
+  const clean = value.replace(braces ? /[\r\n]/g : /[}\r\n]/g, "");
   if (BARE_ATTR_VALUE_RE.test(clean)) return clean;
   if (!clean.includes('"')) return `"${clean}"`;
   if (!clean.includes("'")) return `'${clean}'`;
@@ -2652,8 +2658,12 @@ export function serializeAttrValue(value: string): string {
   return `"${clean.replace(/"/g, "”")}"`;
 }
 
-function attrPairText(key: string, value: string | true): string {
-  return value === true ? key : `${key}=${serializeAttrValue(value)}`;
+function attrPairText(
+  key: string,
+  value: string | true,
+  braces = false,
+): string {
+  return value === true ? key : `${key}=${serializeAttrValue(value, braces)}`;
 }
 
 // `{kind=warning title="Data caveat" accent}` — "" when nothing survives.
@@ -2663,7 +2673,7 @@ export function serializeContainerAttrs(attrs: FastrContainerAttrs): string {
   const parts: string[] = [];
   for (const [key, value] of Object.entries(attrs)) {
     if (value === "") continue;
-    parts.push(attrPairText(key, value));
+    parts.push(attrPairText(key, value, true));
   }
   return parts.length === 0 ? "" : `{${parts.join(" ")}}`;
 }
@@ -2722,7 +2732,7 @@ export function updateContainerFenceLine(
     ? trimmed
     : trimmed.slice(0, trimmed.indexOf("{"));
   const inner = raw.length === 0 ? "" : raw.slice(1, -1);
-  const body = patchAttrBody(inner, patch);
+  const body = patchAttrBody(inner, patch, true);
   // Nothing to do — hand back the author's exact line. This is the guarantee
   // the toolbar rests on: a click that changes nothing rewrites nothing, so
   // no diff, no Y.Text op, no churn in anyone else's collab session.
@@ -2761,6 +2771,7 @@ export function updateEmbedLineAttrs(
 function patchAttrBody(
   inner: string,
   patch: FastrFencePatch,
+  braces = false,
 ): string | undefined {
   const spans = rawAttrSpans(inner);
   const seen = new Set(spans.map((s) => s.key));
@@ -2779,7 +2790,7 @@ function patchAttrBody(
       changed = true;
       continue;
     }
-    const replacement = attrPairText(span.key, value);
+    const replacement = attrPairText(span.key, value, braces);
     if (replacement === next.slice(span.start, span.end)) continue;
     next = next.slice(0, span.start) + replacement + next.slice(span.end);
     changed = true;
@@ -2788,7 +2799,7 @@ function patchAttrBody(
   for (const [key, value] of Object.entries(patch)) {
     const k = key.toLowerCase();
     if (seen.has(k) || value === undefined || value === "") continue;
-    added.push(attrPairText(k, value));
+    added.push(attrPairText(k, value, braces));
     changed = true;
   }
   if (!changed) return undefined;

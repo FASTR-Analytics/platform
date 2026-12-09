@@ -1,7 +1,7 @@
 {
-  "timestamp": "2026-12-07T03:38:58.925Z",
-  "sourceCommit": "f06ed6a",
-  "sourceSubject": "changes",
+  "timestamp": "2026-12-09T03:39:58.155Z",
+  "sourceCommit": "9edc55f",
+  "sourceSubject": "A quoted fence value may hold braces, so a :::report footer with {tokens} no longer prints as text",
   "sourceDirty": false,
   "target": "platform"
 }
