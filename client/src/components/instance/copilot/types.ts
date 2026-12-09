@@ -30,14 +30,13 @@ export type ReportEditProposalResult =
     commit: () => Promise<{ skipped: { fromLine: number; toLine: number }[] }>;
   };
 
-// A look (theme + the report's own look) or a drafted backbone the AI asks
-// the user to try on: the report repaints in it while a Keep / Discard bar
-// waits (never silent). `commit` runs only after Keep, and saves it.
+// A look (theme + the report's own look) or a drafted backbone the AI
+// proposes: asked in the chat like any other proposal (never silent).
+// `commit` runs only after the user accepts, and saves it.
 export type ReportLookProposalResult =
   | { skip: string }
   | {
     preview: ProposalPreview;
-    customProposalUI: (signal: AbortSignal) => Promise<boolean>;
     stillValid: () => boolean;
     commit: () => Promise<void>;
   };

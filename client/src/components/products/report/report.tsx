@@ -26,7 +26,6 @@ import {
   referencedReportEmbedIds,
   REPORT_STYLE_UNSAVED_ID,
   type ReportBackbone,
-  reportBackboneTheme,
   type ReportConfig,
   type ReportCustomStyle,
   type ReportDocContent,
@@ -256,30 +255,9 @@ export function ReportEditor(p: Props) {
   // The theme is changeable after creation: the body carries no CSS, so
   // nothing can be invalidated by a re-theme. A custom style contributes its
   // palette.
-  // A look the AI asked the user to try on (set_report_look,
-  // adopt_example_report): the report repaints in it while the Keep /
-  // Discard bar waits, and nothing is saved until Keep.
-  const [lookTryOn, setLookTryOn] = createSignal<
-    {
-      theme: FastrReportTheme;
-      look: FastrLook | undefined;
-      summary: string;
-      details: string[];
-      decide: (keep: boolean) => void;
-    } | undefined
-  >();
   // The report's own look (config.fastrLook) rides over the theme, and its
   // palette wins over a style's colours (getReportLookParts).
-  const lookParts = createMemo(() => {
-    const stored = getReportLookParts(config());
-    const t = lookTryOn();
-    if (t === undefined) return stored;
-    return {
-      theme: t.theme,
-      look: t.look,
-      colors: t.look?.palette !== undefined ? undefined : stored.colors,
-    };
-  });
+  const lookParts = createMemo(() => getReportLookParts(config()));
   const fastrTheme = () => lookParts().theme;
   const fastrLook = () => lookParts().look;
   const customStyle = () => getReportCustomStyle(config());
@@ -774,18 +752,14 @@ export function ReportEditor(p: Props) {
           ) {
             return { skip: "The report already has this look." };
           }
-          return tryOnProposal({
-            theme: proposal.theme,
-            look: proposal.look,
+          return lookProposal({
             summary: proposal.summary,
-            details: [],
+            details: proposal.details,
             commit: () => writeLook(proposal.theme, proposal.look),
           });
         },
         proposeBackbone: (proposal) =>
-          tryOnProposal({
-            theme: reportBackboneTheme(proposal.backbone) ?? fastrTheme(),
-            look: proposal.backbone.look.style,
+          lookProposal({
             summary: proposal.summary,
             details: proposal.details,
             commit: () =>
@@ -1553,9 +1527,6 @@ export function ReportEditor(p: Props) {
   // the two differ under one id, that is the re-apply, and it must take the
   // snapshot write too.
   async function handleSettingsChange(next: ReportForgeSettings) {
-    // A choice in the editor answers a try-on the AI left open: Discard,
-    // and judge the choice against the report's stored look.
-    lookTryOn()?.decide(false);
     const cur = settings();
     const paletteEdited = next.paletteId !== undefined &&
       (next.colors?.page !== cur.colors?.page ||
@@ -1602,53 +1573,29 @@ export function ReportEditor(p: Props) {
     await writeLook(next.theme, next.look);
   }
 
-  // A look tried on for the AI's proposal: staged by customProposalUI (the
-  // report repaints and the banner's Keep / Discard answers), saved by
-  // commit only after Keep. The try-on stays on screen through the save so
-  // the page does not flash back to the old look in between.
-  function tryOnProposal(args: {
-    theme: FastrReportTheme;
-    look: FastrLook | undefined;
+  // A look the AI proposes (set_report_look, adopt_example_report): asked
+  // in the chat like any other proposal, and saved by commit only after the
+  // user accepts it.
+  function lookProposal(args: {
     summary: string;
     details: string[];
     commit: () => Promise<void>;
   }): ReportLookProposalResult {
     return {
       preview: {
-        title: args.summary,
-        diff: { before: "", after: args.details.join("\n") },
-      },
-      customProposalUI: (signal) =>
-        new Promise<boolean>((resolve) => {
-          lookTryOn()?.decide(false);
-          const decide = (keep: boolean) => {
-            signal.removeEventListener("abort", onAbort);
-            if (!keep) setLookTryOn(undefined);
-            resolve(keep);
-          };
-          const onAbort = () => decide(false);
-          signal.addEventListener("abort", onAbort);
-          setLookTryOn({
-            theme: args.theme,
-            look: args.look,
-            summary: args.summary,
-            details: args.details,
-            decide,
-          });
+        title: t3({
+          en: `New look: ${args.summary}`,
+          fr: `Nouveau style : ${args.summary}`,
+          pt: `Novo estilo: ${args.summary}`,
         }),
-      stillValid: () => {
-        const ok = mounted &&
-          copilotViewController.current().id === "editing_report";
-        if (!ok) setLookTryOn(undefined);
-        return ok;
+        description: args.details.length > 0
+          ? args.details.map((d) => `- ${d}`).join("\n")
+          : undefined,
+        confirmLabel: t3({ en: "Apply", fr: "Appliquer", pt: "Aplicar" }),
       },
-      commit: async () => {
-        try {
-          await args.commit();
-        } finally {
-          setLookTryOn(undefined);
-        }
-      },
+      stillValid: () =>
+        mounted && copilotViewController.current().id === "editing_report",
+      commit: args.commit,
     };
   }
 
@@ -1776,38 +1723,6 @@ export function ReportEditor(p: Props) {
   // This app's banners, above the editing surface.
   const banners = (
     <>
-      <Show when={lookTryOn()} keyed>
-        {(t) => (
-          <div class="bg-primary/10 text-base-content ui-pad flex items-start gap-3 text-xs">
-            <div class="flex-1">
-              <div class="font-700">
-                {t3({
-                  en: "Trying on a new look: ",
-                  fr: "Essai d'un nouveau style : ",
-                  pt: "A experimentar um novo estilo: ",
-                })}
-                {t.summary}
-              </div>
-              <Show when={t.details.length > 0}>
-                <ul class="mt-1 list-disc pl-4">
-                  <For each={t.details}>{(d) => <li>{d}</li>}</For>
-                </ul>
-              </Show>
-            </div>
-            <Button size="sm" intent="success" onClick={() => t.decide(true)}>
-              {t3({ en: "Keep", fr: "Garder", pt: "Manter" })}
-            </Button>
-            <Button
-              size="sm"
-              outline
-              onBackground="base-200"
-              onClick={() => t.decide(false)}
-            >
-              {t3({ en: "Discard", fr: "Annuler", pt: "Descartar" })}
-            </Button>
-          </div>
-        )}
-      </Show>
       <Show when={collabFatal()}>
         <div class="bg-danger/10 text-danger ui-pad flex items-center gap-2 text-xs">
           <span class="flex-1">

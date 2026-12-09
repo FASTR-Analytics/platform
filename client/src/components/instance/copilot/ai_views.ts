@@ -269,14 +269,16 @@ export type EditingReportContext = PackageViewContext & {
   // The report's own look over its theme (config.fastrLook), if any.
   getLook: () => FastrLook | undefined;
   proposeEdit: (proposal: ReportEditProposal) => ReportEditProposalResult;
-  // set_report_look: the report tried on in another theme and/or look.
+  // set_report_look: the report in another theme and/or look, asked in the
+  // chat and saved on accept. `details`: the lines the question lists.
   proposeLook: (proposal: {
     theme: string;
     look: FastrLook | undefined;
     summary: string;
+    details: string[];
   }) => ReportLookProposalResult;
   // adopt_example_report: a backbone drafted from an example the user
-  // attached, tried on (its theme and look) and, on Keep, applied to this
+  // attached, asked in the chat and, on accept, applied to this
   // report as its unsaved style (its `:::report` line into the body).
   proposeBackbone: (proposal: {
     label: string;

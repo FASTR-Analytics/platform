@@ -1352,18 +1352,24 @@ export function getClientToolsForReportEditor(
           if (problems.length > 0) {
             throw new AIToolFailure(problems.join(" "));
           }
-          const prep = ctx.proposeLook({ theme, look, summary: input.summary });
+          const prep = ctx.proposeLook({
+            theme,
+            look,
+            summary: input.summary,
+            details: [
+              `Theme: ${theme}${look ? `, ${describeLook(look)}` : ""}`,
+            ],
+          });
           if ("skip" in prep) return prep;
           return {
             preview: prep.preview,
-            customProposalUI: prep.customProposalUI,
             stillValid: prep.stillValid,
             commit: async () => {
               await prep.commit();
               copilotViewController.markAIEdit(
                 `product:${view.params.reportId}`,
               );
-              return `The user KEPT the new look; the report is now on the "${theme}" theme${
+              return `The user ACCEPTED the new look; the report is now on the "${theme}" theme${
                 look ? ` with its own look: ${describeLook(look)}` : ""
               }.${lookNotes(theme, look)}`;
             },
@@ -1425,7 +1431,6 @@ export function getClientToolsForReportEditor(
           if ("skip" in prep) return prep;
           return {
             preview: prep.preview,
-            customProposalUI: prep.customProposalUI,
             stillValid: prep.stillValid,
             commit: async () => {
               await prep.commit();
@@ -1433,7 +1438,7 @@ export function getClientToolsForReportEditor(
                 `product:${view.params.reportId}`,
               );
               return [
-                `The user KEPT the example's style: it is now this report's (theme "${theme}"${
+                `The user ACCEPTED the example's style: it is now this report's (theme "${theme}"${
                   b.look.style ? `, ${describeLook(b.look.style)}` : ""
                 }), and its :::report line is in the body.${
                   lookNotes(theme, b.look.style)
