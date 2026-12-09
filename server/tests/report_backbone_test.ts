@@ -521,3 +521,16 @@ Deno.test("a FASTR report is measured into a backbone", () => {
   }).backbone;
   assertEquals(old.cover?.masthead, ["Ministère de la Santé"]);
 });
+
+Deno.test("a page counter read into a header or footer is dropped", () => {
+  // Read off a French bulletin (2026-12-09): the page number prints by
+  // itself, and {n} {N} would have printed as typed.
+  const d = backboneFromDraft({
+    ...DRAFT,
+    traits: DRAFT.traits.filter((t) => t !== "noPageNumbers"),
+    headerText: "{Lieu} | Page {p} de {total}",
+    footerText: "Page {n} sur {N}",
+  });
+  assertEquals(d.backbone.look.report?.header, "{Place}");
+  assertEquals(d.backbone.look.report?.footer, undefined);
+});

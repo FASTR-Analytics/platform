@@ -208,7 +208,7 @@ export function reportBackboneDraftFieldsDoc(): string {
 - theme: the closest of these themes. The typefaces are set by fonts and the colours separately, so choose by the blocks' design (how headings are ruled, how boxes and figures are framed) and fall back on the faces: a plain office document is "default"; a condensed sans is "assessment" (which keeps its own typeface whatever fonts says); a serif body is "editorial" or "broadsheet"; a serif headline over a sans body is "ministry" or "executive". The rest are designed looks an office document rarely has. The themes:
 ${themeLines()}
 - sourceLine: the source printed under figures, without its label ("DHIS2 SNIS", not "Source : DHIS2 SNIS"), or "".
-- headerText / footerText: the line printed at the top / foot of every page (tokens for its place, period, issue), or "". frame: a border drawn round every page: "line" (a hairline), "double" (a medium line with a thin one inside), "bold" (one heavy line), "heavy" (a broad coloured band, clearly thicker than a rule, usually with a fine line of another colour beside it: an official Word page border), "mat" (the sheet's whole edge a wide band of colour round a white page, as a statistical book's pages often are), or "". frameColor: its hex, or two ("#000080 #0070c0") when its fine line is another colour: the main line's first. footerRuleColors: the colours of a stripe across the foot of each page (e.g. a national flag's), left to right, or [].
+- headerText / footerText: the line printed at the top / foot of every page (tokens for its place, period, issue), or "". Never the page number ("Page 3 sur 10"): it prints by itself, in the report's language. frame: a border drawn round every page: "line" (a hairline), "double" (a medium line with a thin one inside), "bold" (one heavy line), "heavy" (a broad coloured band, clearly thicker than a rule, usually with a fine line of another colour beside it: an official Word page border), "mat" (the sheet's whole edge a wide band of colour round a white page, as a statistical book's pages often are), or "". frameColor: its hex, or two ("#000080 #0070c0") when its fine line is another colour: the main line's first. footerRuleColors: the colours of a stripe across the foot of each page (e.g. a national flag's), left to right, or [].
 - coverLayout: the cover's composition, one of ${
     FASTR_COVER_LAYOUTS.join(", ")
   }, or "" when there is no cover. A ministry's cover with its logos and ministry lines is one of the official four: "bulletin" (a logo each side of the centred ministry lines, the title in a filled box, an issue strip, the date at the foot), "letterhead" (the logos in a row across the top, the lines set left under them over a rule, the title set left), "seal" (the logos centred over the centred lines, the title on the axis with no box) or "banner" (the logos and lines in a coloured band across the top of the page, the title below). The others: "frame" a framed formal cover, "centered" all on the axis. coverGround: the cover page's background: white (the plain page, the usual for an official bulletin), dark, accent (the whole page in a colour) or pale. coverColors: the hex of the filled box the title sits in (or of a banner's band), then of the strip holding the issue number ("#c4e0a0 #548235"; one hex when they match), when the cover has them (they are often not the body's accent: a green title box over blue captions), else "". coverKicker / coverSub / coverIssue / coverDate: its small line over the title, its line under it, its issue number and its date line, with tokens.
@@ -306,6 +306,21 @@ function canonicalTokens(s: string): string {
   });
 }
 const TOKENED = (s: string) => canonicalTokens(s.replace(/\s+/g, " ").trim());
+// A page counter the model wrote into a header or footer ("Page {n} sur {N}",
+// 2026-12-09): the page number prints by itself, and a token nothing fills
+// would print as typed. The counter goes, with a "Page" before it and an
+// "of {N}" after it, and the punctuation left at the ends.
+const PAGE_TOKEN = String
+  .raw`\{\s*(?:n|p|x|y|#|page|pages|pagina|total|nb|count|totalpages|nbpages)\s*\}`;
+const PAGE_COUNTER_RE = new RegExp(
+  String
+    .raw`(?:(?<![\p{L}])(?:pages?|p[áa]gina|p\.)\s*)?${PAGE_TOKEN}(?:\s*(?:sur|of|de|/)\s*${PAGE_TOKEN})?`,
+  "giu",
+);
+export function withoutPageCounter(s: string): string {
+  return s.replace(PAGE_COUNTER_RE, " ").replace(/\s+/g, " ")
+    .replace(/^[\s\-–—|·•,:;/]+|[\s\-–—|·•,:;/]+$/gu, "");
+}
 
 // The model's flat answer as a backbone, every id checked against the
 // platform's own lists: what does not fit is dropped and said.
@@ -383,9 +398,9 @@ export function backboneFromDraft(
     120,
   );
   if (source) report.source = source;
-  const header = words(d.headerText, 200);
+  const header = words(withoutPageCounter(TOKENED(d.headerText)), 200);
   if (header) report.header = header;
-  const footer = words(d.footerText, 200);
+  const footer = words(withoutPageCounter(TOKENED(d.footerText)), 200);
   if (footer) report.footer = footer;
   if (d.frame !== "") {
     report.frame = d.frame;
