@@ -1,3 +1,6 @@
+[TBD] [user] [fixed] - Report templates with special characters in headers or footers are now recognized correctly as blank
+[TBD] [admin] [fixed] - Report backbones with special characters in headers/footers now detected correctly
+[TBD] [admin] [fixed] - Page counters in headers and footers are properly stripped during import
 [2.20.2] [user] [changed] - Style proposals from the assistant now appear inline in the chat instead of as a separate banner
 [2.20.2] [user] [changed] - "Keep" and "Discard" buttons for style changes replaced with standard chat accept/decline controls
 [2.20.2] [user] [changed] - Style proposal confirmation button now says "Apply" instead of "Keep"
