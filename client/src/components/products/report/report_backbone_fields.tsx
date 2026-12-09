@@ -19,7 +19,7 @@ import {
   t3,
 } from "lib";
 import { Checkbox, Input, Select, TextArea } from "panther";
-import { For, type JSX } from "solid-js";
+import { For, type JSX, Show } from "solid-js";
 
 // The review and edit form of a report backbone (lib/types/report_backbone.ts),
 // inside the report style editor: every setting the AI read from the example,
@@ -341,6 +341,19 @@ export function ReportBackboneFields(p: Props) {
             fullWidth
           />
         </div>
+        <Show when={header("sections") === "bar"}>
+          <Input
+            label={t3({
+              en: "Section bar colour (accent, warm, or a hex like #00a3dd)",
+              fr:
+                "Couleur des bandeaux (accent, warm, ou un hex comme #00a3dd)",
+              pt: "Cor das faixas (accent, warm, ou um hex como #00a3dd)",
+            })}
+            value={header("barcolor")}
+            onChange={(v) => setHeader("barcolor", v)}
+            fullWidth
+          />
+        </Show>
       </Group>
 
       <Group title={t3({ en: "Cover", fr: "Couverture", pt: "Capa" })}>

@@ -256,6 +256,7 @@ const DRAFT: ReportBackboneDraftOutput = {
   frame: "heavy",
   frameColor: "navy #0070C0",
   footerRuleColors: ["#ce1126", "#fcd116", "#009460", "bad"],
+  sectionBarColor: "",
   coverLayout: "bulletin",
   coverGround: "white",
   coverColors: "#C4E0A0 #548235",
@@ -533,4 +534,21 @@ Deno.test("a page counter read into a header or footer is dropped", () => {
   });
   assertEquals(d.backbone.look.report?.header, "{Place}");
   assertEquals(d.backbone.look.report?.footer, undefined);
+});
+
+Deno.test("an example's section bar colour is read as a tone when it is one", () => {
+  const traits: typeof DRAFT.traits = [
+    ...DRAFT.traits.filter((t) => t !== "sectionBars"),
+    "sectionBars",
+  ];
+  const read = (sectionBarColor: string) =>
+    backboneFromDraft({ ...DRAFT, traits, sectionBarColor }).backbone.look
+      .report?.barcolor;
+  // The example's accent: the tone, so a re-theme keeps the bars readable.
+  assertEquals(read(DRAFT.accentColor), "accent");
+  // Another colour: as itself.
+  assertEquals(read("#C00000"), "#c00000");
+  // The text colour is the bars' default, and nothing: no attribute.
+  assertEquals(read(DRAFT.inkColor), undefined);
+  assertEquals(read(""), undefined);
 });

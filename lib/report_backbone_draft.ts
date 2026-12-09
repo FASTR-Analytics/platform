@@ -111,6 +111,7 @@ export const reportBackboneDraftOutputSchema = z.object({
   frame: z.enum(["", ...FASTR_FRAME_STYLES]),
   frameColor: z.string(),
   footerRuleColors: z.array(z.string()),
+  sectionBarColor: z.string(),
   coverLayout: z.string(),
   coverGround: z.enum(["", ...COVER_GROUNDS]),
   coverColors: z.string(),
@@ -208,7 +209,7 @@ export function reportBackboneDraftFieldsDoc(): string {
 - theme: the closest of these themes. The typefaces are set by fonts and the colours separately, so choose by the blocks' design (how headings are ruled, how boxes and figures are framed) and fall back on the faces: a plain office document is "default"; a condensed sans is "assessment" (which keeps its own typeface whatever fonts says); a serif body is "editorial" or "broadsheet"; a serif headline over a sans body is "ministry" or "executive". The rest are designed looks an office document rarely has. The themes:
 ${themeLines()}
 - sourceLine: the source printed under figures, without its label ("DHIS2 SNIS", not "Source : DHIS2 SNIS"), or "".
-- headerText / footerText: the line printed at the top / foot of every page (tokens for its place, period, issue), or "". Never the page number ("Page 3 sur 10"): it prints by itself, in the report's language. frame: a border drawn round every page: "line" (a hairline), "double" (a medium line with a thin one inside), "bold" (one heavy line), "heavy" (a broad coloured band, clearly thicker than a rule, usually with a fine line of another colour beside it: an official Word page border), "mat" (the sheet's whole edge a wide band of colour round a white page, as a statistical book's pages often are), or "". frameColor: its hex, or two ("#000080 #0070c0") when its fine line is another colour: the main line's first. footerRuleColors: the colours of a stripe across the foot of each page (e.g. a national flag's), left to right, or [].
+- headerText / footerText: the line printed at the top / foot of every page (tokens for its place, period, issue), or "". Never the page number ("Page 3 sur 10"): it prints by itself, in the report's language. frame: a border drawn round every page: "line" (a hairline), "double" (a medium line with a thin one inside), "bold" (one heavy line), "heavy" (a broad coloured band, clearly thicker than a rule, usually with a fine line of another colour beside it: an official Word page border), "mat" (the sheet's whole edge a wide band of colour round a white page, as a statistical book's pages often are), or "". frameColor: its hex, or two ("#000080 #0070c0") when its fine line is another colour: the main line's first. footerRuleColors: the colours of a stripe across the foot of each page (e.g. a national flag's), left to right, or []. sectionBarColor: with sectionBars, the hex of the bars' fill (often the accent, not the text colour), or "".
 - coverLayout: the cover's composition, one of ${
     FASTR_COVER_LAYOUTS.join(", ")
   }, or "" when there is no cover. A ministry's cover with its logos and ministry lines is one of the official four: "bulletin" (a logo each side of the centred ministry lines, the title in a filled box, an issue strip, the date at the foot), "letterhead" (the logos in a row across the top, the lines set left under them over a rule, the title set left), "seal" (the logos centred over the centred lines, the title on the axis with no box) or "banner" (the logos and lines in a coloured band across the top of the page, the title below). The others: "frame" a framed formal cover, "centered" all on the axis. coverGround: the cover page's background: white (the plain page, the usual for an official bulletin), dark, accent (the whole page in a colour) or pale. coverColors: the hex of the filled box the title sits in (or of a banner's band), then of the strip holding the issue number ("#c4e0a0 #548235"; one hex when they match), when the cover has them (they are often not the body's accent: a green title box over blue captions), else "". coverKicker / coverSub / coverIssue / coverDate: its small line over the title, its line under it, its issue number and its date line, with tokens.
@@ -418,7 +419,16 @@ export function backboneFromDraft(
   const rule = d.footerRuleColors.map((c) => hex(c, "A footer rule colour"))
     .filter((c): c is string => c !== undefined).slice(0, 4);
   if (rule.length > 0) report.footerrule = rule.join(" ");
-  if (has("sectionBars")) report.sections = "bar";
+  if (has("sectionBars")) {
+    report.sections = "bar";
+    // The bars' fill: the theme's own colour when it is one of the
+    // example's (so a re-theme keeps the bars readable), else the literal;
+    // the ink is the bars' default, so it is not written.
+    const bar = hex(d.sectionBarColor, "The section bar colour");
+    if (bar !== undefined && bar !== ink) {
+      report.barcolor = bar === accent ? "accent" : bar === warm ? "warm" : bar;
+    }
+  }
 
   let layout: string | undefined = d.coverLayout.trim();
   if (layout === "") layout = undefined;
