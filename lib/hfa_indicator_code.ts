@@ -690,15 +690,20 @@ export function hfaIndicatorsStatus(input: {
   return result;
 }
 
-// The non-empty rounds have identical trimmed main and filter code. Variant
-// code is not compared.
+// The non-empty rounds have identical main and filter code once folded and
+// trimmed, so rounds whose names differ only in case agree. Variant code is
+// not compared.
 export function isHfaCodeConsistent(
   code: { code: string; filterCode?: string | undefined }[],
 ): boolean {
-  const key = (c: { code: string; filterCode?: string | undefined }) =>
-    `${c.code.trim()}\u0000${c.filterCode?.trim() ?? ""}`;
-  const nonEmpty = code.filter((c) => key(c) !== "\u0000");
-  return nonEmpty.every((c) => key(c) === key(nonEmpty[0]));
+  const keys = code
+    .map((c) =>
+      `${foldHfaIndicatorCode(c.code).trim()}\u0000${
+        foldHfaIndicatorCode(c.filterCode ?? "").trim()
+      }`
+    )
+    .filter((key) => key !== "\u0000");
+  return keys.every((key) => key === keys[0]);
 }
 
 const FILTER_WITHOUT_CODE: TranslatableString = {

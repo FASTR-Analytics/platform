@@ -198,7 +198,7 @@ Deno.test("an error outranks a warning in the same round", () => {
   assertEquals(kinds(r, "a", "R1").status, "error");
 });
 
-Deno.test("consistency compares the trimmed main and filter code of non-empty rounds", () => {
+Deno.test("consistency compares the folded, trimmed main and filter code of non-empty rounds", () => {
   assertEquals(
     isHfaCodeConsistent([
       { code: "q1 == 1 ", filterCode: "q2 > 0" },
@@ -209,6 +209,17 @@ Deno.test("consistency compares the trimmed main and filter code of non-empty ro
   );
   assertEquals(
     isHfaCodeConsistent([{ code: "q1 == 1" }, { code: "q1 == 2" }]),
+    false,
+  );
+  assertEquals(
+    isHfaCodeConsistent([
+      { code: "Q1 == 1", filterCode: "SH_03 > 0" },
+      { code: "q1 == 1", filterCode: "sh_03 > 0" },
+    ]),
+    true,
+  );
+  assertEquals(
+    isHfaCodeConsistent([{ code: `q1 == "A"` }, { code: `q1 == "a"` }]),
     false,
   );
   const r = status([indicator("a")], [

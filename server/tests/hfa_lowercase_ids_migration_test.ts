@@ -58,7 +58,7 @@ async function seed(db: Sql): Promise<void> {
   await db`INSERT INTO hfa_indicator_variant_groups (id, label) VALUES ('g', 'G')`;
   await db`
     INSERT INTO hfa_indicator_variant_items (id, group_id, label)
-    VALUES ('item_a', 'g', 'A')
+    VALUES ('item_a', 'g', 'A'), ('item_b', 'g', 'B')
   `;
   await db`
     INSERT INTO hfa_indicators (indicator_id, type, variant_group_id, updated_at)
@@ -235,8 +235,14 @@ Deno.test("232 folds main, filter and variant code, keeps quoted text, bumps exa
       "Q2 > 0",
     );
     await db`
+      INSERT INTO hfa_indicator_code (indicator_id, time_point, code)
+      VALUES ('ind001', 'r2', 'Q9 == 2')
+    `;
+    await db`
       INSERT INTO hfa_indicator_variant_code (indicator_id, time_point, item_id, code)
-      VALUES ('ind001', 'r1', 'item_a', 'Q4 == "X"')
+      VALUES
+        ('ind001', 'r1', 'item_a', 'Q4 == "X"'),
+        ('ind001', 'r1', 'item_b', 'Q5 == 1')
     `;
     await addCode(db, "ind002", 'q1 == "A" OR NOT q2 == 1');
     await addCode(db, "ind003", 'Q1 == "A');
@@ -245,25 +251,26 @@ Deno.test("232 folds main, filter and variant code, keeps quoted text, bumps exa
 
     assertEquals(
       (await db`
-        SELECT indicator_id, code, filter_code FROM hfa_indicator_code
-        ORDER BY indicator_id
+        SELECT indicator_id, time_point, code, filter_code
+        FROM hfa_indicator_code ORDER BY indicator_id, time_point
       `).map((r) => Object.values(r)),
       [
-        ["ind001", "q1 == 1 AND [sh_03] IN (\"A\", 'B')", "q2 > 0"],
-        ["ind002", 'q1 == "A" OR NOT q2 == 1', null],
-        ["ind003", 'Q1 == "A', null],
+        ["ind001", "r1", "q1 == 1 AND [sh_03] IN (\"A\", 'B')", "q2 > 0"],
+        ["ind001", "r2", "q9 == 2", null],
+        ["ind002", "r1", 'q1 == "A" OR NOT q2 == 1', null],
+        ["ind003", "r1", 'Q1 == "A', null],
       ],
     );
     assertEquals(
-      (await db`SELECT code FROM hfa_indicator_variant_code`).map((r) =>
-        r.code
-      ),
-      ['q4 == "X"'],
+      (await db`
+        SELECT item_id, code FROM hfa_indicator_variant_code ORDER BY item_id
+      `).map((r) => Object.values(r)),
+      [["item_a", 'q4 == "X"'], ["item_b", "q5 == 1"]],
     );
     assertEquals(await movedIndicators(db), ["ind001"]);
     assertEquals(logs, [
       "  [232_hfa_lowercase_ids] left as it was, since it does not tokenize: main code of indicator ind003, round r1",
-      "  [232_hfa_lowercase_ids] 0 variable ids renamed, 3 snippets folded, 1 indicators touched, 0 held import runs cancelled",
+      "  [232_hfa_lowercase_ids] 0 variable ids renamed, 5 snippets folded, 1 indicators touched, 0 held import runs cancelled",
     ]);
 
     await db`UPDATE hfa_indicators SET updated_at = ${LONG_AGO}`;

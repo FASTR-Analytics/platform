@@ -54,7 +54,8 @@ export type HfaSnippet =
     code: string;
   };
 
-// Each list may hold more than the migration reads: the plan looks for the
+// A list may hold rows with no capital letter (the clash reads, and the rows
+// outside ASCII that MAY_HOLD_CAPITAL selects): the plan looks for the
 // capitals itself.
 export type HfaLowercaseIdsReads = {
   indicatorIds: string[];

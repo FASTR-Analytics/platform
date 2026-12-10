@@ -639,9 +639,10 @@ function matchCsvColumnsToXlsForm(
 
 // A reserved id is one indicator code could not name or the module script
 // would misread. A variable id two staged variables give (two question ids
-// that differ only in case, or an expanded choice that spells another
-// question's id) is refused here because the final table's primary key would
-// refuse it without naming either source.
+// that differ only in case, an expanded choice that spells another question's
+// id, or two choices of one question whose codes differ only in case) is
+// refused here because the final table's primary key would refuse it without
+// naming either source.
 function refuseUnstageableVariableIds(mappings: CsvQuestionMapping[]): void {
   const sourceByVariableId = new Map<string, string>();
   for (const { csvHeader, staged } of mappings) {

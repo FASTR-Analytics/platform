@@ -243,6 +243,7 @@ Both are gaps between what `fastrBodyReferences` reports and what the document r
 **HFA tools (fixes are S5's to land; contract is S13's)**
 
 - **HFA tool hardening** (S–M, from the retired HFA plan). The tools are in [client/src/components/data/hfa/indicators/ai/](client/src/components/data/hfa/indicators/ai/), registered in the one chat with a modal approval per batched write. Remaining, in priority order: (1) **Taxonomy editing**: the tools can assign categories but cannot create or rename them; decide whether that stays manual. (2) No per-conversation cost cap (only the shared instance/user token limits). (3) No telemetry on the tools' accept and reject rates.
+- **[LOW] No test holds the update tool's merge.** `mergeUpdate` ([tools.ts:448-601](client/src/components/data/hfa/indicators/ai/tools.ts#L448-L601)) and the pure helpers it uses (`fieldKey`, `SCALAR_FIELDS`, `scalarText`, `firstDuplicate`, `codeKey`, `refuseDuplicateRows`, lines 262-439) live in a file no test can load (`deno.json` excludes `client/` from tests, and the file imports the bare `panther` and `~/`), so none of its rules is held: a round or variant row not listed is kept, `""` clears, and the code is folded before the compare, so a change of case alone is no change. Edit: move them to a `lib/ai_tools/` module exported through `lib/ai_tools/mod.ts`, as the slide description's pure logic was, have `tools.ts` import them, and pin each rule in a server test claimed beside `format_hfa_indicators_for_ai_test.ts`.
 
 **Surface gaps: read-projection ≠ write-schema ≠ stored-shape**
 

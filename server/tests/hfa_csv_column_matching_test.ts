@@ -263,6 +263,41 @@ Deno.test("an expanded choice that gives another column's variable id aborts sta
   assertEquals((await stagingTablesOfLastRun()).length, 0);
 });
 
+Deno.test("two choices of one question whose codes differ only in case abort staging, naming both choices", async () => {
+  const form = await writeXlsForm(
+    [["select_multiple ab", "q_2", "Options"]],
+    [
+      ["ab", "A", "Option A"],
+      ["ab", "a", "Option a"],
+    ],
+  );
+  await assertRejects(
+    () => runStageLeg(["id_fac,q_2", "F1,A"], form),
+    Error,
+    `The variable id "q_2_a" comes from both the CSV column "q_2" (choice "A") and the CSV column "q_2" (choice "a")`,
+  );
+  assertEquals((await stagingTablesOfLastRun()).length, 0);
+});
+
+Deno.test("a select_one question's codes and its data values keep the form's and the file's case", async () => {
+  const form = await writeXlsForm(
+    [["select_one kind", "Q_8", "Kind"]],
+    [
+      ["kind", "A", "Alpha"],
+      ["kind", "b", "Beta"],
+    ],
+  );
+  const { staged, dictionaryValues } = await stage(
+    ["id_fac,Q_8", "F1,A"],
+    form,
+  );
+  assertEquals(staged, [{ variable_id: "q_8", value: "A" }]);
+  assertEquals(dictionaryValues, [
+    { variable_id: "q_8", value: "A" },
+    { variable_id: "q_8", value: "b" },
+  ]);
+});
+
 Deno.test("a question whose lowercased id is reserved aborts staging, naming its column", async () => {
   const form = await writeXlsForm([["integer", "IF", "Count"]], []);
   await assertRejects(
