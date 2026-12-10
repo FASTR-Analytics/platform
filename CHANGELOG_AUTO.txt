@@ -1,3 +1,5 @@
+[TBD] [user] [added] - Option to show vertical lines in report tables
+[TBD] [admin] [added] - Option to show vertical lines in report tables
 [2.20.4] [user] [added] - Ask the AI assistant how to use any part of the app and get step-by-step instructions
 [2.20.4] [user] [changed] - Sharing a report by email now says the PDF matches the editor's pages
 [2.20.4] [admin] [added] - AI assistant can now explain how to use app features step by step
