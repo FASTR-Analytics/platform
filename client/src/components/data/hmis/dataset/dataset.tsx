@@ -4,6 +4,7 @@ import {
   type HmisIndicator,
   type ItemsHolderDatasetHmisDisplay,
   t3,
+  TC,
 } from "lib";
 import {
   Badge,
@@ -29,7 +30,7 @@ import {
   Switch,
 } from "solid-js";
 import { createStore } from "solid-js/store";
-import { serverActions } from "~/server_actions";
+import { _SERVER_HOST, serverActions } from "~/server_actions";
 import {
   instanceState,
   structureSchemaForFamily,
@@ -297,8 +298,17 @@ export function InstanceDatasetHmis(p: Props) {
               pt: "Dados HMIS",
             })}
           >
-            <Show when={can("can_configure_data")}>
-              <div class="ui-gap-sm flex items-center">
+            <div class="ui-gap-sm flex items-center">
+              <Show when={instanceState.hmisNVersions > 0}>
+                <Button
+                  iconName="download"
+                  href={`${_SERVER_HOST}/datasets/hmis/export/csv?t=${Date.now()}`}
+                  newTab
+                >
+                  {t3(TC.download)}
+                </Button>
+              </Show>
+              <Show when={can("can_configure_data")}>
                 <Show when={instanceState.hmisImportRunActive}>
                   <Badge intent="neutral">
                     {t3({
@@ -330,8 +340,8 @@ export function InstanceDatasetHmis(p: Props) {
                     })}
                   </Button>
                 </Show>
-              </div>
-            </Show>
+              </Show>
+            </div>
           </HeadingBar>
         }
       >

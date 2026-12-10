@@ -627,6 +627,12 @@ function rawEndpoints(seed: Seed): RawEndpoint[] {
       guard: "can_view_data",
     },
     {
+      name: "dataset CSV",
+      method: "GET",
+      path: "/datasets/x/export/csv",
+      guard: "can_view_data",
+    },
+    {
       name: "population CSV",
       method: "GET",
       path: "/population/export/csv",

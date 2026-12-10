@@ -1,4 +1,4 @@
-import { type HfaTimePoint, t3 } from "lib";
+import { type HfaTimePoint, t3, TC } from "lib";
 import {
   Button,
   FrameRight,
@@ -7,6 +7,7 @@ import {
   HeadingBar,
 } from "panther";
 import { Show } from "solid-js";
+import { _SERVER_HOST } from "~/server_actions";
 import { instanceState } from "~/state/instance/t1_store";
 import { DeleteData } from "./delete_data";
 import { TimePointsView } from "./time_points_view";
@@ -60,7 +61,21 @@ export function InstanceDatasetHfa(p: Props) {
               fr: "Données d'évaluation des établissements de santé",
               pt: "Dados de avaliação dos estabelecimentos de saúde",
             })}
-          />
+          >
+            <Show
+              when={instanceState.hfaTimePoints.some((tp) =>
+                tp.importedAt !== undefined
+              )}
+            >
+              <Button
+                iconName="download"
+                href={`${_SERVER_HOST}/datasets/hfa/export/csv?t=${Date.now()}`}
+                newTab
+              >
+                {t3(TC.download)}
+              </Button>
+            </Show>
+          </HeadingBar>
         }
       >
         <FrameRight

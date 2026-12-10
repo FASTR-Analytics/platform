@@ -59,8 +59,10 @@ import {
 import { _FETCH_CACHE_DATASET_HFA_ITEMS } from "../caches/dataset.ts";
 import { defineRoute } from "../route-helpers.ts";
 import { requireVisibleAssets } from "../../auth/asset_visibility.ts";
+import { requirePermission } from "../../auth/guards.ts";
 import {
   _RECODABLE_FACILITY_COLUMNS,
+  csvCell,
   type HfaCsvMappingParams,
   type HfaFacilityRecodeRow,
   NO_STORED_DHIS2_CONNECTION,
@@ -861,5 +863,80 @@ defineRoute(
   async (c, { body }) => {
     const res = await cancelDatasetHfaImportRun(c.var.mainDb, body.runId);
     return c.json(res);
+  },
+);
+
+// A cursor, not a COPY stream: a `COPY ... TO STDOUT` read through
+// postgres.js `.readable()` leaves its pooled connection unable to answer
+// the next query.
+export function buildDatasetCsvResponse(
+  mainDb: Sql,
+  family: "hmis" | "hfa",
+): Response {
+  const query = family === "hmis"
+    ? mainDb<Record<string, string | number>[]>`
+      SELECT d.facility_id, i.indicator_common_id, d.period_id, d.count
+      FROM dataset_hmis d
+      JOIN indicators i ON i.data_id = d.data_id
+    `
+    : mainDb<Record<string, string | number>[]>`
+      SELECT facility_id, time_point, variable_id, value FROM hfa_data
+    `;
+  const header = family === "hmis"
+    ? "facility_id,indicator_common_id,period_id,count\n"
+    : "facility_id,time_point,variable_id,value\n";
+  const batches = query.cursor(10_000)[Symbol.asyncIterator]();
+  let fetching: Promise<unknown> = Promise.resolve();
+  const encoder = new TextEncoder();
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(encoder.encode(header));
+    },
+    async pull(controller) {
+      const batch = batches.next();
+      fetching = batch;
+      const { done, value } = await batch;
+      if (done) {
+        controller.close();
+        return;
+      }
+      controller.enqueue(
+        encoder.encode(
+          value
+            .map((row) =>
+              Object.values(row).map((cell) => csvCell(String(cell))).join(
+                ",",
+              ) + "\n"
+            )
+            .join(""),
+        ),
+      );
+    },
+    // postgres.js closes a cursor through the batch it last delivered, so a
+    // batch still being fetched lands first: closing before it would leave
+    // its portal suspended and the connection waiting forever.
+    async cancel() {
+      await fetching.catch(() => undefined);
+      await batches.return?.();
+    },
+  });
+  return new Response(body, {
+    headers: {
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": `attachment; filename="${family}_data.csv"`,
+    },
+  });
+}
+
+routesDatasets.get(
+  "/datasets/:family/export/csv",
+  requirePermission("can_view_data"),
+  log("exportDatasetCsv"),
+  (c) => {
+    const family = c.req.param("family");
+    if (family !== "hmis" && family !== "hfa") {
+      return c.notFound();
+    }
+    return buildDatasetCsvResponse(c.var.mainDb, family);
   },
 );
