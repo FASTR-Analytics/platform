@@ -1,13 +1,13 @@
-[TBD] [user] [added] - Ask the AI assistant how to use any part of the app and get step-by-step instructions
-[TBD] [user] [changed] - Sharing a report by email now says the PDF matches the editor's pages
-[TBD] [admin] [added] - AI assistant can now explain how to use app features step by step
-[TBD] [admin] [changed] - Share report email note no longer references Page → Print setup
-[TBD] [user] [changed] - Style suggestions from the assistant now show plain-language descriptions with colour names, font choices, and page settings instead of technical codes
-[TBD] [user] [changed] - Style proposal titles and details appear in your chosen language
-[TBD] [user] [added] - Section bar colour setting added when editing report style with bar-style section titles
-[TBD] [admin] [added] - Copilot style proposals now show plain-language descriptions in the user's language
-[TBD] [admin] [added] - Section bar colour setting available when editing report style
-[TBD] [admin] [changed] - Style and look suggestion cards display colour names instead of hex codes
+[2.20.4] [user] [added] - Ask the AI assistant how to use any part of the app and get step-by-step instructions
+[2.20.4] [user] [changed] - Sharing a report by email now says the PDF matches the editor's pages
+[2.20.4] [admin] [added] - AI assistant can now explain how to use app features step by step
+[2.20.4] [admin] [changed] - Share report email note no longer references Page → Print setup
+[2.20.4] [user] [changed] - Style suggestions from the assistant now show plain-language descriptions with colour names, font choices, and page settings instead of technical codes
+[2.20.4] [user] [changed] - Style proposal titles and details appear in your chosen language
+[2.20.4] [user] [added] - Section bar colour setting added when editing report style with bar-style section titles
+[2.20.4] [admin] [added] - Copilot style proposals now show plain-language descriptions in the user's language
+[2.20.4] [admin] [added] - Section bar colour setting available when editing report style
+[2.20.4] [admin] [changed] - Style and look suggestion cards display colour names instead of hex codes
 [2.20.3] [user] [fixed] - Report templates with special characters in headers or footers are now recognized correctly as blank
 [2.20.3] [admin] [fixed] - Report backbones with special characters in headers/footers now detected correctly
 [2.20.3] [admin] [fixed] - Page counters in headers and footers are properly stripped during import
