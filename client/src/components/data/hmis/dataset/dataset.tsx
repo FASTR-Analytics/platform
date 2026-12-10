@@ -299,7 +299,7 @@ export function InstanceDatasetHmis(p: Props) {
             })}
           >
             <div class="ui-gap-sm flex items-center">
-              <Show when={instanceState.hmisNVersions > 0}>
+              <Show when={instanceState.datasetsWithData.includes("hmis")}>
                 <Button
                   iconName="download"
                   href={`${_SERVER_HOST}/datasets/hmis/export/csv?t=${Date.now()}`}

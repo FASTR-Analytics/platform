@@ -62,11 +62,7 @@ export function InstanceDatasetHfa(p: Props) {
               pt: "Dados de avaliação dos estabelecimentos de saúde",
             })}
           >
-            <Show
-              when={instanceState.hfaTimePoints.some((tp) =>
-                tp.importedAt !== undefined
-              )}
-            >
+            <Show when={instanceState.datasetsWithData.includes("hfa")}>
               <Button
                 iconName="download"
                 href={`${_SERVER_HOST}/datasets/hfa/export/csv?t=${Date.now()}`}

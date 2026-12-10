@@ -741,7 +741,8 @@ export function HfaIndicatorsManager(p: Props) {
       .map((tp) => tp.timePoint);
   }
 
-  function handleDownloadXlsx() {
+  const workbookInputs = createMemo(() => {
+    const available = hfaDataAvailable();
     const indSt = indicators();
     const catSt = categories();
     const subCatSt = subCategories();
@@ -752,6 +753,7 @@ export function HfaIndicatorsManager(p: Props) {
     const variantCodeSt = allVariantCode();
     const timePoints = sortedTimePointLabels();
     if (
+      !available ||
       indSt.status !== "ready" ||
       catSt.status !== "ready" ||
       subCatSt.status !== "ready" ||
@@ -762,9 +764,9 @@ export function HfaIndicatorsManager(p: Props) {
       variantCodeSt.status !== "ready" ||
       timePoints === undefined
     ) {
-      return;
+      return undefined;
     }
-    const blob = buildHfaWorkbookBlob({
+    return {
       categories: catSt.data,
       subCategories: subCatSt.data,
       serviceCategories: svcCatSt.data,
@@ -774,8 +776,12 @@ export function HfaIndicatorsManager(p: Props) {
       code: codeSt.data,
       variantCode: variantCodeSt.data,
       timePoints,
-    });
-    saveAs(blob, "hfa_indicators.xlsx");
+    };
+  });
+
+  function handleDownloadXlsx() {
+    const inputs = workbookInputs();
+    if (inputs) saveAs(buildHfaWorkbookBlob(inputs), "hfa_indicators.xlsx");
   }
 
   async function handleWorkbookImport(source: HfaWorkbookSource) {
@@ -1413,7 +1419,7 @@ export function HfaIndicatorsManager(p: Props) {
                               <Button
                                 iconName="download"
                                 onClick={handleDownloadXlsx}
-                                disabled={!hfaDataAvailable()}
+                                disabled={!workbookInputs()}
                               >
                                 {t3(TC.download)}
                               </Button>
