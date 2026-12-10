@@ -2,7 +2,7 @@
 
 A user who may read the instance's data downloads each store of imported data from the page that shows it: the HMIS, HFA and ICEH datasets, the two facilities tables, population, the HFA weights and the four dictionaries. Six of these stores download today and five do not (§1). Written out on 2026-12-10 from a design Tim agreed in conversation that day (§3). Line numbers are of eac393aea. What §1.4 reports was run that day on the dev database.
 
-**Next step: Do 0.**
+**Next step: Do 1.**
 
 Branch: `main`. Repos: this one. Read first: [CLAUDE.md](CLAUDE.md), [SYSTEMS.md](SYSTEMS.md), [SYSTEM_01_api_contract.md](SYSTEM_01_api_contract.md) "Off-registry endpoints: the complete inventory", [SYSTEM_05_facilities_indicators.md](SYSTEM_05_facilities_indicators.md), [SYSTEM_06_ingestion.md](SYSTEM_06_ingestion.md), [SYSTEM_18_permissions.md](SYSTEM_18_permissions.md), [PROTOCOL_APP_ROUTES.md](PROTOCOL_APP_ROUTES.md), [PROTOCOL_APP_UI_CONVENTIONS.md](PROTOCOL_APP_UI_CONVENTIONS.md).
 
@@ -49,9 +49,9 @@ Three things are wrong with them.
 
 ### 1.2 The stores that do not download
 
-- **HMIS data** (`dataset_hmis`, [_main_database.sql:644](server/db/instance/_main_database.sql#L644)). The page's heading bar holds only admin controls, all inside the configure-only Show ([dataset.tsx:299-334](client/src/components/data/hmis/dataset/dataset.tsx#L299-L334)). The table holds tens of millions of rows on a large instance ([dataset_hmis.ts:332-333](server/db/instance/dataset_hmis.ts#L332-L333)).
+- **HMIS data** (`dataset_hmis`, [_main_database.sql:644](server/db/instance/_main_database.sql#L644)). The page's heading bar holds only admin controls, all inside the configure-only Show ([dataset.tsx:300-334](client/src/components/data/hmis/dataset/dataset.tsx#L300-L334)). The table holds tens of millions of rows on a large instance ([dataset_hmis.ts:332-333](server/db/instance/dataset_hmis.ts#L332-L333)).
 - **HFA data** (`hfa_data`, [_main_database.sql:808](server/db/instance/_main_database.sql#L808)). The heading bar has no children ([dataset.tsx:50-63](client/src/components/data/hfa/dataset/dataset.tsx#L50-L63)).
-- **HFA variables** (`hfa_variables` and `hfa_variable_values`, [_main_database.sql:782](server/db/instance/_main_database.sql#L782), [794](server/db/instance/_main_database.sql#L794)). The HFA data page lists them in a table whose toolbar holds a search box alone ([dataset_items_holder.tsx:168-176](client/src/components/data/hfa/dataset/dataset_items_holder.tsx#L168-L176)). The page's own rows join each variable's values into one string ([dataset_hfa.ts:150-162](server/db/instance/dataset_hfa.ts#L150-L162)). `getHfaDictionaryForValidation` returns the variables and the values apart ([hfa_indicators.ts:1491-1509](server/db/instance/hfa_indicators.ts#L1491-L1509)), is `can_view_data` ([hfa_indicators.ts:413-416](lib/api-routes/instance/hfa_indicators.ts#L413-L416)), and has a cached client read, `getHfaDictionaryFromCacheOrFetch` ([t2_datasets.ts:193-206](client/src/state/instance/t2_datasets.ts#L193-L206)).
+- **HFA variables** (`hfa_variables` and `hfa_variable_values`, [_main_database.sql:782](server/db/instance/_main_database.sql#L782), [794](server/db/instance/_main_database.sql#L794)). The HFA data page lists them in a table whose toolbar holds a search box alone ([dataset_items_holder.tsx:168-176](client/src/components/data/hfa/dataset/dataset_items_holder.tsx#L168-L176)). The page's own rows join each variable's values into one string ([dataset_hfa.ts:150-162](server/db/instance/dataset_hfa.ts#L150-L162)). `getHfaDictionaryForValidation` returns the variables and the values apart ([hfa_indicators.ts:1491-1510](server/db/instance/hfa_indicators.ts#L1491-L1510)), is `can_view_data` ([hfa_indicators.ts:413-416](lib/api-routes/instance/hfa_indicators.ts#L413-L416)), and has a cached client read, `getHfaDictionaryFromCacheOrFetch` ([t2_datasets.ts:194-206](client/src/state/instance/t2_datasets.ts#L194-L206)).
 - **ICEH data** (`iceh_data`, [_main_database.sql:1081](server/db/instance/_main_database.sql#L1081)). The page already reads every row through the cached `getDatasetIcehDisplayInfoFromCacheOrFetch` ([dataset_items_holder.tsx:41](client/src/components/data/iceh/dataset/dataset_items_holder.tsx#L41)), a `can_view_data` read ([iceh.ts:20-23](lib/api-routes/instance/iceh.ts#L20-L23)). The heading bar has no children ([dataset.tsx:64-77](client/src/components/data/iceh/dataset/dataset.tsx#L64-L77)).
 - **ICEH indicators** (`iceh_indicators`, [_main_database.sql:1072](server/db/instance/_main_database.sql#L1072)). The same read returns them in stored order ([dataset_iceh.ts:84-86](server/db/instance/dataset_iceh.ts#L84-L86)). The Indicators tab lists them in a table with no toolbar ([indicators_tab.tsx:45-55](client/src/components/data/iceh/dataset/indicators_tab.tsx#L45-L55)).
 
@@ -95,7 +95,7 @@ On the dev database's `main`, where `dataset_hmis` holds 3,305,730 rows and `hfa
 - A dataset's download is in its page's heading bar. A dictionary's is in the toolbar of the table that lists it.
 - **HFA variables.** One row per value of a variable, the time points in the read's order. A variable with no value has one row whose `value` and `value_label` are blank.
 - **ICEH.** The rows in the read's order. A null `standard_error` or `sample_size` is a blank cell.
-- Every new button is a panther `Button` with `iconName="download"` and the label `t3(TC.download)`. A dataset export's button takes `href` and `newTab`, with `?t=${Date.now()}`, as [facilities.tsx:196-200](client/src/components/data/facilities/facilities.tsx#L196-L200) does. A browser-built download's button saves with `downloadCsv(new Csv({ colHeaders, aoa }), name)`, as [users.tsx:100-108](client/src/components/users/users.tsx#L100-L108) does.
+- Every new button is a panther `Button` with `iconName="download"` and the label `t3(TC.download)`. A dataset export's button takes `href` and `newTab`, with `?t=${Date.now()}`, as [facilities.tsx:196-200](client/src/components/data/facilities/facilities.tsx#L196-L200) does. A browser-built download's button saves with `downloadCsv(new Csv({ colHeaders, aoa }), name)`: panther's `downloadCsv` takes the `Csv` itself ([downloads.ts:9](panther/_301_util_funcs/downloads.ts#L9)), where [users.tsx:100-108](client/src/components/users/users.tsx#L100-L108) builds the same `Csv` and passes `csv.stringify()`.
 
 ### 2.2 The dataset export
 
@@ -201,7 +201,15 @@ The split into steps, and each test file's name, are _(proposed)_.
 
 ### Step 1: the dataset export and its two buttons
 
-- **Surface.** Written in step 0.
+- **Surface.**
+  - `server/routes/instance/datasets.ts`: `buildDatasetCsvResponse` and the route on `routesDatasets`, which [main.ts:170](main.ts#L170) already mounts. Its imports gain `requirePermission` from `../../auth/guards.ts` and `csvCell` in the `lib` import (lines 62-69). `Sql` (line 2) and `log` (line 53) are imported already.
+  - `client/src/components/data/hmis/dataset/dataset.tsx`: the button in the heading bar, before the configure-only Show (line 300). Its imports gain `TC` in the `lib` import (lines 1-7) and `_SERVER_HOST` beside `serverActions` from `~/server_actions` (line 32).
+  - `client/src/components/data/hfa/dataset/dataset.tsx`: the heading bar (lines 50-63, self-closing today) takes the button as its child, shown while `instanceState.hfaTimePoints` holds a time point with `importedAt`. Its imports gain `TC` in the `lib` import (line 1) and `_SERVER_HOST` from `~/server_actions`.
+  - `server/tests/permission_matrix_test.ts`: the entry in `rawEndpoints` (lines 617-640), probed at `/datasets/x/export/csv` as the facilities CSV is probed with the family `x`, so an admitted caller gets the handler's 404 and no persona streams the dev database's rows. `mainApp` already mounts `routesDatasets` (line 832).
+  - `server/tests/dataset_export_csv_test.ts`, new. Its database comes from `withSchemaDb`, whose pool holds two connections ([route_app.ts:163](server/tests/_harness/route_app.ts#L163)), so the gate's "same connection" is one taken with `db.reserve()`, whose `ReservedSql` is a `Sql` ([index.d.ts:726](vendor/postgres/deno/types/index.d.ts#L726)), and the harness is unchanged.
+  - `SYSTEM_06_ingestion.md`: the `globs` entry for the new test, in sorted place after `server/tests/csv_stream_reader_test.ts` (line 48); the Client section's prose on the HMIS and HFA data pages (lines 146-149); the Open item at line 175, whose citations `data/hmis/dataset/dataset.tsx:88-116` and `110-113` name an effect now at 96-124 and its `setVizConfig` at 118-121, and which the import of `TC` moves one line further.
+  - `SYSTEM_01_api_contract.md`: a row for `routes/instance/datasets.ts` (1 route), owner S6, in "Off-registry endpoints: the complete inventory" (lines 151-166).
+  - `SYSTEM_18_permissions.md`: line 151, where `can_view_data` opens "the data-file downloads".
 - **Deliverable.**
   - `GET /datasets/:family/export/csv` and `buildDatasetCsvResponse` as §2.2 has them, the comment included.
   - The HMIS and HFA data pages' buttons as §2.1 has them.
@@ -219,7 +227,14 @@ The split into steps, and each test file's name, are _(proposed)_.
 
 ### Step 2: the three browser-built downloads
 
-- **Surface.** Written in step 0.
+- **Surface.**
+  - `lib/types/hfa_types.ts`: the HFA variables function, beside `HfaDictionaryForValidation` (line 178). `lib/types/mod.ts` exports the file with `export *` (line 17) and is unchanged.
+  - `lib/types/dataset_iceh.ts`: the ICEH data and ICEH indicators functions, beside `IcehIndicator` (line 7) and `IcehDataRow` (line 16). `lib/types/mod.ts` exports the file with `export *` (line 8) and is unchanged.
+  - `client/src/components/data/hfa/dataset/dataset_items_holder.tsx`: the button in the variables table's toolbar (lines 168-176), inside `DatasetDisplayPresentation` (line 72), which holds no cache hash today, so the click reads `getHfaDictionaryFromCacheOrFetch` ([t2_datasets.ts:194](client/src/state/instance/t2_datasets.ts#L194)) with the hash passed down from `DatasetItemsHolder`'s `cacheHash` prop. Its imports gain `Button`, `Csv`, `downloadCsv` and `openAlert` from `panther`, `TC` and the function from `lib`, and `getHfaDictionaryFromCacheOrFetch` beside `getDatasetHfaDisplayInfoFromCacheOrFetch` from `~/state/instance/t2_datasets` (line 14).
+  - `client/src/components/data/iceh/dataset/dataset.tsx`: the heading bar (lines 64-77, self-closing today) takes the button as its child, shown while `detail()` holds `dataRows > 0`, the click reading `getDatasetIcehDisplayInfoFromCacheOrFetch(instanceState.icehCacheHash)` ([t2_datasets.ts:159](client/src/state/instance/t2_datasets.ts#L159)). Its imports gain `Csv`, `downloadCsv` and `openAlert` from `panther`, `TC` and the function from `lib`, and `getDatasetIcehDisplayInfoFromCacheOrFetch` from `~/state/instance/t2_datasets`.
+  - `client/src/components/data/iceh/dataset/indicators_tab.tsx`: the table (lines 45-55) gains a `toolbar` whose child is the button, built from `p.indicators`. Its imports gain `Button`, `Csv` and `downloadCsv` from `panther`, `TC` and the function from `lib`.
+  - `server/tests/data_download_rows_test.ts`, new.
+  - `SYSTEM_06_ingestion.md`: the `globs` entry for the new test, in sorted place after `server/tests/csv_stream_reader_test.ts`; the Client section's prose on the HFA data page and the ICEH page (lines 142-153).
 - **Deliverable.**
   - Three pure functions in `lib/`, each beside the type it reads (`HfaDictionaryForValidation` in `lib/types/hfa_types.ts`, `IcehDataRow` and `IcehIndicator` in `lib/types/dataset_iceh.ts`), each returning the `colHeaders` and `aoa` of §2.1's file.
   - The three buttons as §2.1 has them. The HFA variables button and the ICEH data button read through the cached reads §2.1 names when clicked, and show a failed read's error.
@@ -230,7 +245,14 @@ The split into steps, and each test file's name, are _(proposed)_.
 
 ### Step 3: the downloads that exist
 
-- **Surface.** Written in step 0.
+- **Surface.**
+  - `server/db/instance/structure.ts`: the `ORDER BY` in `getStructureItems`' read (lines 137-139), before `limitClause` (line 136). Its two callers, [structure.ts:93](server/routes/instance/structure.ts#L93) and [613](server/routes/instance/structure.ts#L613), are unchanged.
+  - `lib/types/indicators.ts`: `INDICATOR_DOWNLOAD_FILE_COLUMNS` (lines 31-45) and the comment above it (lines 22-30). The row builder is unchanged: `handleDownloadCsv` already writes `indicator_common_id` first ([manager.tsx:148](client/src/components/data/hmis/indicators/manager.tsx#L148)).
+  - `client/src/components/data/hmis/indicators/manager.tsx`: the toolbar's `children` (lines 680-710) take the button before the configure-only Show (line 681), calling `p.handleDownloadCsv(p.indicators)`; `otherActionItems` (lines 287-307) loses the entry (lines 292-296) and `onDownload`, and its comment (lines 285-286) loses "the dictionary download"; `otherActions` (lines 394-398) loses `onDownload`. `Button`, `t3` and `TC` are imported already.
+  - `client/src/components/data/hfa/indicators/manager.tsx`: the toolbar's `children` (lines 1418-1495) take the button before the configure-only Show (line 1419), calling `handleDownloadXlsx` (lines 742-777), disabled while `hfaDataAvailable()` (line 312) is false; `otherActions` (lines 1240-1292) loses the entry (lines 1272-1281). `Button`, `t3` and `TC` are imported already.
+  - `server/tests/structure_items_order_test.ts`, new: the order, on `withSchemaDb`.
+  - `server/tests/indicator_download_columns_test.ts`, new: the first header.
+  - `SYSTEM_05_facilities_indicators.md`: the `globs` entries for the two new tests, `indicator_download_columns_test.ts` after `indicator_dhis2_id_check_test.ts` and `structure_items_order_test.ts` after `indicator_schema_test.ts` (line 85); line 164's sentence on the dictionary download, which lists the columns from `indicator_id`; line 166's sentence that puts the dictionary download in the overflow menu, global admins only; line 291's list of what the manager's toolbar carries; line 294's "the first rows of `getStructureItems`", which gains the order; line 296's Permissions item, which says who may download each dictionary.
 - **Deliverable.**
   - `getStructureItems` reads `ORDER BY facility_id`, before its limit ([structure.ts:137-139](server/db/instance/structure.ts#L137-L139)).
   - `INDICATOR_DOWNLOAD_FILE_COLUMNS` starts with `indicator_common_id`, and the comment above it and SYSTEM_05's sentence on the dictionary download say so.
