@@ -2,6 +2,7 @@
 // ICEH Data Types
 // ============================================================================
 
+import type { CsvTable } from "./datasets.ts";
 import type { IcehStrat } from "./iceh_strats.ts";
 
 export type IcehIndicator = {
@@ -34,3 +35,51 @@ export type IcehDisplayData = {
   indicators: IcehIndicator[];
   dataRows: IcehDataRow[];
 };
+
+export function icehIndicatorsCsvTable(indicators: IcehIndicator[]): CsvTable {
+  return {
+    colHeaders: [
+      "iceh_indicator",
+      "indicator_name",
+      "category",
+      "numerator",
+      "denominator",
+    ],
+    aoa: indicators.map((indicator) => [
+      indicator.indicatorCode,
+      indicator.indicatorName,
+      indicator.category,
+      indicator.numerator,
+      indicator.denominator,
+    ]),
+  };
+}
+
+export function icehDataCsvTable(rows: IcehDataRow[]): CsvTable {
+  return {
+    colHeaders: [
+      "iceh_indicator",
+      "year",
+      "source",
+      "strat",
+      "level",
+      "estimate",
+      "standard_error",
+      "sample_size",
+    ],
+    aoa: rows.map((row) => [
+      row.indicatorCode,
+      String(row.year),
+      row.source,
+      row.strat,
+      row.level,
+      numberCell(row.estimate),
+      numberCell(row.standardError),
+      numberCell(row.sampleSize),
+    ]),
+  };
+}
+
+function numberCell(value: number | null): string {
+  return value === null ? "" : String(value);
+}

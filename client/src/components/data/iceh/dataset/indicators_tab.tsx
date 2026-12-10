@@ -1,5 +1,5 @@
-import { type IcehIndicator, t3 } from "lib";
-import { Table, type TableColumn } from "panther";
+import { type IcehIndicator, icehIndicatorsCsvTable, t3, TC } from "lib";
+import { Button, Csv, downloadCsv, Table, type TableColumn } from "panther";
 
 type DisplayRow = IcehIndicator & { _key: string };
 
@@ -51,6 +51,24 @@ export function IndicatorsTab(p: { indicators: IcehIndicator[] }) {
           fr: "Aucun indicateur trouvé",
           pt: "Nenhum indicador encontrado",
         })}
+        itemLabel={{
+          one: t3({ en: "indicator", fr: "indicateur", pt: "indicador" }),
+          other: t3({ en: "indicators", fr: "indicateurs", pt: "indicadores" }),
+        }}
+        toolbar={{
+          children: (
+            <Button
+              iconName="download"
+              onClick={() =>
+                downloadCsv(
+                  new Csv(icehIndicatorsCsvTable(p.indicators)),
+                  "iceh_indicators.csv",
+                )}
+            >
+              {t3(TC.download)}
+            </Button>
+          ),
+        }}
         paddingY="compact"
       />
     </div>

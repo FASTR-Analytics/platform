@@ -1,6 +1,9 @@
-import { type IcehDataDetail, t3 } from "lib";
+import { icehDataCsvTable, type IcehDataDetail, t3, TC } from "lib";
 import {
   Button,
+  createButtonAction,
+  Csv,
+  downloadCsv,
   FrameRight,
   FrameTop,
   getEditorWrapper,
@@ -9,6 +12,7 @@ import {
 import { createEffect, createSignal, Show } from "solid-js";
 import { serverActions } from "~/server_actions";
 import { instanceState } from "~/state/instance/t1_store";
+import { getDatasetIcehDisplayInfoFromCacheOrFetch } from "~/state/instance/t2_datasets";
 import { DatasetItemsHolder } from "./dataset_items_holder";
 import { DeleteData } from "./delete_data";
 import { DatasetIcehImports } from "../imports/mod.ts";
@@ -48,6 +52,13 @@ export function InstanceDatasetIceh(p: Props) {
     await fetchDetail();
   }
 
+  const downloadData = createButtonAction(
+    () =>
+      getDatasetIcehDisplayInfoFromCacheOrFetch(instanceState.icehCacheHash),
+    (data) =>
+      downloadCsv(new Csv(icehDataCsvTable(data.dataRows)), "iceh_data.csv"),
+  );
+
   async function deleteData() {
     await openEditor({
       element: DeleteData,
@@ -74,7 +85,17 @@ export function InstanceDatasetIceh(p: Props) {
               fr: "Données d'équité ICEH",
               pt: "Dados de equidade ICEH",
             })}
-          />
+          >
+            <Show when={(detail()?.dataRows ?? 0) > 0}>
+              <Button
+                iconName="download"
+                state={downloadData.state()}
+                onClick={downloadData.click}
+              >
+                {t3(TC.download)}
+              </Button>
+            </Show>
+          </HeadingBar>
         }
       >
         <FrameRight

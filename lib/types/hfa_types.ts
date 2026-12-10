@@ -1,4 +1,5 @@
 import type { SentinelClass } from "../hfa_sentinel_classification.ts";
+import type { CsvTable } from "./datasets.ts";
 
 export type HfaIndicatorCategory = {
   id: string;
@@ -191,3 +192,33 @@ export type HfaDictionaryForValidation = {
     }[];
   }[];
 };
+
+export function hfaVariablesCsvTable(
+  dictionary: HfaDictionaryForValidation,
+): CsvTable {
+  return {
+    colHeaders: [
+      "time_point",
+      "variable_id",
+      "variable_label",
+      "variable_type",
+      "value",
+      "value_label",
+    ],
+    aoa: dictionary.timePoints.flatMap((tp) => {
+      const valuesByVariable = Map.groupBy(tp.values, (v) => v.variableId);
+      return tp.variables.flatMap((variable) => {
+        const head = [
+          tp.timePoint,
+          variable.variableId,
+          variable.variableLabel,
+          variable.variableType,
+        ];
+        const values = valuesByVariable.get(variable.variableId);
+        return values === undefined
+          ? [[...head, "", ""]]
+          : values.map((v) => [...head, v.value, v.valueLabel]);
+      });
+    }),
+  };
+}

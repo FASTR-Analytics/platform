@@ -1,9 +1,15 @@
 import {
   type HfaVariableRow,
+  hfaVariablesCsvTable,
   type ItemsHolderDatasetHfaDisplay,
   t3,
+  TC,
 } from "lib";
 import {
+  Button,
+  createButtonAction,
+  Csv,
+  downloadCsv,
   StateHolder,
   StateHolderWrapper,
   Table,
@@ -11,7 +17,10 @@ import {
   toNum0,
 } from "panther";
 import { createEffect, createMemo, createSignal } from "solid-js";
-import { getDatasetHfaDisplayInfoFromCacheOrFetch } from "~/state/instance/t2_datasets";
+import {
+  getDatasetHfaDisplayInfoFromCacheOrFetch,
+  getHfaDictionaryFromCacheOrFetch,
+} from "~/state/instance/t2_datasets";
 
 type DisplayRow = HfaVariableRow & { _key: string };
 
@@ -64,14 +73,29 @@ export function DatasetItemsHolder(p: { cacheHash: string }) {
 
   return (
     <StateHolderWrapper state={itemsHolder()} loadingAndErrorPad="md">
-      {(data) => <DatasetDisplayPresentation displayItems={data} />}
+      {(data) => (
+        <DatasetDisplayPresentation
+          displayItems={data}
+          cacheHash={p.cacheHash}
+        />
+      )}
     </StateHolderWrapper>
   );
 }
 
 function DatasetDisplayPresentation(p: {
   displayItems: ItemsHolderDatasetHfaDisplay;
+  cacheHash: string;
 }) {
+  const downloadVariables = createButtonAction(
+    () => getHfaDictionaryFromCacheOrFetch(p.cacheHash),
+    (dictionary) =>
+      downloadCsv(
+        new Csv(hfaVariablesCsvTable(dictionary)),
+        "hfa_variables.csv",
+      ),
+  );
+
   const rows = createMemo<DisplayRow[]>(() =>
     p.displayItems.rows.map((r) => ({
       ...r,
@@ -173,6 +197,15 @@ function DatasetDisplayPresentation(p: {
               pt: "Pesquisar variáveis...",
             }),
           },
+          children: (
+            <Button
+              iconName="download"
+              state={downloadVariables.state()}
+              onClick={downloadVariables.click}
+            >
+              {t3(TC.download)}
+            </Button>
+          ),
         }}
         paddingY="compact"
       />

@@ -2,7 +2,7 @@
 
 A user who may read the instance's data downloads each store of imported data from the page that shows it: the HMIS, HFA and ICEH datasets, the two facilities tables, population, the HFA weights and the four dictionaries. Six of these stores download today and five do not (§1). Written out on 2026-12-10 from a design Tim agreed in conversation that day (§3). Line numbers are of eac393aea. What §1.4 reports was run that day on the dev database.
 
-**Next step: Do 2.**
+**Next step: Do 3.**
 
 Branch: `main`. Repos: this one. Read first: [CLAUDE.md](CLAUDE.md), [SYSTEMS.md](SYSTEMS.md), [SYSTEM_01_api_contract.md](SYSTEM_01_api_contract.md) "Off-registry endpoints: the complete inventory", [SYSTEM_05_facilities_indicators.md](SYSTEM_05_facilities_indicators.md), [SYSTEM_06_ingestion.md](SYSTEM_06_ingestion.md), [SYSTEM_18_permissions.md](SYSTEM_18_permissions.md), [PROTOCOL_APP_ROUTES.md](PROTOCOL_APP_ROUTES.md), [PROTOCOL_APP_UI_CONVENTIONS.md](PROTOCOL_APP_UI_CONVENTIONS.md).
 
@@ -231,6 +231,7 @@ The split into steps, and each test file's name, are _(proposed)_.
 - **Surface.**
   - `lib/types/hfa_types.ts`: the HFA variables function, beside `HfaDictionaryForValidation` (line 178). `lib/types/mod.ts` exports the file with `export *` (line 17) and is unchanged.
   - `lib/types/dataset_iceh.ts`: the ICEH data and ICEH indicators functions, beside `IcehIndicator` (line 7) and `IcehDataRow` (line 16). `lib/types/mod.ts` exports the file with `export *` (line 8) and is unchanged.
+  - `lib/types/datasets.ts`: `CsvTable`, the three functions' return type, which `lib/types/hfa_types.ts` and `lib/types/dataset_iceh.ts` both import. `lib/types/mod.ts` exports the file with `export *` (line 13) and is unchanged.
   - `client/src/components/data/hfa/dataset/dataset_items_holder.tsx`: the button in the variables table's toolbar (lines 168-176), inside `DatasetDisplayPresentation` (line 72), which holds no cache hash today, so the click reads `getHfaDictionaryFromCacheOrFetch` ([t2_datasets.ts:194](client/src/state/instance/t2_datasets.ts#L194)) with the hash passed down from `DatasetItemsHolder`'s `cacheHash` prop. Its imports gain `Button`, `Csv`, `downloadCsv` and `openAlert` from `panther`, `TC` and the function from `lib`, and `getHfaDictionaryFromCacheOrFetch` beside `getDatasetHfaDisplayInfoFromCacheOrFetch` from `~/state/instance/t2_datasets` (line 14).
   - `client/src/components/data/iceh/dataset/dataset.tsx`: the heading bar (lines 64-77, self-closing today) takes the button as its child, shown while `detail()` holds `dataRows > 0`, the click reading `getDatasetIcehDisplayInfoFromCacheOrFetch(instanceState.icehCacheHash)` ([t2_datasets.ts:159](client/src/state/instance/t2_datasets.ts#L159)). Its imports gain `Csv`, `downloadCsv` and `openAlert` from `panther`, `TC` and the function from `lib`, and `getDatasetIcehDisplayInfoFromCacheOrFetch` from `~/state/instance/t2_datasets`.
   - `client/src/components/data/iceh/dataset/indicators_tab.tsx`: the table (lines 45-55) gains a `toolbar` whose child is the button, built from `p.indicators`. Its imports gain `Button`, `Csv` and `downloadCsv` from `panther`, `TC` and the function from `lib`.
@@ -276,3 +277,4 @@ The split into steps, and each test file's name, are _(proposed)_.
 ## §6 Log
 
 - Step 1: built `buildDatasetCsvResponse`'s `cancel` to wait for a batch still being fetched (`fetching`, set by `pull`) before `batches.return?.()`, instead of §2.2's bare `batches.return?.()`, because postgres.js closes a cursor through the resolver of the batch it last delivered: a cancel while the next batch is in flight calls a spent resolver, and that batch then suspends the portal on one nobody calls, so the connection never answers again. With §2.2's body the step's gate failed ("no answer 5 s after a cancel at chunk 1"); the §1.4 run cancelled only from a slow client, whose stream holds a batch and fetches none.
+- Step 2: built the HFA variables and ICEH data buttons on panther's `createButtonAction`, with `state={action.state()}`, instead of a click handler that calls `openAlert`, because PROTOCOL_APP_UI_CONVENTIONS.md has async buttons pass `state={action.state()}`, and the action shows a failed read's error in an alert, shows the button loading and drops a click while the read runs. Their files import `createButtonAction` in place of `openAlert`.
