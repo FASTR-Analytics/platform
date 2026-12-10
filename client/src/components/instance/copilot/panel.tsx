@@ -10,7 +10,9 @@ import {
 } from "panther";
 import {
   buildDateBlock,
+  buildUserLanguageBlock,
   COPILOT_APPROVAL_EXEMPT,
+  getLanguage,
   isoDateToday,
   type ResolvedPackageScope,
   type RunAuthoringContext,
@@ -140,8 +142,12 @@ function CopilotChat(p: { scope: string; tools: AnyAITool[] }) {
   // block; every package read still opens with its Source line.
   const getEphemeralContext = (): string[] => {
     const pkg = viewPackage();
-    return pkg === undefined ? [buildDateBlock(isoDateToday())] : [
+    const always = [
       buildDateBlock(isoDateToday()),
+      buildUserLanguageBlock(getLanguage()),
+    ];
+    return pkg === undefined ? always : [
+      ...always,
       buildCopilotPackageBlock(
         instanceState,
         pkg.scope,

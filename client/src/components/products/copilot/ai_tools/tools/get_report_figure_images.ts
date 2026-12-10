@@ -20,6 +20,7 @@ import { asImagesLabel, visualizationsLabel } from "./tool_labels.ts";
 import {
   liveBundleOrRefuse,
   reportFigureDrawFailure,
+  reportFigureIdOf,
   reportFigureLookOrRefuse,
 } from "./report_editor.ts";
 
@@ -29,7 +30,13 @@ export function createGetReportFigureImagesTool() {
     ...copilotToolContract("get_report_figure_images"),
     handler: async (input, view) => {
       const ctx = view.context;
-      const figureIds = [...new Set(input.figureIds)];
+      const figureIds = [
+        ...new Set(
+          input.figureIds.map((id) =>
+            reportFigureIdOf(view.params.reportId, id)
+          ),
+        ),
+      ];
       const bundles = figureIds.map((figureId) =>
         liveBundleOrRefuse(ctx, figureId, "read")
       );

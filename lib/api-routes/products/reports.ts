@@ -2,10 +2,12 @@ import { GUARD, type RouteGuard } from "../../permissions/mod.ts";
 import { z } from "zod";
 import {
   fastrReportThemeSchema,
+  reportBackboneSchema,
   reportConfigSchema,
   reportFiguresSchema,
   reportImagesSchema,
   reportStyleBodySchema,
+  reportStyleColorsSchema,
 } from "../../types/mod.ts";
 import type { ReportConfig, ReportDetail } from "../../types/reports.ts";
 import type { ReportCustomStyle } from "../../types/report_styles.ts";
@@ -105,6 +107,15 @@ export const productReportRouteRegistry = {
       fastrTheme: fastrReportThemeSchema,
       // null clears a custom style back to the theme's own palette.
       customStyleId: z.string().nullable(),
+      // Or (customStyleId null) a backbone in no library yet, applied to this
+      // report alone: the AI drafted it from an example the user attached.
+      // It is validated content of this report, like its body, not a
+      // library row the client could claim to see.
+      draft: z.object({
+        label: z.string().min(1).max(200),
+        backbone: reportBackboneSchema,
+        colors: reportStyleColorsSchema.nullable(),
+      }).optional(),
     }),
     // Returns the STORED config, not just the stamp: the style snapshot is
     // resolved server-side, so this is the only way the editor learns the

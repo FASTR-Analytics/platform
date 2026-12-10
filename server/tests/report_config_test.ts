@@ -14,6 +14,7 @@ import {
   fastrThemeIds,
   fastrThemeTokens,
   getFastrReportTheme,
+  getReportLookParts,
   getStartingBodyForReport,
   getStartingConfigForReport,
   isFastrReportTheme,
@@ -149,14 +150,14 @@ Deno.test("the AI agrees a brief and an outline only on an untouched report", as
   );
   const fresh = getEditingReportInstructions("R", { untouched: true });
   assertStringIncludes(fresh, "## Starting this report: brief, sections");
-  assertStringIncludes(
-    fresh,
-    '"These sections look good", "Add or remove sections"',
-  );
+  // The sections and the plan are shown on cards, not written in chat.
+  assertStringIncludes(fresh, "call propose_report_outline");
+  assertStringIncludes(fresh, "call propose_report_plan");
   assertStringIncludes(fresh, "what the report should be called");
   assertStringIncludes(fresh, "with the agreed title as the cover's title");
   assertStringIncludes(fresh, "WAIT");
-  assertStringIncludes(fresh, '"Yes, write it", "No", "Keep planning"');
+  assertStringIncludes(fresh, "**Yes, write it**");
+  assertStringIncludes(fresh, "held to the plan's page range");
   assertStringIncludes(fresh, "get_available_metrics");
   const written = getEditingReportInstructions("R", { untouched: false });
   assert(!written.includes("Starting this report"));
@@ -192,4 +193,64 @@ Deno.test("a stored template key from before templates were removed still parses
     template: "long_form",
   });
   assertEquals(parsed.format, "fastr");
+});
+
+Deno.test("a report's own look round-trips, and a bad one is refused", () => {
+  const config = {
+    format: "fastr",
+    fastrTheme: "ministry",
+    fastrLook: {
+      palette: { accent: "#1F4E79", warm: "#c55a11" },
+      fonts: "office",
+      headingCase: "uppercase",
+      corners: "sharp",
+    },
+  };
+  const parsed = reportConfigSchema.parse(config);
+  assertEquals(parsed.fastrLook, {
+    palette: { accent: "#1f4e79", warm: "#c55a11" },
+    fonts: "office",
+    headingCase: "uppercase",
+    corners: "sharp",
+  });
+  for (
+    const bad of [
+      { fonts: "comic-sans" },
+      { palette: { accent: "red" } },
+      { corners: "round", extra: true },
+    ]
+  ) {
+    assert(
+      !reportConfigSchema.safeParse({ ...config, fastrLook: bad }).success,
+    );
+  }
+});
+
+Deno.test("the look's palette wins over a style's colours", () => {
+  const customStyle = {
+    id: "s",
+    label: "S",
+    brief: "",
+    colors: { page: "#ffffff", ink: "#000000", accent: "#ff0000" },
+  };
+  assertEquals(
+    getReportLookParts({ fastrTheme: "swiss", customStyle }).colors,
+    customStyle.colors,
+  );
+  const withLook = getReportLookParts({
+    fastrTheme: "swiss",
+    customStyle,
+    fastrLook: { palette: { accent: "#00aa00" } },
+  });
+  assertEquals(withLook.colors, undefined);
+  assertEquals(withLook.look, { palette: { accent: "#00aa00" } });
+  // A look of corners alone keeps the style's colours.
+  assertEquals(
+    getReportLookParts({
+      customStyle,
+      fastrLook: { corners: "round" },
+    }).colors,
+    customStyle.colors,
+  );
+  assertEquals(getReportLookParts({ fastrLook: {} }).look, undefined);
 });

@@ -22,7 +22,11 @@
 // =============================================================================
 
 import { escapeReportHtml } from "./embeds.ts";
-import { FASTR_GROUNDS } from "./report_fastr_themes.ts";
+import {
+  FASTR_GROUNDS,
+  type FastrGround,
+  hexLuminance,
+} from "./report_fastr_themes.ts";
 import {
   FASTR_ICONS,
   FASTR_PAGE_LAYOUTS,
@@ -98,8 +102,12 @@ export type FastrContainerFence =
 // Each whitespace run belongs to the part it precedes, so no two runs can
 // trade spaces: three adjacent optional `[ \t]*` backtracked cubically on a
 // long run of spaces before a stray `{` (seconds per line).
+// A quoted value may hold `}`: a `:::report` footer carries tokens like
+// `{Place}`, and the first of them used to end the block, so the whole line
+// fell to the paragraph rule and printed as text. The three branches start
+// on different characters, so the block still matches in one pass.
 const FENCE_RE =
-  /^(:{3,})(?:[ \t]*([A-Za-z][A-Za-z0-9-]*))?(?:[ \t]*(\{[^}]*\}))?[ \t]*$/;
+  /^(:{3,})(?:[ \t]*([A-Za-z][A-Za-z0-9-]*))?(?:[ \t]*(\{(?:"[^"]*"|'[^']*'|[^}"'])*\}))?[ \t]*$/;
 const ATTR_RE =
   /([A-Za-z_][A-Za-z0-9_-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'}]+)))?/g;
 
@@ -883,6 +891,12 @@ export function readFastrDocumentSettings(body: string): FastrDocumentSettings {
     // the format's own rule, so nesting one never disturbs the sequence.
     const numbered = oneOf(attrs, "numbering", ["none", "sections"], "none") ===
       "sections";
+    // `tables=grid`: every table ruled between its columns and at its sides
+    // too. The editor draws each table from its own source, so it reads the
+    // root's class (fm-tables-grid); print also stamps each table
+    // (fm-table--grid, report_fastr_markdown).
+    const gridTables = oneOf(attrs, "tables", ["plain", "grid"], "plain") ===
+      "grid";
     const page: FastrPageSetup = {
       size: oneOf(attrs, "pagesize", FASTR_PAGE_SIZES, "a4") as FastrPageSize,
       orientation: oneOf(
@@ -905,6 +919,7 @@ export function readFastrDocumentSettings(body: string): FastrDocumentSettings {
         "fm-doc",
         `fm-doc--${width}`,
         ...(numbered ? ["fm-doc--numbered"] : []),
+        ...(gridTables ? ["fm-tables-grid"] : []),
         ...surface.classes,
       ].join(" "),
       style: surface.style,
@@ -919,6 +934,49 @@ export function readFastrDocumentSettings(body: string): FastrDocumentSettings {
 // The `:::report{…}` header's attributes, or undefined when the body has none.
 // The same walk as readFastrDocumentSettings: the first header wins and a
 // fence inside a code block is literal text.
+// ── Section bars ─────────────────────────────────────────────────────────────
+// `sections=bar` sets the section headings as filled bars; `barcolor=` is
+// their fill: a tone name (the bar takes that ground and its type, so a
+// re-theme keeps it readable) or a literal hex colour (set in white or
+// near-black, whichever reads on it). Absent, or a value neither, the ink,
+// as bars have always been. Print and the editor carry a tone as a class
+// (fm-secbar--accent, cm-fm-secbar--accent) and a literal as inline style;
+// Word shades the paragraph.
+export type FastrSectionBar =
+  | { kind: "tone"; tone: FastrGround }
+  | { kind: "color"; fill: string; ink: string };
+
+const BAR_HEX_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+
+export function fastrSectionBarOf(
+  attrs: FastrContainerAttrs | undefined,
+): FastrSectionBar {
+  const v = attrs?.["barcolor"];
+  const raw = typeof v === "string" ? v.trim() : "";
+  const tone = fastrToneOf(raw);
+  if (tone !== undefined && tone !== "default") return { kind: "tone", tone };
+  if (BAR_HEX_RE.test(raw)) {
+    const fill = raw.length === 4
+      ? `#${[...raw.slice(1)].map((c) => c + c).join("")}`.toLowerCase()
+      : raw.toLowerCase();
+    // White or near-black, whichever stands further from the fill in
+    // contrast (WCAG's 0.179 crossover).
+    const l = hexLuminance(fill) ?? 0;
+    return { kind: "color", fill, ink: l > 0.179 ? "#1a1a1a" : "#ffffff" };
+  }
+  return { kind: "tone", tone: "ink" };
+}
+
+// A literal bar as the inline style print and the editor put on it. Standard
+// properties only, the ones DOMPurify keeps.
+export function fastrSectionBarStyle(
+  bar: FastrSectionBar,
+): string | undefined {
+  return bar.kind === "color"
+    ? `background: ${bar.fill}; box-shadow: 0 0 0 0.3em ${bar.fill}; color: ${bar.ink}`
+    : undefined;
+}
+
 export function fastrReportHeaderAttrs(
   body: string,
 ): FastrContainerAttrs | undefined {
@@ -1377,6 +1435,52 @@ export function fastrCoverHeadOf(
 // A change to the head as a 0-based line range [from, to) and the lines
 // that replace it.
 export type FastrLinesEdit = { from: number; to: number; insert: string[] };
+
+// ── A cover's title, in the source ───────────────────────────────────────
+// The title is the cover's `# ` line. Emptied on the page, its line goes
+// (as any heading in a block does), so a cover without one offers a ghost
+// title to type into; the first keystroke writes the line back here.
+// Undefined when the cover already has a heading among its own lines.
+//
+// Where it goes: after the top logos row, and on an official cover after
+// the FIRST paragraph of ministry lines too. Not after the whole head: with
+// the title gone, the compiler's head run (fm_cover_head) runs on into the
+// paragraphs that stood below the title, and only the first one is the
+// ministry lines' (coverSnippet writes them as one).
+export function fastrCoverTitleEdit(
+  docLines: readonly string[],
+  coverLine: number,
+  title: string,
+): FastrLinesEdit | undefined {
+  let depth = 0;
+  for (let i = coverLine + 1; i < docLines.length; i++) {
+    const text = docLines[i].trim();
+    const fence = parseContainerFence(text);
+    if (fence !== undefined) {
+      if (fence.kind === "close") {
+        if (depth === 0) break;
+        depth--;
+      } else if (!isFastrLeafBlock(fence.name)) depth++;
+      continue;
+    }
+    if (depth === 0 && /^#{1,6}(\s|$)/.test(text)) return undefined;
+  }
+  const open = parseContainerFence(docLines[coverLine]?.trim() ?? "");
+  const head = fastrCoverHeadOf(docLines, coverLine);
+  let at = head.logosLine !== undefined ? head.logosLine + 1 : coverLine + 1;
+  if (
+    open?.kind === "open" && isFastrOfficialCover(open.attrs["layout"]) &&
+    head.linesFrom !== undefined
+  ) {
+    let end = head.linesFrom;
+    while (
+      end + 1 < docLines.length && docLines[end + 1].trim().length > 0 &&
+      end + 1 <= (head.linesTo ?? end)
+    ) end++;
+    at = end + 1;
+  }
+  return { from: at, to: at, insert: [`# ${title}`] };
+}
 
 // ── A cover's logos, by position ──────────────────────────────────────────
 // A cover's logos stand at its TOP (the logos row leading it: on an official
@@ -2594,9 +2698,11 @@ export function fastrContainerStackUpTo(
 // rest rather than guessing.
 const BARE_ATTR_VALUE_RE = /^[A-Za-z0-9_.:#%+\-\/]+$/;
 
-export function serializeAttrValue(value: string): string {
-  // A fence is one line and FENCE_RE's `\{[^}]*\}` cannot survive a `}`.
-  const clean = value.replace(/[}\r\n]/g, "");
+// `braces`: the value may keep `}` (a fence's quoted value; FENCE_RE reads
+// past it). An embed's `{…}` block cannot, so there it is dropped.
+export function serializeAttrValue(value: string, braces = false): string {
+  // A fence is one line.
+  const clean = value.replace(braces ? /[\r\n]/g : /[}\r\n]/g, "");
   if (BARE_ATTR_VALUE_RE.test(clean)) return clean;
   if (!clean.includes('"')) return `"${clean}"`;
   if (!clean.includes("'")) return `'${clean}'`;
@@ -2606,8 +2712,12 @@ export function serializeAttrValue(value: string): string {
   return `"${clean.replace(/"/g, "”")}"`;
 }
 
-function attrPairText(key: string, value: string | true): string {
-  return value === true ? key : `${key}=${serializeAttrValue(value)}`;
+function attrPairText(
+  key: string,
+  value: string | true,
+  braces = false,
+): string {
+  return value === true ? key : `${key}=${serializeAttrValue(value, braces)}`;
 }
 
 // `{kind=warning title="Data caveat" accent}` — "" when nothing survives.
@@ -2617,7 +2727,7 @@ export function serializeContainerAttrs(attrs: FastrContainerAttrs): string {
   const parts: string[] = [];
   for (const [key, value] of Object.entries(attrs)) {
     if (value === "") continue;
-    parts.push(attrPairText(key, value));
+    parts.push(attrPairText(key, value, true));
   }
   return parts.length === 0 ? "" : `{${parts.join(" ")}}`;
 }
@@ -2676,7 +2786,7 @@ export function updateContainerFenceLine(
     ? trimmed
     : trimmed.slice(0, trimmed.indexOf("{"));
   const inner = raw.length === 0 ? "" : raw.slice(1, -1);
-  const body = patchAttrBody(inner, patch);
+  const body = patchAttrBody(inner, patch, true);
   // Nothing to do — hand back the author's exact line. This is the guarantee
   // the toolbar rests on: a click that changes nothing rewrites nothing, so
   // no diff, no Y.Text op, no churn in anyone else's collab session.
@@ -2715,6 +2825,7 @@ export function updateEmbedLineAttrs(
 function patchAttrBody(
   inner: string,
   patch: FastrFencePatch,
+  braces = false,
 ): string | undefined {
   const spans = rawAttrSpans(inner);
   const seen = new Set(spans.map((s) => s.key));
@@ -2733,7 +2844,7 @@ function patchAttrBody(
       changed = true;
       continue;
     }
-    const replacement = attrPairText(span.key, value);
+    const replacement = attrPairText(span.key, value, braces);
     if (replacement === next.slice(span.start, span.end)) continue;
     next = next.slice(0, span.start) + replacement + next.slice(span.end);
     changed = true;
@@ -2742,7 +2853,7 @@ function patchAttrBody(
   for (const [key, value] of Object.entries(patch)) {
     const k = key.toLowerCase();
     if (seen.has(k) || value === undefined || value === "") continue;
-    added.push(attrPairText(k, value));
+    added.push(attrPairText(k, value, braces));
     changed = true;
   }
   if (!changed) return undefined;

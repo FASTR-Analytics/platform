@@ -1701,8 +1701,21 @@ Deno.test("a value is quoted only as much as it needs, and can always be re-pars
   // Both quote characters cannot round-trip; a substituted glyph beats a fence
   // that no longer parses, which would swallow the author's whole block.
   assertEquals(quoted(`it's "fine"`).value, "it's ”fine”");
-  // A `}` would terminate FENCE_RE's attribute group early.
-  assertEquals(quoted("a}b").value, "ab");
+  // A quoted value keeps its `}`: FENCE_RE reads past it.
+  assertEquals(quoted("a}b").value, "a}b");
+  assertEquals(quoted("{Place} · {Period}").value, "{Place} · {Period}");
+});
+
+Deno.test("a :::report line whose footer holds braces still parses", () => {
+  const f = parseContainerFence(
+    ':::report{figures=numbered footer="Page {n} sur {N}" lang=fr}',
+  );
+  assert(f?.kind === "open");
+  assertEquals(f.attrs, {
+    figures: "numbered",
+    footer: "Page {n} sur {N}",
+    lang: "fr",
+  });
 });
 
 // ── The container stack ──────────────────────────────────────────────────────

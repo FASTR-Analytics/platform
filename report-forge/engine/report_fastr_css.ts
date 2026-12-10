@@ -48,6 +48,10 @@ import {
   type FastrThemeTokens,
   fastrThemeTokens,
 } from "./report_fastr_themes.ts";
+import {
+  type FastrLook,
+  fastrResolveThemeTokens,
+} from "./report_fastr_looks.ts";
 
 // Scope "" = the whole report document; anything else (a picker tile) roots the
 // same rules at that selector.
@@ -420,6 +424,21 @@ ${d}th, ${d}td {
    a page the table continues on, which print's runner clones into a real
    thead (live_preview_extension): it takes the header treatment too, or the
    continuation stands a pixel short of print's. */
+/* tables=grid: a line between every two columns and at the table's sides,
+   in the rows' own hairline. A side border takes width, not height, so no row
+   and no page moves. The editor draws a table from its own source and reads
+   the root's class; print stamps the table itself. */
+${d}table.fm-table--grid th, ${d}table.fm-table--grid td,
+${d}.fm-tables-grid table th, ${d}.fm-tables-grid table td {
+  border-left: 1px solid var(--fm-border);
+  border-right: 1px solid var(--fm-border);
+}
+/* The scorecard template's cells are separate tiles (border-spacing), not a
+   ruled grid: the side lines would box each one. */
+${d}.fm-tpl--scorecard table th, ${d}.fm-tpl--scorecard table td {
+  border-left: 0;
+  border-right: 0;
+}
 ${d}thead th, ${d}tr.fm-page-gutter-repeat > th {
   border-bottom: 2px solid var(--fm-ink);
   font-weight: 700;
@@ -1334,6 +1353,21 @@ ${d}.fm-secbar.fm-numbered--sec::before, ${d}.cm-fm-secbar .cm-fm-secnum {
   color: var(--fm-accent-ground-ink);
   box-decoration-break: clone;
 }
+/* barcolor=<tone>: the bar on that ground, in its type (fastrSectionBarOf).
+   An accent bar's number tab goes to the ink, or it would vanish into it. */
+${
+    FASTR_GROUNDS.filter((g) => g !== "ink").map((g) =>
+      `${d}.fm-secbar--${g}, ${d}.cm-line.cm-fm-secbar--${g} {
+  background: var(--fm-${g}-ground);
+  color: var(--fm-${g}-ground-ink);
+  box-shadow: 0 0 0 0.3em var(--fm-${g}-ground);
+}`
+    ).join("\n")
+  }
+${d}.fm-secbar--accent.fm-numbered--sec::before, ${d}.cm-fm-secbar--accent .cm-fm-secnum {
+  background: var(--fm-ink-ground);
+  color: var(--fm-ink-ground-ink);
+}
 
 /* ── Table of contents ────────────────────────────────────────────────────── */
 /* The list is the document's own outline (the renderer fills it in), so the
@@ -1614,9 +1648,18 @@ export function buildFastrReportCss(
   theme: FastrReportTheme,
   colors?: FastrThemeColorOverride,
   scope = "",
-  opts?: { omitFontImport?: boolean; omitPrintRules?: boolean },
+  opts?: {
+    omitFontImport?: boolean;
+    omitPrintRules?: boolean;
+    // The document's own look over the theme (report_fastr_looks.ts).
+    look?: FastrLook | null;
+    // The width-fit harness only: set a look's type before it has fits.
+    measuringLook?: boolean;
+  },
 ): string {
-  const tokens = fastrThemeTokens(theme);
+  const tokens = fastrResolveThemeTokens(theme, opts?.look, {
+    measuring: opts?.measuringLook,
+  });
   const { d } = selectors(scope);
   const extra = tokens.extraCss.trim().length === 0
     ? ""
@@ -2206,6 +2249,13 @@ ${d}.cm-fm-attr:focus {
   text-underline-offset: 3px;
 }
 ${d}.cm-fm-attr:empty::before {
+  content: attr(data-placeholder);
+  color: var(--fm-ink-muted);
+  font-style: italic;
+}
+/* The centred cover draws its sub's bar with ::before, which outranks the
+   rule above: an empty sub's placeholder goes under the bar instead. */
+${d}.fm-cover.fm-cover--centered .fm-dek.cm-fm-attr:empty::after {
   content: attr(data-placeholder);
   color: var(--fm-ink-muted);
   font-style: italic;

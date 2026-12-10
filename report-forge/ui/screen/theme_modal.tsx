@@ -4,12 +4,17 @@
 
 import { createSignal, For, onMount, Show } from "solid-js";
 import type { FastrReportTheme } from "../../engine/report_fastr_themes.ts";
+import {
+  FASTR_FONT_PAIRS,
+  type FastrLook,
+} from "../../engine/report_fastr_looks.ts";
 import { t3 } from "../../engine/i18n.ts";
 import { Button, FormError, Icon, Modal, type ModalProps } from "../kit/mod.ts";
 
 import { fastrThemeCaption, fastrThemeLabel } from "./fastr_theme_labels.ts";
 import {
   FastrCustomThemeMock,
+  FastrLookMock,
   FastrThemeMock,
   FastrThemeMockStyles,
 } from "./fastr_theme_mock.tsx";
@@ -24,7 +29,13 @@ import type { ReportPalette } from "./types.ts";
 // Tiles are the real stylesheets (FastrThemeMock), so a preview is exactly
 // what the document becomes. A saved palette repaints the default theme.
 
-export type ThemeChoice = { theme: FastrReportTheme; palette?: ReportPalette };
+export type ThemeChoice = {
+  theme: FastrReportTheme;
+  palette?: ReportPalette;
+  // Keep the document's own look (the custom look tile): anything else the
+  // picker applies replaces it.
+  keepLook?: boolean;
+};
 
 export type ThemeModalResult =
   // The look was applied (by `apply`, which the modal has already awaited).
@@ -34,6 +45,7 @@ export type ThemeModalResult =
   | { editPalette: ReportPalette | undefined };
 
 type Sel =
+  | { kind: "look" }
   | { kind: "theme"; value: FastrReportTheme }
   | { kind: "custom"; style: ReportPalette };
 
@@ -44,6 +56,9 @@ type Props = ModalProps<
     themes: readonly FastrReportTheme[];
     // The document's current look, so the modal opens on what it already is.
     theme: FastrReportTheme;
+    // The document's own look over that theme, when it has one: shown as a
+    // tile of its own, selected on open.
+    look?: FastrLook;
     paletteId?: string;
     // The host's saved palettes, and whether it can edit one (and so make
     // one: the picker's own "new" tile).
@@ -65,7 +80,11 @@ type Props = ModalProps<
 
 export function ThemeModal(p: Props) {
   const [selected, setSelected] = createSignal<Sel | undefined>(
-    p.paletteId === undefined ? { kind: "theme", value: p.theme } : undefined,
+    p.look !== undefined
+      ? { kind: "look" }
+      : p.paletteId === undefined
+      ? { kind: "theme", value: p.theme }
+      : undefined,
   );
   const [customStyles, setCustomStyles] = createSignal<ReportPalette[]>([]);
   const [saving, setSaving] = createSignal(false);
@@ -77,13 +96,16 @@ export function ThemeModal(p: Props) {
       setCustomStyles(list);
       // A palette is only selectable once its row has loaded.
       const current = list.find((s) => s.id === p.paletteId);
-      if (current) setSelected({ kind: "custom", style: current });
+      if (current && p.look === undefined) {
+        setSelected({ kind: "custom", style: current });
+      }
     })();
   });
 
   function isSelected(sel: Sel): boolean {
     const cur = selected();
     if (!cur) return false;
+    if (cur.kind === "look" && sel.kind === "look") return true;
     if (cur.kind === "theme" && sel.kind === "theme") {
       return cur.value === sel.value;
     }
@@ -101,7 +123,9 @@ export function ThemeModal(p: Props) {
       // A palette rides the default stylesheet and repaints it with its own
       // colours, exactly as its tile shows it.
       await p.apply(
-        sel.kind === "theme"
+        sel.kind === "look"
+          ? { theme: p.theme, keepLook: true }
+          : sel.kind === "theme"
           ? { theme: sel.value }
           : { theme: "default", palette: sel.style },
       );
@@ -136,7 +160,10 @@ export function ThemeModal(p: Props) {
         intent: "success" as const,
       }]}
     >
-      <FastrThemeMockStyles customStyles={customStyles()} />
+      <FastrThemeMockStyles
+        customStyles={customStyles()}
+        look={p.look === undefined ? undefined : { theme: p.theme, look: p.look }}
+      />
       <div class="rf:ui-spy-sm">
         <div class="rf:text-base-content-muted rf:text-sm">
           {t3({
@@ -149,6 +176,33 @@ export function ThemeModal(p: Props) {
           })}
         </div>
         <div class="rf:grid rf:grid-cols-2 rf:gap-3 rf:md:grid-cols-3 rf:xl:grid-cols-4">
+          {/* The document's own look first: picking anything else drops it. */}
+          <Show when={p.look}>
+            {(look) => (
+              <button
+                type="button"
+                class="rf:ui-focusable rf:group rf:p-1.5 rf:text-left"
+                classList={{
+                  "rf:ring-primary rf:ring-2": isSelected({ kind: "look" }),
+                  "rf:hover:bg-base-200": !isSelected({ kind: "look" }),
+                }}
+                onClick={() => setSelected({ kind: "look" })}
+                onDblClick={() => void apply({ kind: "look" })}
+              >
+                <FastrLookMock />
+                <div class="rf:text-base-content rf:font-700 rf:mt-1.5">
+                  {t3({
+                    en: "This report's look",
+                    fr: "Le style de ce rapport",
+                    pt: "O estilo deste relatório",
+                  })}
+                </div>
+                <div class="rf:text-base-content-muted rf:text-xs rf:leading-snug">
+                  {lookCaption(p.theme, look())}
+                </div>
+              </button>
+            )}
+          </Show>
           <For each={p.themes}>
             {(theme) => {
               const sel: Sel = { kind: "theme", value: theme };
@@ -268,4 +322,20 @@ export function ThemeModal(p: Props) {
       </div>
     </Modal>
   );
+}
+
+// One line on what a look is made of: its base theme and its typefaces.
+function lookCaption(theme: FastrReportTheme, look: FastrLook): string {
+  const parts = [
+    t3({
+      en: `Based on ${fastrThemeLabel(theme)}`,
+      fr: `D'après ${fastrThemeLabel(theme)}`,
+      pt: `Com base em ${fastrThemeLabel(theme)}`,
+    }),
+  ];
+  if (look.fonts !== undefined) parts.push(t3(FASTR_FONT_PAIRS[look.fonts].label));
+  if (look.palette !== undefined) {
+    parts.push(t3({ en: "own colours", fr: "couleurs propres", pt: "cores próprias" }));
+  }
+  return parts.join(" · ");
 }

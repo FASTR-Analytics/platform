@@ -14,9 +14,13 @@
 import { z } from "zod";
 import {
   FASTR_COVER_LAYOUTS,
+  FASTR_FONT_PAIR_IDS,
+  FASTR_FONT_PAIRS,
   FASTR_FRAME_STYLES,
   type FastrContainerAttrs,
   fastrCoverAccentsOf,
+  type FastrLook,
+  fastrLookProblems,
   fastrReportHeaderAttrs,
   fastrThemeIds,
   fastrThemeTokens,
@@ -50,6 +54,7 @@ export const REPORT_BACKBONE_DRAFT_TRAITS = [
   "noPageNumbers",
   "numberedSections",
   "sectionBars",
+  "tableGrid",
   "sectionHeadings",
   "introduction",
   "conclusion",
@@ -59,6 +64,12 @@ export const REPORT_BACKBONE_DRAFT_TRAITS = [
   "coverFillsPage",
   "coverTitleCapitals",
   "signoffRight",
+  "headingsCapitals",
+  "headingsLight",
+  "headingsAccent",
+  "headingsCentred",
+  "headingsSmall",
+  "roundedCorners",
 ] as const;
 type DraftTrait = (typeof REPORT_BACKBONE_DRAFT_TRAITS)[number];
 
@@ -71,6 +82,18 @@ const COVER_TONES: Record<(typeof COVER_GROUNDS)[number], string> = {
   pale: "paper",
 };
 
+const OUTLINE_ITEM_SHAPE = {
+  role: z.string(),
+  purpose: z.string(),
+  repeat: z.boolean(),
+};
+const WIDGETS_SHAPE = Object.fromEntries(
+  REPORT_BACKBONE_OFFERED_WIDGETS.map((w) => [w, freqOrNone]),
+) as Record<
+  (typeof REPORT_BACKBONE_OFFERED_WIDGETS)[number],
+  typeof freqOrNone
+>;
+
 export const reportBackboneDraftOutputSchema = z.object({
   // The yes-or-no traits, as one list: a boolean field each made the
   // compiled grammar too large for structured outputs.
@@ -80,6 +103,8 @@ export const reportBackboneDraftOutputSchema = z.object({
   pageColor: z.string(),
   inkColor: z.string(),
   accentColor: z.string(),
+  warmColor: z.string(),
+  fonts: z.enum(["", ...FASTR_FONT_PAIR_IDS]),
   theme: z.string(),
   sourceLine: z.string(),
   headerText: z.string(),
@@ -87,6 +112,7 @@ export const reportBackboneDraftOutputSchema = z.object({
   frame: z.enum(["", ...FASTR_FRAME_STYLES]),
   frameColor: z.string(),
   footerRuleColors: z.array(z.string()),
+  sectionBarColor: z.string(),
   coverLayout: z.string(),
   coverGround: z.enum(["", ...COVER_GROUNDS]),
   coverColors: z.string(),
@@ -101,21 +127,10 @@ export const reportBackboneDraftOutputSchema = z.object({
   wordsPerPage: z.number(),
   wordsPerFigure: z.number(),
   leastPageFillPercent: z.number(),
-  outline: z.array(z.object({
-    role: z.string(),
-    purpose: z.string(),
-    repeat: z.boolean(),
-  })),
+  outline: z.array(z.object(OUTLINE_ITEM_SHAPE)),
   figureLeadIn: z.string(),
   templates: freqOrNone,
-  widgets: z.object(
-    Object.fromEntries(
-      REPORT_BACKBONE_OFFERED_WIDGETS.map((w) => [w, freqOrNone]),
-    ) as Record<
-      (typeof REPORT_BACKBONE_OFFERED_WIDGETS)[number],
-      typeof freqOrNone
-    >,
-  ),
+  widgets: z.object(WIDGETS_SHAPE),
   chartTypes: z.array(z.enum(REPORT_BACKBONE_CHART_TYPES)),
   chartBreakdown: z.string(),
   chartComparison: z.enum(["", ...REPORT_BACKBONE_COMPARISONS]),
@@ -127,6 +142,14 @@ export const reportBackboneDraftOutputSchema = z.object({
 export type ReportBackboneDraftOutput = z.infer<
   typeof reportBackboneDraftOutputSchema
 >;
+
+// The same reading as a chat tool's input (adopt_example_report): the copilot
+// refuses an open object at any depth, so every object is closed.
+export const reportBackboneDraftToolSchema = z.strictObject({
+  ...reportBackboneDraftOutputSchema.shape,
+  outline: z.array(z.strictObject(OUTLINE_ITEM_SHAPE)),
+  widgets: z.strictObject(WIDGETS_SHAPE),
+});
 
 // One line per theme the model may name: its faces and colours, from the
 // engine's own tokens, so a new theme is offered without editing this file.
@@ -143,28 +166,58 @@ function themeLines(): string {
   }).join("\n");
 }
 
+// The themes a model may name, one line each (faces and colours), for the
+// chat's look tools as for the drafter.
+export function reportThemeLinesForAI(): string {
+  return themeLines();
+}
+
+// The themes a model may name.
+export function reportThemesOfferedToAI(): string[] {
+  return fastrThemeIds().filter((id) => !UNOFFERED_THEMES.has(id));
+}
+
+// One line per typeface pairing a look may name (FASTR_FONT_PAIRS).
+export function fontLines(): string {
+  return FASTR_FONT_PAIR_IDS.map((id) =>
+    `"${id}" (${FASTR_FONT_PAIRS[id].likeness})`
+  ).join("; ");
+}
+
 export function reportBackboneDraftSystem(): string {
-  return `You read an example report and describe its HOUSE STYLE, so that new reports on other subjects can be written to look and read like it. You describe how it is built, never what it says: no finding, number, name of a person or place-specific fact of the example goes into your answer, except where a field asks for a word-for-word line (the masthead). Where a line of the example names its place, period or issue number (a header, a cover line), write the line with the tokens {Place}, {Period}, {Year} and {Issue} in their place.
+  return `${REPORT_BACKBONE_DRAFT_INTRO}
+
+Fields:
+${reportBackboneDraftFieldsDoc()}`;
+}
+
+// What the reading is for and how to measure, before the fields.
+const REPORT_BACKBONE_DRAFT_INTRO =
+  `You read an example report and describe its HOUSE STYLE, so that new reports on other subjects can be written to look and read like it. You describe how it is built, never what it says: no finding, number, name of a person or place-specific fact of the example goes into your answer, except where a field asks for a word-for-word line (the masthead). Where a line of the example names its place, period or issue number (a header, a cover line), write the line with the tokens {Place}, {Period}, {Year} and {Issue} in their place.
 
 MEASURE, do not guess: count the pages, the words on typical pages (body text, not tables), the words in the paragraph or two that read each chart, how many figures a section holds, and look at how full the pages are. Read the colours off the pages as hex.
 
-Answer every field. "" or 0 or [] means the example has none of it, or it cannot be told.
+Answer every field. "" or 0 or [] means the example has none of it, or it cannot be told.`;
 
-Fields:
-- traits: every one of these the example shows (leave out those it does not): figuresNumbered (figures and tables carry numbers, "Figure 3", "Tableau 2"); captionsAbove (their titles stand over them); captionsBold (the WHOLE caption is bold in the accent colour, not just its number); noPageNumbers (NO page of the example carries a page number at all; leave it out when any does, or when you cannot tell); numberedSections (the section headings carry numbers); sectionBars (the section headings are set as filled bars); sectionHeadings (the body has section headings, larger titles over its sections; leave it out when its only titles are the figure and table captions); introduction (an introduction section); conclusion (a conclusion or recommendations section); figureIntroSentence (a sentence before a figure announces it, "The chart below shows…"; leave it out when a caption follows the previous analysis directly); oneFigurePerSection (each section is one figure or table and its analysis); justified (the body text is justified, both edges straight); coverFillsPage (the cover is a page of its own); coverTitleCapitals (the cover title is set in capitals); signoffRight (the signature block stands at the right).
+// The fields of the reading, one paragraph each: the drafter's system prompt
+// and the description of the chat's adopt_example_report tool, which asks
+// the same reading of an example the user attached.
+export function reportBackboneDraftFieldsDoc(): string {
+  return `- traits: every one of these the example shows (leave out those it does not): figuresNumbered (figures and tables carry numbers, "Figure 3", "Tableau 2"); captionsAbove (their titles stand over them); captionsBold (the WHOLE caption is bold in the accent colour, not just its number); noPageNumbers (NO page of the example carries a page number at all; leave it out when any does, or when you cannot tell); numberedSections (the section headings carry numbers); sectionBars (the section headings are set as filled bars); tableGrid (the tables have vertical lines between their columns, not only lines under the rows); sectionHeadings (the body has section headings, larger titles over its sections; leave it out when its only titles are the figure and table captions); introduction (an introduction section); conclusion (a conclusion or recommendations section); figureIntroSentence (a sentence before a figure announces it, "The chart below shows…"; leave it out when a caption follows the previous analysis directly); oneFigurePerSection (each section is one figure or table and its analysis); justified (the body text is justified, both edges straight); coverFillsPage (the cover is a page of its own); coverTitleCapitals (the cover title is set in capitals); signoffRight (the signature block stands at the right); headingsCapitals (the body's section headings are set in capitals); headingsLight (the body's section headings are NOT bold: regular weight, told apart by size or colour); headingsAccent (the body's section headings are printed in the accent colour, not in the text colour); headingsCentred (the body's section headings are centred on the page); headingsSmall (the body's section headings are only a little larger than the body text, at most about a third larger, as in a word-processed document; leave it out for display-size headings); roundedCorners (the boxes, panels and coloured blocks have visibly rounded corners; leave it out for square ones, the usual in an office document).
 - name: a short name for the style, in the example's language ("Bulletin mensuel de district"). description: one line saying what kind of report it is.
-- pageColor, inkColor, accentColor: hex colours of the page, the body text and the accent the BODY uses (figure captions, headings, rules). A cover's own colours are asked for separately (coverBoxColor), so take the accent from the inner pages.
-- theme: the closest of these themes, chosen by the BODY TEXT's typeface first (the colours are set separately): a plain office sans (Arial, Calibri, Century Gothic, Helvetica, Verdana) is "default"; a condensed sans is "assessment"; a serif body is "editorial" or "broadsheet"; a serif headline over a sans body is "ministry" or "executive". The rest are designed looks an office document rarely has. The themes:
+- pageColor, inkColor, accentColor: hex colours of the page, the body text and the accent the BODY uses (figure captions, headings, rules). A cover's own colours are asked for separately (coverColors), so take the accent from the inner pages. warmColor: the hex of a second, warmer colour the body uses beside the accent (falling values, warnings, a second chart series), or "".
+- fonts: the typeface pairing nearest the example's BODY TEXT and headings, one of: ${fontLines()}. Office documents are nearly always Calibri ("office"), Calibri with Cambria headings ("word-classic"), Arial ("arial") or Times ("times"). "" when none is close.
+- theme: the closest of these themes. The typefaces are set by fonts and the colours separately, so choose by the blocks' design (how headings are ruled, how boxes and figures are framed) and fall back on the faces: a plain office document is "default"; a condensed sans is "assessment" (which keeps its own typeface whatever fonts says); a serif body is "editorial" or "broadsheet"; a serif headline over a sans body is "ministry" or "executive". The rest are designed looks an office document rarely has. The themes:
 ${themeLines()}
 - sourceLine: the source printed under figures, without its label ("DHIS2 SNIS", not "Source : DHIS2 SNIS"), or "".
-- headerText / footerText: the line printed at the top / foot of every page (tokens for its place, period, issue), or "". frame: a border drawn round every page: "line" (a hairline), "double" (a medium line with a thin one inside), "bold" (one heavy line), "heavy" (a broad coloured band, clearly thicker than a rule, usually with a fine line of another colour beside it: an official Word page border), "mat" (the sheet's whole edge a wide band of colour round a white page, as a statistical book's pages often are), or "". frameColor: its hex, or two ("#000080 #0070c0") when its fine line is another colour: the main line's first. footerRuleColors: the colours of a stripe across the foot of each page (e.g. a national flag's), left to right, or [].
+- headerText / footerText: the line printed at the top / foot of every page (tokens for its place, period, issue), or "". Never the page number ("Page 3 sur 10"): it prints by itself, in the report's language. frame: a border drawn round every page: "line" (a hairline), "double" (a medium line with a thin one inside), "bold" (one heavy line), "heavy" (a broad coloured band, clearly thicker than a rule, usually with a fine line of another colour beside it: an official Word page border), "mat" (the sheet's whole edge a wide band of colour round a white page, as a statistical book's pages often are), or "". frameColor: its hex, or two ("#000080 #0070c0") when its fine line is another colour: the main line's first. footerRuleColors: the colours of a stripe across the foot of each page (e.g. a national flag's), left to right, or []. sectionBarColor: with sectionBars, the hex of the bars' fill (often the accent, not the text colour), or "".
 - coverLayout: the cover's composition, one of ${
     FASTR_COVER_LAYOUTS.join(", ")
   }, or "" when there is no cover. A ministry's cover with its logos and ministry lines is one of the official four: "bulletin" (a logo each side of the centred ministry lines, the title in a filled box, an issue strip, the date at the foot), "letterhead" (the logos in a row across the top, the lines set left under them over a rule, the title set left), "seal" (the logos centred over the centred lines, the title on the axis with no box) or "banner" (the logos and lines in a coloured band across the top of the page, the title below). The others: "frame" a framed formal cover, "centered" all on the axis. coverGround: the cover page's background: white (the plain page, the usual for an official bulletin), dark, accent (the whole page in a colour) or pale. coverColors: the hex of the filled box the title sits in (or of a banner's band), then of the strip holding the issue number ("#c4e0a0 #548235"; one hex when they match), when the cover has them (they are often not the body's accent: a green title box over blue captions), else "". coverKicker / coverSub / coverIssue / coverDate: its small line over the title, its line under it, its issue number and its date line, with tokens.
 - ministryLines: the ministry's lines at the head of the cover (the country, the ministry, the directorate), word for word, top to bottom, EXCEPT that the name of the region, district or town the example is about is written {Place} ("Direction Préfectorale de la santé de {Place}"); the country's own lines stay as printed. Or []. logoCount: how many logos the cover carries.
 - signoffLabels: the labels of a signature block at the end ("Prepared by", "Approved by"), never the names, or [].
 - pagesTypical: its length in pages. wordsPerPage: words of body text on a typical page. wordsPerFigure: words that read each chart. leastPageFillPercent: how full its emptier pages normally are (a page holding one chart and a short analysis may be 35).
-- outline: its usual sections in order, each a role ("Data quality", "Indicator") and a one-line purpose in general terms; repeat=true for a section repeated for each indicator or topic. figureLeadIn: the words that open the analysis after each figure, as printed ("Analyse :"), or "".
+- outline: its usual sections in order, each a role ("Data quality", "Indicator") and a one-line purpose in general terms; repeat=true for a section repeated for each indicator or topic. figureLeadIn: a fixed LABEL that opens the analysis after each figure, as printed ("Analyse :", "Interpretation:"), or "". A label only: a sentence opener that points at the figure ("The chart above shows", "Le tableau ci-dessous présente") is not one, since it is wrong for half the figures it would be written under; give "" for those.
 - templates: how often it uses whole designed pages laid out in the document itself (summary pages of boxes, divider pages): never, rare, normal, often. A screenshot or exported image of a dashboard, a matrix or a chart pasted into a page is a FIGURE (count it in chartTypes), never a template.
 - widgets: how often it uses each kind of block, counted on the pages: callout (a boxed caveat or finding), tiles and stat (key-number boxes), columns (text set beside text or a chart), quote, band (a full-width coloured strip holding text), steps (numbered actions), contents (a table of contents), logos, masthead, signoff. "never" for any it does not show: a coloured chart, table or screenshot is not a band, and a masthead and logos on the cover alone are "rare".
 - chartTypes: the kinds of figure it uses, most used first: chart (bars), table, timeseries (lines over time), map, pie. chartBreakdown: what its charts are broken down by, in words ("by health facility"). chartComparison: what a period is compared with. chartsNotPossible: forms it draws that the platform cannot, in words, from these only: a target or threshold line drawn across a chart, bars with a line on a second axis, a running (year-to-date) total beside the period's value. The platform DOES draw grouped and stacked bars, horizontal ranked bars, tables with cells coloured by thresholds (data-quality matrices included), lines over time, maps and pies: never list those.
@@ -217,7 +270,59 @@ export async function runReportBackboneDraft(args: {
 }
 
 const HEX_RE = /^#[0-9a-f]{6}$/i;
-const TOKENED = (s: string) => s.replace(/\s+/g, " ").trim();
+// The four tokens the brief fills (report_backbone.ts), whatever language the
+// model named them in: reading a French bulletin it wrote {Numéro}, {Année}
+// and {Mois} (2026-12-02), which nothing would have filled.
+const TOKEN_NAMES: Record<string, string> = {
+  place: "Place",
+  lieu: "Place",
+  localite: "Place",
+  local: "Place",
+  district: "Place",
+  region: "Place",
+  prefecture: "Place",
+  ville: "Place",
+  period: "Period",
+  periode: "Period",
+  periodo: "Period",
+  mois: "Period",
+  month: "Period",
+  mes: "Period",
+  trimestre: "Period",
+  quarter: "Period",
+  year: "Year",
+  annee: "Year",
+  ano: "Year",
+  issue: "Issue",
+  numero: "Issue",
+  number: "Issue",
+  no: "Issue",
+  num: "Issue",
+};
+function canonicalTokens(s: string): string {
+  return s.replace(/\{([^{}]{1,20})\}/g, (m, name: string) => {
+    const k = name.normalize("NFD").replace(/[\u0300-\u036f°]/g, "")
+      .toLowerCase().trim();
+    const t = TOKEN_NAMES[k];
+    return t === undefined ? m : `{${t}}`;
+  });
+}
+const TOKENED = (s: string) => canonicalTokens(s.replace(/\s+/g, " ").trim());
+// A page counter the model wrote into a header or footer ("Page {n} sur {N}",
+// 2026-12-09): the page number prints by itself, and a token nothing fills
+// would print as typed. The counter goes, with a "Page" before it and an
+// "of {N}" after it, and the punctuation left at the ends.
+const PAGE_TOKEN = String
+  .raw`\{\s*(?:n|p|x|y|#|page|pages|pagina|total|nb|count|totalpages|nbpages)\s*\}`;
+const PAGE_COUNTER_RE = new RegExp(
+  String
+    .raw`(?:(?<![\p{L}])(?:pages?|p[áa]gina|p\.)\s*)?${PAGE_TOKEN}(?:\s*(?:sur|of|de|/)\s*${PAGE_TOKEN})?`,
+  "giu",
+);
+export function withoutPageCounter(s: string): string {
+  return s.replace(PAGE_COUNTER_RE, " ").replace(/\s+/g, " ")
+    .replace(/^[\s\-–—|·•,:;/]+|[\s\-–—|·•,:;/]+$/gu, "");
+}
 
 // The model's flat answer as a backbone, every id checked against the
 // platform's own lists: what does not fit is dropped and said.
@@ -253,7 +358,28 @@ export function backboneFromDraft(
   const page = hex(d.pageColor, "The page colour");
   const ink = hex(d.inkColor, "The text colour");
   const accent = hex(d.accentColor, "The accent colour");
+  const warm = hex(d.warmColor, "The second colour");
   const colors = page && ink && accent ? { page, ink, accent } : null;
+  // The example's own look over the theme: its four colours, its faces,
+  // how its headings are set and its corners.
+  const palette = {
+    ...(page ? { paper: page } : {}),
+    ...(ink ? { ink } : {}),
+    ...(accent ? { accent } : {}),
+    ...(warm ? { warm } : {}),
+  };
+  const style: FastrLook = {
+    ...(Object.keys(palette).length > 0 ? { palette } : {}),
+    ...(d.fonts !== "" ? { fonts: d.fonts } : {}),
+    headingCase: has("headingsCapitals") ? "uppercase" : "none",
+    headingWeight: has("headingsLight") ? "regular" : "bold",
+    // Set only where the example shows them: without one, the headings keep
+    // the colour, alignment and sizes of the theme chosen for the example.
+    ...(has("headingsAccent") ? { headingColor: "accent" as const } : {}),
+    ...(has("headingsCentred") ? { headingAlign: "center" as const } : {}),
+    ...(has("headingsSmall") ? { headingScale: "compact" as const } : {}),
+    corners: has("roundedCorners") ? "round" : "sharp",
+  };
 
   let theme: string | undefined = d.theme.trim();
   if (theme === "") theme = undefined;
@@ -274,9 +400,9 @@ export function backboneFromDraft(
     120,
   );
   if (source) report.source = source;
-  const header = words(d.headerText, 200);
+  const header = words(withoutPageCounter(TOKENED(d.headerText)), 200);
   if (header) report.header = header;
-  const footer = words(d.footerText, 200);
+  const footer = words(withoutPageCounter(TOKENED(d.footerText)), 200);
   if (footer) report.footer = footer;
   if (d.frame !== "") {
     report.frame = d.frame;
@@ -294,7 +420,17 @@ export function backboneFromDraft(
   const rule = d.footerRuleColors.map((c) => hex(c, "A footer rule colour"))
     .filter((c): c is string => c !== undefined).slice(0, 4);
   if (rule.length > 0) report.footerrule = rule.join(" ");
-  if (has("sectionBars")) report.sections = "bar";
+  if (has("tableGrid")) report.tables = "grid";
+  if (has("sectionBars")) {
+    report.sections = "bar";
+    // The bars' fill: the theme's own colour when it is one of the
+    // example's (so a re-theme keeps the bars readable), else the literal;
+    // the ink is the bars' default, so it is not written.
+    const bar = hex(d.sectionBarColor, "The section bar colour");
+    if (bar !== undefined && bar !== ink) {
+      report.barcolor = bar === accent ? "accent" : bar === warm ? "warm" : bar;
+    }
+  }
 
   let layout: string | undefined = d.coverLayout.trim();
   if (layout === "") layout = undefined;
@@ -329,11 +465,21 @@ export function backboneFromDraft(
     (c): c is string => c !== undefined,
   ).slice(0, 10);
 
+  const problems = fastrLookProblems(theme ?? "default", style);
+  if (problems.length > 0) {
+    // The type does not apply on this theme: keep the colours and corners.
+    warnings.push(...problems);
+    delete style.fonts;
+    delete style.headingCase;
+    delete style.headingWeight;
+  }
+
   const raw: ReportBackbone = {
     version: 1,
     look: {
       ...(theme ? { theme } : {}),
       ...(Object.keys(report).length > 0 ? { report } : {}),
+      style,
     },
     ...(hasCover
       ? {
@@ -448,6 +594,8 @@ export function measureReportBackbone(args: {
   body: string;
   theme: string | undefined;
   colors: ReportStyleColors | null;
+  // The report's own look over its theme (config.fastrLook).
+  look?: FastrLook;
   // Each figure's presentation type (its bundle's config.d.type).
   figureTypes: string[];
   // How many pages the editor laid the report out on, when it has.
@@ -572,6 +720,7 @@ export function measureReportBackbone(args: {
         ? { theme: args.theme }
         : {}),
       ...(Object.keys(report).length > 0 ? { report } : {}),
+      ...(args.look !== undefined ? { style: args.look } : {}),
     },
     ...(cover !== undefined
       ? {

@@ -1,8 +1,8 @@
 // Caret geometry for text edited ON the slide canvas.
 //
 // panther draws a text block with MarkdownRenderer.measureAndRender(rc,
-// node.contentRpd, node.data) and keeps nothing afterwards. Re-running the
-// public MarkdownRenderer.measure on the same (contentRpd, data) is
+// node.contentRcd, node.data) and keeps nothing afterwards. Re-running the
+// public MarkdownRenderer.measure on the same (contentRcd, data) is
 // deterministic, so it returns exactly the lines and runs on screen; the run
 // placement below mirrors panther's placeRuns (formatted_text.ts). The source
 // offsets come from lib/slide_text_offsets.ts. Title fields are plain
@@ -23,11 +23,11 @@ import {
   createCanvasBrowser,
   MarkdownRenderer,
   quotedFontFamilyForCanvas,
-  RectCoordsDims,
 } from "panther";
 import type {
   MarkdownRendererInput,
   MeasuredFormattedText,
+  MeasuredLayoutNode,
   MeasuredMarkdownItem,
   MeasuredPage,
   MeasuredText,
@@ -121,21 +121,12 @@ function setFont(ctx: CanvasRenderingContext2D, ti: TextInfoUnkeyed) {
 
 // ── Markdown blocks ─────────────────────────────────────────────────────────
 
-type MeasuredNode = {
-  type: "item" | "rows" | "cols";
-  id: string;
-  data?: unknown;
-  contentRpd?: RectCoordsDims;
-  rpd: RectCoordsDims;
-  children?: MeasuredNode[];
-};
-
-function findItemNode(
-  root: MeasuredNode,
+function findItemNode<U>(
+  root: MeasuredLayoutNode<U>,
   id: string,
-): MeasuredNode | undefined {
+): Extract<MeasuredLayoutNode<U>, { type: "item" }> | undefined {
   if (root.type === "item") return root.id === id ? root : undefined;
-  for (const c of root.children ?? []) {
+  for (const c of root.children) {
     const hit = findItemNode(c, id);
     if (hit) return hit;
   }
@@ -321,12 +312,10 @@ export function buildBlockGeometry(
   blockId: string,
 ): TextGeometry | undefined {
   if (mPage.type !== "freeform") return undefined;
-  const node = findItemNode(mPage.mLayout as unknown as MeasuredNode, blockId);
-  if (!node || !node.contentRpd || !MarkdownRenderer.isType(node.data)) {
-    return undefined;
-  }
+  const node = findItemNode(mPage.mLayout, blockId);
+  if (!node || !MarkdownRenderer.isType(node.data)) return undefined;
   const input = node.data as MarkdownRendererInput;
-  const bounds = node.contentRpd;
+  const bounds = node.contentRcd;
   const rc = new CanvasRenderContext(ctx2d(), createCanvasBrowser);
   const measured = MarkdownRenderer.measure(rc, bounds, input);
   // input.markdown is slideRenderMarkdown's output; offsets are the source's.

@@ -13,10 +13,12 @@ import { Packer } from "docx";
 import JSZip from "jszip";
 import {
   buildFastrPagedCss,
+  buildFastrStructureCss,
   buildFastrWordDocument,
   createFastrMarkdownIt,
   fastrFrameGeometry,
   fastrPageFurnitureOf,
+  fastrSectionBarOf,
   parseContainerAttrs,
   readFastrDocumentSettings,
   renderFastrMarkdownToHtml,
@@ -133,6 +135,40 @@ Deno.test("the paged sheet carries the header, footer, frame and rule", () => {
   assert(!plain.includes("@top-center {\n"));
 });
 
+Deno.test("tables=grid rules every table between its columns", async () => {
+  const body = `:::report{tables=grid}
+
+| Region | Value |
+| --- | --- |
+| A | 1 |
+`;
+  // Print stamps the table; the editor reads the root's class.
+  const html = renderFastrMarkdownToHtml(body, { lineAnchors: false });
+  assert(/<table[^>]*fm-table--grid/.test(html));
+  assertStringIncludes(readFastrDocumentSettings(body).className, "fm-tables-grid");
+  const plain = body.replace("{tables=grid}", "");
+  assert(!renderFastrMarkdownToHtml(plain, { lineAnchors: false }).includes("fm-table--grid"));
+  assert(!readFastrDocumentSettings(plain).className.includes("fm-tables-grid"));
+  assertStringIncludes(buildFastrStructureCss(), ".fm-tables-grid table td");
+  // Word: the cells take side borders.
+  const xml = async (b: string) => {
+    const doc = buildFastrWordDocument({
+      tokens: createFastrMarkdownIt().parse(b, {}),
+      body: b,
+      title: "T",
+      theme: "default",
+      footer: { title: "T", pageWord: "Page", ofWord: "of" },
+      figure: () => undefined,
+      image: () => undefined,
+    });
+    const zip = await JSZip.loadAsync(await Packer.toBuffer(doc));
+    return await zip.file("word/document.xml")!.async("string");
+  };
+  const cellLeft = /<w:tcBorders><w:top [^>]*\/><w:left w:val="single"/;
+  assert(cellLeft.test(await xml(body)));
+  assert(!cellLeft.test(await xml(plain)));
+});
+
 Deno.test("section bars mark the section-level headings only", () => {
   const html = renderFastrMarkdownToHtml(BODY, { lineAnchors: false });
   assertEquals((html.match(/fm-secbar/g) ?? []).length, 2);
@@ -141,6 +177,46 @@ Deno.test("section bars mark the section-level headings only", () => {
     lineAnchors: false,
   });
   assert(!off.includes("fm-secbar"));
+});
+
+Deno.test("barcolor fills the bars: a tone as a class, a hex inline", () => {
+  assertEquals(fastrSectionBarOf(undefined), { kind: "tone", tone: "ink" });
+  assertEquals(fastrSectionBarOf({ barcolor: "accent" }), {
+    kind: "tone",
+    tone: "accent",
+  });
+  // A light fill takes dark type, a dark one white; #abc is #aabbcc.
+  assertEquals(fastrSectionBarOf({ barcolor: "#00A3DD" }), {
+    kind: "color",
+    fill: "#00a3dd",
+    ink: "#1a1a1a",
+  });
+  assertEquals(fastrSectionBarOf({ barcolor: "#123" }), {
+    kind: "color",
+    fill: "#112233",
+    ink: "#ffffff",
+  });
+  // Neither a tone nor a hex: the ink, as bars have always been.
+  assertEquals(fastrSectionBarOf({ barcolor: "url(x)" }), {
+    kind: "tone",
+    tone: "ink",
+  });
+  const toned = renderFastrMarkdownToHtml(
+    BODY.replace("sections=bar", "sections=bar barcolor=accent"),
+    { lineAnchors: false },
+  );
+  assertEquals((toned.match(/fm-secbar--accent/g) ?? []).length, 2);
+  const hexed = renderFastrMarkdownToHtml(
+    BODY.replace("sections=bar", 'sections=bar barcolor="#00a3dd"'),
+    { lineAnchors: false },
+  );
+  assertStringIncludes(hexed, "background: #00a3dd");
+  assert(!hexed.includes("fm-secbar--"));
+  // The stylesheet carries a rule per tone but the ink, the default.
+  const css = buildFastrStructureCss();
+  assertStringIncludes(css, ".fm-secbar--accent");
+  assertStringIncludes(css, ".fm-secbar--warm");
+  assert(!css.includes(".fm-secbar--ink"));
 });
 
 Deno.test("Word gets a header, the footer's text, the rule and page borders", async () => {

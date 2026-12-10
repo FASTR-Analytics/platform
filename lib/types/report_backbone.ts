@@ -15,6 +15,7 @@
 // =============================================================================
 
 import { z } from "zod";
+import { fastrLookSchema } from "./report_look.ts";
 
 export const REPORT_BACKBONE_FREQUENCIES = [
   "never",
@@ -81,6 +82,8 @@ export const REPORT_BACKBONE_HEADER_ATTRS = [
   "source",
   "numbering",
   "sections",
+  "barcolor",
+  "tables",
   "frame",
   "framecolor",
   "footerrule",
@@ -109,6 +112,11 @@ export const reportBackboneSchema = z.object({
       z.enum(REPORT_BACKBONE_HEADER_ATTRS),
       text(200),
     ).optional(),
+    // The example's own look over that theme (lib/types/report_look.ts): its
+    // four colours, typefaces, heading case and weight, corners. Picking the
+    // backbone sets it as the report's config.fastrLook. A stored one that no
+    // longer parses (a retired font pair) is dropped, not the backbone.
+    style: fastrLookSchema.optional().catch(undefined),
   }),
   cover: z.object({
     layout: text(20).optional(),

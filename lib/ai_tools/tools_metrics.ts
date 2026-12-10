@@ -2,13 +2,14 @@ import { createAITool } from "@timroberton/panther";
 import { z } from "zod";
 import type {
   AiDimensionValuesQuery,
-  AiMetricQuery,
+  AiMetricQueryInput,
   HfaTaxonomyForAI,
   MetricWithStatus,
 } from "../types/mod.ts";
 import {
   AiDimensionValuesQuerySchema,
   AiMetricQuerySchema,
+  normalizeAiMetricQuery,
 } from "../types/ai_input.ts";
 import { getMetricDataForAI } from "./format_metric_data_for_ai.ts";
 import {
@@ -92,24 +93,25 @@ export function getSharedToolsForMetrics(
       description:
         `Query data from a metric WITHOUT creating a visualization. Returns CSV data with dimension summary, plus detailed metric context (methodology, interpretation, typical ranges, caveats). Required disaggregations are automatically included. A read writes at most ${AI_DATA_ROWS_MAX} rows: a read that holds more returns its row count and its dimension summary and no rows, so narrow it with a filter, a shorter period or fewer disaggregations. Use for: (1) answering data questions directly, (2) exploring data before visualizing. To find the values a filter takes, use get_dimension_values.`,
       inputSchema: AiMetricQuerySchema,
-      handler: async (input: AiMetricQuery) => {
-        const metric = metrics.find((m) => m.id === input.metricId);
-        validateAiMetricQuery(input, metric);
+      handler: async (input: AiMetricQueryInput) => {
+        const query = normalizeAiMetricQuery(input);
+        const metric = metrics.find((m) => m.id === query.metricId);
+        validateAiMetricQuery(query, metric);
         return await getMetricDataForAI(
           env,
-          input,
+          query,
           metrics,
-          input.valuesFilter,
+          query.valuesFilter,
           metric?.aiDescription,
         );
       },
-      inProgressLabel: (input: AiMetricQuery) =>
+      inProgressLabel: (input: AiMetricQueryInput) =>
         t3({
           en: `Getting the data of metric ${input.metricId}...`,
           fr: `Récupération des données de la métrique ${input.metricId}...`,
           pt: `A obter os dados da métrica ${input.metricId}...`,
         }),
-      successMessage: (input: AiMetricQuery) =>
+      successMessage: (input: AiMetricQueryInput) =>
         t3({
           en: `Retrieved the data of metric ${input.metricId}`,
           fr: `Données de la métrique ${input.metricId} récupérées`,

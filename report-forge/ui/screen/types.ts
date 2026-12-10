@@ -16,6 +16,7 @@ import type {
   FastrThemeColorOverride,
 } from "../../engine/report_fastr_themes.ts";
 import type { ReportForgeLanguage } from "../../engine/i18n.ts";
+import type { FastrLook } from "../../engine/report_fastr_looks.ts";
 import type { FigureViewProps } from "../editor/embed_resolver.ts";
 import type { RenderReportPdf } from "../exports/paged_pdf.ts";
 import type { FigureInkTheme } from "../figure_ink.ts";
@@ -29,6 +30,12 @@ export type ReportForgeSettings = {
   // saved palette it came from, when the host keeps a library of them.
   colors?: FastrThemeColorOverride;
   paletteId?: string;
+  // The document's own look over the theme: colours, typefaces, heading
+  // case and weight, corners (engine/report_fastr_looks.ts). Set by the
+  // host (its AI, a saved style); the picker shows it as the document's
+  // custom look and choosing a theme there drops it. Its palette wins over
+  // `colors`.
+  look?: FastrLook;
   // False ONLY on a new document nobody has chosen a look for yet: the
   // editor then offers the theme picker once, on open, and sets this true.
   themeChosen?: boolean;

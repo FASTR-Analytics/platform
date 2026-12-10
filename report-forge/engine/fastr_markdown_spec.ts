@@ -236,14 +236,19 @@ Blocks (open with \`:::name{attributes}\`, close with a bare \`:::\`):
   when the user asks, and keep it when the report already has it:
   \`header="…"\` a line centred at the top of every page; \`footer="…"\`
   in place of the title at the foot (\`footer=none\` keeps the page number
-  alone); \`pagenumbers=none\` prints no page number (with \`footer=none\`
+  alone; the page number prints by itself, in the report's language, so it
+  is never written in either line); \`pagenumbers=none\` prints no page number (with \`footer=none\`
   the foot is empty); \`footerrule="#ce1126 #fcd116 #009460"\` a stripe of
   colours under the footer; \`frame=line|double|bold|heavy|mat\` a border
   round every page, heavy a broad band with a fine line inside it, mat the
   sheet's edge a broad band of colour round a white page
   (\`framecolor=\` a tone or a colour, or two: the band's, then the inner
   line's); \`sections=bar\` sets the section headings as filled bars, their
-  numbers in a tab with \`numbering=sections\`.
+  numbers in a tab with \`numbering=sections\`; \`barcolor=\` the bars'
+  colour, a tone (\`accent\`, \`warm\`, \`paper\`; the ink when absent) or
+  a hex colour (\`barcolor="#00a3dd"\`), its text set to read on it.
+  \`tables=grid\` rules every table between its columns and at its sides
+  (vertical lines), as an office document's tables often are.
   \`lang=fr|en|pt\` is the language the report is WRITTEN in, which its
   printed labels follow ("Tableau 2 :", "Source :"); keep it when it is
   there.

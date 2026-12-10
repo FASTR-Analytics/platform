@@ -1,6 +1,10 @@
 import {
   FASTR_COVER_LAYOUTS,
+  FASTR_FONT_PAIR_IDS,
+  FASTR_FONT_PAIRS,
   FASTR_FRAME_STYLES,
+  FASTR_LOOK_CORNERS,
+  type FastrLook,
   fastrThemeIds,
   REPORT_BACKBONE_CHART_TYPES,
   REPORT_BACKBONE_COMPARISONS,
@@ -15,7 +19,7 @@ import {
   t3,
 } from "lib";
 import { Checkbox, Input, Select, TextArea } from "panther";
-import { For, type JSX } from "solid-js";
+import { For, type JSX, Show } from "solid-js";
 
 // The review and edit form of a report backbone (lib/types/report_backbone.ts),
 // inside the report style editor: every setting the AI read from the example,
@@ -40,6 +44,20 @@ export function ReportBackboneFields(p: Props) {
     if (v === undefined || v.trim() === "") delete next[k];
     else next[k] = v;
     set({ look: { ...b().look, report: next } });
+  };
+  // The example's own look over the theme (look.style).
+  const style = (): FastrLook => b().look.style ?? {};
+  const setStyle = (patch: Partial<FastrLook>) => {
+    const next: FastrLook = { ...style(), ...patch };
+    for (const k of Object.keys(next) as (keyof FastrLook)[]) {
+      if (next[k] === undefined) delete next[k];
+    }
+    set({
+      look: {
+        ...b().look,
+        style: Object.keys(next).length > 0 ? next : undefined,
+      },
+    });
   };
   const num = (v: string): number | undefined => {
     const n = Number(v.trim());
@@ -89,6 +107,118 @@ export function ReportBackboneFields(p: Props) {
             set({ look: { ...b().look, theme: v === "" ? undefined : v } })}
           fullWidth
         />
+        <div class="grid grid-cols-2 gap-3">
+          <Select
+            label={t3({ en: "Typefaces", fr: "Polices", pt: "Tipos de letra" })}
+            value={style().fonts ?? DEFAULT_OPTION}
+            options={[
+              {
+                value: DEFAULT_OPTION,
+                label: t3({
+                  en: "The theme's own",
+                  fr: "Celles du thème",
+                  pt: "Os do tema",
+                }),
+              },
+              ...FASTR_FONT_PAIR_IDS.map((id) => ({
+                value: id,
+                label: t3(FASTR_FONT_PAIRS[id].label),
+              })),
+            ]}
+            onChange={(v) =>
+              setStyle({
+                fonts: v === ""
+                  ? undefined
+                  : FASTR_FONT_PAIR_IDS.find((id) => id === v),
+              })}
+            fullWidth
+          />
+          <Select
+            label={t3({ en: "Corners", fr: "Coins", pt: "Cantos" })}
+            value={style().corners ?? DEFAULT_OPTION}
+            options={[
+              {
+                value: DEFAULT_OPTION,
+                label: t3({
+                  en: "The theme's own",
+                  fr: "Ceux du thème",
+                  pt: "Os do tema",
+                }),
+              },
+              ...FASTR_LOOK_CORNERS.map((c) => ({
+                value: c,
+                label: {
+                  sharp: t3({ en: "Square", fr: "Carrés", pt: "Retos" }),
+                  soft: t3({
+                    en: "Slightly rounded",
+                    fr: "Légèrement arrondis",
+                    pt: "Ligeiramente arredondados",
+                  }),
+                  round: t3({
+                    en: "Rounded",
+                    fr: "Arrondis",
+                    pt: "Arredondados",
+                  }),
+                }[c],
+              })),
+            ]}
+            onChange={(v) =>
+              setStyle({
+                corners: FASTR_LOOK_CORNERS.find((c) => c === v),
+              })}
+            fullWidth
+          />
+        </div>
+        <div class="flex flex-wrap gap-4">
+          <Checkbox
+            label={t3({
+              en: "Headings in capitals",
+              fr: "Titres en capitales",
+              pt: "Títulos em maiúsculas",
+            })}
+            checked={style().headingCase === "uppercase"}
+            onChange={(c) =>
+              setStyle({ headingCase: c ? "uppercase" : "none" })}
+          />
+          <Checkbox
+            label={t3({
+              en: "Headings not bold",
+              fr: "Titres non gras",
+              pt: "Títulos sem negrito",
+            })}
+            checked={style().headingWeight === "regular"}
+            onChange={(c) =>
+              setStyle({ headingWeight: c ? "regular" : "bold" })}
+          />
+          <Checkbox
+            label={t3({
+              en: "Headings in the accent colour",
+              fr: "Titres dans la couleur d'accent",
+              pt: "Títulos na cor de destaque",
+            })}
+            checked={style().headingColor === "accent"}
+            onChange={(c) => setStyle({ headingColor: c ? "accent" : "ink" })}
+          />
+          <Checkbox
+            label={t3({
+              en: "Headings centred",
+              fr: "Titres centrés",
+              pt: "Títulos centrados",
+            })}
+            checked={style().headingAlign === "center"}
+            onChange={(c) => setStyle({ headingAlign: c ? "center" : "left" })}
+          />
+          <Checkbox
+            label={t3({
+              en: "Small headings",
+              fr: "Petits titres",
+              pt: "Títulos pequenos",
+            })}
+            checked={style().headingScale === "compact"}
+            onChange={(c) =>
+              setStyle({ headingScale: c ? "compact" : "normal" })}
+          />
+        </div>
         <div class="flex flex-wrap gap-4">
           <Checkbox
             label={t3({
@@ -126,6 +256,15 @@ export function ReportBackboneFields(p: Props) {
             })}
             checked={header("sections") === "bar"}
             onChange={(c) => setHeader("sections", c ? "bar" : undefined)}
+          />
+          <Checkbox
+            label={t3({
+              en: "Vertical lines in tables",
+              fr: "Lignes verticales dans les tableaux",
+              pt: "Linhas verticais nas tabelas",
+            })}
+            checked={header("tables") === "grid"}
+            onChange={(c) => setHeader("tables", c ? "grid" : undefined)}
           />
           <Checkbox
             label={t3({
@@ -211,6 +350,19 @@ export function ReportBackboneFields(p: Props) {
             fullWidth
           />
         </div>
+        <Show when={header("sections") === "bar"}>
+          <Input
+            label={t3({
+              en: "Section bar colour (accent, warm, or a hex like #00a3dd)",
+              fr:
+                "Couleur des bandeaux (accent, warm, ou un hex comme #00a3dd)",
+              pt: "Cor das faixas (accent, warm, ou um hex como #00a3dd)",
+            })}
+            value={header("barcolor")}
+            onChange={(v) => setHeader("barcolor", v)}
+            fullWidth
+          />
+        </Show>
       </Group>
 
       <Group title={t3({ en: "Cover", fr: "Couverture", pt: "Capa" })}>
@@ -229,10 +381,9 @@ export function ReportBackboneFields(p: Props) {
               },
               ...FASTR_COVER_LAYOUTS.map((l) => ({ value: l, label: l })),
             ]}
-            onChange={(v) =>
-              set({
-                cover: { ...b().cover, layout: v === "" ? undefined : v },
-              })}
+            onChange={(v) => set({
+              cover: { ...b().cover, layout: v === "" ? undefined : v },
+            })}
             fullWidth
           />
           <Input
@@ -530,10 +681,9 @@ export function ReportBackboneFields(p: Props) {
               pt: "Texto justificado",
             })}
             checked={b().structure?.justified === true}
-            onChange={(c) =>
-              set({
-                structure: { ...b().structure, justified: c || undefined },
-              })}
+            onChange={(c) => set({
+              structure: { ...b().structure, justified: c || undefined },
+            })}
           />
         </div>
       </Group>
@@ -674,10 +824,9 @@ export function ReportBackboneFields(p: Props) {
               pt: "Língua (ex. pt)",
             })}
             value={b().voice?.language ?? ""}
-            onChange={(v) =>
-              set({
-                voice: { ...b().voice, language: v.trim() || undefined },
-              })}
+            onChange={(v) => set({
+              voice: { ...b().voice, language: v.trim() || undefined },
+            })}
             fullWidth
           />
           <Select

@@ -348,6 +348,12 @@ export type FastrThemeSpec = {
   // built-in theme re-cuts a level (the geometry rule at FASTR_THEME_SPECS); a host
   // theme that must reproduce another document's look may.
   headings?: Partial<Record<FastrHeadingTag, Partial<FastrHeadingStyle>>>;
+  // The headings' colour and alignment where a document's LOOK names them
+  // (report_fastr_looks.ts sets these two, with the rules that draw them
+  // appended to extraCss; the Word export reads them here). No theme names
+  // either: a theme colours or centres a heading in its own extraCss.
+  headingColor?: "ink" | "accent";
+  headingAlign?: "left" | "center";
   // How much wider than the default theme's this theme's headings set at the
   // same cut, per level: its face, weight, case and tracking, measured on a
   // corpus of report headings (harness/theme_fit.ts writes the numbers).
@@ -1204,8 +1210,13 @@ export function fastrChartPalette(
   // A creation-time style's colours: its accent leads the series cycle, its
   // ink and page tune the derived pair. Any subset may be given.
   colors?: { accent?: string; page?: string; ink?: string } | null,
+  // The document's own look, already resolved over the theme
+  // (fastrResolveThemeTokens): its colours replace the theme's throughout.
+  // Never its face: figures are drawn on the host's canvas, which only has
+  // the faces the host loaded itself (FastrThemeSpec.chartFont).
+  resolved?: FastrThemeTokens,
 ): FastrChartPalette {
-  const tokens = fastrThemeTokens(theme);
+  const tokens = resolved ?? fastrThemeTokens(theme);
   const chart = tokens.chart;
   const accent = colors?.accent?.toLowerCase();
   const series = accent

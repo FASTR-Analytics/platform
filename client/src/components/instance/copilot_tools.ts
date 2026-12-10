@@ -15,6 +15,7 @@ import {
   getClientToolsForImageAssets,
   getClientToolsForProducts,
   getClientToolsForReportEditor,
+  getClientToolsForReportPlan,
   getClientToolsForSlides,
 } from "~/components/products/copilot/mod.ts";
 import {
@@ -61,7 +62,10 @@ const buildPackageTools: PackageToolsBuilder = (
 ];
 
 // The outer package tools (bound per call to the view's pair, the module
-// internals by its run id), the Products page's list, the instance's image
+// internals by its run id), the Products page's list, the cards a person
+// answers (the deck blueprint's outline, a new report's sections and plan:
+// outer tools, since a card and the handler waiting on it must be one
+// instance, and a package tool is rebuilt per pair), the instance's image
 // assets, the HFA reads, writes and editor tools, the reference tools and
 // panther's ask_user_questions.
 // What a user may not do refuses at the call through the guard
@@ -73,6 +77,7 @@ export function buildCopilotTools(): AnyAITool[] {
       ...bindPackageTools(buildPackageTools),
       ...getClientToolsForProducts(),
       ...getClientToolsForDeckBlueprints(),
+      ...getClientToolsForReportPlan(),
       ...getClientToolsForImageAssets(),
       ...buildHfaIndicatorTools(),
       ...getClientToolsForHfaIndicatorEditor(),

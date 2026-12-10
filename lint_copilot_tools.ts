@@ -17,6 +17,7 @@
 import { type AIToolKind, createAITool } from "@timroberton/panther";
 import type { z } from "zod";
 import {
+  COPILOT_APPROVAL_EXEMPT,
   COPILOT_SHARED_GATED_TOOLS,
   COPILOT_TOOL_CONTRACT_NAMES,
   COPILOT_TOOL_VIEWS,
@@ -156,6 +157,20 @@ for (const file of await clientToolFiles()) {
           `${file}: ${name} states its own ${field}. It belongs in the tool's contract in lib/ai_tools.`,
         );
       }
+    }
+    // The chat's approval policy (panel.tsx): every write asks before it
+    // applies unless the catalogue exempts it. Panther refuses a write with
+    // neither only when the shell mounts, which no gate does
+    // (save_report_backbone shipped that way, 2026-12-03).
+    const exempt = (COPILOT_APPROVAL_EXEMPT as string[]).includes(name);
+    if (
+      COPILOT_TOOL_CONTRACT_NAMES.includes(name as CopilotClientToolName) &&
+      copilotToolContract(name as CopilotClientToolName).kind === "write" &&
+      !exempt && !properties.some((line) => line.startsWith("approval:"))
+    ) {
+      problems.push(
+        `${file}: ${name} is a write tool with no approval, and COPILOT_APPROVAL_EXEMPT does not name it: give it an approval (confirm before it applies) or exempt it in lib/ai_tools/copilot_catalogue.ts.`,
+      );
     }
     const first = taken.get(name);
     if (first !== undefined) {

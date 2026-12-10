@@ -1,3 +1,60 @@
+[TBD] [user] [added] - Option to show vertical lines in report tables
+[TBD] [admin] [added] - Option to show vertical lines in report tables
+[2.20.4] [user] [added] - Ask the AI assistant how to use any part of the app and get step-by-step instructions
+[2.20.4] [user] [changed] - Sharing a report by email now says the PDF matches the editor's pages
+[2.20.4] [admin] [added] - AI assistant can now explain how to use app features step by step
+[2.20.4] [admin] [changed] - Share report email note no longer references Page → Print setup
+[2.20.4] [user] [changed] - Style suggestions from the assistant now show plain-language descriptions with colour names, font choices, and page settings instead of technical codes
+[2.20.4] [user] [changed] - Style proposal titles and details appear in your chosen language
+[2.20.4] [user] [added] - Section bar colour setting added when editing report style with bar-style section titles
+[2.20.4] [admin] [added] - Copilot style proposals now show plain-language descriptions in the user's language
+[2.20.4] [admin] [added] - Section bar colour setting available when editing report style
+[2.20.4] [admin] [changed] - Style and look suggestion cards display colour names instead of hex codes
+[2.20.3] [user] [fixed] - Report templates with special characters in headers or footers are now recognized correctly as blank
+[2.20.3] [admin] [fixed] - Report backbones with special characters in headers/footers now detected correctly
+[2.20.3] [admin] [fixed] - Page counters in headers and footers are properly stripped during import
+[2.20.2] [user] [changed] - Style proposals from the assistant now appear inline in the chat instead of as a separate banner
+[2.20.2] [user] [changed] - "Keep" and "Discard" buttons for style changes replaced with standard chat accept/decline controls
+[2.20.2] [user] [changed] - Style proposal confirmation button now says "Apply" instead of "Keep"
+[2.20.2] [admin] [changed] - AI style proposals now appear in the chat instead of a separate banner
+[2.20.2] [admin] [changed] - "Keep" and "Discard" buttons replaced with standard accept/decline in chat
+[2.20.2] [user] [fixed] - Highlight boxes on slides now align more accurately with content
+[2.20.2] [admin] [fixed] - Improved accuracy of block highlight overlays on slides
+[2.20.1] [user] [added] - You can now name and choose a folder when creating a visualization
+[2.20.1] [user] [changed] - Visualization name defaults to the metric label but is editable
+[2.20.1] [admin] [changed] - Creating a visualization now prompts for a name and folder
+[2.20.0] [user] [added] - Warning shown when attaching long PDF documents to AI conversations
+[2.20.0] [user] [added] - AI now proposes report sections on an interactive card for review
+[2.20.0] [user] [added] - AI now proposes the full report plan on an interactive card for review
+[2.20.0] [user] [added] - AI can change a report's visual look including colours, fonts, headings, and corners
+[2.20.0] [user] [added] - AI can adopt the style of an example PDF you attach to match your report to it
+[2.20.0] [user] [added] - AI can save a report's style as a reusable backbone for other reports
+[2.20.0] [user] [added] - Multiple text corrections are now proposed as a single approval instead of one by one
+[2.20.0] [user] [added] - Figures inserted by AI now include their reading text in the same proposal
+[2.20.0] [user] [added] - Report backbone editor now includes typeface, corner, and heading style options
+[2.20.0] [user] [changed] - Selection toolbar for products moved into the heading bar for a cleaner layout
+[2.20.0] [user] [changed] - AI replies now match the language you write in, even when the report is in another language
+[2.20.0] [user] [changed] - AI now reports page count after each accepted edit
+[2.20.0] [user] [changed] - AI drafts are now held when shorter or longer than the agreed page length
+[2.20.0] [user] [fixed] - Page layout checks now match what the editor shows instead of sometimes disagreeing
+[2.20.0] [user] [fixed] - AI no longer loses track of figure references after a draft is accepted
+[2.20.0] [user] [fixed] - Product selection checkboxes no longer cause the page to scroll unexpectedly
+[2.20.0] [user] [fixed] - AI no longer answers in the wrong language when a report's style is in another language
+[2.20.0] [user] [fixed] - Data queries with slightly mistyped filter values now auto-correct instead of failing
+[2.20.0] [admin] [added] - Copilot warns when attaching long PDF documents to conversations
+[2.20.0] [admin] [added] - New report sections and plan cards let you review and approve before drafting
+[2.20.0] [admin] [added] - Copilot can adopt the style of an example PDF report you attach
+[2.20.0] [admin] [added] - Reports now support custom looks: colours, fonts, heading styles, and corners
+[2.20.0] [admin] [added] - Report backbones can be saved to a library for reuse across reports
+[2.20.0] [admin] [added] - Copilot enforces agreed page length when drafting reports
+[2.20.0] [admin] [changed] - Product selection toolbar moved inline with the heading bar
+[2.20.0] [admin] [changed] - Copilot replies in the language you write in, regardless of report language
+[2.20.0] [admin] [changed] - Report page layout checks now match the editor view exactly
+[2.20.0] [admin] [fixed] - Figure references after accepting a draft no longer fail on subsequent edits
+[2.20.0] [admin] [fixed] - Copilot no longer silently drops corrections; batches them in one proposal
+[2.20.0] [admin] [fixed] - Figures placed directly under headings are now flagged for correction
+[2.20.0] [admin] [fixed] - Product list checkbox no longer causes unwanted page scrolling
+[2.20.0] [admin] [fixed] - Data reads with mismatched filter values now auto-correct instead of failing
 [2.19.0] [user] [added] - Import details now show which DHIS2 top-level units were included or excluded
 [2.19.0] [user] [fixed] - Imports now skip irrelevant DHIS2 top-level units that hold none of your facilities
 [2.19.0] [user] [fixed] - Large data imports are split more reliably to avoid timeouts and size errors

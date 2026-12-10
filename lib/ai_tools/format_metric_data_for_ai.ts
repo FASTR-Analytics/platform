@@ -29,7 +29,10 @@ import { isSampleNProp, sampleNProp } from "../sample_n.ts";
 import { csvCell } from "../utils.ts";
 import { AIToolFailure } from "@timroberton/panther";
 import type { AIToolEnv } from "./env.ts";
-import { validateMetricInputsAgainstValueInfo } from "./content_validators.ts";
+import {
+  resolveReadFilters,
+  validateMetricInputsAgainstValueInfo,
+} from "./content_validators.ts";
 import { AI_DATA_ROWS_MAX } from "./read_bounds.ts";
 
 export function inferPeriodFilter(
@@ -57,7 +60,7 @@ export async function getMetricDataForAI(
   } = query;
   const disaggregations = (inputDisaggregations ??
     []) as DisaggregationOption[];
-  const filters = (inputFilters ?? []) as {
+  const queryFilters = (inputFilters ?? []) as {
     disOpt: DisaggregationOption;
     values: (string | number)[];
   }[];
@@ -73,6 +76,9 @@ export async function getMetricDataForAI(
   // model tell "the data ends here" from "I didn't ask for later periods".
   // Context, not data: a failed read skips both rather than failing the tool.
   const valueInfoRes = await env.getResultsValueInfo(metricId);
+  const { filters, notes } = valueInfoRes.success
+    ? resolveReadFilters(valueInfoRes.data, metricId, queryFilters)
+    : { filters: queryFilters, notes: [] };
   if (valueInfoRes.success) {
     validateMetricInputsAgainstValueInfo(
       valueInfoRes.data,
@@ -170,6 +176,7 @@ export async function getMetricDataForAI(
     aiDescription,
     indicatorMetadata,
     periodCoverage,
+    notes,
   );
 }
 
@@ -229,6 +236,8 @@ function formatItemsAsMarkdown(
   // null = the metric is not time-indexed; undefined = unknown (value info
   // could not be read), which prints nothing.
   periodCoverage?: PeriodBounds | null,
+  // What the read changed about the query it was given.
+  notes?: string[],
 ): string {
   const lines: string[] = [];
   const metadataById = new Map(indicatorMetadata?.map((m) => [m.id, m]) ?? []);
@@ -249,6 +258,11 @@ function formatItemsAsMarkdown(
       overCeiling,
     ),
   );
+
+  for (const note of notes ?? []) {
+    lines.push("");
+    lines.push(`**NOTE:** ${note}`);
+  }
 
   if (metric.valueProps.length > 0) {
     lines.push("");

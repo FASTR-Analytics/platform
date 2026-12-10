@@ -14,6 +14,7 @@ import {
   fastrCoverLogosAlign,
   fastrCoverLogosEdit,
   fastrCoverLogosOf,
+  fastrCoverTitleEdit,
   type FastrLinesEdit,
   renderFastrMarkdownToHtml,
 } from "../engine/mod.ts";
@@ -146,4 +147,68 @@ Deno.test("a cover's logos take align= only where the layout leaves it to them",
   );
   assertStringIncludes(css, ".fm-cover > .fm-logos--at-bottom {");
   assertStringIncludes(css, ".fm-logos--at-bottom.fm-logos--xl {");
+});
+
+Deno.test("a cover without a title takes one back where the title stood", () => {
+  // Has one: nothing to add (nor for a heading in a block inside it only).
+  assertEquals(fastrCoverTitleEdit(COVER, 2, "X"), undefined);
+  const plain = [":::cover{kicker=K}", ":::callout", "## Inner", ":::", ":::"];
+  assertEquals(fastrCoverTitleEdit(plain, 0, "T"), {
+    from: 1,
+    to: 1,
+    insert: ["# T"],
+  });
+  // A classic cover: under the fence, or under its top logos row.
+  assertEquals(
+    apply(
+      [":::cover{sub=S}", ":::"],
+      fastrCoverTitleEdit([":::cover{sub=S}", ":::"], 0, "T")!,
+    ),
+    [":::cover{sub=S}", "# T", ":::"],
+  );
+  const logos = [":::cover", ":::logos{src=image:a}", "Body", ":::"];
+  assertEquals(apply(logos, fastrCoverTitleEdit(logos, 0, "T")!), [
+    ":::cover",
+    ":::logos{src=image:a}",
+    "# T",
+    "Body",
+    ":::",
+  ]);
+  // An official cover whose title was emptied: its line went, so the head
+  // ran on into the paragraph below it. The title goes back after the
+  // ministry lines, and the paragraph is the cover's text again.
+  const bulletin = [
+    ":::cover{layout=bulletin fill=page}",
+    ":::logos{align=spread}",
+    "République",
+    "Ministère de la Santé",
+    "",
+    "",
+    "District sanitaire",
+    ":::",
+  ];
+  const restored = apply(bulletin, fastrCoverTitleEdit(bulletin, 0, "T")!);
+  assertEquals(restored, [
+    ":::cover{layout=bulletin fill=page}",
+    ":::logos{align=spread}",
+    "République",
+    "Ministère de la Santé",
+    "# T",
+    "",
+    "",
+    "District sanitaire",
+    ":::",
+  ]);
+  assertEquals(fastrCoverHeadOf(restored, 0).lines, [
+    "République",
+    "Ministère de la Santé",
+  ]);
+  const html = renderFastrMarkdownToHtml(restored.join("\n"), {
+    lineAnchors: false,
+  });
+  assertStringIncludes(html, "<h1");
+  assertEquals(
+    html.indexOf("District sanitaire") > html.indexOf("</h1>"),
+    true,
+  );
 });

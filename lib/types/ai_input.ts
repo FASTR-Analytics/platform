@@ -64,6 +64,21 @@ const aiDisaggregationSchema = z.strictObject(
 // Metric query schema
 // ============================================================================
 
+// EXCEPTION: a read's `disaggregations` is a list of dimension names, simpler
+// than the stored `disaggregateBy` objects. The model still writes it as
+// objects in most conversations, copying the shape of `filters` beside it
+// (`[{disOpt: "year", values: []}]`), and each one cost a failed round. So the
+// wire takes the object form too and normalizeAiMetricQuery folds it to the
+// names: a read has no stored shape to protect.
+const aiDisOptSchema = configDStrict.shape.disaggregateBy.element.shape.disOpt;
+const aiMetricQueryDisaggregationSchema = z.union([
+  aiDisOptSchema,
+  z.strictObject({
+    disOpt: aiDisOptSchema,
+    values: z.array(z.union([z.string(), z.number()])).optional(),
+  }),
+]);
+
 export const AiMetricQuerySchema = z.strictObject({
   metricId: z
     .string()
@@ -71,16 +86,16 @@ export const AiMetricQuerySchema = z.strictObject({
       "The unique ID of the metric to query. This metric must exist in the results package being read.",
     ),
   disaggregations: z
-    .array(configDStrict.shape.disaggregateBy.element.shape.disOpt)
+    .array(aiMetricQueryDisaggregationSchema)
     .optional()
     .describe(
-      "Optional: Array of disaggregation dimensions to break down the data by. Use dimension names from get_available_metrics (e.g., 'admin_area_2', 'indicator_common_id'). Time disaggregations: 'period_id' (by specific month), 'year' (by year), 'month' (1-12, by month-of-year for seasonal patterns).",
+      "Optional: the dimensions to break the data down by, as an array of dimension NAMES (plain strings), e.g. [\"admin_area_2\", \"year\"]. Not objects: a dimension's values are restricted with `filters`. Use dimension names from get_available_metrics (e.g., 'admin_area_2', 'indicator_common_id'). Time disaggregations: 'period_id' (by specific month), 'year' (by year), 'month' (by month-of-year for seasonal patterns).",
     ),
   filters: z
     .array(aiFilterElementSchema)
     .optional()
     .describe(
-      "Optional: Array of filters to limit which data is displayed. Each filter has 'disOpt' (dimension name) and 'values' (array of value ids to include). get_dimension_values lists a dimension's values.",
+      "Optional: Array of filters to limit which data is displayed. Each filter has 'disOpt' (dimension name) and 'values' (array of value ids to include). get_dimension_values lists a dimension's values. A month-of-year value is written \"01\" to \"12\". A value the metric holds no data for is left out of the read and named in the result.",
     ),
   // EXCEPTION: startDate/endDate is a simpler abstraction than full periodFilter.
   // AI provides dates in flexible format (YYYY or YYYYMM), system converts using
@@ -668,7 +683,37 @@ export const AiSlideUpdateSchema = z
 // Inferred types (single source of truth)
 
 export type AiTextBlock = z.infer<typeof AiTextBlockSchema>;
-export type AiMetricQuery = z.infer<typeof AiMetricQuerySchema>;
+// What the wire carries, and the query the read runs on: disaggregations as
+// dimension names only.
+export type AiMetricQueryInput = z.infer<typeof AiMetricQuerySchema>;
+export type AiMetricQuery = Omit<AiMetricQueryInput, "disaggregations"> & {
+  disaggregations?: z.infer<typeof aiDisOptSchema>[];
+};
+
+// Folds the object form of a disaggregation to its name. Values written on
+// one were meant as a filter, so they become one, unless the query already
+// filters that dimension.
+export function normalizeAiMetricQuery(
+  input: AiMetricQueryInput,
+): AiMetricQuery {
+  if (input.disaggregations === undefined) {
+    return { ...input, disaggregations: undefined };
+  }
+  const filters = [...(input.filters ?? [])];
+  const disaggregations = input.disaggregations.map((d) => {
+    if (typeof d === "string") return d;
+    const values = d.values ?? [];
+    if (values.length > 0 && !filters.some((f) => f.disOpt === d.disOpt)) {
+      filters.push({ disOpt: d.disOpt, values });
+    }
+    return d.disOpt;
+  });
+  return {
+    ...input,
+    disaggregations: [...new Set(disaggregations)],
+    filters: filters.length > 0 ? filters : input.filters,
+  };
+}
 export type AiDimensionValuesQuery = z.infer<
   typeof AiDimensionValuesQuerySchema
 >;

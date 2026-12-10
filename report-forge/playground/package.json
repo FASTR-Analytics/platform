@@ -9,7 +9,8 @@
     "styles:check": "node ../styles/build.mjs --check",
     "typecheck": "tsc --noEmit --skipLibCheck",
     "shots": "node ../harness/browser/shots.mjs",
-    "compare": "node ../harness/browser/compare.mjs"
+    "compare": "node ../harness/browser/compare.mjs",
+    "page-check": "node ../harness/browser/page_check.mjs"
   },
   "dependencies": {
     "@codemirror/commands": "^6.0.0",

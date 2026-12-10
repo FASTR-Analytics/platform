@@ -30,6 +30,17 @@ export type ReportEditProposalResult =
     commit: () => Promise<{ skipped: { fromLine: number; toLine: number }[] }>;
   };
 
+// A look (theme + the report's own look) or a drafted backbone the AI
+// proposes: asked in the chat like any other proposal (never silent).
+// `commit` runs only after the user accepts, and saves it.
+export type ReportLookProposalResult =
+  | { skip: string }
+  | {
+    preview: ProposalPreview;
+    stillValid: () => boolean;
+    commit: () => Promise<void>;
+  };
+
 // Live CodeMirror selection, surfaced to the AI so it can act on what the user
 // has highlighted (mirrors how slide decks expose getSelectedSlideIds).
 export type ReportEditorSelection = {

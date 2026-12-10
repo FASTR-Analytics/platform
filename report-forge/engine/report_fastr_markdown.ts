@@ -36,6 +36,8 @@ import {
   fastrMarkStyle,
   fastrPlainInlineText,
   fastrReportHeaderAttrs,
+  fastrSectionBarOf,
+  fastrSectionBarStyle,
   type FastrTocItem,
   fastrTocOptions,
   fastrTocSlug,
@@ -771,12 +773,33 @@ export function createFastrMarkdownIt(): MarkdownIt {
     // is set as a filled bar (fm-secbar), its number in a tab when the
     // document numbers its sections. A class on the heading, as numbering
     // is, so print's selectors match the source alone.
-    if (fastrReportHeaderAttrs(state.src ?? "")?.["sections"] === "bar") {
+    // `barcolor=` its fill (fastrSectionBarOf): a tone a class, a literal
+    // colour inline style.
+    const reportAttrs = fastrReportHeaderAttrs(state.src ?? "");
+    // `tables=grid`: each table stamped, so print's rule matches the table
+    // whatever the root carries.
+    if (reportAttrs?.["tables"] === "grid") {
+      for (const token of state.tokens) {
+        if (token.type === "table_open") {
+          token.attrJoin("class", "fm-table--grid");
+        }
+      }
+    }
+    if (reportAttrs?.["sections"] === "bar") {
       const level = fastrSectionLevel(state.tokens);
+      const bar = fastrSectionBarOf(reportAttrs);
+      const barStyle = fastrSectionBarStyle(bar);
       for (const s of fastrSectionHeadings(state.tokens)) {
         const token = state.tokens[s.index];
         if (s.pageLine === undefined && Number(token.tag.slice(1)) === level) {
           token.attrJoin("class", "fm-secbar");
+          if (bar.kind === "tone" && bar.tone !== "ink") {
+            token.attrJoin("class", `fm-secbar--${bar.tone}`);
+          }
+          if (barStyle !== undefined) {
+            const own = token.attrGet("style");
+            token.attrSet("style", own ? `${own}; ${barStyle}` : barStyle);
+          }
         }
       }
     }

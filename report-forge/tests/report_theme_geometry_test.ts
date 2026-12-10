@@ -24,8 +24,12 @@ import { assertEquals } from "@std/assert";
 import {
   buildFastrPagedCss,
   buildFastrReportCss,
+  FASTR_FONT_PAIR_IDS,
   FASTR_REPORT_THEMES,
   fastrBodyLinePx,
+  type FastrLook,
+  fastrLookFitKey,
+  fastrLookMatrix,
   fastrThemeHasOwnGeometry,
   fastrThemeTokens,
   fastrPagedRunnerJs,
@@ -68,7 +72,12 @@ async function corpus(): Promise<{ name: string; body: string }[]> {
 
 // What the editor's layout frame does with a figure that has no raster: a
 // sized 16:9 box.
-function documentFor(body: string, theme: FastrReportTheme, polyfill: string) {
+function documentFor(
+  body: string,
+  theme: FastrReportTheme,
+  polyfill: string,
+  look?: FastrLook,
+) {
   const settings = readFastrDocumentSettings(body);
   return wrapReportDocument({
     title: "Geometry",
@@ -80,6 +89,7 @@ function documentFor(body: string, theme: FastrReportTheme, polyfill: string) {
     ),
     themeCss: buildFastrReportCss(theme, undefined, "", {
       omitPrintRules: true,
+      look,
     }),
     documentClass: settings.className,
     documentStyle: settings.style,
@@ -105,6 +115,40 @@ function wholeLines(diff: number): boolean {
   return lines > 0 && Math.abs(Math.abs(diff) - lines * BODY_LINE_PX) <= 0.6;
 }
 
+// Where a print `r` departs from the default theme's `base`, one line each.
+function compare(
+  label: string,
+  lines: string[],
+  base: FastrPagedResult,
+  r: FastrPagedResult,
+): string[] {
+  const failures: string[] = [];
+  const baseHeights = new Map(
+    (base.blocks ?? []).map((b) => [b.line, b.height]),
+  );
+  if (pagesOf(r) !== pagesOf(base)) {
+    failures.push(
+      `${label}: pages open at ${pagesOf(r)}, default ${pagesOf(base)}`,
+    );
+  }
+  const extra = overfullOf(r).filter((o) => !overfullOf(base).includes(o));
+  if (extra.length > 0) {
+    failures.push(`${label}: overfull ${extra.join(", ")}`);
+  }
+  for (const b of r.blocks ?? []) {
+    const h = baseHeights.get(b.line);
+    if (h === undefined) continue;
+    const diff = b.height - h;
+    if (Math.abs(diff) <= 0.5 || wholeLines(diff)) continue;
+    failures.push(
+      `${label}: line ${b.line + 1} (${lines[b.line].slice(0, 40)}) ${
+        diff > 0 ? "+" : ""
+      }${diff.toFixed(2)}px`,
+    );
+  }
+  return failures;
+}
+
 Deno.test({
   name: "every theme lays a report out exactly as the default theme does",
   ignore: CHROME_PATH === undefined,
@@ -124,39 +168,92 @@ Deno.test({
             { timeoutMs: 120_000 },
           )).result;
         const base = await print("default");
-        const baseHeights = new Map(
-          (base.blocks ?? []).map((b) => [b.line, b.height]),
-        );
         for (const theme of FASTR_REPORT_THEMES) {
           if (theme === "default") continue;
           // A theme on its own body is its own geometry, by design.
           if (fastrThemeHasOwnGeometry(fastrThemeTokens(theme))) continue;
           const r = await print(theme);
-          if (pagesOf(r) !== pagesOf(base)) {
-            failures.push(
-              `${name} on ${theme}: pages open at ${pagesOf(r)}, default ${
-                pagesOf(base)
-              }`,
-            );
-          }
-          const extra = overfullOf(r).filter((o) =>
-            !overfullOf(base).includes(o)
-          );
-          if (extra.length > 0) {
-            failures.push(`${name} on ${theme}: overfull ${extra.join(", ")}`);
-          }
-          for (const b of r.blocks ?? []) {
-            const h = baseHeights.get(b.line);
-            if (h === undefined) continue;
-            const diff = b.height - h;
-            if (Math.abs(diff) <= 0.5 || wholeLines(diff)) continue;
-            failures.push(
-              `${name} on ${theme}: line ${b.line + 1} (${
-                lines[b.line].slice(0, 40)
-              }) ${diff > 0 ? "+" : ""}${diff.toFixed(2)}px`,
-            );
-          }
+          failures.push(...compare(`${name} on ${theme}`, lines, base, r));
         }
+      }
+    } finally {
+      await browser.close();
+    }
+    assertEquals(failures, []);
+  },
+});
+
+// Every look (engine/report_fastr_looks.ts) is a skin too: a report on a
+// look lays out as it does on the default theme. By default the sweep is
+// every look on the default theme plus every font pair at the pair's own
+// weight on every other skin theme, over four reports that between them
+// hold every block; LOOKS=all prints every measured look over the whole
+// corpus (run it after adding a pair or re-measuring, ~15 minutes).
+const LOOK_CORPUS = new Set([
+  "ai_report",
+  "kitchen_sink",
+  "many_sections",
+  "page_templates",
+]);
+// Pages printed at once.
+const CONCURRENCY = 6;
+
+function looksToHold(): { theme: FastrReportTheme; look: FastrLook }[] {
+  const out: { theme: FastrReportTheme; look: FastrLook }[] = [];
+  const all = Deno.env.get("LOOKS") === "all";
+  for (const theme of FASTR_REPORT_THEMES) {
+    for (const look of fastrLookMatrix(theme)) {
+      const sweep = all || theme === "default" ||
+        (look.fonts !== undefined && look.headingCase === "none" &&
+          look.headingWeight === "bold");
+      if (sweep) out.push({ theme, look });
+    }
+  }
+  return out;
+}
+
+Deno.test({
+  name: "every look lays a report out exactly as the default theme does",
+  ignore: CHROME_PATH === undefined,
+  sanitizeOps: false,
+  sanitizeResources: false,
+  async fn() {
+    const polyfill = await Deno.readTextFile(POLYFILL_URL);
+    const browser = await launchChrome(CHROME_PATH!);
+    const all = Deno.env.get("LOOKS") === "all";
+    const docs = (await corpus()).filter((d) => all || LOOK_CORPUS.has(d.name));
+    const looks = looksToHold();
+    // Every pair is held somewhere.
+    for (const pair of FASTR_FONT_PAIR_IDS) {
+      if (!looks.some((l) => l.look.fonts === pair)) {
+        throw new Error(`no look on the ${pair} pair is held`);
+      }
+    }
+    const failures: string[] = [];
+    try {
+      const print = async (
+        body: string,
+        theme: FastrReportTheme,
+        look?: FastrLook,
+      ) =>
+        (await printPagedDocument(
+          browser,
+          documentFor(body, theme, polyfill, look),
+          { timeoutMs: 120_000 },
+        )).result;
+      for (const { name, body } of docs) {
+        const lines = body.split("\n");
+        const base = await print(body, "default");
+        let next = 0;
+        const worker = async () => {
+          while (next < looks.length) {
+            const { theme, look } = looks[next++];
+            const r = await print(body, theme, look);
+            const label = `${name} on ${fastrLookFitKey(theme, look)}`;
+            failures.push(...compare(label, lines, base, r));
+          }
+        };
+        await Promise.all(Array.from({ length: CONCURRENCY }, worker));
       }
     } finally {
       await browser.close();

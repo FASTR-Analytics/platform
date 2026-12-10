@@ -27,6 +27,7 @@ import {
 } from "lib";
 import type {
   DatasetType,
+  FastrLook,
   FigureBlock,
   FigureLocalization,
   FigureUnavailable,
@@ -43,6 +44,7 @@ import type {
   PeriodBounds,
   PresentationObjectConfig,
   ReportBackbone,
+  ReportStyleColors,
   ResolvedPackageScope,
   RunCatalogStatus,
   RunProgress,
@@ -56,6 +58,7 @@ import type {
   ReportEditorSelection,
   ReportEditProposal,
   ReportEditProposalResult,
+  ReportLookProposalResult,
 } from "./types";
 import {
   type CopilotInteractionDefs,
@@ -259,8 +262,40 @@ export type EditingReportContext = PackageViewContext & {
   getTheme: () => string;
   // The report backbone the report is written to, and its style's name: the
   // brief's "house style" section (describeReportBackboneForBrief).
-  getBackbone: () => { label: string; backbone: ReportBackbone } | undefined;
+  // `saved`: one from the library, not an example's reading still unsaved.
+  getBackbone: () =>
+    | { label: string; backbone: ReportBackbone; saved: boolean }
+    | undefined;
+  // The report's own look over its theme (config.fastrLook), if any.
+  getLook: () => FastrLook | undefined;
   proposeEdit: (proposal: ReportEditProposal) => ReportEditProposalResult;
+  // set_report_look: the report in another theme and/or look, asked in the
+  // chat and saved on accept. `summary`: the question's title, `details`:
+  // the lines it lists, both in the user's language and plain words.
+  proposeLook: (proposal: {
+    theme: string;
+    look: FastrLook | undefined;
+    summary: string;
+    details: string[];
+  }) => ReportLookProposalResult;
+  // adopt_example_report: a backbone drafted from an example the user
+  // attached, asked in the chat and, on accept, applied to this
+  // report as its unsaved style (its `:::report` line into the body).
+  proposeBackbone: (proposal: {
+    label: string;
+    colors: ReportStyleColors | null;
+    backbone: ReportBackbone;
+    summary: string;
+    details: string[];
+  }) => ReportLookProposalResult;
+  // save_report_backbone: the report's style (its backbone, or one measured
+  // from the report) saved to the instance's library, and the report bound
+  // to the new row.
+  saveBackbone: (args: {
+    name: string;
+    description: string;
+    onlyThisReport: boolean;
+  }) => Promise<{ id: string; label: string }>;
   applyFigureUpdate: (figureId: string, block: FigureBlock) => Promise<boolean>;
   // A figure as the report draws it: the embed's own inputs, palette and ink
   // applied, and the colour of the ground it sits on. Undefined for an id
