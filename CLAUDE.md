@@ -55,6 +55,17 @@ FASTR Analytics Platform: a Deno/Hono server and SolidJS client that ingests hea
 - **What can refuse to boot is written in `lib/`, not `client/`, so a gate builds it.** Client code first runs in a user's browser, after the deploy. A refusal there (a panther construction check, a registry that fails to assemble) stops the shell from mounting for every user, which is what 2.17.0 did on 2026-11-24. `lib/` loads under Deno, so the typecheck builds it and the refusal stops the deploy. For the copilot: a tool's contract (name, description, kind, input schema) is an entry in a `lib/ai_tools/contracts_*.ts` file, the client's `createAITool` call takes it with `...copilotToolContract("<name>")` and adds only the handler, labels and cards, and `lint:copilot-tools` builds every contract. The recipe is in [PROTOCOL_APP_AI_TOOLS.md](PROTOCOL_APP_AI_TOOLS.md).
 - **Never mutate an unwrapped Solid store object.** No subscribers fire, and the setter's equality guard turns the next identical write into a silent no-op. When fixing one by switching to a copy, grep every consumer first, because callers may depend on the aliasing.
 - **One authoritative doc comment per contract**, single-line pointers everywhere else. Restated contracts drift.
+- **A UI change updates the AI's how-to guide in the same commit.** The copilot answers "how do I…" questions from the guides in `client/public/info/how-to-*.md`, which name every menu, button, dropdown and dialog by its label in English, French and Portuguese. They are hand-written from the UI code, so nothing regenerates them: a guide that still names a renamed, moved or removed control sends users looking for something that is not there. When you add, rename, move or remove a user-facing control, change its labels, or add a feature with its own controls, update the matching guide:
+  - `how-to-getting-around.md`: the instance shell and navigation, the profile, language and theme, instance settings, the AI panel (`client/src/components/instance/`)
+  - `how-to-products.md`: the Products page, folders, creating, copying, moving, deleting and sharing products, Manage access, package and scope, version history, the saved visualization page (`client/src/components/products/` outside `report/` and `slide_deck/`)
+  - `how-to-slide-decks.md`: the slide deck editor (`client/src/components/products/slide_deck/`)
+  - `how-to-reports.md`: the report editor, both the host (`client/src/components/products/report/`) and Report Forge's UI (`report-forge/ui/`). A report-forge sync that changes its toolbar, menus or dialogs updates this guide in the platform.
+  - `how-to-visualization-editor.md`: the figure editor and the insert-visualization wizard (`client/src/components/_shared/figure_editor/`, `client/src/components/products/_shared/insert_figure/`)
+  - `how-to-results-and-explore.md`: results packages, modules, Explore, scopes (`client/src/components/results_packages/`, `explore/`, `scopes/`)
+  - `how-to-data.md`: the Data pages and Assets (`client/src/components/data/`, `assets/`)
+  - `how-to-users-and-teams.md`: users, permissions, scope access, teams (`client/src/components/users/`)
+
+  Write each label exactly as its `t3()` call does, with its `fr` and `pt`, and keep the guide's task-recipe style. A new area of the app gets a new guide and an entry in `client/src/components/instance/copilot/client_reference_docs.ts`. `client/public/` is outside `deno fmt`, so the guides are not formatted.
 
 ## Working in this repo
 

@@ -253,11 +253,11 @@ export function ShareReport(
         <div class="text-base-content-muted text-xs">
           {t3({
             en:
-              "The report is attached as a PDF, on the paper size set in Page → Print setup.",
+              "The report is attached as a PDF, with the same pages as in the editor.",
             fr:
-              "Le rapport est joint en PDF, au format papier défini dans Page → Mise en page.",
+              "Le rapport est joint en PDF, avec les mêmes pages que dans l'éditeur.",
             pt:
-              "O relatório segue em PDF, no tamanho de papel definido em Página → Impressão.",
+              "O relatório segue em PDF, com as mesmas páginas que no editor.",
           })}
         </div>
         <Show when={pct() > 0}>
