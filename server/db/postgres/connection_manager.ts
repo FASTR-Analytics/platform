@@ -52,7 +52,6 @@ export function getPgConnection(
   databaseId: string,
   options?: {
     max?: number;
-    readonly?: boolean;
   },
 ): Sql {
   return postgres({

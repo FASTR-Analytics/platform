@@ -29,7 +29,6 @@ Lines are of eac393aea, found by running a streamed data download against the de
 
 - `vendor/postgres/src/connection.js:881-888`: a `COPY ... TO STDOUT` read through `.readable()` leaves its connection unable to answer the next query. `CopyData` pauses the socket when the stream's buffer is full, and `CopyDone` ends the stream without resuming it, so the socket, a `net.Socket` (line 132), stays paused: its one resume is the stream's `read()` at line 854, which nothing calls once the stream has ended. Run on a pool of one connection: one 4 MB COPY read to its end, then `SELECT 1` unanswered after 5 s. A client that drops such a download leaves the COPY running in Postgres. Nothing in `server/`, `lib/` or `client/src/` calls `.readable()`.
 - `server/db/postgres/connection_manager.ts:18-19`: `statement_timeout` and `query_timeout` are top-level options, which the driver does not send to the server (`vendor/postgres/src/index.js:482-486` sends `connection` and the URL's query alone), so the app's pool has no statement timeout: `SHOW statement_timeout` on it returns `0`. `server/db/postgres/worker_connections.ts:44-47` passes a statement timeout under `connection`, which the driver does send.
-- `server/db/postgres/connection_manager.ts:55`: `getPgConnection` takes a `readonly?: boolean` option that it never reads, and no caller passes it (found at 5d8133df3). Edit: delete the line.
 
 ## System docs
 
