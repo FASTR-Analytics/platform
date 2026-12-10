@@ -135,6 +135,40 @@ Deno.test("the paged sheet carries the header, footer, frame and rule", () => {
   assert(!plain.includes("@top-center {\n"));
 });
 
+Deno.test("tables=grid rules every table between its columns", async () => {
+  const body = `:::report{tables=grid}
+
+| Region | Value |
+| --- | --- |
+| A | 1 |
+`;
+  // Print stamps the table; the editor reads the root's class.
+  const html = renderFastrMarkdownToHtml(body, { lineAnchors: false });
+  assert(/<table[^>]*fm-table--grid/.test(html));
+  assertStringIncludes(readFastrDocumentSettings(body).className, "fm-tables-grid");
+  const plain = body.replace("{tables=grid}", "");
+  assert(!renderFastrMarkdownToHtml(plain, { lineAnchors: false }).includes("fm-table--grid"));
+  assert(!readFastrDocumentSettings(plain).className.includes("fm-tables-grid"));
+  assertStringIncludes(buildFastrStructureCss(), ".fm-tables-grid table td");
+  // Word: the cells take side borders.
+  const xml = async (b: string) => {
+    const doc = buildFastrWordDocument({
+      tokens: createFastrMarkdownIt().parse(b, {}),
+      body: b,
+      title: "T",
+      theme: "default",
+      footer: { title: "T", pageWord: "Page", ofWord: "of" },
+      figure: () => undefined,
+      image: () => undefined,
+    });
+    const zip = await JSZip.loadAsync(await Packer.toBuffer(doc));
+    return await zip.file("word/document.xml")!.async("string");
+  };
+  const cellLeft = /<w:tcBorders><w:top [^>]*\/><w:left w:val="single"/;
+  assert(cellLeft.test(await xml(body)));
+  assert(!cellLeft.test(await xml(plain)));
+});
+
 Deno.test("section bars mark the section-level headings only", () => {
   const html = renderFastrMarkdownToHtml(BODY, { lineAnchors: false });
   assertEquals((html.match(/fm-secbar/g) ?? []).length, 2);

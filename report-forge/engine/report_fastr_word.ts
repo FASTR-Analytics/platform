@@ -449,6 +449,8 @@ class Builder {
   // sections=bar's fill and type (`barcolor=`): the ink and the page, as
   // bars have always been, unless the header names another.
   private readonly secBar: { fill: string; ink: string } | undefined;
+  // `tables=grid`: every table ruled between its columns and at its sides.
+  private readonly gridTables: boolean;
   private readonly page: FastrPageSetup;
   private readonly figureSettings: FastrFigureSettings;
   private readonly sheetPx: [number, number];
@@ -536,7 +538,9 @@ class Builder {
     this.headingAccent = tokens.headingColor === "accent";
     this.headingAlign = tokens.headingAlign;
     this.numbered = settings.className.includes("fm-doc--numbered");
-    const bar = fastrSectionBarOf(fastrReportHeaderAttrs(input.body));
+    const reportAttrs = fastrReportHeaderAttrs(input.body);
+    this.gridTables = reportAttrs?.["tables"] === "grid";
+    const bar = fastrSectionBarOf(reportAttrs);
     if (bar.kind === "color") this.secBar = { fill: bar.fill, ink: bar.ink };
     else if (bar.tone !== "ink") {
       const g = this.c.grounds[bar.tone];
@@ -1942,8 +1946,8 @@ class Builder {
             },
             borders: {
               top: noBorder(),
-              left: noBorder(),
-              right: noBorder(),
+              left: this.gridTables ? hair : noBorder(),
+              right: this.gridTables ? hair : noBorder(),
               bottom: cell.header ? heavy : hair,
             },
             children: [

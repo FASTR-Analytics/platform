@@ -1393,6 +1393,25 @@ export function ReportToolbar(p: Props) {
                 <Icon name="check" class="rf:h-3.5 rf:w-3.5" />
               </Show>
             </PopoverRow>
+            {/* `tables=grid`: every table ruled between its columns too. */}
+            <PopoverRow
+              active={psAttr("tables") === "grid"}
+              onClick={() =>
+                p.onPatchPageSetup({
+                  tables: psAttr("tables") === "grid" ? undefined : "grid",
+                })}
+            >
+              <span class="rf:flex-1">
+                {t3({
+                  en: "Vertical lines in tables",
+                  fr: "Lignes verticales dans les tableaux",
+                  pt: "Linhas verticais nas tabelas",
+                })}
+              </span>
+              <Show when={psAttr("tables") === "grid"}>
+                <Icon name="check" class="rf:h-3.5 rf:w-3.5" />
+              </Show>
+            </PopoverRow>
             <MenuFlyout
               label={t3({
                 en: "Figure source",

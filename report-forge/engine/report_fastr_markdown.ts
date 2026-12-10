@@ -776,6 +776,15 @@ export function createFastrMarkdownIt(): MarkdownIt {
     // `barcolor=` its fill (fastrSectionBarOf): a tone a class, a literal
     // colour inline style.
     const reportAttrs = fastrReportHeaderAttrs(state.src ?? "");
+    // `tables=grid`: each table stamped, so print's rule matches the table
+    // whatever the root carries.
+    if (reportAttrs?.["tables"] === "grid") {
+      for (const token of state.tokens) {
+        if (token.type === "table_open") {
+          token.attrJoin("class", "fm-table--grid");
+        }
+      }
+    }
     if (reportAttrs?.["sections"] === "bar") {
       const level = fastrSectionLevel(state.tokens);
       const bar = fastrSectionBarOf(reportAttrs);

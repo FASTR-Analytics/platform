@@ -1,7 +1,7 @@
 {
-  "timestamp": "2026-12-09T08:31:25.581Z",
-  "sourceCommit": "68d7257",
-  "sourceSubject": "Section bars take a colour of their own (barcolor=)",
+  "timestamp": "2026-12-10T03:52:58.341Z",
+  "sourceCommit": "37af9a9",
+  "sourceSubject": "Tables can be ruled between their columns (tables=grid)",
   "sourceDirty": false,
   "target": "platform"
 }

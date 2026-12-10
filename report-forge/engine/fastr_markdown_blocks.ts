@@ -891,6 +891,12 @@ export function readFastrDocumentSettings(body: string): FastrDocumentSettings {
     // the format's own rule, so nesting one never disturbs the sequence.
     const numbered = oneOf(attrs, "numbering", ["none", "sections"], "none") ===
       "sections";
+    // `tables=grid`: every table ruled between its columns and at its sides
+    // too. The editor draws each table from its own source, so it reads the
+    // root's class (fm-tables-grid); print also stamps each table
+    // (fm-table--grid, report_fastr_markdown).
+    const gridTables = oneOf(attrs, "tables", ["plain", "grid"], "plain") ===
+      "grid";
     const page: FastrPageSetup = {
       size: oneOf(attrs, "pagesize", FASTR_PAGE_SIZES, "a4") as FastrPageSize,
       orientation: oneOf(
@@ -913,6 +919,7 @@ export function readFastrDocumentSettings(body: string): FastrDocumentSettings {
         "fm-doc",
         `fm-doc--${width}`,
         ...(numbered ? ["fm-doc--numbered"] : []),
+        ...(gridTables ? ["fm-tables-grid"] : []),
         ...surface.classes,
       ].join(" "),
       style: surface.style,

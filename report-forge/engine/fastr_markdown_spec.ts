@@ -247,6 +247,8 @@ Blocks (open with \`:::name{attributes}\`, close with a bare \`:::\`):
   numbers in a tab with \`numbering=sections\`; \`barcolor=\` the bars'
   colour, a tone (\`accent\`, \`warm\`, \`paper\`; the ink when absent) or
   a hex colour (\`barcolor="#00a3dd"\`), its text set to read on it.
+  \`tables=grid\` rules every table between its columns and at its sides
+  (vertical lines), as an office document's tables often are.
   \`lang=fr|en|pt\` is the language the report is WRITTEN in, which its
   printed labels follow ("Tableau 2 :", "Source :"); keep it when it is
   there.

@@ -424,6 +424,21 @@ ${d}th, ${d}td {
    a page the table continues on, which print's runner clones into a real
    thead (live_preview_extension): it takes the header treatment too, or the
    continuation stands a pixel short of print's. */
+/* tables=grid: a line between every two columns and at the table's sides,
+   in the rows' own hairline. A side border takes width, not height, so no row
+   and no page moves. The editor draws a table from its own source and reads
+   the root's class; print stamps the table itself. */
+${d}table.fm-table--grid th, ${d}table.fm-table--grid td,
+${d}.fm-tables-grid table th, ${d}.fm-tables-grid table td {
+  border-left: 1px solid var(--fm-border);
+  border-right: 1px solid var(--fm-border);
+}
+/* The scorecard template's cells are separate tiles (border-spacing), not a
+   ruled grid: the side lines would box each one. */
+${d}.fm-tpl--scorecard table th, ${d}.fm-tpl--scorecard table td {
+  border-left: 0;
+  border-right: 0;
+}
 ${d}thead th, ${d}tr.fm-page-gutter-repeat > th {
   border-bottom: 2px solid var(--fm-ink);
   font-weight: 700;
