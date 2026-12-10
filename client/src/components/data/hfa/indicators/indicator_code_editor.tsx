@@ -2,6 +2,7 @@ import {
   type APIResponseNoData,
   composeHfaIndicatorLabel,
   createHfaCodeParseCache,
+  foldHfaIndicatorCode,
   getHfaIndicatorsGuidance,
   HFA_CODE_LIST_EXAMPLE,
   HFA_CODE_SYMBOLS,
@@ -50,6 +51,7 @@ import {
   TextArea,
 } from "panther";
 import {
+  batch,
   createMemo,
   createSignal,
   For,
@@ -586,7 +588,10 @@ function EditorInner(p: {
       .referencedIds;
 
   // Save refuses only what a run could never use: a filter or variant code in
-  // a round without indicator code. Every other issue is shown and saved.
+  // a round without indicator code. Every other issue is shown and saved. It
+  // folds the draft's code in place before it sends it, so the editor shows
+  // the code as stored. Nothing folds as the user types, since rewriting the
+  // field would move the caret, and the status already reads the folded parse.
   async function saveDraft(): Promise<APIResponseNoData> {
     const refused = draftStatus().rounds.flatMap((r) =>
       r.issues
@@ -598,6 +603,18 @@ function EditorInner(p: {
     if (refused.length > 0) {
       return { success: false, err: refused.join("\n") };
     }
+
+    batch(() => {
+      state.code.forEach((c, i) => {
+        setState("code", i, {
+          code: foldHfaIndicatorCode(c.code),
+          filterCode: foldHfaIndicatorCode(c.filterCode),
+        });
+      });
+      for (const [key, code] of Object.entries(state.variantCode)) {
+        setState("variantCode", key, foldHfaIndicatorCode(code));
+      }
+    });
 
     const variantCode = variantCodeToSave();
 
@@ -1315,11 +1332,11 @@ function EditorInner(p: {
                     {". "}
                     {t3({
                       en:
-                        'Text values must be in quotation marks (e.g. SH_03 == "c"); numeric values are written without quotation marks (e.g. SH_03A == 1). Use only these operators.',
+                        'Text values must be in quotation marks (e.g. sh_03 == "c"); numeric values are written without quotation marks (e.g. sh_03a == 1). Use only these operators.',
                       fr:
-                        'Les valeurs texte doivent être entre guillemets (p. ex. SH_03 == "c") ; les valeurs numériques s\'écrivent sans guillemets (p. ex. SH_03A == 1). Utilisez uniquement ces opérateurs.',
+                        'Les valeurs texte doivent être entre guillemets (p. ex. sh_03 == "c") ; les valeurs numériques s\'écrivent sans guillemets (p. ex. sh_03a == 1). Utilisez uniquement ces opérateurs.',
                       pt:
-                        'Os valores de texto devem estar entre aspas (p. ex. SH_03 == "c"); os valores numéricos escrevem-se sem aspas (p. ex. SH_03A == 1). Use apenas estes operadores.',
+                        'Os valores de texto devem estar entre aspas (p. ex. sh_03 == "c"); os valores numéricos escrevem-se sem aspas (p. ex. sh_03a == 1). Use apenas estes operadores.',
                     })}
                   </div>
                   <CodeFieldMessages

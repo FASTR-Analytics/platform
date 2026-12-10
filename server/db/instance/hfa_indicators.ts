@@ -5,6 +5,7 @@ import {
   APIResponseWithData,
   composeHfaVariantColumnName,
   describeHfaCodeError,
+  foldHfaCodeSnippets,
   hfaCodeRowLabel,
   type HfaDictionaryForValidation,
   type HfaIndicator,
@@ -896,10 +897,12 @@ export async function deleteHfaIndicators(
 export async function batchUploadHfaIndicators(
   mainDb: Sql,
   indicators: HfaIndicator[],
-  code: HfaIndicatorCode[],
-  variantCode: HfaIndicatorVariantCode[],
+  givenCode: HfaIndicatorCode[],
+  givenVariantCode: HfaIndicatorVariantCode[],
 ): Promise<APIResponseWithData<{ createdIndicatorIds: string[] }>> {
   return await tryCatchDatabaseAsync(async () => {
+    const code = givenCode.map(foldHfaCodeSnippets);
+    const variantCode = givenVariantCode.map(foldHfaCodeSnippets);
     const refusal = refuseCode(code, variantCode) ??
       refuseUngroupedVariantCode(indicators, variantCode);
     if (refusal) {
@@ -965,9 +968,11 @@ export async function importHfaIndicatorsWorkbook(
         SELECT indicator_id FROM hfa_indicators
       `).map((r) => r.indicator_id),
     );
+    const code = data.code.map(foldHfaCodeSnippets);
+    const variantCode = data.variantCode.map(foldHfaCodeSnippets);
     const refusal = refuseCode(
-      data.code.filter((c) => !storedIds.has(c.indicatorId)),
-      data.variantCode.filter((c) => !storedIds.has(c.indicatorId)),
+      code.filter((c) => !storedIds.has(c.indicatorId)),
+      variantCode.filter((c) => !storedIds.has(c.indicatorId)),
     );
     if (refusal) {
       return { success: false, err: refusal };
@@ -982,8 +987,6 @@ export async function importHfaIndicatorsWorkbook(
         variantGroups,
         variantItems,
         indicators,
-        code,
-        variantCode,
         replaceAll,
       } = data;
 
@@ -1396,9 +1399,14 @@ export async function saveHfaIndicatorFull(
 // applies nothing.
 export async function saveHfaIndicatorsBatch(
   mainDb: Sql,
-  entries: HfaIndicatorBatchEntry[],
+  given: HfaIndicatorBatchEntry[],
 ): Promise<APIResponseNoData> {
   return await tryCatchDatabaseAsync(async () => {
+    const entries = given.map((e) => ({
+      ...e,
+      code: e.code?.map(foldHfaCodeSnippets),
+      variantCode: e.variantCode?.map(foldHfaCodeSnippets),
+    }));
     const variantCode = entries.flatMap((e) =>
       (e.variantCode ?? []).map((c) => ({
         ...c,

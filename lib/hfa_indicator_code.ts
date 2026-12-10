@@ -162,9 +162,9 @@ export type HfaCodeParse =
   | { ok: true; node: ExpressionNode; identifiers: string[] }
   | { ok: false; error: HfaCodeError };
 
-// HFA code as its parse reads it, every name lowercased. A source the
-// tokenizer cannot read is returned as it is, so its parse reports the error
-// at its own positions.
+// HFA code as its parse reads it and as every write from a request stores it,
+// every name lowercased. A source the tokenizer cannot read is returned as it
+// is, so its parse reports the error at its own positions.
 export function foldHfaIndicatorCode(source: string): string {
   try {
     return lowercaseIdentifiers(source);
@@ -172,6 +172,20 @@ export function foldHfaIndicatorCode(source: string): string {
     if (e instanceof ExpressionSyntaxError) return source;
     throw e;
   }
+}
+
+// A row of main or variant code with each snippet it gives folded. A snippet
+// the row omits stays omitted, since an omitted snippet in a patch is kept.
+export function foldHfaCodeSnippets<
+  T extends { code?: string | undefined; filterCode?: string | undefined },
+>(row: T): T {
+  return {
+    ...row,
+    ...(row.code === undefined ? {} : { code: foldHfaIndicatorCode(row.code) }),
+    ...(row.filterCode === undefined
+      ? {}
+      : { filterCode: foldHfaIndicatorCode(row.filterCode) }),
+  };
 }
 
 // The language, its names lowercased, minus what HFA code cannot use: calls

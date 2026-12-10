@@ -14,6 +14,7 @@ import {
   composeHfaVariantColumnName,
   copilotToolContract,
   describeHfaFieldIssue,
+  foldHfaCodeSnippets,
   formatHfaIndicatorDetailsForAI,
   formatHfaIndicatorListForAI,
   formatHfaVariableDetailsForAI,
@@ -441,12 +442,19 @@ function refuseDuplicateRows(
 // category change clears a sub-category that no longer fits, a group change
 // drops the previous group's variant code, and code is patched as the tool's
 // description states. `writtenFields` keys the fields the entry writes
-// (`round|field|item`), the ones whose errors refuse the call.
+// (`round|field|item`), the ones whose errors refuse the call. The entry's
+// code is folded first, as the save will store it, so a change of case alone
+// is no change and the preview shows the stored text.
 function mergeUpdate(
-  u: HfaIndicatorUpdateInput,
+  given: HfaIndicatorUpdateInput,
   before: HfaIndicator,
   state: WriteState,
 ) {
+  const u = {
+    ...given,
+    code: given.code?.map(foldHfaCodeSnippets),
+    variantCode: given.variantCode?.map(foldHfaCodeSnippets),
+  };
   const id = before.indicatorId;
   refuseDuplicateRows(id, u.code ?? [], u.variantCode ?? []);
   const codeBefore: HfaCodeRoundInput[] = state.code
@@ -798,8 +806,8 @@ export function buildHfaIndicatorTools() {
             };
             return {
               indicator,
-              code: ind.code ?? [],
-              variantCode: ind.variantCode ?? [],
+              code: (ind.code ?? []).map(foldHfaCodeSnippets),
+              variantCode: (ind.variantCode ?? []).map(foldHfaCodeSnippets),
             };
           });
           const after = {

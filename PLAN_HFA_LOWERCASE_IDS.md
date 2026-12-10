@@ -2,7 +2,7 @@
 
 Every HFA variable id is stored in lowercase from the moment staging reads it, and every name in HFA indicator code is lowercased when the code is parsed and saved that way, so no code ever has to match the case a survey file used. Raised on 2026-12-10 from Tim's words "Make sure all variables are read in as lowercase. So that then all indicator code should be lowercase too.", agreed in conversation that day (§3), and written out the same day. Line numbers are of commit `c39b3dbf4`. What §1.6 reports was read that day.
 
-**Next step: Do 2.**
+**Next step: Do 3.**
 
 Branch: `main`. Repo: this one. Read first: [CLAUDE.md](CLAUDE.md), [SYSTEMS.md](SYSTEMS.md), [SYSTEM_05_facilities_indicators.md](SYSTEM_05_facilities_indicators.md) "The four indicator dictionaries" (the HFA paragraphs) and "HFA indicator verification", [SYSTEM_06_ingestion.md](SYSTEM_06_ingestion.md) line 125, [SYSTEM_03_realtime_cache.md](SYSTEM_03_realtime_cache.md) "The cache catalog", [PROTOCOL_APP_MIGRATIONS.md](PROTOCOL_APP_MIGRATIONS.md) "TypeScript Migrations".
 
@@ -207,6 +207,7 @@ Rulings 7 and 8 need no step: §1.6 shows both already hold.
   - `server/tests/hfa_code_fold_write_test.ts` (new)
   - `SYSTEM_05_facilities_indicators.md`
   - `SYSTEM_13_ai_assistant.md`
+  - `lib/hfa_indicator_code.ts` (`foldHfaIndicatorCode`'s comment, and the row helper)
 - **Deliverable.**
   - §2.3 in full.
   - SYSTEM_05 line 184's write-boundary sentence says each route stores the folded text, and the manifest claims the new test. SYSTEM_13 line 201 says the update tool folds the model's code before it compares, so a change of case alone is no change.
@@ -272,3 +273,4 @@ Rulings 7 and 8 need no step: §1.6 shows both already hold.
 ## §6 Log
 
 - Step 1: `foldHfaIndicatorCode`'s comment says it is the text the parse reads, not "the text every write stores and every parse reads" as §2.2 gives it, because no write stores folded code until step 2, which extends the comment when it does.
+- Step 2: the one helper that folds a code row is `foldHfaCodeSnippets` in `lib/hfa_indicator_code.ts`, not a helper in `hfa_indicators.ts` as §2.3 gives it, because the AI create and update tools fold the same rows, the update's with `code` omitted, and one helper in lib serves the three server writes and both tools.
