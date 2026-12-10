@@ -62,36 +62,57 @@ await db`
 })
 `;
 
-const SURVEY = [
-  ["type", "name", "label"],
-  ["select_one facname", "id_fac", "Facility"],
-  ["calculate", "id_fac_name", "Facility name"],
-  ["select_one yesno", "serv_08b", "Service 8b"],
-  ["integer", "hr_01", "Staff"],
-  ["integer", "hr_02", "Doctors"],
-  ["text", "com_notes", "Notes"],
-];
-const CHOICES = [
-  ["list_name", "name", "label"],
-  ["facname", "F1", "Facility one"],
-  ["yesno", "1", "Yes"],
-  ["yesno", "0", "No"],
-];
-
 const tempPaths: string[] = [];
-const xlsFormPath = await Deno.makeTempFile({ suffix: ".xlsx" });
-tempPaths.push(xlsFormPath);
-const workbook = utils.book_new();
-utils.book_append_sheet(workbook, utils.aoa_to_sheet(SURVEY), "survey");
-utils.book_append_sheet(workbook, utils.aoa_to_sheet(CHOICES), "choices");
-await Deno.writeFile(
-  xlsFormPath,
-  new Uint8Array(write(workbook, { type: "array", bookType: "xlsx" })),
+
+async function writeXlsForm(
+  questions: string[][],
+  choices: string[][],
+): Promise<string> {
+  const path = await Deno.makeTempFile({ suffix: ".xlsx" });
+  tempPaths.push(path);
+  const workbook = utils.book_new();
+  utils.book_append_sheet(
+    workbook,
+    utils.aoa_to_sheet([
+      ["type", "name", "label"],
+      ["select_one facname", "id_fac", "Facility"],
+      ...questions,
+    ]),
+    "survey",
+  );
+  utils.book_append_sheet(
+    workbook,
+    utils.aoa_to_sheet([
+      ["list_name", "name", "label"],
+      ["facname", "F1", "Facility one"],
+      ...choices,
+    ]),
+    "choices",
+  );
+  await Deno.writeFile(
+    path,
+    new Uint8Array(write(workbook, { type: "array", bookType: "xlsx" })),
+  );
+  return path;
+}
+
+const xlsFormPath = await writeXlsForm(
+  [
+    ["calculate", "id_fac_name", "Facility name"],
+    ["select_one yesno", "SERV_08B", "Service 8b"],
+    ["integer", "hr_01", "Staff"],
+    ["integer", "hr_02", "Doctors"],
+    ["text", "com_notes", "Notes"],
+  ],
+  [
+    ["yesno", "1", "Yes"],
+    ["yesno", "0", "No"],
+  ],
 );
 
 let runId = 0;
 
-async function runStageLeg(lines: string[]) {
+async function runStageLeg(lines: string[], xlsFormFilePath = xlsFormPath) {
   runId++;
   const csvPath = await Deno.makeTempFile({ suffix: ".csv" });
   tempPaths.push(csvPath);
@@ -101,7 +122,7 @@ async function runStageLeg(lines: string[]) {
     importDb: db,
     csvFilePath: csvPath,
     csvFileName: "round.csv",
-    xlsFormFilePath: xlsFormPath,
+    xlsFormFilePath,
     mappings: {
       facilityIdColumn: encodeRawCsvHeader(headers.indexOf("id_fac"), "id_fac"),
       timePoint: "Round 1",
@@ -121,33 +142,53 @@ async function runStageLeg(lines: string[]) {
   });
 }
 
-async function stage(lines: string[]) {
+async function variableValues(table: string) {
+  const rows = await db<{ variable_id: string; value: string }[]>`
+    SELECT variable_id, value FROM ${db(table)} ORDER BY variable_id, value
+  `;
+  return rows.map((r) => ({ variable_id: r.variable_id, value: r.value }));
+}
+
+async function stage(lines: string[], xlsFormFilePath = xlsFormPath) {
   try {
-    const result = await runStageLeg(lines);
-    const staged = await db<{ variable_id: string; value: string }[]>`
-      SELECT variable_id, value FROM ${db(hfaStagingTableNames(runId).final)}
-      ORDER BY variable_id
+    const result = await runStageLeg(lines, xlsFormFilePath);
+    const names = hfaStagingTableNames(runId);
+    const dictionaryVariables = await db<{ variable_id: string }[]>`
+      SELECT variable_id FROM ${db(names.dictVars)} ORDER BY variable_id
     `;
     return {
       result,
-      staged: staged.map((r) => ({
-        variable_id: r.variable_id,
-        value: r.value,
-      })),
+      staged: await variableValues(names.final),
+      dictionaryVariables: dictionaryVariables.map((r) => r.variable_id),
+      dictionaryValues: await variableValues(names.dictValues),
     };
   } finally {
     await dropHfaStagingTables(db, runId, { keepFinal: false });
   }
 }
 
-Deno.test("a header in a different case is staged under the form's spelling", async () => {
-  const { result, staged } = await stage([
-    "id_fac,SERV_08B,hr_01,HR_02",
-    "F1,1,4,2",
-  ]);
+async function stagingTablesOfLastRun() {
+  return await db<{ tablename: string }[]>`
+    SELECT tablename FROM pg_tables
+    WHERE tablename = ANY(${Object.values(hfaStagingTableNames(runId))})
+  `;
+}
+
+Deno.test("a variable id is its question id lowercased, whatever case the form and the header use", async () => {
+  const { result, staged, dictionaryVariables, dictionaryValues } = await stage(
+    [
+      "id_fac,SERV_08B,hr_01,HR_02",
+      "F1,1,4,2",
+    ],
+  );
   assertEquals(staged, [
     { variable_id: "hr_01", value: "4" },
     { variable_id: "hr_02", value: "2" },
+    { variable_id: "serv_08b", value: "1" },
+  ]);
+  assertEquals(dictionaryVariables, ["hr_01", "hr_02", "serv_08b"]);
+  assertEquals(dictionaryValues, [
+    { variable_id: "serv_08b", value: "0" },
     { variable_id: "serv_08b", value: "1" },
   ]);
   assertEquals(result.nCsvColsNotInXlsForm, 0);
@@ -156,10 +197,80 @@ Deno.test("a header in a different case is staged under the form's spelling", as
 
 Deno.test("an ODK group path matches on its last segment, ignoring case", async () => {
   const { staged } = await stage([
-    "id_fac,services/SERV_08B",
+    "id_fac,services/serv_08b",
     "F1,0",
   ]);
   assertEquals(staged, [{ variable_id: "serv_08b", value: "0" }]);
+});
+
+Deno.test("an expanded choice's variable id is lowercased, and a cell selects it by the form's code", async () => {
+  const form = await writeXlsForm(
+    [["select_multiple svc", "Q_7", "Services"]],
+    [
+      ["svc", "A", "Antenatal care"],
+      ["svc", "B", "Birth"],
+    ],
+  );
+  const { staged, dictionaryVariables, dictionaryValues } = await stage(
+    ["id_fac,Q_7", "F1,A"],
+    form,
+  );
+  assertEquals(staged, [
+    { variable_id: "q_7_a", value: "1" },
+    { variable_id: "q_7_b", value: "0" },
+  ]);
+  assertEquals(dictionaryVariables, ["q_7_a", "q_7_b"]);
+  assertEquals(dictionaryValues, [
+    { variable_id: "q_7_a", value: "0" },
+    { variable_id: "q_7_a", value: "1" },
+    { variable_id: "q_7_b", value: "0" },
+    { variable_id: "q_7_b", value: "1" },
+  ]);
+});
+
+Deno.test("two questions whose ids differ only in case abort staging before any table is created, naming both columns and the id", async () => {
+  const form = await writeXlsForm(
+    [
+      ["integer", "Q1", "First count"],
+      ["integer", "q1", "Second count"],
+    ],
+    [],
+  );
+  await assertRejects(
+    () => runStageLeg(["id_fac,Q1,q1", "F1,1,2"], form),
+    Error,
+    `The variable id "q1" comes from both the CSV column "Q1" and the CSV column "q1"`,
+  );
+  assertEquals((await stagingTablesOfLastRun()).length, 0);
+});
+
+Deno.test("an expanded choice that gives another column's variable id aborts staging, naming both", async () => {
+  const form = await writeXlsForm(
+    [
+      ["select_multiple ab", "q_1", "Options"],
+      ["integer", "q_1_a", "Count"],
+    ],
+    [
+      ["ab", "a", "Option a"],
+      ["ab", "b", "Option b"],
+    ],
+  );
+  await assertRejects(
+    () => runStageLeg(["id_fac,q_1,q_1_a", "F1,a,3"], form),
+    Error,
+    `The variable id "q_1_a" comes from both the CSV column "q_1" (choice "a") and the CSV column "q_1_a"`,
+  );
+  assertEquals((await stagingTablesOfLastRun()).length, 0);
+});
+
+Deno.test("a question whose lowercased id is reserved aborts staging, naming its column", async () => {
+  const form = await writeXlsForm([["integer", "IF", "Count"]], []);
+  await assertRejects(
+    () => runStageLeg(["id_fac,IF", "F1,1"], form),
+    Error,
+    `The variable id "if", from the CSV column "IF", is reserved`,
+  );
+  assertEquals((await stagingTablesOfLastRun()).length, 0);
 });
 
 Deno.test("the diagnostics name the unmatched columns and the importable questions with no column", async () => {
@@ -177,7 +288,7 @@ Deno.test("two columns matching one question abort staging and name both", async
   await assertRejects(
     () => stage(["id_fac,serv_08b,SERV_08B", "F1,1,0"]),
     Error,
-    `The CSV columns "serv_08b" and "SERV_08B" both match the XLSForm question "serv_08b"`,
+    `The CSV columns "serv_08b" and "SERV_08B" both match the XLSForm question "SERV_08B"`,
   );
 });
 
@@ -194,11 +305,7 @@ Deno.test("a file whose only column matching a staged question is the facility i
     error.message,
     "4 questions of a staged type in the form",
   );
-  const created = await db<{ tablename: string }[]>`
-    SELECT tablename FROM pg_tables
-    WHERE tablename = ANY(${Object.values(hfaStagingTableNames(runId))})
-  `;
-  assertEquals(created.length, 0);
+  assertEquals((await stagingTablesOfLastRun()).length, 0);
 });
 
 Deno.test("cleanup", async () => {

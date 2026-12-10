@@ -170,23 +170,7 @@ export async function stageHfaCsvIntoTables(args: {
     );
   }
 
-  const variableIds = csvQuestionMappings.flatMap((m) => {
-    const { questionId } = m.question;
-    if (m.question.type === "select_multiple") {
-      return (m.choices ?? []).map((choice) => `${questionId}_${choice.value}`);
-    }
-    return [questionId];
-  });
-  // Reject variable ids indicator code could not name or the module script
-  // would misread (single source: isReservedHfaId).
-  const reservedCollisions = variableIds.filter(isReservedHfaId);
-  if (reservedCollisions.length > 0) {
-    throw new Error(
-      `The variable id "${
-        reservedCollisions[0]
-      }" is reserved: indicator code or the analysis script already gives it a meaning. Rename the question in the XLSForm, and its column in the CSV, and re-upload.`,
-    );
-  }
+  refuseUnstageableVariableIds(csvQuestionMappings);
 
   const nSelectMultipleExpanded = csvQuestionMappings.filter(
     (m) => m.question.type === "select_multiple",
@@ -262,11 +246,11 @@ CREATE UNLOGGED TABLE ${names.raw} (
       }
       facilityCollector.add(row, rowNumber, facilityId);
 
-      for (const mapping of csvQuestionMappings) {
-        const valueRaw = row[mapping.csvIndex] || "";
+      for (const { csvIndex, staged } of csvQuestionMappings) {
+        const valueRaw = row[csvIndex] || "";
         const value = valueRaw.trim();
 
-        if (mapping.question.type === "select_multiple" && mapping.choices) {
+        if (staged.kind === "expanded") {
           // Expand to binary variables. An unanswered parent stays missing
           // on every expanded variable; a "don't know" (-99) answer marks the
           // unselected choices -99 instead of 0, so downstream sentinel
@@ -279,19 +263,17 @@ CREATE UNLOGGED TABLE ${names.raw} (
             : selectedCodes.has("-99")
             ? "-99"
             : "0";
-          for (const choice of mapping.choices) {
-            const expandedVariableId =
-              `${mapping.question.questionId}_${choice.value}`;
+          for (const { choice, variableId } of staged.choices) {
             const expandedValue = selectedCodes.has(choice.value)
               ? "1"
               : unselectedValue;
             rowBuffer.push(
-              dataTup(facilityId, expandedVariableId, expandedValue, rowNumber),
+              dataTup(facilityId, variableId, expandedValue, rowNumber),
             );
           }
         } else {
           rowBuffer.push(
-            dataTup(facilityId, mapping.question.questionId, value, rowNumber),
+            dataTup(facilityId, staged.variableId, value, rowNumber),
           );
         }
       }
@@ -426,38 +408,38 @@ CREATE UNLOGGED TABLE ${names.dictValues} (
   const dictVariableRows: string[] = [];
   const dictValueRows: string[] = [];
 
-  for (const mapping of csvQuestionMappings) {
-    const variableId = mapping.question.questionId;
-    const variableLabel = qualifiedQuestionLabel(mapping.question);
-    const variableType = mapping.question.type;
+  for (const { question, staged } of csvQuestionMappings) {
+    const variableLabel = qualifiedQuestionLabel(question);
+    const variableType = question.type;
 
-    if (mapping.question.type === "select_multiple" && mapping.choices) {
-      const dkChoice = mapping.choices.find((c) => c.value === "-99");
-      for (const choice of mapping.choices) {
-        const expandedVariableId = `${variableId}_${choice.value}`;
+    if (staged.kind === "expanded") {
+      const dkChoice = staged.choices.find(({ choice }) =>
+        choice.value === "-99"
+      )?.choice;
+      for (const { choice, variableId } of staged.choices) {
         const compositeLabel =
           `${variableLabel}${XLSFORM_LABEL_SEPARATOR}${choice.label}`.trim();
         dictVariableRows.push(
           tup(
             cleanedTimePoint,
-            expandedVariableId,
+            variableId,
             compositeLabel,
             "select_multiple_binary",
           ),
         );
         // "Yes"/"No" are substantive; only the carried "-99" is a sentinel.
         dictValueRows.push(
-          tup(cleanedTimePoint, expandedVariableId, "1", "Yes", ""),
+          tup(cleanedTimePoint, variableId, "1", "Yes", ""),
         );
         dictValueRows.push(
-          tup(cleanedTimePoint, expandedVariableId, "0", "No", ""),
+          tup(cleanedTimePoint, variableId, "0", "No", ""),
         );
         if (dkChoice && choice.value !== "-99") {
           const dkLabel = dkChoice.label.trim();
           dictValueRows.push(
             tup(
               cleanedTimePoint,
-              expandedVariableId,
+              variableId,
               "-99",
               dkLabel,
               classifyChoice("-99", dkLabel) ?? "",
@@ -465,17 +447,17 @@ CREATE UNLOGGED TABLE ${names.dictValues} (
           );
         }
       }
-    } else if (mapping.question.type === "select_one" && mapping.choices) {
+    } else if (variableType === "select_one" && staged.choices) {
       dictVariableRows.push(
-        tup(cleanedTimePoint, variableId, variableLabel, variableType),
+        tup(cleanedTimePoint, staged.variableId, variableLabel, variableType),
       );
-      for (const choice of mapping.choices) {
+      for (const choice of staged.choices) {
         const code = choice.value;
         const label = choice.label.trim();
         dictValueRows.push(
           tup(
             cleanedTimePoint,
-            variableId,
+            staged.variableId,
             code,
             label,
             classifyChoice(code, label) ?? "",
@@ -484,17 +466,17 @@ CREATE UNLOGGED TABLE ${names.dictValues} (
       }
     } else {
       dictVariableRows.push(
-        tup(cleanedTimePoint, variableId, variableLabel, variableType),
+        tup(cleanedTimePoint, staged.variableId, variableLabel, variableType),
       );
       // Numeric variables have no choice list; their don't-know sentinel lives in
       // the XLSForm constraint (e.g. ". = -999999"). Synthesize a dictionary
       // row so the sentinel and its class are captured like a choice code.
-      for (
-        const sv of parseNumericSentinels(mapping.question.constraint ?? "")
-      ) {
+      for (const sv of parseNumericSentinels(question.constraint ?? "")) {
         const cls = classifyNumericSentinel(sv);
         const label = cls === "dont_know" ? "Don't know" : "Reserved value";
-        dictValueRows.push(tup(cleanedTimePoint, variableId, sv, label, cls));
+        dictValueRows.push(
+          tup(cleanedTimePoint, staged.variableId, sv, label, cls),
+        );
       }
     }
   }
@@ -572,15 +554,25 @@ const STAGED_QUESTION_TYPES = new Set<XlsFormQuestion["type"]>([
   "decimal",
 ]);
 
+type StagedVariables =
+  | { kind: "single"; variableId: string; choices?: XlsFormChoice[] }
+  | {
+    kind: "expanded";
+    choices: { choice: XlsFormChoice; variableId: string }[];
+  };
+
 type CsvQuestionMapping = {
   csvHeader: string;
   csvIndex: number;
   question: XlsFormQuestion;
-  choices?: XlsFormChoice[];
+  staged: StagedVariables;
 };
 
 // A header matches its question by the HFA header convention
-// (findXlsFormQuestionForHeader). The variable id is the form's spelling.
+// (findXlsFormQuestionForHeader). The variable id is the form's question id,
+// or `{question}_{choice}` for an expanded choice, lowercased, because HFA code
+// names a variable in lowercase only. The choice codes a cell is matched
+// against keep the form's case.
 function matchCsvColumnsToXlsForm(
   headers: string[],
   facilityIdIndex: number,
@@ -613,13 +605,26 @@ function matchCsvColumnsToXlsForm(
     }
     stagedHeaderByQuestionId.set(question.questionId, csvHeader);
 
+    const choices = question.listName
+      ? xlsForm.choiceLists.get(question.listName)
+      : undefined;
     csvQuestionMappings.push({
       csvHeader,
       csvIndex,
       question,
-      choices: question.listName
-        ? xlsForm.choiceLists.get(question.listName)
-        : undefined,
+      staged: question.type === "select_multiple" && choices
+        ? {
+          kind: "expanded",
+          choices: choices.map((choice) => ({
+            choice,
+            variableId: `${question.questionId}_${choice.value}`.toLowerCase(),
+          })),
+        }
+        : {
+          kind: "single",
+          variableId: question.questionId.toLowerCase(),
+          choices,
+        },
     });
   });
 
@@ -630,4 +635,36 @@ function matchCsvColumnsToXlsForm(
     .map((q) => q.questionId);
 
   return { csvQuestionMappings, csvColsNotInXlsForm, xlsFormQuestionsNotInCsv };
+}
+
+// A reserved id is one indicator code could not name or the module script
+// would misread. A variable id two staged variables give (two question ids
+// that differ only in case, or an expanded choice that spells another
+// question's id) is refused here because the final table's primary key would
+// refuse it without naming either source.
+function refuseUnstageableVariableIds(mappings: CsvQuestionMapping[]): void {
+  const sourceByVariableId = new Map<string, string>();
+  for (const { csvHeader, staged } of mappings) {
+    const column = `the CSV column "${csvHeader}"`;
+    const variables = staged.kind === "expanded"
+      ? staged.choices.map(({ choice, variableId }) => ({
+        variableId,
+        source: `${column} (choice "${choice.value}")`,
+      }))
+      : [{ variableId: staged.variableId, source: column }];
+    for (const { variableId, source } of variables) {
+      if (isReservedHfaId(variableId)) {
+        throw new Error(
+          `The variable id "${variableId}", from ${source}, is reserved: indicator code or the analysis script already gives it a meaning. Rename the question in the XLSForm, and its column in the CSV, and re-upload.`,
+        );
+      }
+      const earlierSource = sourceByVariableId.get(variableId);
+      if (earlierSource !== undefined) {
+        throw new Error(
+          `The variable id "${variableId}" comes from both ${earlierSource} and ${source}: a variable id is the question id, or {question}_{choice} for a select_multiple choice, lowercased. Rename one of them in the XLSForm, and in the CSV, and re-upload.`,
+        );
+      }
+      sourceByVariableId.set(variableId, source);
+    }
+  }
 }
