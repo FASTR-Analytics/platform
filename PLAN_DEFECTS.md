@@ -33,6 +33,6 @@ Lines are of eac393aea, found by running a streamed data download against the de
 
 ## System docs
 
-Lines are of 26e21803c, found by grounding PLAN_DATA_DOWNLOADS (2026-12-10).
+Lines are of 26e21803c, found while building the Data page's downloads (2026-12-10).
 
 - `SYSTEM_17_logging.md:39`, `SYSTEM_01_api_contract.md:41`: both say "243 registry routes". The registry has 260: `method: "` in `lib/api-routes` and `defineRoute(` in `server/` each count 260, and each counts 243 at 44887d81e. Edit: 243 becomes 260 in both lines.
