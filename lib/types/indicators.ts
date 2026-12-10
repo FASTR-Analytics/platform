@@ -20,6 +20,8 @@ export type InstanceIndicatorDetails = {
 };
 
 // The dictionary download: one CSV for the whole list,
+// `indicator_common_id` first, the name the run extract and the HMIS data
+// download give an indicator's id, so a reader joins them on one column,
 // `type` in the four code names, `dhis2_id` and `dhis2_label` for a DHIS2
 // element and blank for every other type (an Uploaded indicator's key is
 // opaque and means nothing to a reader), `members` semicolon-separated for a sum,
@@ -29,7 +31,7 @@ export type InstanceIndicatorDetails = {
 // empty, `expected_low_counts` true/false. A download format only: nothing
 // reads it back.
 export const INDICATOR_DOWNLOAD_FILE_COLUMNS = [
-  "indicator_id",
+  "indicator_common_id",
   "label",
   "type",
   "dhis2_id",

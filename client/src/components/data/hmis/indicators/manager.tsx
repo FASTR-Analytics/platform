@@ -282,18 +282,12 @@ type IndicatorStatus = {
   population: string | undefined;
 };
 
-// The occasional actions, off the toolbar so they are not taken for daily
-// ones: the dictionary download and the DHIS2 name refresh.
+// The occasional action, off the toolbar so it is not taken for a daily
+// one: the DHIS2 name refresh.
 function otherActionItems(p: {
-  onDownload: () => void;
   onRefreshDhis2Labels: () => void;
 }): MenuItem[] {
   return [
-    {
-      label: t3({ en: "Download", fr: "Télécharger", pt: "Transferir" }),
-      icon: "download",
-      onClick: p.onDownload,
-    },
     {
       label: t3({
         en: "Refresh DHIS2 names",
@@ -393,7 +387,6 @@ function IndicatorsTable(p: {
 
   const otherActions = () =>
     otherActionItems({
-      onDownload: () => p.handleDownloadCsv(p.indicators),
       onRefreshDhis2Labels: () => p.handleRefreshDhis2Labels(p.indicators),
     });
 
@@ -678,35 +671,43 @@ function IndicatorsTable(p: {
             }),
           },
           children: (
-            <Show when={can("can_configure_data")}>
+            <>
               <Button
-                onClick={handleSortIndicators}
-                iconName="gripVertical"
-                // intent="neutral"
-                outline
+                iconName="download"
+                onClick={() => p.handleDownloadCsv(p.indicators)}
               >
-                {t3({ en: "Sort", fr: "Trier", pt: "Ordenar" })}
+                {t3(TC.download)}
               </Button>
-              <Button
-                onClick={p.handleDhis2IndicatorSelect}
-                iconName="import"
-                intent="primary"
-              >
-                {t3({
-                  en: "Add from DHIS2",
-                  fr: "Ajouter depuis DHIS2",
-                  pt: "Adicionar do DHIS2",
-                })}
-              </Button>
-              <Button
-                onClick={handleCreateIndicator}
-                iconName="plus"
-                intent="primary"
-              >
-                {t3({ en: "Create new", fr: "Créer", pt: "Criar" })}
-              </Button>
-              <ActionMenuButton items={otherActions} outline />
-            </Show>
+              <Show when={can("can_configure_data")}>
+                <Button
+                  onClick={handleSortIndicators}
+                  iconName="gripVertical"
+                  // intent="neutral"
+                  outline
+                >
+                  {t3({ en: "Sort", fr: "Trier", pt: "Ordenar" })}
+                </Button>
+                <Button
+                  onClick={p.handleDhis2IndicatorSelect}
+                  iconName="import"
+                  intent="primary"
+                >
+                  {t3({
+                    en: "Add from DHIS2",
+                    fr: "Ajouter depuis DHIS2",
+                    pt: "Adicionar do DHIS2",
+                  })}
+                </Button>
+                <Button
+                  onClick={handleCreateIndicator}
+                  iconName="plus"
+                  intent="primary"
+                >
+                  {t3({ en: "Create new", fr: "Créer", pt: "Criar" })}
+                </Button>
+                <ActionMenuButton items={otherActions} outline />
+              </Show>
+            </>
           ),
         }}
       />

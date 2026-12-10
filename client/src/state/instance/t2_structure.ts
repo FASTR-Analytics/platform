@@ -18,7 +18,7 @@ const _STRUCTURE_ITEMS_CACHE = createReactiveCache<
   },
   ItemsHolderStructure
 >({
-  name: "instance_structure_items",
+  name: "instance_structure_items_v2",
   uniquenessKeys: (params) => ["structure", params.family],
   versionKey: (params) =>
     `${params.family}_${params.structureLastUpdated}_${params.schemaHash}`,

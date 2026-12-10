@@ -135,7 +135,8 @@ export async function getStructureItems(
     // Select only the columns we need, with optional limit
     const limitClause = limit ? ` LIMIT ${limit}` : "";
     const items = await mainDb.unsafe<Record<string, string>[]>(`
-      SELECT ${columns.join(", ")} FROM ${facilitiesTable}${limitClause}
+      SELECT ${columns.join(", ")} FROM ${facilitiesTable}
+      ORDER BY facility_id${limitClause}
     `);
 
     return {

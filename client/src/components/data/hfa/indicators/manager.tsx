@@ -1271,16 +1271,6 @@ export function HfaIndicatorsManager(p: Props) {
     { type: "divider" },
     {
       label: t3({
-        en: "Download Excel",
-        fr: "Télécharger Excel",
-        pt: "Transferir Excel",
-      }),
-      icon: "download",
-      disabled: !hfaDataAvailable(),
-      onClick: handleDownloadXlsx,
-    },
-    {
-      label: t3({
         en: "Import Excel",
         fr: "Importer Excel",
         pt: "Importar Excel",
@@ -1416,82 +1406,96 @@ export function HfaIndicatorsManager(p: Props) {
                           }),
                         },
                         children: (
-                          <Show when={can("can_configure_data")}>
-                            <Show
-                              when={liveHfaVerificationRun()}
-                              fallback={
-                                <div
-                                  title={hfaDataAvailable()
-                                    ? ""
-                                    : noHfaDataMsg()}
-                                >
-                                  <Button
-                                    iconName="check"
-                                    onClick={() => verify.click(
-                                      verificationState()?.queue ?? [],
-                                    )}
-                                    state={verify.state()}
-                                    disabled={!hfaDataAvailable() ||
-                                      !verificationState()?.queue.length}
-                                    outline
-                                  >
-                                    {verifyLabel()}
-                                  </Button>
-                                </div>
-                              }
-                            >
-                              {(run) => (
-                                <>
-                                  <span class="text-sm">
-                                    {progressLabel(run())}
-                                  </span>
-                                  <Button
-                                    iconName="x"
-                                    onClick={() => stopVerification.click()}
-                                    state={stopVerification.state()}
-                                    disabled={run().status === "stopping"}
-                                    outline
-                                  >
-                                    {t3({
-                                      en: "Stop",
-                                      fr: "Arrêter",
-                                      pt: "Parar",
-                                    })}
-                                  </Button>
-                                </>
-                              )}
-                            </Show>
+                          <>
                             <div
                               title={hfaDataAvailable() ? "" : noHfaDataMsg()}
                             >
                               <Button
-                                iconName="import"
-                                onClick={() =>
-                                  handleWorkbookImport({ kind: "default" })}
+                                iconName="download"
+                                onClick={handleDownloadXlsx}
                                 disabled={!hfaDataAvailable()}
-                                outline
                               >
-                                {t3({
-                                  en: "Import default indicators",
-                                  fr: "Importer les indicateurs par défaut",
-                                  pt: "Importar indicadores predefinidos",
-                                })}
+                                {t3(TC.download)}
                               </Button>
                             </div>
-                            <Button
-                              iconName="plus"
-                              intent="primary"
-                              onClick={() => openCreateIndicator()}
-                              data-tour="hfa-indicators-add"
-                            >
-                              {t3({
-                                en: "Add",
-                                fr: "Ajouter",
-                                pt: "Adicionar",
-                              })}
-                            </Button>
-                            <ActionMenuButton items={otherActions} outline />
-                          </Show>
+                            <Show when={can("can_configure_data")}>
+                              <Show
+                                when={liveHfaVerificationRun()}
+                                fallback={
+                                  <div
+                                    title={hfaDataAvailable()
+                                      ? ""
+                                      : noHfaDataMsg()}
+                                  >
+                                    <Button
+                                      iconName="check"
+                                      onClick={() =>
+                                        verify.click(
+                                          verificationState()?.queue ?? [],
+                                        )}
+                                      state={verify.state()}
+                                      disabled={!hfaDataAvailable() ||
+                                        !verificationState()?.queue.length}
+                                      outline
+                                    >
+                                      {verifyLabel()}
+                                    </Button>
+                                  </div>
+                                }
+                              >
+                                {(run) => (
+                                  <>
+                                    <span class="text-sm">
+                                      {progressLabel(run())}
+                                    </span>
+                                    <Button
+                                      iconName="x"
+                                      onClick={() => stopVerification.click()}
+                                      state={stopVerification.state()}
+                                      disabled={run().status === "stopping"}
+                                      outline
+                                    >
+                                      {t3({
+                                        en: "Stop",
+                                        fr: "Arrêter",
+                                        pt: "Parar",
+                                      })}
+                                    </Button>
+                                  </>
+                                )}
+                              </Show>
+                              <div
+                                title={hfaDataAvailable() ? "" : noHfaDataMsg()}
+                              >
+                                <Button
+                                  iconName="import"
+                                  onClick={() =>
+                                    handleWorkbookImport({ kind: "default" })}
+                                  disabled={!hfaDataAvailable()}
+                                  outline
+                                >
+                                  {t3({
+                                    en: "Import default indicators",
+                                    fr: "Importer les indicateurs par défaut",
+                                    pt: "Importar indicadores predefinidos",
+                                  })}
+                                </Button>
+                              </div>
+                              <Button
+                                iconName="plus"
+                                intent="primary"
+                                onClick={() => openCreateIndicator()}
+                                data-tour="hfa-indicators-add"
+                              >
+                                {t3({
+                                  en: "Add",
+                                  fr: "Ajouter",
+                                  pt: "Adicionar",
+                                })}
+                              </Button>
+                              <ActionMenuButton items={otherActions} outline />
+                            </Show>
+                          </>
                         ),
                       }}
                     />
