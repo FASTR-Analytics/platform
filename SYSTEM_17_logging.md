@@ -36,7 +36,7 @@ S16's `createVersionTracker` `onSessionEnd` hook ([version_capture.ts](server/co
 
 ## Coverage conventions
 
-`log()` is **not** applied to every route (231 call sites across the 243 registry routes and the raw ones): coverage is a deliberate audit-value judgment, re-baselined against fleet-wide volume data (all-history aggregate across 35 instances):
+`log()` is **not** applied to every route (231 call sites across the registry routes and the raw ones): coverage is a deliberate audit-value judgment, re-baselined against fleet-wide volume data (all-history aggregate across 35 instances):
 
 - **Logged**: instance-level admin/config/data mutations, dataset import steps, user/permission changes, the HFA time-point and prompt library writes, and audit-worthy product events (product create/duplicate/delete/rename, package and scope changes, folder create/update/delete and moves, slide create/move/delete/duplicate/copy, deck and report config updates, version restore/copy).
 - **Deliberately unlogged**: product reads (`getSlides`, `getReportDetail`, version lists, …) and high-frequency editor autosaves (`updateSlide`, `updateReportBody`, …: edit activity comes from the S16 session rows instead).

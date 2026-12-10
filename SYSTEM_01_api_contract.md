@@ -38,7 +38,7 @@ Boundaries: the add-a-route/add-a-guard **recipe** is [PROTOCOL_APP_ROUTES.md](P
 
 ## Contract
 
-243 registry routes, zero direct client↔server imports; expected failures travel as HTTP 200 + `{ success: false, err }`, and only guards and validation emit real 4xx/5xx. This system also owns the _inventory_ of the ~30 off-registry endpoints (each owned by its home system): that list is the erosion surface of the registry seam and must stay deliberate and enumerated (see below).
+Zero direct client↔server imports; expected failures travel as HTTP 200 + `{ success: false, err }`, and only guards and validation emit real 4xx/5xx. This system also owns the _inventory_ of the ~30 off-registry endpoints (each owned by its home system): that list is the erosion surface of the registry seam and must stay deliberate and enumerated (see below).
 
 ## The registry contract (`lib/api-routes/`)
 

@@ -29,9 +29,3 @@ Lines are of eac393aea, found by running a streamed data download against the de
 
 - `vendor/postgres/src/connection.js:881-888`: a `COPY ... TO STDOUT` read through `.readable()` leaves its connection unable to answer the next query. `CopyData` pauses the socket when the stream's buffer is full, and `CopyDone` ends the stream without resuming it, so the socket, a `net.Socket` (line 132), stays paused: its one resume is the stream's `read()` at line 854, which nothing calls once the stream has ended. Run on a pool of one connection: one 4 MB COPY read to its end, then `SELECT 1` unanswered after 5 s. A client that drops such a download leaves the COPY running in Postgres. Nothing in `server/`, `lib/` or `client/src/` calls `.readable()`.
 - `server/db/postgres/connection_manager.ts:18-19`: `statement_timeout` and `query_timeout` are top-level options, which the driver does not send to the server (`vendor/postgres/src/index.js:482-486` sends `connection` and the URL's query alone), so the app's pool has no statement timeout: `SHOW statement_timeout` on it returns `0`. `server/db/postgres/worker_connections.ts:44-47` passes a statement timeout under `connection`, which the driver does send.
-
-## System docs
-
-Lines are of 26e21803c, found while building the Data page's downloads (2026-12-10).
-
-- `SYSTEM_17_logging.md:39`, `SYSTEM_01_api_contract.md:41`: both say "243 registry routes". The registry has 260: `method: "` in `lib/api-routes` and `defineRoute(` in `server/` each count 260, and each counts 243 at 44887d81e. Edit: 243 becomes 260 in both lines.
