@@ -1,5 +1,5 @@
+import type { CsvOptions } from "@timroberton/panther";
 import type { SentinelClass } from "../hfa_sentinel_classification.ts";
-import type { CsvTable } from "./datasets.ts";
 
 export type HfaIndicatorCategory = {
   id: string;
@@ -195,7 +195,7 @@ export type HfaDictionaryForValidation = {
 
 export function hfaVariablesCsvTable(
   dictionary: HfaDictionaryForValidation,
-): CsvTable {
+): CsvOptions<string> {
   return {
     colHeaders: [
       "time_point",

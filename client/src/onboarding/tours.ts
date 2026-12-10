@@ -2310,7 +2310,7 @@ export function buildModuleDefaultsTour(): TourDefinition {
 
 // Opened from the Indicators row of the Data tab's HFA section, as a full page
 // of its own (view `hfa_indicators`). Changing anything needs
-// can_configure_data; a reader sees the list only.
+// can_configure_data; a reader sees the list and its Download button.
 export function buildHfaIndicatorsTour(): TourDefinition {
   return {
     id: "hfa-indicators-intro",
@@ -2353,11 +2353,11 @@ export function buildHfaIndicatorsTour(): TourDefinition {
             })
             : t3({
               en:
-                "Each row is one indicator, with its labels, its type and the time points it has code for. Status and Findings show whether its code works on every time point.",
+                "Each row is one indicator, with its labels, its type and the time points it has code for. Status and Findings show whether its code works on every time point. Download saves the indicators as an Excel file.",
               fr:
-                "Chaque ligne est un indicateur, avec ses libellés, son type et les points temporels pour lesquels il a du code. Statut et Constats indiquent si son code fonctionne sur chaque point temporel.",
+                "Chaque ligne est un indicateur, avec ses libellés, son type et les points temporels pour lesquels il a du code. Statut et Constats indiquent si son code fonctionne sur chaque point temporel. Télécharger enregistre les indicateurs dans un fichier Excel.",
               pt:
-                "Cada linha é um indicador, com os seus rótulos, o seu tipo e os pontos temporais para os quais tem código. Estado e Constatações mostram se o código funciona em todos os pontos temporais.",
+                "Cada linha é um indicador, com os seus rótulos, o seu tipo e os pontos temporais para os quais tem código. Estado e Constatações mostram se o código funciona em todos os pontos temporais. Transferir guarda os indicadores num ficheiro Excel.",
             }),
         placement: "top",
         ...SKIP_IF_MISSING_AFTER_LOAD,

@@ -1,8 +1,7 @@
 import {
   analysedIdsWithData,
   type HmisIndicator,
-  INDICATOR_DOWNLOAD_FILE_COLUMNS,
-  INDICATOR_DOWNLOAD_MEMBERS_SEPARATOR,
+  hmisIndicatorsCsvTable,
   type InstanceIndicatorDetails,
   isSpecialIndicatorId,
   judgeCalculatedIndicators,
@@ -24,6 +23,8 @@ import {
   createDeleteAction,
   createQuery,
   createTableConfig,
+  Csv,
+  downloadCsv,
   FrameTop,
   getEditorWrapper,
   getQueryStateFromApiResponse,
@@ -141,49 +142,6 @@ export function IndicatorsManager(p: Props) {
     );
   });
 
-  // The dictionary download: the DHIS2 id of an element, blank for every
-  // other type, whose key is opaque.
-  function handleDownloadCsv(list: HmisIndicator[]) {
-    const rows = list.map((indicator) => [
-      indicator.indicator_common_id,
-      indicator.indicator_common_label,
-      indicator.definition.type,
-      indicator.definition.type === "dhis2_element"
-        ? indicator.definition.data_id
-        : "",
-      dhis2LabelOf(indicator) ?? "",
-      indicator.definition.type === "sum"
-        ? indicator.definition.members.join(
-          INDICATOR_DOWNLOAD_MEMBERS_SEPARATOR,
-        )
-        : "",
-      indicator.definition.type === "calculated"
-        ? indicator.definition.expression
-        : "",
-      String(indicator.include_in_analysis),
-      indicator.format_as,
-      indicator.thresholds ? JSON.stringify(indicator.thresholds) : "",
-      indicator.direction ?? "",
-      indicator.target === null ? "" : String(indicator.target),
-      String(indicator.expected_low_counts),
-    ]);
-
-    const csvContent = [
-      INDICATOR_DOWNLOAD_FILE_COLUMNS.join(","),
-      ...rows.map((row) =>
-        row.map((cell) => `"${cell.replace(/"/g, '""')}"`).join(",")
-      ),
-    ].join("\n");
-
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "indicators.csv";
-    link.click();
-    URL.revokeObjectURL(url);
-  }
-
   async function handleDhis2IndicatorSelect() {
     if (!instanceState.dhis2ConnectionUrl) {
       await openAlert({ text: t3(NO_STORED_DHIS2_CONNECTION) });
@@ -266,7 +224,6 @@ export function IndicatorsManager(p: Props) {
               config={indicatorsTable}
               indicators={keyedIndicators.indicators}
               idsWithRows={idsWithRows()}
-              handleDownloadCsv={handleDownloadCsv}
               handleDhis2IndicatorSelect={handleDhis2IndicatorSelect}
               handleRefreshDhis2Labels={handleRefreshDhis2Labels}
             />
@@ -304,7 +261,6 @@ function IndicatorsTable(p: {
   config: TableConfig;
   indicators: HmisIndicator[];
   idsWithRows: Set<string> | undefined;
-  handleDownloadCsv: (indicators: HmisIndicator[]) => void;
   handleDhis2IndicatorSelect: () => void;
   handleRefreshDhis2Labels: (indicators: HmisIndicator[]) => void;
 }) {
@@ -674,7 +630,11 @@ function IndicatorsTable(p: {
             <>
               <Button
                 iconName="download"
-                onClick={() => p.handleDownloadCsv(p.indicators)}
+                onClick={() =>
+                  downloadCsv(
+                    new Csv(hmisIndicatorsCsvTable(p.indicators)),
+                    "indicators.csv",
+                  )}
               >
                 {t3(TC.download)}
               </Button>
@@ -682,7 +642,6 @@ function IndicatorsTable(p: {
                 <Button
                   onClick={handleSortIndicators}
                   iconName="gripVertical"
-                  // intent="neutral"
                   outline
                 >
                   {t3({ en: "Sort", fr: "Trier", pt: "Ordenar" })}

@@ -2,7 +2,7 @@
 // ICEH Data Types
 // ============================================================================
 
-import type { CsvTable } from "./datasets.ts";
+import type { CsvOptions } from "@timroberton/panther";
 import type { IcehStrat } from "./iceh_strats.ts";
 
 export type IcehIndicator = {
@@ -36,7 +36,9 @@ export type IcehDisplayData = {
   dataRows: IcehDataRow[];
 };
 
-export function icehIndicatorsCsvTable(indicators: IcehIndicator[]): CsvTable {
+export function icehIndicatorsCsvTable(
+  indicators: IcehIndicator[],
+): CsvOptions<string> {
   return {
     colHeaders: [
       "iceh_indicator",
@@ -55,7 +57,7 @@ export function icehIndicatorsCsvTable(indicators: IcehIndicator[]): CsvTable {
   };
 }
 
-export function icehDataCsvTable(rows: IcehDataRow[]): CsvTable {
+export function icehDataCsvTable(rows: IcehDataRow[]): CsvOptions<string> {
   return {
     colHeaders: [
       "iceh_indicator",

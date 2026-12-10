@@ -8,6 +8,7 @@ import { assert, assertEquals } from "@std/assert";
 import { parseCsv } from "@timroberton/panther";
 import { generateDataKey } from "lib";
 import type { Sql } from "postgres";
+import { getPgConnection } from "../db/postgres/connection_manager.ts";
 import { buildDatasetCsvResponse } from "../routes/instance/datasets.ts";
 import { withSchemaDb } from "./_harness/route_app.ts";
 
@@ -94,14 +95,14 @@ Deno.test("the dataset export streams each family's stored rows as CSV", async (
       "HMIS: the header and one row per dataset_hmis row, each under its indicator_common_id",
       async () => {
         await db`
-        INSERT INTO dataset_hmis
-          (facility_id, data_id, period_id, count, version_id)
-        VALUES
-          ('f1', ${UPLOADED_DATA_ID}, 202401, 5, 1),
-          ('f1', ${UPLOADED_DATA_ID}, 202402, 0, 1),
-          ('f2', ${UPLOADED_DATA_ID}, 202401, 12, 1),
-          ('f2', ${ELEMENT_DATA_ID}, 202401, 7, 1)
-      `;
+          INSERT INTO dataset_hmis
+            (facility_id, data_id, period_id, count, version_id)
+          VALUES
+            ('f1', ${UPLOADED_DATA_ID}, 202401, 5, 1),
+            ('f1', ${UPLOADED_DATA_ID}, 202402, 0, 1),
+            ('f2', ${UPLOADED_DATA_ID}, 202401, 12, 1),
+            ('f2', ${ELEMENT_DATA_ID}, 202401, 7, 1)
+        `;
         const text = await buildDatasetCsvResponse(db, "hmis").text();
         const [header, ...rows] = parseCsv(text);
         assertEquals(header, HMIS_HEADER);
@@ -148,18 +149,24 @@ Deno.test("the dataset export streams each family's stored rows as CSV", async (
       "after a read cancelled part-way, the same connection answers the next query",
       async () => {
         const [{ total }] = await db<{ total: number }[]>`
-        SELECT count(*)::int AS total FROM dataset_hmis
-      `;
-        const reserved = await db.reserve();
-        try {
-          const [{ pid }] = await reserved<{ pid: number }[]>`
-          SELECT pg_backend_pid() AS pid
+          SELECT count(*)::int AS total FROM dataset_hmis
         `;
+        // Its own pool of one connection, ended with a timeout, so a
+        // connection the cancel leaves hanging fails this step and the run
+        // still exits: a hung connection in the harness's pool holds its end
+        // forever.
+        const connection = getPgConnection(db.options.database, { max: 1 });
+        const backendPid = async () =>
+          (await connection<{ pid: number }[]>`
+            SELECT pg_backend_pid() AS pid
+          `)[0].pid;
+        try {
+          const pid = await backendPid();
           // After one chunk, the header, the first batch is still being
           // fetched when the cancel lands; after two, the cancel lands between
           // batches.
           for (const chunks of [1, 2]) {
-            const reader = buildDatasetCsvResponse(reserved, "hmis").body!
+            const reader = buildDatasetCsvResponse(connection, "hmis").body!
               .getReader();
             const decoder = new TextDecoder();
             let text = "";
@@ -171,21 +178,15 @@ Deno.test("the dataset export streams each family's stored rows as CSV", async (
             const rowsRead = text.split("\n").length - 2;
             assert(rowsRead < total, `${rowsRead} of ${total} rows read`);
 
-            const answer = await within(
-              5_000,
-              reserved<{ one: number }[]>`SELECT 1 AS one`,
-            );
-            if (answer === "timeout") {
-              await db`SELECT pg_terminate_backend(${pid})`;
-            }
+            const answer = await within(5_000, backendPid());
             assert(
               answer !== "timeout",
               `no answer 5 s after a cancel at chunk ${chunks}`,
             );
-            assertEquals(answer[0].one, 1);
+            assertEquals(answer, pid, "the next query ran on a new connection");
           }
         } finally {
-          reserved.release();
+          await connection.end({ timeout: 1 });
         }
       },
     );
@@ -196,27 +197,27 @@ Deno.test("the dataset export streams each family's stored rows as CSV", async (
         const awkward = 'yes, "mostly"\nnot on Sundays';
         await seedAdminAreas(db, "hfa");
         await db`
-        INSERT INTO facilities_hfa
-          (facility_id, admin_area_4, admin_area_3, admin_area_2, admin_area_1)
-        VALUES ('h1', 'A4', 'A3', 'A2', 'A1')
-      `;
+          INSERT INTO facilities_hfa
+            (facility_id, admin_area_4, admin_area_3, admin_area_2, admin_area_1)
+          VALUES ('h1', 'A4', 'A3', 'A2', 'A1')
+        `;
         await db`
-        INSERT INTO hfa_time_points (label, period_id, sort_order)
-        VALUES ('Round 1', '2024', 1)
-      `;
+          INSERT INTO hfa_time_points (label, period_id, sort_order)
+          VALUES ('Round 1', '2024', 1)
+        `;
         await db`
-        INSERT INTO hfa_variables
-          (time_point, variable_id, variable_label, variable_type)
-        VALUES
-          ('Round 1', 'note', 'Note', 'text'),
-          ('Round 1', 'beds', 'Beds', 'integer')
-      `;
+          INSERT INTO hfa_variables
+            (time_point, variable_id, variable_label, variable_type)
+          VALUES
+            ('Round 1', 'note', 'Note', 'text'),
+            ('Round 1', 'beds', 'Beds', 'integer')
+        `;
         await db`
-        INSERT INTO hfa_data (facility_id, time_point, variable_id, value)
-        VALUES
-          ('h1', 'Round 1', 'note', ${awkward}),
-          ('h1', 'Round 1', 'beds', '12')
-      `;
+          INSERT INTO hfa_data (facility_id, time_point, variable_id, value)
+          VALUES
+            ('h1', 'Round 1', 'note', ${awkward}),
+            ('h1', 'Round 1', 'beds', '12')
+        `;
         const [header, ...rows] = await csvRows(db, "hfa");
         assertEquals(header, HFA_HEADER);
         assertEquals(sorted(rows), [

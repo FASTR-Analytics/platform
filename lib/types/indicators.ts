@@ -1,4 +1,4 @@
-import { capitalizeFirstLetter } from "@timroberton/panther";
+import { capitalizeFirstLetter, type CsvOptions } from "@timroberton/panther";
 import type { Language, TranslatableString } from "../translate/types.ts";
 import type {
   ThresholdDirection,
@@ -47,6 +47,39 @@ export const INDICATOR_DOWNLOAD_FILE_COLUMNS = [
 ] as const;
 
 export const INDICATOR_DOWNLOAD_MEMBERS_SEPARATOR = ";";
+
+export function hmisIndicatorsCsvTable(
+  indicators: HmisIndicator[],
+): CsvOptions<string> {
+  return {
+    colHeaders: [...INDICATOR_DOWNLOAD_FILE_COLUMNS],
+    aoa: indicators.map((indicator) => [
+      indicator.indicator_common_id,
+      indicator.indicator_common_label,
+      indicator.definition.type,
+      indicator.definition.type === "dhis2_element"
+        ? indicator.definition.data_id
+        : "",
+      indicator.definition.type === "dhis2_element"
+        ? indicator.definition.dhis2_label ?? ""
+        : "",
+      indicator.definition.type === "sum"
+        ? indicator.definition.members.join(
+          INDICATOR_DOWNLOAD_MEMBERS_SEPARATOR,
+        )
+        : "",
+      indicator.definition.type === "calculated"
+        ? indicator.definition.expression
+        : "",
+      String(indicator.include_in_analysis),
+      indicator.format_as,
+      indicator.thresholds ? JSON.stringify(indicator.thresholds) : "",
+      indicator.direction ?? "",
+      indicator.target === null ? "" : String(indicator.target),
+      String(indicator.expected_low_counts),
+    ]),
+  };
+}
 
 // What a DHIS2 element's data id may be: a data element UID or an operand
 // `UID.UID`.

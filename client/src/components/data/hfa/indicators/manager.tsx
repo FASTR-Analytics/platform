@@ -314,12 +314,14 @@ export function HfaIndicatorsManager(p: Props) {
   const noHfaDataMsg = () =>
     t3({
       en:
-        "No HFA time points have been defined yet. Add a time point (HFA → Time points) to enable code editing, validation, and import.",
+        "No HFA time points have been defined yet. Add a time point (HFA → Time points) to enable code editing, validation, import, and download.",
       fr:
-        "Aucun point temporel HFA n'a encore été défini. Ajoutez un point temporel (Enquêtes FOSA → Points temporels) pour activer l'édition du code, la validation et l'importation.",
+        "Aucun point temporel HFA n'a encore été défini. Ajoutez un point temporel (Enquêtes FOSA → Points temporels) pour activer l'édition du code, la validation, l'importation et le téléchargement.",
       pt:
-        "Ainda não foram definidos pontos temporais HFA. Adicione um ponto temporal (HFA → Pontos temporais) para ativar a edição do código, a validação e a importação.",
+        "Ainda não foram definidos pontos temporais HFA. Adicione um ponto temporal (HFA → Pontos temporais) para ativar a edição do código, a validação, a importação e a transferência.",
     });
+
+  const noHfaDataTitle = () => (hfaDataAvailable() ? "" : noHfaDataMsg());
 
   const variableIds = createMemo(() => {
     const dictSt = dictionary();
@@ -1407,9 +1409,7 @@ export function HfaIndicatorsManager(p: Props) {
                         },
                         children: (
                           <>
-                            <div
-                              title={hfaDataAvailable() ? "" : noHfaDataMsg()}
-                            >
+                            <div title={noHfaDataTitle()}>
                               <Button
                                 iconName="download"
                                 onClick={handleDownloadXlsx}
@@ -1422,11 +1422,7 @@ export function HfaIndicatorsManager(p: Props) {
                               <Show
                                 when={liveHfaVerificationRun()}
                                 fallback={
-                                  <div
-                                    title={hfaDataAvailable()
-                                      ? ""
-                                      : noHfaDataMsg()}
-                                  >
+                                  <div title={noHfaDataTitle()}>
                                     <Button
                                       iconName="check"
                                       onClick={() =>
@@ -1464,9 +1460,7 @@ export function HfaIndicatorsManager(p: Props) {
                                   </>
                                 )}
                               </Show>
-                              <div
-                                title={hfaDataAvailable() ? "" : noHfaDataMsg()}
-                              >
+                              <div title={noHfaDataTitle()}>
                                 <Button
                                   iconName="import"
                                   onClick={() =>
