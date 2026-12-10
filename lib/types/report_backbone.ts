@@ -83,6 +83,7 @@ export const REPORT_BACKBONE_HEADER_ATTRS = [
   "numbering",
   "sections",
   "barcolor",
+  "tables",
   "frame",
   "framecolor",
   "footerrule",

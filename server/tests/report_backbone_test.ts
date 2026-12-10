@@ -552,3 +552,14 @@ Deno.test("an example's section bar colour is read as a tone when it is one", ()
   assertEquals(read(DRAFT.inkColor), undefined);
   assertEquals(read(""), undefined);
 });
+
+Deno.test("an example's gridded tables are read as tables=grid", () => {
+  const traits: typeof DRAFT.traits = [...DRAFT.traits, "tableGrid"];
+  const b = backboneFromDraft({ ...DRAFT, traits }).backbone;
+  assertEquals(b.look.report?.tables, "grid");
+  assertStringIncludes(applyReportBackboneHeader("# B\n", b), "tables=grid");
+  assertEquals(
+    backboneFromDraft(DRAFT).backbone.look.report?.tables,
+    undefined,
+  );
+});

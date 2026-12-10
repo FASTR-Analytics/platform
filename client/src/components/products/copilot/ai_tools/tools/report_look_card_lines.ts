@@ -294,6 +294,13 @@ function pageLines(
         },
     );
   }
+  if (report.tables === "grid") {
+    add({
+      en: "Tables with vertical lines between the columns",
+      fr: "Tableaux avec des lignes verticales entre les colonnes",
+      pt: "Tabelas com linhas verticais entre as colunas",
+    });
+  }
   if (report.frame && report.frame !== "none") {
     add({
       en: "A border around every page",

@@ -259,6 +259,15 @@ export function ReportBackboneFields(p: Props) {
           />
           <Checkbox
             label={t3({
+              en: "Vertical lines in tables",
+              fr: "Lignes verticales dans les tableaux",
+              pt: "Linhas verticais nas tabelas",
+            })}
+            checked={header("tables") === "grid"}
+            onChange={(c) => setHeader("tables", c ? "grid" : undefined)}
+          />
+          <Checkbox
+            label={t3({
               en: "Whole caption bold in the accent",
               fr: "Légende entière en gras",
               pt: "Legenda inteira a negrito",

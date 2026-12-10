@@ -114,6 +114,8 @@ Put the cursor on an empty line and open **Widgets** (fr: Widgets; pt: Widgets).
 
 **Numbered figures, captions above, a source line under every chart**: in **Page** under "Figures and tables", tick **Numbered figures and tables** (fr: Figures et tableaux numérotés; pt: Figuras e tabelas numeradas) and **Captions above figures** (fr: Légendes au-dessus des figures; pt: Legendas acima das figuras); **Figure source** ▸ sets the **Source line under every figure** (each chart's own Source overrides it).
 
+**Vertical lines in tables**: in **Page** under "Figures and tables", tick **Vertical lines in tables** (fr: Lignes verticales dans les tableaux; pt: Linhas verticais nas tabelas). Every table in the report then has lines between its columns and at its sides, in the PDF and the Word file too. Untick it for tables with only lines under the rows.
+
 **Word count and other counts**: **Page** › **Document details** (fr: Détails du document; pt: Detalhes do documento) ▸.
 
 **Fonts, heading style and the report's own colours**: there is no menu for these. They come with the theme, or with a look the AI sets ("make the headings not bold", "use our brand colours"); a saved report style can also be edited from **All themes and saved styles…** (pencil on the style).
