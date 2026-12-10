@@ -54,8 +54,9 @@ export type HfaSnippet =
     code: string;
   };
 
-// A list may hold rows with no capital letter (the clash reads, and the rows
-// outside ASCII that MAY_HOLD_CAPITAL selects): the plan looks for the
+// A list may hold entries with no capital letter (the clash reads, the other
+// snippet of a code row one snippet's capital selects, every held run, and the
+// rows outside ASCII that MAY_HOLD_CAPITAL selects): the plan looks for the
 // capitals itself.
 export type HfaLowercaseIdsReads = {
   indicatorIds: string[];
