@@ -1,3 +1,19 @@
+[TBD] [user] [added] - Download button for HFA dataset as CSV
+[TBD] [user] [added] - Download button for HFA variables list as CSV
+[TBD] [user] [added] - Download button for HMIS dataset as CSV
+[TBD] [user] [added] - Download button for ICEH dataset as CSV
+[TBD] [user] [added] - Download button for ICEH indicators as CSV
+[TBD] [user] [added] - Download button for HMIS indicators list
+[TBD] [user] [changed] - HFA indicators Excel download moved from menu to a visible toolbar button
+[TBD] [user] [changed] - Download buttons are now visible to all users, not just administrators
+[TBD] [admin] [added] - Download button for HFA dataset as CSV
+[TBD] [admin] [added] - Download button for HFA variables list as CSV
+[TBD] [admin] [added] - Download button for HMIS dataset as CSV
+[TBD] [admin] [added] - Download button for ICEH dataset as CSV
+[TBD] [admin] [added] - Download button for ICEH indicators as CSV
+[TBD] [admin] [changed] - HFA indicators Excel download moved from menu to a visible toolbar button
+[TBD] [admin] [changed] - HMIS indicators CSV download moved from menu to a visible toolbar button
+[TBD] [admin] [changed] - Download buttons are now visible to all users, not just data configurators
 [TBD] [user] [added] - Option to show vertical lines in report tables
 [TBD] [admin] [added] - Option to show vertical lines in report tables
 [2.20.4] [user] [added] - Ask the AI assistant how to use any part of the app and get step-by-step instructions
