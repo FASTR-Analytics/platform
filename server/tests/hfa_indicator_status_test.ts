@@ -218,15 +218,16 @@ Deno.test("consistency compares the trimmed main and filter code of non-empty ro
   assertEquals(r.get("a")!.consistent, false);
 });
 
-Deno.test("an unknown variable suggests the id that differs only in case", () => {
+Deno.test("a name in capitals names its lowercase id, and an unknown name's text names no other id", () => {
   const v = validateHfaIndicatorCode(
-    "Q1 == 1 AND b == 1",
-    new Set(["q1"]),
+    "Q1 == 1 AND [B] == 1 AND Q2 == 1",
+    new Set(["q1", "Q2"]),
     new Set(["b"]),
   );
-  assertEquals(v.referencedIds, ["b"]);
-  assertEquals(
-    v.issues.map((i) => i.text.en),
-    ["Variable 'Q1' not found in this time point. Did you mean 'q1'?"],
-  );
+  assertEquals(v.referencedIds, ["q1", "b"]);
+  assertEquals(v.issues.map((i) => i.text), [{
+    en: "Variable 'q2' not found in this time point",
+    fr: "Variable « q2 » introuvable dans ce point temporel",
+    pt: "Variável 'q2' não encontrada neste ponto temporal",
+  }]);
 });

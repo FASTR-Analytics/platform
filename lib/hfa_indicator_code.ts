@@ -6,12 +6,14 @@
 // Vite.
 
 import {
+  BARE_IDENTIFIER_PATTERN,
   collectIdentifiers,
   EXPRESSION_FUNCTION_NAMES,
   EXPRESSION_KEYWORDS,
   type ExpressionNode,
   ExpressionSyntaxError,
   type ExpressionSyntaxErrorKind,
+  lowercaseIdentifiers,
   parseIndicatorExpression,
 } from "./indicator_expression/mod.ts";
 import type { TranslatableString } from "./translate/types.ts";
@@ -27,12 +29,13 @@ import type {
 } from "./types/mod.ts";
 
 // Shape rule for an *authored HFA indicator* id (`HfaIndicator.indicatorId`):
-// starts with a letter, then letters/digits/underscores, max 64 chars. This is
+// a lowercase letter, then lowercase letters/digits/underscores, max 64 chars,
+// so that HFA code, which lowercases every name, can name it. This is
 // deliberately NOT the rule for survey/dataset variable ids: those are
 // external (from the XLSForm) and legitimately broader (e.g. hyphenated
 // sentinel expansions like `sup_05e_-99`). A valid indicator id must also not
 // be reserved: see `isReservedHfaId`.
-export const HFA_INDICATOR_ID_REGEX = /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/;
+export const HFA_INDICATOR_ID_REGEX = /^[a-z][a-z0-9_]{0,63}$/;
 
 // The app assigns indicator ids; nobody types one. `takenIds` is every id the
 // new one must not equal: stored indicator ids, ids already assigned in the
@@ -92,23 +95,13 @@ export const HFA_CODE_WORDS = ["AND", "OR", "NOT"] as const;
 export const HFA_CODE_LIST_EXAMPLE = "x IN (1, 2)";
 
 // The generator splices every variable and indicator id into R as a bare
-// symbol, in the code and in the sentinel bindings around it. So an id the
-// code names must be a syntactic R name (`[q_1]` is accepted and emitted as
-// `q_1`; a name that needs the brackets, such as `[q_-99]`, is not), and must
-// not be one of R's reserved words, which R reads as a constant or a keyword
-// instead of the column.
-export const HFA_CODE_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]*$/;
+// symbol, in the code and in the sentinel bindings around it. So every name
+// in the code, lowercased by its parse, must be the language's bare form,
+// which R reads as a name (`[Q_1]` is accepted and emitted as `q_1`; a name
+// that needs the brackets, such as `[q_-99]`, is not), and must not be one of
+// R's reserved words, which R reads as a keyword instead of the column.
+export const HFA_CODE_NAME_PATTERN = BARE_IDENTIFIER_PATTERN;
 const R_RESERVED_WORDS = new Set([
-  "TRUE",
-  "FALSE",
-  "NA",
-  "NA_real_",
-  "NA_integer_",
-  "NA_character_",
-  "NA_complex_",
-  "NULL",
-  "Inf",
-  "NaN",
   "if",
   "else",
   "for",
@@ -129,34 +122,34 @@ const R_RESERVED_WORDS = new Set([
 // no error. `__status` is the suffix of the generated response-status columns,
 // which the script collects by pattern.
 //
-// Matched case-insensitively even though R column names are case-sensitive:
-// `Weight` would not actually collide, but a name that differs only in case
-// from a structural column is a mistake worth rejecting at the boundary.
+// Matched case-sensitively: `isReservedHfaId` takes a lowercase id, and these
+// columns are lowercase.
 const M10_STRUCTURAL_NAMES = new Set([
   "variable_id",
   "value",
   "weight",
   "weight_final",
 ]);
-const M10_STRUCTURAL_PREFIX_REGEX = /^(facility_|admin_area_|time_point)/i;
+const M10_STRUCTURAL_PREFIX_REGEX = /^(facility_|admin_area_|time_point)/;
 
 // An id that cannot be used in HFA, neither as an authored indicator id nor as
 // a referenceable survey variable, because the code could not name it or the
 // module script would misread it:
-//   - the language's words (`and`, `or`, `not`, `in`, any case), which parse
-//     as operators, and its function names, which parse as calls;
+//   - the language's words (`and`, `or`, `not`, `in`), which parse as
+//     operators, and its function names, which parse as calls;
 //   - R's reserved words, since the id is spliced into R bare;
 //   - the M10 structural column names above.
+// It takes a lowercase id, the only form HFA code names, and compares
+// case-sensitively, so R's reserved words are its lowercase ones: no
+// lowercase id spells `TRUE`, `NA` or `Inf`.
 // Applied at BOTH ends: indicator-id validation and survey-data import.
-export function isReservedHfaId(name: string): boolean {
-  const trimmed = name.trim();
-  const lower = trimmed.toLowerCase();
-  return (EXPRESSION_KEYWORDS as readonly string[]).includes(lower) ||
-    (EXPRESSION_FUNCTION_NAMES as readonly string[]).includes(trimmed) ||
-    R_RESERVED_WORDS.has(trimmed) ||
-    M10_STRUCTURAL_NAMES.has(lower) ||
-    M10_STRUCTURAL_PREFIX_REGEX.test(trimmed) ||
-    lower.endsWith("__status");
+export function isReservedHfaId(id: string): boolean {
+  return (EXPRESSION_KEYWORDS as readonly string[]).includes(id) ||
+    (EXPRESSION_FUNCTION_NAMES as readonly string[]).includes(id) ||
+    R_RESERVED_WORDS.has(id) ||
+    M10_STRUCTURAL_NAMES.has(id) ||
+    M10_STRUCTURAL_PREFIX_REGEX.test(id) ||
+    id.endsWith("__status");
 }
 
 export type HfaCodeError =
@@ -169,14 +162,26 @@ export type HfaCodeParse =
   | { ok: true; node: ExpressionNode; identifiers: string[] }
   | { ok: false; error: HfaCodeError };
 
-// The language minus what HFA code cannot use: calls (the grammar keeps
-// `abs`, `coalesce`, `nullif` for calculated indicators), a name the
-// generator cannot bind, and text anywhere but beside `==`, `!=`, `<`, `>`,
-// `<=`, `>=` or in an IN test (R cannot add or negate text).
+// HFA code as its parse reads it, every name lowercased. A source the
+// tokenizer cannot read is returned as it is, so its parse reports the error
+// at its own positions.
+export function foldHfaIndicatorCode(source: string): string {
+  try {
+    return lowercaseIdentifiers(source);
+  } catch (e) {
+    if (e instanceof ExpressionSyntaxError) return source;
+    throw e;
+  }
+}
+
+// The language, its names lowercased, minus what HFA code cannot use: calls
+// (the grammar keeps `abs`, `coalesce`, `nullif` for calculated indicators),
+// a name the generator cannot bind, and text anywhere but beside `==`, `!=`,
+// `<`, `>`, `<=`, `>=` or in an IN test (R cannot add or negate text).
 export function parseHfaIndicatorCode(source: string): HfaCodeParse {
   let node: ExpressionNode;
   try {
-    node = parseIndicatorExpression(source);
+    node = parseIndicatorExpression(foldHfaIndicatorCode(source));
   } catch (e) {
     if (!(e instanceof ExpressionSyntaxError)) throw e;
     return { ok: false, error: { kind: e.kind, at: e.at, token: e.token } };
@@ -467,36 +472,17 @@ function validateAgainst(
       referencedIds.push(id);
       continue;
     }
-    const lower = id.toLowerCase();
-    const sameCase = [...variableIds, ...indicatorIds].find((k) =>
-      k !== excludedId && k.toLowerCase() === lower
-    );
-    issues.push({
-      kind: "unknown_variable",
-      text: unknownIdText(id, sameCase),
-    });
+    issues.push({ kind: "unknown_variable", text: unknownIdText(id) });
   }
   return { issues, referencedIds };
 }
 
-function unknownIdText(
-  id: string,
-  sameCase: string | undefined,
-): TranslatableString {
-  return sameCase
-    ? {
-      en:
-        `Variable '${id}' not found in this time point. Did you mean '${sameCase}'?`,
-      fr:
-        `Variable « ${id} » introuvable dans ce point temporel. Vouliez-vous dire « ${sameCase} » ?`,
-      pt:
-        `Variável '${id}' não encontrada neste ponto temporal. Queria dizer '${sameCase}'?`,
-    }
-    : {
-      en: `Variable '${id}' not found in this time point`,
-      fr: `Variable « ${id} » introuvable dans ce point temporel`,
-      pt: `Variável '${id}' não encontrada neste ponto temporal`,
-    };
+function unknownIdText(id: string): TranslatableString {
+  return {
+    en: `Variable '${id}' not found in this time point`,
+    fr: `Variable « ${id} » introuvable dans ce point temporel`,
+    pt: `Variável '${id}' não encontrada neste ponto temporal`,
+  };
 }
 
 // Whether the code's result fits the indicator's `type`. Code that does not

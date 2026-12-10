@@ -1,7 +1,8 @@
 // Pins the expression grammar's comparison, logic, list and text forms: their
 // precedence, the case-insensitive words and their symbol equivalents, every
 // syntax error kind with its position, the evaluator's NULL rules for each new
-// node, and the canonical writer's round trip.
+// node, the canonical writer's round trip, and the lowercasing of names in
+// the source text.
 //
 //   deno test -A server/tests/indicator_expression_test.ts
 
@@ -13,6 +14,7 @@ import {
   ExpressionSyntaxError,
   type ExpressionSyntaxErrorKind,
   IndicatorExpressionError,
+  lowercaseIdentifiers,
   parseIndicatorExpression,
   resolveIndicatorExpression,
   writeIdentifier,
@@ -248,6 +250,20 @@ Deno.test("a keyword-named identifier is written in brackets", () => {
   assertEquals(writeIdentifier("in"), "[in]");
   assertEquals(writeIdentifier("not"), "[not]");
   assertEquals(writeIdentifier("index"), "index");
+});
+
+Deno.test("lowercaseIdentifiers lowercases each name where it stands and nothing else", () => {
+  assertEquals(
+    lowercaseIdentifiers(
+      `Q1  ==\t1.5 AND [Sh_03] Or\n(Ab NOT IN ("Yes", 'No') & [X-1] != 2)`,
+    ),
+    `q1  ==\t1.5 AND [sh_03] Or\n(ab NOT IN ("Yes", 'No') & [x-1] != 2)`,
+  );
+  const error = assertThrows(
+    () => lowercaseIdentifiers(`Q1 == "Yes`),
+    ExpressionSyntaxError,
+  );
+  assertEquals(error.kind, "unclosed_quote");
 });
 
 Deno.test("a calculated indicator takes logic but refuses IN and text", () => {

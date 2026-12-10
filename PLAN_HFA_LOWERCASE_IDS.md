@@ -2,7 +2,7 @@
 
 Every HFA variable id is stored in lowercase from the moment staging reads it, and every name in HFA indicator code is lowercased when the code is parsed and saved that way, so no code ever has to match the case a survey file used. Raised on 2026-12-10 from Tim's words "Make sure all variables are read in as lowercase. So that then all indicator code should be lowercase too.", agreed in conversation that day (§3), and written out the same day. Line numbers are of commit `c39b3dbf4`. What §1.6 reports was read that day.
 
-**Next step: Do 1.**
+**Next step: Do 2.**
 
 Branch: `main`. Repo: this one. Read first: [CLAUDE.md](CLAUDE.md), [SYSTEMS.md](SYSTEMS.md), [SYSTEM_05_facilities_indicators.md](SYSTEM_05_facilities_indicators.md) "The four indicator dictionaries" (the HFA paragraphs) and "HFA indicator verification", [SYSTEM_06_ingestion.md](SYSTEM_06_ingestion.md) line 125, [SYSTEM_03_realtime_cache.md](SYSTEM_03_realtime_cache.md) "The cache catalog", [PROTOCOL_APP_MIGRATIONS.md](PROTOCOL_APP_MIGRATIONS.md) "TypeScript Migrations".
 
@@ -184,6 +184,7 @@ Rulings 7 and 8 need no step: §1.6 shows both already hold.
   - `server/tests/hfa_indicator_code_test.ts`
   - `server/tests/hfa_indicator_status_test.ts`
   - `SYSTEM_05_facilities_indicators.md`
+  - `SYSTEM_06_ingestion.md` (line 125's "any case" of the reserved check, which this step makes case-sensitive)
 - **Deliverable.**
   - §2.2 in full: `lowercaseIdentifiers`, `foldHfaIndicatorCode`, the parse that folds, the two regexes, `isReservedHfaId`, and the unknown-name text without "Did you mean".
   - The parser's header comment says HFA code lowercases its names.
@@ -270,4 +271,4 @@ Rulings 7 and 8 need no step: §1.6 shows both already hold.
 
 ## §6 Log
 
-Nothing yet.
+- Step 1: `foldHfaIndicatorCode`'s comment says it is the text the parse reads, not "the text every write stores and every parse reads" as §2.2 gives it, because no write stores folded code until step 2, which extends the comment when it does.

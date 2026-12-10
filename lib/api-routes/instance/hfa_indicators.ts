@@ -72,7 +72,7 @@ const hfaIndicatorIdShapeSchema = z
   .string()
   .regex(
     HFA_INDICATOR_ID_REGEX,
-    "Indicator ID must start with a letter and contain only letters, digits, and underscores (max 64 characters)",
+    "Indicator ID must start with a lowercase letter and contain only lowercase letters, digits, and underscores (max 64 characters)",
   );
 
 const hfaIndicatorIdSchema = hfaIndicatorIdShapeSchema.refine(

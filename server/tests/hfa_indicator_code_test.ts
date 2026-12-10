@@ -1,13 +1,16 @@
-// Pins HFA indicator code as the expression language minus what HFA cannot
-// use (calls, names the generator cannot bind, text outside a comparison),
-// the rows a write refuses, the result type read off the root, the reserved
-// ids, and the generator's dependency analysis over the parsed code.
+// Pins HFA indicator code as the expression language, its names lowercased,
+// minus what HFA cannot use (calls, names the generator cannot bind, text
+// outside a comparison), the rows a write refuses, the result type read off
+// the root, the indicator id shape, the reserved ids, and the generator's
+// dependency analysis over the parsed code.
 //
 //   deno test -A server/tests/hfa_indicator_code_test.ts
 
 import { assertEquals } from "@std/assert";
 import {
   createSnippetAnalyser,
+  foldHfaIndicatorCode,
+  HFA_INDICATOR_ID_REGEX,
   hfaCodeResultType,
   type HfaCodeRow,
   type HfaIndicatorCode,
@@ -30,6 +33,26 @@ Deno.test("the code's identifiers come from the AST", () => {
   assertEquals(parsed.ok && parsed.identifiers, ["a", "b", "c", "d", "e"]);
   assertEquals(hfaIndicatorCodeIdentifiers("(a + b + c) / 3"), ["a", "b", "c"]);
   assertEquals(hfaIndicatorCodeIdentifiers("a == "), []);
+});
+
+Deno.test("the parse lowercases every name, bare or bracketed, and the fold gives the text it reads", () => {
+  const source = `Q1 == 1 AND [Sh_03] IN ("A")`;
+  const parsed = parseHfaIndicatorCode(source);
+  assertEquals(parsed.ok && parsed.identifiers, ["q1", "sh_03"]);
+  assertEquals(foldHfaIndicatorCode(source), `q1 == 1 AND [sh_03] IN ("A")`);
+});
+
+Deno.test("code that tokenizes but does not parse is folded; code that does not tokenize is kept", () => {
+  assertEquals(foldHfaIndicatorCode("Q1 == AND B"), "q1 == AND b");
+  assertEquals(error("Q1 == AND B")?.kind, "missing_operand");
+  for (const source of [`Q1 == "A`, "Q1 = 1", "Q1 % 2", "[Q1 == 1"]) {
+    assertEquals(foldHfaIndicatorCode(source), source);
+  }
+});
+
+Deno.test("an indicator id is lowercase", () => {
+  assertEquals(HFA_INDICATOR_ID_REGEX.test("ind001"), true);
+  assertEquals(HFA_INDICATOR_ID_REGEX.test("Ind001"), false);
 });
 
 Deno.test("a call is refused, including the calculated-indicator functions", () => {
@@ -109,16 +132,38 @@ Deno.test("the result type is read off the root node", () => {
 });
 
 Deno.test("reserved ids: the language's words and functions, R's words, M10 columns", () => {
-  for (const id of ["and", "OR", "Not", "in", "abs", "coalesce", "nullif"]) {
+  for (const id of ["and", "or", "not", "in", "abs", "coalesce", "nullif"]) {
     assertEquals(isReservedHfaId(id), true, id);
   }
-  for (const id of ["TRUE", "NA", "if", "function", "Inf"]) {
+  for (
+    const id of [
+      "if",
+      "else",
+      "for",
+      "while",
+      "repeat",
+      "function",
+      "break",
+      "next",
+    ]
+  ) {
     assertEquals(isReservedHfaId(id), true, id);
   }
-  for (const id of ["weight", "time_point", "facility_id", "x__status"]) {
+  for (
+    const id of [
+      "variable_id",
+      "value",
+      "weight",
+      "weight_final",
+      "time_point",
+      "facility_id",
+      "admin_area_2",
+      "x__status",
+    ]
+  ) {
     assertEquals(isReservedHfaId(id), true, id);
   }
-  for (const id of ["c", "ifelse", "sum", "Abs", "index", "q1"]) {
+  for (const id of ["c", "ifelse", "sum", "index", "q1", "true", "na"]) {
     assertEquals(isReservedHfaId(id), false, id);
   }
 });

@@ -17,7 +17,8 @@
 // unary minus, primary.
 //
 // Each consumer narrows the language: a calculated indicator refuses text and
-// IN (resolve.ts), HFA indicator code refuses calls (lib/hfa_indicator_code.ts).
+// IN (resolve.ts), HFA indicator code refuses calls and lowercases every name
+// before it parses (`lowercaseIdentifiers`, lib/hfa_indicator_code.ts).
 //
 // Expressions are CATALOG DATA. They are parsed here, evaluated by
 // evaluate.ts, and never emitted as SQL or accepted from the wire.
@@ -669,6 +670,21 @@ export function renameIdentifierInExpression(
       return segment.replace(bare, () => writeIdentifier(to));
     })
     .join("");
+}
+
+// The source with each identifier lowercased where it stands, bare or
+// bracketed; words, text, numbers, spacing and punctuation as written.
+// Throws ExpressionSyntaxError where the tokenizer does.
+export function lowercaseIdentifiers(source: string): string {
+  let out = "";
+  let from = 0;
+  for (const token of tokenize(source)) {
+    if (token.type !== "identifier") continue;
+    const start = token.quoted ? token.at + 1 : token.at;
+    out += source.slice(from, start) + token.name.toLowerCase();
+    from = start + token.name.length;
+  }
+  return out + source.slice(from);
 }
 
 // The same AST with every identifier renamed through `mapping`. The catalog

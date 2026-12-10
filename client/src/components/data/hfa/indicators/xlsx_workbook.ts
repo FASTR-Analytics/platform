@@ -841,11 +841,11 @@ export function detectHfaWorkbookShape(
     if (!HFA_INDICATOR_ID_REGEX.test(indicatorId)) {
       return rowError(language, SHEET_INDICATORS, indRows[i].index, {
         en:
-          `indicatorId "${indicatorId}" must start with a letter and contain only letters, digits, and underscores (max 64 characters).`,
+          `indicatorId "${indicatorId}" must start with a lowercase letter and contain only lowercase letters, digits, and underscores (max 64 characters).`,
         fr:
-          `indicatorId « ${indicatorId} » doit commencer par une lettre et ne contenir que des lettres, des chiffres et des tirets bas (64 caractères max).`,
+          `indicatorId « ${indicatorId} » doit commencer par une lettre minuscule et ne contenir que des lettres minuscules, des chiffres et des tirets bas (64 caractères max).`,
         pt:
-          `indicatorId "${indicatorId}" deve começar por uma letra e conter apenas letras, dígitos e sublinhados (máx. 64 caracteres).`,
+          `indicatorId "${indicatorId}" deve começar por uma letra minúscula e conter apenas letras minúsculas, dígitos e sublinhados (máx. 64 caracteres).`,
       });
     }
     if (isReservedHfaId(indicatorId)) {
