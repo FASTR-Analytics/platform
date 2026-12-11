@@ -34,6 +34,9 @@ export type ReportPageLayout = {
   paraSplits: { line: number; rows: number[] }[];
   figureFits: { line: number; height: number }[];
   gapStretches: { line: number; marginTop: number }[];
+  // The contents blocks the editor cut into pages: each block's line and the
+  // entries that open its pages after the first (renderFastrTocHtml).
+  tocParts: { line: number; parts: number[] }[];
 };
 
 // Prints a complete paged document. `onProgress` takes 0 to 1.
@@ -59,6 +62,7 @@ export async function buildPagedReportHtml(
       paraSplits: forced?.paraSplits,
       figureFits: forced?.figureFits,
       gapStretches: forced?.gapStretches,
+      tocParts: forced?.tocParts,
     },
     inlineFonts: true,
   });

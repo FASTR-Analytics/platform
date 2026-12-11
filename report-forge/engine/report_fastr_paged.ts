@@ -201,6 +201,9 @@ export type FastrPagedBlockLayout = {
   // it and that sibling, px. The editor starts a block at each one a blank
   // source line stands over (fastr_print_layout.ts splits the list there).
   parts?: { line: number; top: number; above: number }[];
+  // A contents block's measure (fastrTocPageCuts): its entries' heights, its
+  // box's padding and borders, its title's room and its columns, px.
+  toc?: { items: number[]; chrome: number; title: number; cols: number };
 };
 
 // A measure-only run (fastrPagedRunnerJs) carries blocks alone: total 0, an
@@ -426,6 +429,7 @@ body { max-width: none; margin: 0; padding: 0; }
    one around it too). Where it already opens a page (the document's first
    block, or straight after a page-filling cover) it breaks only after. */
 .fm-toc { break-before: page; break-after: page; }
+.fm-toc__part + .fm-toc__part { break-before: page; }
 .${FASTR_PRINT_TITLE_CLASS} + .fm-toc, .fm-cover--fill + .fm-toc { break-before: auto; }
 
 /* ── Keep-together, keep-with-next, orphans ────────────────────────────────── */
@@ -520,6 +524,7 @@ export function fastrForcedBreaksCss(lines: readonly number[]): string {
   return `/* ── Page starts, as the editor laid them out ─────────────────────────── */
 .fm-pagebreak, [data-break="after"], .fm-tpl, .fm-toc { break-after: auto; }
 [data-break="before"], .fm-tpl, .fm-toc { break-before: auto; }
+.fm-toc__part + .fm-toc__part { break-before: page !important; }
 ${rules.join("\n")}
 `;
 }
@@ -699,6 +704,30 @@ export function fastrPagedRunnerJs(
         }
         var thead = tb.tagName === "TABLE" ? tb.querySelector(":scope > thead") : tb.querySelector(":scope > table > thead");
         if (thead) lay.repeat = Math.round(thead.getBoundingClientRect().height * 100) / 100;
+        // A contents block: its entries, box and title as measured, which
+        // the editor's rules cut into pages (fastrTocPageCuts).
+        if (tb.classList.contains("fm-toc")) {
+          var lis = tb.querySelectorAll(".fm-toc__item");
+          if (lis.length > 0) {
+            var tbox = tb.querySelector(".fm-toc__part") || tb;
+            var bcs = window.getComputedStyle(tbox);
+            var nb = function (v) { return parseFloat(v) || 0; };
+            var tt = tb.querySelector(".fm-toc__title");
+            var th = 0;
+            if (tt) {
+              var tts = window.getComputedStyle(tt);
+              th = tt.getBoundingClientRect().height + nb(tts.marginTop) + nb(tts.marginBottom);
+            }
+            var hs = [];
+            for (var z = 0; z < lis.length; z++) hs.push(Math.round(lis[z].getBoundingClientRect().height * 100) / 100);
+            lay.toc = {
+              items: hs,
+              chrome: Math.round((nb(bcs.paddingTop) + nb(bcs.paddingBottom) + nb(bcs.borderTopWidth) + nb(bcs.borderBottomWidth)) * 100) / 100,
+              title: Math.round(th * 100) / 100,
+              cols: tb.querySelector(".fm-toc__list--columns") ? 2 : 1
+            };
+          }
+        }
         entry.layout = lay;
       }
       // A block taller than half a page: where it may continue (its

@@ -34,6 +34,8 @@ import {
 import {
   type FastrLayoutBlock,
   type FastrLayoutGeometry,
+  fastrTocLayoutOf,
+  fastrTocPageCuts,
   layoutFastrPages,
 } from "./fastr_markdown_pages.ts";
 import type { FastrPagedResult } from "./report_fastr_paged.ts";
@@ -108,7 +110,20 @@ export function fastrLayoutBlocksOfPrint(
     let height = m.height + lead;
     let inner: FastrLayoutBlock["inner"];
     let flow = false;
-    if (fills === "cover") {
+    // A contents longer than a page: cut into page-tall parts as the editor
+    // cuts it (fastrTocPageCuts on print's measure of its entries).
+    const tocPageBox = area + (g.safety ?? 0) - FASTR_TEMPLATE_SLACK_PX;
+    const tocCut = name === "contents" && lay.toc !== undefined
+      ? fastrTocPageCuts(lay.toc, tocPageBox)
+      : undefined;
+    const tocLay = tocCut !== undefined && tocCut.parts.length > 0
+      ? fastrTocLayoutOf(m.line, tocCut.parts, tocPageBox, tocCut.lastHeight)
+      : undefined;
+    if (tocLay !== undefined) {
+      height = tocLay.height;
+      inner = tocLay.inner;
+      flow = true;
+    } else if (fills === "cover") {
       // A cover that fills its page is the sheet.
       height = g.pageH;
     } else if (fills === "template") {
@@ -201,10 +216,30 @@ export function fastrLayoutBlocksOfPrint(
       cover: isCover ? (fills === "cover" ? "fill" : "natural") : undefined,
       inner,
       flow,
+      ...(tocLay !== undefined ? { alone: true } : {}),
       repeat: lay.repeat,
       space: space ? true : undefined,
-      topExtra: Math.max(0, mt - lead),
+      topExtra: tocLay !== undefined ? 0 : Math.max(0, mt - lead),
     });
+  }
+  return out;
+}
+
+// The contents blocks the editor's rules cut into pages, on print's measure:
+// each block's line and the entries that open its pages after the first,
+// for print to draw (renderFastrMarkdownToHtml's tocParts).
+export function fastrTocCutsOfPrint(
+  measured: FastrPagedResult,
+  body: string,
+): { line: number; parts: number[] }[] {
+  const g = fastrLayoutGeometryOf(body);
+  const pageBox = g.pageH - 2 * g.marginPx - FASTR_TEMPLATE_SLACK_PX;
+  const out: { line: number; parts: number[] }[] = [];
+  for (const b of measured.blocks ?? []) {
+    const toc = b.layout?.toc;
+    if (toc === undefined) continue;
+    const { parts } = fastrTocPageCuts(toc, pageBox);
+    if (parts.length > 0) out.push({ line: b.line, parts });
   }
   return out;
 }

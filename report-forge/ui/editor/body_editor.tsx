@@ -154,6 +154,7 @@ export type ReportPageLayoutOut = {
   paraSplits: { line: number; rows: number[] }[];
   figureFits: { line: number; height: number }[];
   gapStretches: { line: number; marginTop: number }[];
+  tocParts: { line: number; parts: number[] }[];
 };
 
 export type ReportEditorApi = {
@@ -1696,12 +1697,17 @@ export function ReportBodyEditor(p: Props) {
     ) {
       gapStretches.push({ line, marginTop });
     }
+    const tocParts: { line: number; parts: number[] }[] = [];
+    for (const [line, parts] of pag.tocParts ?? []) {
+      if (parts.length > 0) tocParts.push({ line, parts: [...parts] });
+    }
     return {
       body: view.state.doc.toString(),
       pageStarts: fastrPageStartLines(pag.result),
       paraSplits: fastrParagraphSplits(pag.result),
       figureFits,
       gapStretches,
+      tocParts,
     };
   }
 

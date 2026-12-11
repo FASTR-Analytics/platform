@@ -122,6 +122,7 @@ import {
   fastrSuffixInsertOffset,
   fastrSurfaceTone,
   fastrTemplateOverflow,
+  fastrTocCuts,
   fastrTocOptions,
   fillPageSlotEdit,
   findReportEmbeds,
@@ -134,6 +135,8 @@ import {
   isFastrLeafBlock,
   isFastrProseLine,
   layoutFastrPages,
+  fastrTocLayoutOf,
+  fastrTocPageCuts,
   linePrefixLength,
   parseContainerFence,
   parseFastrMarkAttrs,
@@ -3740,6 +3743,71 @@ function tocOutlineKey(doc: string, fence: FastrOpenFence | undefined): string {
       .join("\n");
 }
 
+// A contents block's list, as the renderer draws it, from the live outline
+// and the cuts the layout gave the block (EditorPagination.tocParts): one
+// box, or page-tall parts when the list is longer than a page.
+function fillTocNav(
+  nav: HTMLElement,
+  view: EditorView,
+  source: string,
+  line1: number,
+): void {
+  const fence = fastrOpenFenceOnLine(source, line1);
+  const { title, depth } = fastrTocOptions(fence?.attrs ?? {});
+  const items = fastrDocumentOutline(view.state.doc.toString(), depth);
+  const parts = fastrTocCuts(
+    items.length,
+    view.state.field(paginationField, false)?.pagination?.tocParts?.get(
+      line1 - 1,
+    ),
+  );
+  nav.className = parts.length > 0 ? "fm-toc fm-toc--parts" : "fm-toc";
+  nav.setAttribute("data-toc-parts", parts.join(" "));
+  nav.innerHTML = sanitizeReportHtml(renderFastrTocHtml(items, {
+    title,
+    empty: t3({
+      en: "No headings yet",
+      fr: "Aucun titre pour l'instant",
+      pt: "Ainda sem títulos",
+    }),
+    parts,
+  }));
+}
+
+// A contents block's pages: redrawn in the parts the current layout cut it
+// into, with a seam before each part that opens a page. Called when the
+// widget is drawn and again for every mounted one when a layout lands (the
+// widget itself does not change, so eq cannot drive it).
+function applyTocPagination(dom: HTMLElement, view: EditorView): void {
+  const nav = dom.querySelector<HTMLElement>("nav.fm-toc");
+  const line0 = Number(dom.getAttribute("data-region-line"));
+  if (nav === null || !Number.isFinite(line0)) return;
+  if (line0 + 1 > view.state.doc.lines) return;
+  const source = view.state.doc.line(line0 + 1).text;
+  const ps = view.state.field(paginationField, false);
+  const fence = fastrOpenFenceOnLine(source, line0 + 1);
+  const { depth } = fastrTocOptions(fence?.attrs ?? {});
+  const count = fastrDocumentOutline(view.state.doc.toString(), depth).length;
+  const want = fastrTocCuts(count, ps?.pagination?.tocParts?.get(line0))
+    .join(" ");
+  if (nav.getAttribute("data-toc-parts") !== want) {
+    fillTocNav(nav, view, source, line0 + 1);
+  }
+  for (const old of Array.from(nav.querySelectorAll(".fm-page-gutter"))) {
+    old.remove();
+  }
+  if (ps === undefined || ps.pagination === undefined) return;
+  for (const seam of ps.tocSeams.get(line0) ?? []) {
+    const part = nav.querySelector<HTMLElement>(
+      `.fm-toc__part[data-toc-part="${seam.part}"]`,
+    );
+    if (part === null) continue;
+    const el = seamElement(ps.pagination, seam.page);
+    el.classList.add("fm-page-gutter--inner");
+    nav.insertBefore(el, part);
+  }
+}
+
 class LeafRenderWidget extends WidgetType {
   // `outline` is set only for `:::contents`, whose content is the DOCUMENT
   // rather than its own line — serialized so eq re-renders the list exactly
@@ -3774,20 +3842,13 @@ class LeafRenderWidget extends WidgetType {
     const fence = fastrOpenFenceOnLine(this.source, this.line1);
     if (fence?.name === "contents") {
       // The renderer's own markup, from the same builder — but fed the live
-      // document, so the editor shows the contents the report will have.
-      const { title, depth } = fastrTocOptions(fence.attrs);
-      const items = fastrDocumentOutline(view.state.doc.toString(), depth);
+      // document, so the editor shows the contents the report will have,
+      // cut into the pages the layout gave it (applyTocPagination).
+      dom.setAttribute("data-toc-block", "");
       const nav = document.createElement("nav");
       nav.className = "fm-toc";
-      nav.innerHTML = sanitizeReportHtml(renderFastrTocHtml(items, {
-        title,
-        empty: t3({
-          en: "No headings yet",
-          fr: "Aucun titre pour l'instant",
-          pt: "Ainda sem títulos",
-        }),
-      }));
       dom.append(nav);
+      fillTocNav(nav, view, this.source, this.line1);
       // An anchor cannot navigate inside the editor, so an entry puts the
       // CARET on its heading instead — the document's own outline, clickable.
       nav.addEventListener("mousedown", (e) => {
@@ -3809,6 +3870,7 @@ class LeafRenderWidget extends WidgetType {
         });
         view.focus();
       });
+      applyTocPagination(dom, view);
       return dom;
     }
     if (fence?.name === "pagebreak") {
@@ -5958,6 +6020,12 @@ export type EditorPagination = {
   // the seams paint the page's margins with it too. Set by
   // buildPaginationState from the document.
   grounds?: Map<number, string>;
+  // Per contents block's 0-based line, the entries that open its pages
+  // after the first: a contents too long for a page, cut into page-tall
+  // parts (renderFastrTocHtml's `parts`). Written by pageBoxPlugin from its
+  // measures (fastrTocPartsOf), drawn by the contents widget, handed to
+  // print (getPageLayout).
+  tocParts?: Map<number, number[]>;
 };
 
 export const setPagination = StateEffect.define<EditorPagination | undefined>();
@@ -6018,6 +6086,9 @@ type PaginationState = {
   regionSeams: Map<number, { rel: number; page: number }[]>;
   // Regions flagged as split, by region start line → continuation page.
   regionSplits: Map<number, number>;
+  // Seams inside a contents block cut into pages, by its line: the part
+  // that opens the page (its index) and the page number.
+  tocSeams: Map<number, { part: number; page: number }[]>;
 };
 
 const EMPTY_PAGINATION: PaginationState = {
@@ -6025,6 +6096,7 @@ const EMPTY_PAGINATION: PaginationState = {
   deco: Decoration.none,
   regionSeams: new Map(),
   regionSplits: new Map(),
+  tocSeams: new Map(),
 };
 
 function footerText(pag: EditorPagination, page: number): string {
@@ -6331,6 +6403,7 @@ function buildPaginationState(
     ranges.find((r) => r.region.startLine <= line && line <= r.region.endLine);
   const regionSeams = new Map<number, { rel: number; page: number }[]>();
   const regionSplits = new Map<number, number>();
+  const tocSeams = new Map<number, { part: number; page: number }[]>();
   const decos: Range<Decoration>[] = [];
   pag.grounds = templateGroundsOf(pag.result, (line) => regionAt(line)?.region);
   const first = pag.result.pages[0];
@@ -6361,6 +6434,17 @@ function buildPaginationState(
       const list = regionSeams.get(r.region.startLine) ?? [];
       list.push({ rel: line - r.region.startLine, page: page.number });
       regionSeams.set(r.region.startLine, list);
+      continue;
+    }
+    // A page that opens on a later part of a contents block cut into pages:
+    // the seam goes inside the block, before that part (applyTocPagination).
+    if (
+      r !== undefined && r.region.kind === "leaf" &&
+      r.region.fence?.name === "contents" && (page.firstRow ?? 0) > 0
+    ) {
+      const list = tocSeams.get(r.region.startLine) ?? [];
+      list.push({ part: page.firstRow!, page: page.number });
+      tocSeams.set(r.region.startLine, list);
       continue;
     }
     // A page that opens inside the line (a paragraph running on): the seam
@@ -6413,6 +6497,7 @@ function buildPaginationState(
     deco: Decoration.set(decos, true),
     regionSeams,
     regionSplits,
+    tocSeams,
   };
 }
 
@@ -6437,6 +6522,15 @@ export const paginationField = StateField.define<PaginationState>({
           if (to !== undefined) figureFits.set(to, px);
         }
       }
+      const parts = value.pagination.tocParts;
+      let tocParts: Map<number, number[]> | undefined;
+      if (parts !== undefined) {
+        tocParts = new Map();
+        for (const [line, cuts] of parts) {
+          const to = mapLine(line);
+          if (to !== undefined) tocParts.set(to, cuts);
+        }
+      }
       let rowPos: Map<number, number> | undefined;
       if (value.pagination.rowPos !== undefined) {
         rowPos = new Map();
@@ -6449,6 +6543,7 @@ export const paginationField = StateField.define<PaginationState>({
         ...value.pagination,
         result: mapResultThroughChanges(value.pagination.result, tr),
         figureFits,
+        tocParts,
         rowPos,
       });
     }
@@ -6613,6 +6708,10 @@ type FlowBlock = FastrLayoutBlock & {
   bottom: number;
   text: string;
   rendered: boolean;
+  // A contents block cut into pages: the entries that open its pages after
+  // the first (fastrTocPartsOf). Empty when it fits one page; absent for any
+  // other block, or a contents never measured.
+  tocParts?: number[];
   // The widget's height on screen when it differs from the block's (an
   // embed still pending its size): the page's filler absorbs the
   // difference, so the box keeps the sheet's height while the layout keeps
@@ -7534,6 +7633,65 @@ function caretTrailingLine(state: EditorState): number {
   return at - 1;
 }
 
+// A contents block's cut into pages, by its text (blockKey), as last
+// measured on screen: what an unrendered contents is laid out with.
+const measuredTocParts = new Map<
+  string,
+  { parts: number[]; partBox: number; lastHeight: number }
+>();
+
+// Where a contents list must be cut to fit pages `partBox` tall: the entries
+// that open each page after the first, filling each page's columns top to
+// bottom (the parts' column-fill: auto) with the entries as they measure
+// here, the title on the first page only. Empty when the whole list fits
+// one part. `lastHeight`: the last part's box, measured when the block is
+// already drawn in those parts, else estimated from its entries (balanced
+// columns) until it is. Undefined when the block holds no list.
+function fastrTocPartsOf(
+  nav: HTMLElement,
+  partBox: number,
+): { parts: number[]; partBox: number; lastHeight: number } | undefined {
+  const items = Array.from(
+    nav.querySelectorAll<HTMLElement>(".fm-toc__item"),
+  );
+  if (items.length === 0) return undefined;
+  const box = nav.querySelector<HTMLElement>(".fm-toc__part") ?? nav;
+  const bs = getComputedStyle(box);
+  const px = (v: string) => parseFloat(v) || 0;
+  const chrome = px(bs.paddingTop) + px(bs.paddingBottom) +
+    px(bs.borderTopWidth) + px(bs.borderBottomWidth);
+  const titleEl = nav.querySelector<HTMLElement>(".fm-toc__title");
+  const title = titleEl === null ? 0 : titleEl.getBoundingClientRect().height +
+    px(getComputedStyle(titleEl).marginTop) +
+    px(getComputedStyle(titleEl).marginBottom);
+  const cols = nav.querySelector(".fm-toc__list--columns") !== null ? 2 : 1;
+  // A drawn part's own height, where one stands: the box as the browser
+  // rounds it, not the CSS arithmetic.
+  const fullPart = nav.querySelector<HTMLElement>(
+    ".fm-toc__part:not(:last-child)",
+  );
+  const pageBox = fullPart !== null
+    ? fullPart.getBoundingClientRect().height
+    : partBox;
+  const cut = fastrTocPageCuts({
+    items: items.map((it) => it.getBoundingClientRect().height),
+    chrome,
+    title,
+    cols,
+  }, pageBox);
+  const parts = cut.parts;
+  if (parts.length === 0) return { parts, partBox: pageBox, lastHeight: 0 };
+  // The last part's own box once it is drawn in these parts; the estimate
+  // until then.
+  const drawn = nav.getAttribute("data-toc-parts") === parts.join(" ")
+    ? nav.querySelector<HTMLElement>(".fm-toc__part:last-child")
+    : null;
+  const lastHeight = drawn !== null
+    ? drawn.getBoundingClientRect().height
+    : cut.lastHeight;
+  return { parts, partBox: pageBox, lastHeight };
+}
+
 // Every block of the document with its height and the space above it, in
 // document order: what layoutFastrPages lays out.
 function flowBlocksOf(
@@ -7710,6 +7868,37 @@ function flowBlocksOf(
         }
         imgH = figureBox(null)?.imgH;
       }
+      // A contents block longer than a page: cut into page-tall parts where
+      // its columns fill (fastrTocPartsOf), and laid out as those pages, an
+      // inner boundary at the head of every part after the first, each one
+      // opening a page (FastrLayoutBlock.inner's row: the part). Measured
+      // when it is on screen, remembered by its text otherwise.
+      let tocParts: number[] | undefined;
+      let tocInner: { line: number; top: number; row: number }[] | undefined;
+      if (name === "contents") {
+        const nav = isRendered
+          ? view.contentDOM.querySelector<HTMLElement>(
+            `[data-region-line="${r.startLine}"] nav.fm-toc`,
+          )
+          : null;
+        const partBox = area + LAYOUT_SAFETY_PX - FASTR_TEMPLATE_SLACK_PX;
+        const cut = nav !== null ? fastrTocPartsOf(nav, partBox) : undefined;
+        if (cut !== undefined) measuredTocParts.set(key, cut);
+        const known = cut ?? measuredTocParts.get(key);
+        if (known !== undefined) {
+          tocParts = known.parts;
+          if (known.parts.length > 0) {
+            const lay = fastrTocLayoutOf(
+              r.startLine,
+              known.parts,
+              known.partBox,
+              known.lastHeight,
+            );
+            height = lay.height;
+            tocInner = lay.inner as typeof tocInner;
+          }
+        }
+      }
       const fills = fastrBlockFillsPage(name, fence?.attrs);
       // A page template is its page's content area, whatever its contents
       // measure (they are clipped to it, and an overfull area is reported).
@@ -7750,9 +7939,14 @@ function flowBlocksOf(
         cover: name === "cover"
           ? (fills === "cover" ? "fill" : "natural")
           : undefined,
-        inner,
+        inner: tocInner ?? inner,
         repeat,
-        topExtra,
+        // A contents cut into parts runs on from page to page like a
+        // paragraph (not flagged as split), and its parts, like templates,
+        // keep no margin at a page's top.
+        ...(tocInner !== undefined ? { flow: true, alone: true } : {}),
+        topExtra: tocInner !== undefined ? 0 : topExtra,
+        ...(tocParts !== undefined ? { tocParts } : {}),
         // No flex: a figure is the size its author gave it wherever it
         // falls, so short of room at the foot of a page it moves whole to
         // the next, like every other block (the page it leaves shares its
@@ -8142,6 +8336,8 @@ function stretchesOf(
 type BoxMeasure = {
   pag: EditorPagination;
   move?: FastrPagedResult;
+  // With a move: the contents cuts the move was laid out with.
+  tocParts?: Map<number, number[]>;
   // With a move: where each page that opens inside a line starts.
   rowPos?: Map<number, number>;
   // Print's margins, measured: to land in printMetricsField before any
@@ -8315,7 +8511,7 @@ function pageBoxPlugin(resolver: EmbedResolver) {
               return;
             }
             if (m.move !== undefined) {
-              const { pag, move, rowPos } = m;
+              const { pag, move, rowPos, tocParts } = m;
               // Pages the new layout no longer has leave nothing behind: a
               // seam created later for the end would read a stale extra.
               for (const map of [pag.fillers, pag.topExtras]) {
@@ -8339,7 +8535,12 @@ function pageBoxPlugin(resolver: EmbedResolver) {
                   return;
                 }
                 view.dispatch({
-                  effects: setPagination.of({ ...pag, result: move, rowPos }),
+                  effects: setPagination.of({
+                    ...pag,
+                    result: move,
+                    rowPos,
+                    tocParts: tocParts ?? pag.tocParts,
+                  }),
                 });
               }, 0);
               return;
@@ -8451,6 +8652,19 @@ function pageBoxPlugin(resolver: EmbedResolver) {
           resolver,
         );
         const laid = layoutFastrPages(blocks, layoutGeometry);
+        // The contents cuts this layout was made with: a contents measured
+        // now gives its own, one not measured keeps the pagination's.
+        const tocParts = new Map<number, number[]>();
+        for (const fb of blocks) {
+          const parts = fb.tocParts ?? pag.tocParts?.get(fb.line);
+          if (parts !== undefined && parts.length > 0) {
+            tocParts.set(fb.line, parts);
+          }
+        }
+        const partsMoved = tocParts.size !== (pag.tocParts?.size ?? 0) ||
+          Array.from(tocParts).some(([line, parts]) =>
+            pag.tocParts?.get(line)?.join(" ") !== parts.join(" ")
+          );
         // Where the pages that open inside a line start: the head of the row,
         // from the rendered line (the row seam never re-wraps its paragraph,
         // so the rows read are the true ones wherever the anchor has drifted);
@@ -8462,6 +8676,9 @@ function pageBoxPlugin(resolver: EmbedResolver) {
             page.firstLine === undefined || page.firstRow === undefined ||
             page.firstRow <= 0
           ) continue;
+          // A contents part opens its page inside the block, not at a row
+          // of text (applyTocPagination places that seam).
+          if (tocParts.has(page.firstLine)) continue;
           const had = pag.rowPos?.get(page.number);
           const found = rowStartPos(
             view,
@@ -8473,11 +8690,15 @@ function pageBoxPlugin(resolver: EmbedResolver) {
           if (at !== undefined) rowPos.set(page.number, at);
           if (at !== had) rowsMoved = true;
         }
-        if (!this.pendingMove && (!samePages(laid, pag.result) || rowsMoved)) {
+        if (
+          !this.pendingMove &&
+          (!samePages(laid, pag.result) || rowsMoved || partsMoved)
+        ) {
           return {
             pag,
             move: laid,
             rowPos,
+            tocParts,
             writes: [],
             aligns: [],
             extras: [],
@@ -8825,6 +9046,15 @@ const paginationPlugin = ViewPlugin.fromClass(
       ) {
         const start = Number(el.getAttribute("data-region-line"));
         if (Number.isFinite(start)) applyRegionPagination(el, start, u.view);
+      }
+      for (
+        const el of Array.from(
+          u.view.contentDOM.querySelectorAll<HTMLElement>(
+            ".cm-fm-leaf[data-toc-block]",
+          ),
+        )
+      ) {
+        applyTocPagination(el, u.view);
       }
       u.view.requestMeasure();
     }

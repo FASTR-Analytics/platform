@@ -109,6 +109,9 @@ export type StandaloneReportOptions = {
     // The gaps the editor stretched to set a page: the block after each
     // and its whole top margin, px (fastrGapStretchCss).
     gapStretches?: readonly { line: number; marginTop: number }[];
+    // The contents blocks the editor cut into pages: each block's line and
+    // the entries that open its pages after the first (renderFastrTocHtml).
+    tocParts?: readonly { line: number; parts: readonly number[] }[];
   };
   // Embed the theme's web fonts as data URLs (the server render has no
   // network; the editor's frame already has them and skips this).
@@ -250,6 +253,7 @@ export async function buildStandaloneReportHtml(
   const sanitized = sanitizeReportHtml(
     renderFastrMarkdownToHtml(doc.body, {
       lineAnchors: opts.paged !== undefined,
+      ...tocPartsOption(opts),
     }),
   );
   const docSettings = readFastrDocumentSettings(doc.body);
@@ -329,6 +333,16 @@ function pagedDocumentParts(
   };
 }
 
+// The editor's contents cuts, as the renderer takes them (by line).
+function tocPartsOption(
+  opts: StandaloneReportOptions,
+): { tocParts?: ReadonlyMap<number, readonly number[]> } {
+  const parts = opts.paged?.tocParts;
+  return parts === undefined || parts.length === 0
+    ? {}
+    : { tocParts: new Map(parts.map((t) => [t.line, t.parts])) };
+}
+
 // The editor's pagination frame: the sanitized document with every embed as
 // a sized transparent box. No ground measurement (nothing is rasterized to
 // ink) and no image fetch — the sizes come from the live editor.
@@ -339,7 +353,10 @@ function buildLayoutOnlyDocument(
 ): string {
   const sizes = opts.layoutOnly!;
   const sanitized = sanitizeReportHtml(
-    renderFastrMarkdownToHtml(doc.body, { lineAnchors: true }),
+    renderFastrMarkdownToHtml(doc.body, {
+      lineAnchors: true,
+      ...tocPartsOption(opts),
+    }),
   );
   const docSettings = readFastrDocumentSettings(doc.body);
   const frag = buildReportBodyNodes(

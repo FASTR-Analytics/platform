@@ -56,6 +56,11 @@ export type FastrLayoutBlock = {
   pagebreak: boolean;
   breakBefore: boolean;
   breakAfter: boolean;
+  // With breakBefore: the block opens its page with nothing above it, so
+  // the headings over it stay on the page before rather than travel with
+  // it. A contents cut into pages: its first part is a page tall, and a
+  // heading above it would push it past the page's foot.
+  alone?: boolean;
   cover?: "natural" | "fill";
   // Where a block taller than a page may break inside: each candidate's
   // 0-based source line and its top as an offset from the block's top, px,
@@ -102,6 +107,75 @@ export type FastrLayoutBlock = {
   // stands and the layout cannot chase its own seams.
   topExtra?: number;
 };
+
+// A contents list's measure: each entry's height, the box's padding and
+// borders (top and bottom), the title's room (its box and margins; on the
+// first page only) and how many columns the list runs in, px.
+export type FastrTocMeasure = {
+  items: number[];
+  chrome: number;
+  title: number;
+  cols: number;
+};
+
+// Where a contents list is cut to fit pages `pageBox` tall: the entries that
+// open each page after the first, filling each page's columns top to bottom
+// (the parts' column-fill: auto), and an estimate of the last part's box
+// (its entries in balanced columns). No cuts when the list fits one part.
+// One rule for the editor (its own measure) and print's (the runner's).
+export function fastrTocPageCuts(
+  m: FastrTocMeasure,
+  pageBox: number,
+): { parts: number[]; lastHeight: number } {
+  const parts: number[] = [];
+  let col = 0;
+  let used = 0;
+  for (let i = 0; i < m.items.length; i++) {
+    const cap = pageBox - m.chrome - (parts.length === 0 ? m.title : 0);
+    if (used > 0 && used + m.items[i] > cap + 0.5) {
+      col++;
+      used = 0;
+      if (col === m.cols) {
+        parts.push(i);
+        col = 0;
+      }
+    }
+    used += m.items[i];
+  }
+  if (parts.length === 0) return { parts, lastHeight: 0 };
+  const rest = m.items.slice(parts[parts.length - 1]);
+  const sum = rest.reduce((a, b) => a + b, 0);
+  return {
+    parts,
+    lastHeight: m.chrome + Math.max(Math.max(...rest), sum / m.cols),
+  };
+}
+
+// The layout block of a contents cut into pages: a page-tall part each but
+// the last, an inner boundary at the head of every later part (its `row`
+// the part's index), opening its page alone and running on like a
+// paragraph, with no margin at the page's top.
+export function fastrTocLayoutOf(
+  line: number,
+  parts: readonly number[],
+  pageBox: number,
+  lastHeight: number,
+): Pick<
+  FastrLayoutBlock,
+  "height" | "inner" | "flow" | "alone" | "topExtra"
+> {
+  return {
+    height: parts.length * pageBox + lastHeight,
+    inner: parts.map((_, j) => ({
+      line,
+      top: (j + 1) * pageBox,
+      row: j + 1,
+    })),
+    flow: true,
+    alone: true,
+    topExtra: 0,
+  };
+}
 
 // The longest lead-in that travels with the figure or table it introduces:
 // paragraphs or lists between a heading and that block. A longer run is a
@@ -288,7 +362,7 @@ export function layoutFastrPages(
       // The page ends above the block. The headings directly above a
       // block that starts a page travel with it: a section's heading
       // introduces the block, and a break under it would strand it.
-      const j = b.breakBefore ? keepWith(i) : i;
+      const j = b.breakBefore && !b.alone ? keepWith(i) : i;
       if (j > first) reopen(j, i);
     }
     let need = footprint(i, first);

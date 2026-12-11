@@ -230,6 +230,7 @@ export type ReportForgeApi = {
       paraSplits: { line: number; rows: number[] }[];
       figureFits: { line: number; height: number }[];
       gapStretches: { line: number; marginTop: number }[];
+      tocParts: { line: number; parts: number[] }[];
     }
     | undefined;
   // A figure's size landed (ReportForgeFigureHost.size): re-box it now.

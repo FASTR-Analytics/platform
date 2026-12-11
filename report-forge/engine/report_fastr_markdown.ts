@@ -50,6 +50,7 @@ import {
   parseContainerFence,
   parseFastrMarkAttrs,
   readFastrDocumentSettings,
+  fastrTocCuts,
   renderFastrTocHtml,
   stepCodeFence,
 } from "./fastr_markdown_blocks.ts";
@@ -317,7 +318,7 @@ export function createFastrMarkdownIt(): MarkdownIt {
   };
   md.renderer.rules.fm_mark_close = () => "</span>";
 
-  md.renderer.rules.fm_container_open = (tokens, idx) => {
+  md.renderer.rules.fm_container_open = (tokens, idx, _opts, env) => {
     const token = tokens[idx];
     const meta = token.meta as ContainerMeta;
     const h = containerHtmlFor(meta.name, meta.attrs);
@@ -331,10 +332,23 @@ export function createFastrMarkdownIt(): MarkdownIt {
     // rather than the author's lines: the fm_toc rule left the outline on the
     // token, and the same builder the editor's widget uses turns it into the
     // list (leaf block — the close rule emits the tag and nothing else).
+    // A contents too long for a page arrives cut into pages (`tocParts`,
+    // the editor's cuts by the block's line): its parts, each a box.
+    const tocParts = meta.name === "contents" && line !== null
+      ? fastrTocCuts(
+        meta.toc?.length ?? 0,
+        (env as FastrParseEnv | undefined)?.tocParts?.get(Number(line)),
+      )
+      : [];
     const inner = meta.name === "contents"
-      ? renderFastrTocHtml(meta.toc ?? [], fastrTocOptions(meta.attrs))
+      ? renderFastrTocHtml(meta.toc ?? [], {
+        ...fastrTocOptions(meta.attrs),
+        parts: tocParts,
+      })
       : h.leadingHtml;
-    const className = meta.panels
+    const className = tocParts.length > 0
+      ? `${h.className} fm-toc--parts`
+      : meta.panels
       ? `${h.className} fm-columns--panels`
       : meta.empty
       ? `${h.className} fm-tpl-slot--empty`
@@ -1061,6 +1075,8 @@ type FastrParseEnv = {
   authorStyle?: number;
   // A slice's figure conventions and counts (FastrFigureRenderContext).
   figures?: FastrFigureRenderContext;
+  // The contents blocks cut into pages, by line (renderFastrMarkdownToHtml).
+  tocParts?: ReadonlyMap<number, readonly number[]>;
 };
 
 // The token stream the renderer draws from, for readers that must agree with
@@ -1180,12 +1196,17 @@ export function renderFastrMarkdownToHtml(
     // A slice of a document (an editor region): the document's figure
     // conventions and where the slice's counts start.
     figures?: FastrFigureRenderContext;
+    // The contents blocks the editor cut into pages: by each block's 0-based
+    // line, the entries that open its pages after the first
+    // (renderFastrTocHtml's `parts`). Print takes them from the layout.
+    tocParts?: ReadonlyMap<number, readonly number[]>;
   },
 ): string {
   cachedMd ??= createFastrMarkdownIt();
   return cachedMd.render(body, {
     lineAnchors: opts.lineAnchors,
     ...(opts.figures === undefined ? {} : { figures: opts.figures }),
+    ...(opts.tocParts === undefined ? {} : { tocParts: opts.tocParts }),
   });
 }
 

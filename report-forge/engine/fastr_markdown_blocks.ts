@@ -1967,27 +1967,65 @@ export const FASTR_TOC_COLUMNS_FROM = 14;
 // The markup both the renderer and the editor widget emit. An empty outline
 // still renders the frame, so an author who inserts the block before writing
 // any headings sees something rather than nothing.
+// `parts`: a contents too long for one page, cut into pages: the index of
+// the entry each page after the first opens on (ascending). Each part is a
+// box of its own (fm-toc__part), every one but the last a page tall; the
+// editor decides the cuts from its measures and hands them to print
+// (fastrTocPartsOf in the editor, ReportPageLayout.tocParts), so the two
+// cut the list at the same entries. The block carrying the parts takes
+// fm-toc--parts. Without parts, the one box it always was.
 export function renderFastrTocHtml(
   items: FastrTocItem[],
-  opts: { title?: string; empty?: string } = {},
+  opts: { title?: string; empty?: string; parts?: readonly number[] } = {},
 ): string {
   const title = opts.title === undefined || opts.title.length === 0
     ? ""
     : `<div class="fm-toc__title">${escapeReportHtml(opts.title)}</div>`;
-  const body = items.length === 0
-    ? `<div class="fm-toc__empty">${
+  if (items.length === 0) {
+    return `${title}<div class="fm-toc__empty">${
       escapeReportHtml(opts.empty ?? "No headings yet")
-    }</div>`
-    : `<ol class="fm-toc__list${
-      items.length > FASTR_TOC_COLUMNS_FROM ? " fm-toc__list--columns" : ""
-    }">${
-      items.map((it) =>
-        `<li class="fm-toc__item fm-toc__item--${it.level}"><a href="#${
-          escapeReportHtml(it.slug)
-        }" data-toc-line="${it.line}">${escapeReportHtml(it.text)}</a></li>`
-      ).join("")
-    }</ol>`;
-  return `${title}${body}`;
+    }</div>`;
+  }
+  // Two columns from the WHOLE list's length, in every part alike.
+  const listOpen = `<ol class="fm-toc__list${
+    items.length > FASTR_TOC_COLUMNS_FROM ? " fm-toc__list--columns" : ""
+  }">`;
+  const entry = (it: FastrTocItem) =>
+    `<li class="fm-toc__item fm-toc__item--${it.level}"><a href="#${
+      escapeReportHtml(it.slug)
+    }" data-toc-line="${it.line}">${escapeReportHtml(it.text)}</a></li>`;
+  const cuts = fastrTocCuts(items.length, opts.parts);
+  if (cuts.length === 0) {
+    return `${title}${listOpen}${items.map(entry).join("")}</ol>`;
+  }
+  const bounds = [0, ...cuts, items.length];
+  const out: string[] = [];
+  for (let k = 0; k + 1 < bounds.length; k++) {
+    out.push(
+      `<div class="fm-toc__part" data-toc-part="${k}">${
+        k === 0 ? title : ""
+      }${listOpen}${
+        items.slice(bounds[k], bounds[k + 1]).map(entry).join("")
+      }</ol></div>`,
+    );
+  }
+  return out.join("");
+}
+
+// The usable cuts of a contents of `count` entries: ascending, each inside
+// the list, none repeated. A stale cut (the outline shrank since) drops out.
+export function fastrTocCuts(
+  count: number,
+  parts: readonly number[] | undefined,
+): number[] {
+  const out: number[] = [];
+  for (const p of parts ?? []) {
+    if (
+      Number.isInteger(p) && p > 0 && p < count &&
+      (out.length === 0 || p > out[out.length - 1])
+    ) out.push(p);
+  }
+  return out;
 }
 
 // `:::contents{title="Contents" depth=3}` — what the block asked for.

@@ -27,6 +27,7 @@ import {
   FASTR_FIGURE_RESERVE_VAR,
   FASTR_LOGO_ROW_EM,
   FASTR_LOGO_SIZES,
+  FASTR_TEMPLATE_SLACK_PX,
   fastrFigureShare,
   safeCssColor,
 } from "./fastr_markdown_blocks.ts";
@@ -1383,6 +1384,36 @@ ${d}.fm-toc {
   border-radius: var(--fm-radius);
   background: var(--fm-surface);
 }
+/* A contents too long for one page, cut into pages (fm-toc--parts): the
+   block keeps none of the box, each part is one, and every part but the
+   last is a page tall, as a page template is (the page's content area less
+   the template slack), its columns filled top to bottom so the entries
+   stand where the editor's cut counted them. No margins: like a template,
+   a part is its page. */
+${d}.fm-toc.fm-toc--parts {
+  margin: 0;
+  --fm-mt: 0px;
+  --fm-mb: 0px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+}
+${d}.fm-toc__part {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: calc(1.2em - var(--fm-border-give, 0px)) calc(1.4em - var(--fm-border-give, 0px));
+  border: var(--fm-border-width) solid var(--fm-border);
+  border-radius: var(--fm-radius);
+  background: var(--fm-surface);
+}
+${d}.fm-toc__part:not(:last-child) {
+  height: calc(var(--fm-page-area, 245mm) - ${FASTR_TEMPLATE_SLACK_PX}px);
+  overflow: hidden;
+}
+${d}.fm-toc__part > .fm-toc__list { flex: 1 1 auto; min-height: 0; }
+${d}.fm-toc__part:not(:last-child) > .fm-toc__list--columns { column-fill: auto; }
 ${d}.fm-toc__title {
   font-family: var(--fm-font-heading);
   font-weight: var(--fm-heading-weight);

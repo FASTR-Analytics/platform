@@ -26,7 +26,10 @@ import {
   fastrPageStartLines,
   fastrParagraphSplits,
 } from "../engine/fastr_markdown_pages.ts";
-import { fastrEditorLayoutOfPrint } from "../engine/fastr_print_layout.ts";
+import {
+  fastrEditorLayoutOfPrint,
+  fastrTocCutsOfPrint,
+} from "../engine/fastr_print_layout.ts";
 import {
   FASTR_PAGED_GLOBAL,
   type FastrPagedFooter,
@@ -160,7 +163,7 @@ export function createReportPaginator(
       let source: ReportPaginationSource = "print";
       let forced: Pick<
         NonNullable<StandaloneReportOptions["paged"]>,
-        "pageStarts" | "paraSplits" | "figureFits" | "gapStretches"
+        "pageStarts" | "paraSplits" | "figureFits" | "gapStretches" | "tocParts"
       > = {};
       const standing = deps.layout?.();
       if (standing !== undefined && standing.body === doc.body) {
@@ -170,6 +173,7 @@ export function createReportPaginator(
           paraSplits: standing.paraSplits,
           figureFits: standing.figureFits,
           gapStretches: standing.gapStretches,
+          tocParts: standing.tocParts,
         };
       } else if (deps.rules === "editor") {
         const measured = await lay({ footer }, { layoutDetail: true });
@@ -180,6 +184,7 @@ export function createReportPaginator(
           forced = {
             pageStarts: fastrPageStartLines(laid),
             paraSplits: fastrParagraphSplits(laid),
+            tocParts: fastrTocCutsOfPrint(measured, doc.body),
           };
         }
       }

@@ -1,7 +1,7 @@
 {
-  "timestamp": "2026-12-10T03:52:58.341Z",
-  "sourceCommit": "37af9a9",
-  "sourceSubject": "Tables can be ruled between their columns (tables=grid)",
+  "timestamp": "2026-12-11T04:22:16.459Z",
+  "sourceCommit": "de8177a",
+  "sourceSubject": "A contents too long for one page continues on the next",
   "sourceDirty": false,
   "target": "platform"
 }
