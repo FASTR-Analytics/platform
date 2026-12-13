@@ -1,3 +1,20 @@
+[TBD] [user] [changed] - Variable names in indicator code are now case-insensitive
+[TBD] [user] [changed] - Variable IDs are now stored and displayed in lowercase
+[TBD] [user] [changed] - Code editor shows lowercase variable names after saving
+[TBD] [user] [changed] - Code examples in the editor now use lowercase variable names
+[TBD] [user] [fixed] - Indicators differing only in letter case no longer appear inconsistent
+[TBD] [user] [changed] - Indicator IDs must now use only lowercase letters
+[TBD] [user] [changed] - Imported data files now store variable names in lowercase
+[TBD] [user] [changed] - Duplicate variable names differing only in case are caught during import with a clear error message
+[TBD] [admin] [changed] - HFA variable ids are now stored in lowercase automatically
+[TBD] [admin] [changed] - HFA indicator code variable names are lowercased on save
+[TBD] [admin] [changed] - Indicator ids must now use only lowercase letters
+[TBD] [admin] [changed] - Data imports now lowercase variable ids from XLSForm questions
+[TBD] [admin] [changed] - Help text examples updated to show lowercase variable names
+[TBD] [admin] [fixed] - Code differing only in letter case no longer shown as a change
+[TBD] [admin] [fixed] - Consistency check no longer flags code that differs only in case
+[TBD] [admin] [added] - Import staging detects and refuses variable id collisions caused by case differences
+[TBD] [admin] [internal] - Database migration converts existing HFA ids and code to lowercase
 [2.20.5] [user] [added] - Download button for HFA dataset as CSV
 [2.20.5] [user] [added] - Download button for HFA variables list as CSV
 [2.20.5] [user] [added] - Download button for HMIS dataset as CSV
