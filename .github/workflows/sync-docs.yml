@@ -64,8 +64,6 @@ jobs:
         env:
           LAST_SYNC_SHA: ${{ steps.last.outputs.sha }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          SENDGRID_API_KEY: ${{ secrets.SENDGRID_API_KEY }}
-          SENDGRID_FROM_EMAIL: ${{ secrets.SENDGRID_FROM_EMAIL }}
           DIFF_BASE_OVERRIDE: ${{ inputs.diff_base }}
           DIFF_HEAD_OVERRIDE: ${{ inputs.diff_head }}
         run: bash .github/scripts/sync-docs.sh
