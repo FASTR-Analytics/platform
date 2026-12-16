@@ -1,22 +1,17 @@
 import {
   getHfaIndicatorsGuidance,
   HFA_STRUCTURAL_VARIABLE_IDS,
-  HFA_VERIFICATION_SEVERITIES,
   type HfaDictionaryForValidation,
   type HfaIndicator,
   type HfaIndicatorCategory,
   type HfaIndicatorCode,
   hfaIndicatorCodeIdentifiers,
   type HfaIndicatorServiceCategory,
-  type HfaIndicatorsForAIInput,
   hfaIndicatorsStatus,
   type HfaIndicatorSubCategory,
   type HfaIndicatorVariantCode,
   type HfaIndicatorVariantGroup,
   type HfaIndicatorVariantItem,
-  type HfaVerificationRows,
-  hfaVerificationRule,
-  type HfaVerificationRunState,
   t3,
   TC,
 } from "lib";
@@ -24,7 +19,6 @@ import {
   ActionMenuButton,
   type BulkAction,
   Button,
-  createButtonAction,
   createDeleteAction,
   createTableConfig,
   FrameLeft,
@@ -34,7 +28,6 @@ import {
   HeadingBar,
   type ListItem,
   type MenuItem,
-  openAlert,
   openComponent,
   plural,
   saveAs,
@@ -56,10 +49,7 @@ import {
 import { serverActions } from "~/server_actions";
 import { instanceState } from "~/state/instance/t1_store";
 import { getHfaDictionaryFromCacheOrFetch } from "~/state/instance/t2_datasets";
-import {
-  getHfaIndicatorsFromCacheOrFetch,
-  getHfaVerificationFromCacheOrFetch,
-} from "~/state/instance/t2_indicators";
+import { getHfaIndicatorsFromCacheOrFetch } from "~/state/instance/t2_indicators";
 import { EditHfaIndicator } from "./edit_indicator";
 import { HfaIndicatorCodeEditor } from "./indicator_code_editor";
 import {
@@ -74,13 +64,6 @@ import {
   HfaUnusedVariablesModal,
   type UnusedVariablesByTimePoint,
 } from "./unused_variables_modal";
-import {
-  createHfaVerificationHashes,
-  HfaVerificationRulesModal,
-  hfaVerificationState,
-  liveHfaVerificationRun,
-  noAnswerReason,
-} from "./verification/mod.ts";
 import {
   copilotViewController,
   holdCopilotView,
@@ -150,11 +133,6 @@ export function HfaIndicatorsManager(p: Props) {
   });
   const [allVariantCode, setAllVariantCode] = createSignal<
     StateHolder<HfaIndicatorVariantCode[]>
-  >({
-    status: "loading",
-  });
-  const [verificationRows, setVerificationRows] = createSignal<
-    StateHolder<HfaVerificationRows>
   >({
     status: "loading",
   });
@@ -299,16 +277,6 @@ export function HfaIndicatorsManager(p: Props) {
     setAllVariantCode(getQueryStateFromApiResponse(res));
   });
 
-  let verificationRowsRunId = 0;
-  createEffect(async () => {
-    const version = instanceState.hfaVerificationVersion;
-    if (!version) return;
-    const runId = ++verificationRowsRunId;
-    const res = await getHfaVerificationFromCacheOrFetch(version);
-    if (runId !== verificationRowsRunId) return;
-    setVerificationRows(getQueryStateFromApiResponse(res));
-  });
-
   const hfaDataAvailable = () => !!instanceState.hfaCacheHash;
 
   const noHfaDataMsg = () =>
@@ -393,118 +361,6 @@ export function HfaIndicatorsManager(p: Props) {
     }
     return map;
   });
-
-  // The verification's read input, built from what the manager loads: no
-  // display rows, which the hash leaves out, so the hashes need no data read.
-  const verificationReadInput = createMemo(
-    (): HfaIndicatorsForAIInput | undefined => {
-      const status = indicatorsStatus();
-      const indSt = indicators();
-      const catSt = categories();
-      const subCatSt = subCategories();
-      const svcCatSt = serviceCategories();
-      const vgSt = variantGroups();
-      const viSt = variantItems();
-      const codeSt = allCode();
-      const variantCodeSt = allVariantCode();
-      const dictSt = dictionary();
-      if (
-        status === undefined ||
-        indSt.status !== "ready" ||
-        catSt.status !== "ready" ||
-        subCatSt.status !== "ready" ||
-        svcCatSt.status !== "ready" ||
-        vgSt.status !== "ready" ||
-        viSt.status !== "ready" ||
-        codeSt.status !== "ready" ||
-        variantCodeSt.status !== "ready" ||
-        dictSt.status !== "ready"
-      ) {
-        return undefined;
-      }
-      return {
-        indicators: indSt.data,
-        taxonomy: {
-          categories: catSt.data,
-          subCategories: subCatSt.data,
-          serviceCategories: svcCatSt.data,
-          variantGroups: vgSt.data,
-          variantItems: viSt.data,
-        },
-        code: codeSt.data,
-        variantCode: variantCodeSt.data,
-        dictionary: dictSt.data,
-        displayRows: undefined,
-        status,
-      };
-    },
-  );
-
-  const verificationHashes = createHfaVerificationHashes(verificationReadInput);
-
-  // Undefined until both the hashes and the rows have landed.
-  const verificationState = createMemo(() => {
-    const hashes = verificationHashes();
-    const rowsSt = verificationRows();
-    if (hashes === undefined || rowsSt.status !== "ready") return undefined;
-    return hfaVerificationState(hashes, rowsSt.data);
-  });
-
-  const verifyLabel = () => {
-    const queued = verificationState()?.queue.length ?? "…";
-    return t3({
-      en: `Verify ${queued}`,
-      fr: `Vérifier ${queued}`,
-      pt: `Verificar ${queued}`,
-    });
-  };
-
-  const lastRun = () => instanceState.hfaVerificationRun;
-  const verificationStopping = () => lastRun()?.status === "stopping";
-
-  const notCheckedMessage = () => {
-    const notChecked = lastRun()?.notChecked ?? [];
-    if (notChecked.length === 0) return undefined;
-    const list = notChecked.map((n) =>
-      `${n.indicatorId} (${noAnswerReason(n.stopReason)})`
-    ).join(", ");
-    return t3({
-      en: `Not checked: ${list}`,
-      fr: `Non vérifiés : ${list}`,
-      pt: `Não verificados: ${list}`,
-    });
-  };
-
-  const progressLabel = (run: HfaVerificationRunState) => {
-    const done = run.done;
-    const total = run.done + run.pending.length;
-    const by = run.startedBy;
-    if (run.status === "stopping") {
-      return t3({
-        en: `Stopping: ${done} of ${total} verified`,
-        fr: `Arrêt en cours : ${done} sur ${total} vérifiés`,
-        pt: `A parar: ${done} de ${total} verificados`,
-      });
-    }
-    return by === instanceState.currentUserEmail
-      ? t3({
-        en: `Verifying ${done} of ${total}`,
-        fr: `Vérification ${done} sur ${total}`,
-        pt: `A verificar ${done} de ${total}`,
-      })
-      : t3({
-        en: `Verifying ${done} of ${total}, started by ${by}`,
-        fr: `Vérification ${done} sur ${total}, lancée par ${by}`,
-        pt: `A verificar ${done} de ${total}, iniciada por ${by}`,
-      });
-  };
-
-  const startVerification = (indicatorIds: string[]) =>
-    serverActions.startHfaVerificationRun({ indicatorIds });
-  const verify = createButtonAction(startVerification);
-  const stopVerification = createButtonAction(() =>
-    serverActions.stopHfaVerificationRun({})
-  );
 
   async function openCreateIndicator(initialDefinition?: string) {
     const st = indicators();
@@ -641,11 +497,6 @@ export function HfaIndicatorsManager(p: Props) {
         serviceCategories: svcCatSt.data,
         variantGroups: vgSt.data,
         variantItems: viSt.data,
-        verificationState,
-        verificationRows: () => {
-          const st = verificationRows();
-          return st.status === "ready" ? st.data : undefined;
-        },
         deleteIndicator: (onDeleted: () => void) =>
           deleteIndicators([indicator.indicatorId], onDeleted),
       },
@@ -953,44 +804,6 @@ export function HfaIndicatorsManager(p: Props) {
       : t3({ en: "No", fr: "Non", pt: "Não" });
   };
 
-  const noFindingsText = () =>
-    t3({ en: "No findings", fr: "Aucun constat", pt: "Sem constatações" });
-
-  // Undefined until the verification state lands.
-  const verificationOf = (ind: HfaIndicator) => {
-    const state = verificationState()?.byIndicator.get(ind.indicatorId);
-    if (state === undefined) return undefined;
-    const problems =
-      state.open.filter((f) =>
-        hfaVerificationRule(f.rule).severity === "problem"
-      ).length;
-    return {
-      status: state.status,
-      open: state.open,
-      problems,
-      warnings: state.open.length - problems,
-    };
-  };
-
-  const findingsFilterValues = (ind: HfaIndicator): string[] => {
-    const v = verificationOf(ind);
-    if (v === undefined) return [];
-    return [
-      ...(v.problems > 0 ? [t3(HFA_VERIFICATION_SEVERITIES.problem)] : []),
-      ...(v.warnings > 0 ? [t3(HFA_VERIFICATION_SEVERITIES.warning)] : []),
-      ...(v.status === "verified" && v.open.length === 0
-        ? [noFindingsText()]
-        : []),
-      ...(v.status === "not_verified"
-        ? [t3({ en: "Not verified", fr: "Non vérifié", pt: "Não verificado" })]
-        : []),
-      ...(v.status === "changed"
-        ? [t3({ en: "Changed", fr: "Modifié", pt: "Alterado" })]
-        : []),
-      ...new Set(v.open.map((f) => t3(hfaVerificationRule(f.rule).text))),
-    ];
-  };
-
   // The table's search text. The indicator id has no column, and the category
   // columns hold ids whose labels are resolved here.
   const indicatorSearchText = (ind: HfaIndicator): string =>
@@ -1165,107 +978,9 @@ export function HfaIndicatorsManager(p: Props) {
           : <span>{text}</span>;
       },
     },
-    {
-      key: "findings",
-      header: t3({ en: "Findings", fr: "Constats", pt: "Constatações" }),
-      sortable: true,
-      sortValue: (ind) => verificationOf(ind)?.open.length ?? -1,
-      filterable: true,
-      filterValue: findingsFilterValues,
-      render: (ind) => {
-        const v = verificationOf(ind);
-        if (v === undefined) return "…";
-        const muted = "text-base-content-muted";
-        const parts = [
-          ...(v.problems > 0
-            ? [{
-              class: "text-danger font-700",
-              text: plural(v.problems, {
-                one: t3({
-                  en: `${v.problems} problem`,
-                  fr: `${v.problems} problème`,
-                  pt: `${v.problems} problema`,
-                }),
-                other: t3({
-                  en: `${v.problems} problems`,
-                  fr: `${v.problems} problèmes`,
-                  pt: `${v.problems} problemas`,
-                }),
-              }),
-            }]
-            : []),
-          ...(v.warnings > 0
-            ? [{
-              class: "text-warning font-700",
-              text: plural(v.warnings, {
-                one: t3({
-                  en: `${v.warnings} warning`,
-                  fr: `${v.warnings} avertissement`,
-                  pt: `${v.warnings} aviso`,
-                }),
-                other: t3({
-                  en: `${v.warnings} warnings`,
-                  fr: `${v.warnings} avertissements`,
-                  pt: `${v.warnings} avisos`,
-                }),
-              }),
-            }]
-            : []),
-          ...(v.status === "not_verified"
-            ? [{
-              class: muted,
-              text: t3({
-                en: "not verified",
-                fr: "non vérifié",
-                pt: "não verificado",
-              }),
-            }]
-            : v.status === "changed"
-            ? [{
-              class: muted,
-              text: t3({ en: "changed", fr: "modifié", pt: "alterado" }),
-            }]
-            : v.open.length === 0
-            ? [{ class: muted, text: noFindingsText() }]
-            : []),
-        ];
-        return (
-          <span>
-            <For each={parts}>
-              {(part, i) => (
-                <>
-                  <Show when={i() > 0}>{", "}</Show>
-                  <span class={part.class}>{part.text}</span>
-                </>
-              )}
-            </For>
-          </span>
-        );
-      },
-    },
   ];
 
   const otherActions = (): MenuItem[] => [
-    {
-      label: t3({
-        en: "Verification rules",
-        fr: "Règles de vérification",
-        pt: "Regras de verificação",
-      }),
-      icon: "settings",
-      disabled: verificationRows().status !== "ready",
-      onClick: () =>
-        openComponent({
-          element: HfaVerificationRulesModal,
-          props: {
-            rows: () => {
-              const st = verificationRows();
-              return st.status === "ready" ? st.data : undefined;
-            },
-          },
-        }),
-    },
-    { type: "divider" },
     {
       label: t3({
         en: "Check unused variables",
@@ -1289,27 +1004,9 @@ export function HfaIndicatorsManager(p: Props) {
     },
   ];
 
-  // Select-all selects the filtered rows, so Verify over the selection is
-  // also how every indicator, or every one a filter shows, is verified.
   const bulkActions = createMemo<BulkAction<HfaIndicator>[]>(() =>
     can("can_configure_data")
       ? [
-        ...(hfaDataAvailable() && !verificationStopping()
-          ? [{
-            label: t3({ en: "Verify", fr: "Vérifier", pt: "Verificar" }),
-            outline: true,
-            onClick: async (selected: HfaIndicator[]) => {
-              const res = await startVerification(
-                selected.map((i) => i.indicatorId),
-              );
-              if (!res.success) {
-                await openAlert({ text: res.err, intent: "danger" });
-                return;
-              }
-              return "CLEAR_SELECTION" as const;
-            },
-          }]
-          : []),
         {
           label: t3(TC.delete),
           intent: "danger",
@@ -1355,24 +1052,6 @@ export function HfaIndicatorsManager(p: Props) {
                     <div class="bg-warning-subtle text-warning-subtle-content mb-4 flex-none rounded px-3 py-2 text-sm">
                       {noHfaDataMsg()}
                     </div>
-                  </Show>
-                  <Show when={lastRun()?.error}>
-                    {(error) => (
-                      <div class="bg-danger-subtle text-danger-subtle-content mb-4 flex-none rounded px-3 py-2 text-sm">
-                        {t3({
-                          en: `The verification stopped: ${error()}`,
-                          fr: `La vérification s'est arrêtée : ${error()}`,
-                          pt: `A verificação parou: ${error()}`,
-                        })}
-                      </div>
-                    )}
-                  </Show>
-                  <Show when={notCheckedMessage()}>
-                    {(message) => (
-                      <div class="bg-warning-subtle text-warning-subtle-content mb-4 flex-none rounded px-3 py-2 text-sm">
-                        {message()}
-                      </div>
-                    )}
                   </Show>
                   <div
                     class="h-0 w-full flex-1"
@@ -1425,47 +1104,6 @@ export function HfaIndicatorsManager(p: Props) {
                               </Button>
                             </div>
                             <Show when={can("can_configure_data")}>
-                              <Show
-                                when={liveHfaVerificationRun()}
-                                fallback={
-                                  <div title={noHfaDataTitle()}>
-                                    <Button
-                                      iconName="check"
-                                      onClick={() =>
-                                        verify.click(
-                                          verificationState()?.queue ?? [],
-                                        )}
-                                      state={verify.state()}
-                                      disabled={!hfaDataAvailable() ||
-                                        !verificationState()?.queue.length}
-                                      outline
-                                    >
-                                      {verifyLabel()}
-                                    </Button>
-                                  </div>
-                                }
-                              >
-                                {(run) => (
-                                  <>
-                                    <span class="text-sm">
-                                      {progressLabel(run())}
-                                    </span>
-                                    <Button
-                                      iconName="x"
-                                      onClick={() => stopVerification.click()}
-                                      state={stopVerification.state()}
-                                      disabled={run().status === "stopping"}
-                                      outline
-                                    >
-                                      {t3({
-                                        en: "Stop",
-                                        fr: "Arrêter",
-                                        pt: "Parar",
-                                      })}
-                                    </Button>
-                                  </>
-                                )}
-                              </Show>
                               <div title={noHfaDataTitle()}>
                                 <Button
                                   iconName="import"

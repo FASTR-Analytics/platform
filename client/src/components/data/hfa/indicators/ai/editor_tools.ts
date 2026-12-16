@@ -15,7 +15,8 @@ import {
   copilotViews,
   type HfaIndicatorEditorContext,
 } from "~/components/instance/copilot/mod.ts";
-import { loadDisplayRows, validateHfaIndicatorPatch } from "../_shared/mod.ts";
+import { validateHfaIndicatorPatch } from "./indicator_patch.ts";
+import { loadDisplayRows } from "./read_input.ts";
 
 // The HFA editor group: the code editor's unsaved draft of one indicator,
 // read and written through the view's context. The write checks its ids

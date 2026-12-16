@@ -3,7 +3,6 @@ import type { AssetInfo } from "./assets.ts";
 import type { HfaTimePoint } from "./dataset_hfa.ts";
 import type { DatasetType } from "./datasets.ts";
 import type { GeoJsonMapSummary } from "./geojson_maps.ts";
-import type { HfaVerificationRunState } from "./hfa_verification.ts";
 import type {
   RosterEntry,
   ScopeAccess,
@@ -171,14 +170,10 @@ export type InstanceState = {
   // keys the indicator manager; the count one moves only when the
   // extract-relevant rows (the analysed counts: Uploaded, DHIS2 element and Sum
   // with the checkbox on) change, so editing a calculated definition costs the
-  // HMIS datatable caches nothing. The HFA verification stamp moves on every
-  // save, dismissal and rule switch of the verification.
+  // HMIS datatable caches nothing.
   indicatorsVersion: string;
   countIndicatorsVersion: string;
   hfaIndicatorsVersion: string;
-  hfaVerificationVersion: string;
-  // The latest HFA verification run, undefined before the first.
-  hfaVerificationRun: HfaVerificationRunState | undefined;
 
   // Per-connection current user (populated by server in starting message,
   // re-derived on users_updated: different for each connected client)
@@ -226,8 +221,6 @@ export type InstanceIndicatorsSummary = {
   indicatorsVersion: string;
   countIndicatorsVersion: string;
   hfaIndicatorsVersion: string;
-  hfaVerificationVersion: string;
-  hfaVerificationRun: HfaVerificationRunState | undefined;
 };
 
 export type InstanceDatasetsSummary = {

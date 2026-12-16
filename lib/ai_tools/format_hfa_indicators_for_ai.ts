@@ -22,9 +22,9 @@ import type {
 } from "../types/mod.ts";
 import { AI_RECORD_PAGE_MAX, pageForAI } from "./read_bounds.ts";
 
-// The English text the chat's HFA reads return and the HFA verification
-// sends: the indicator listing, the detail block for a set of indicators, the
-// variable listing and the variable details.
+// The English text the chat's HFA reads return: the indicator listing, the
+// detail block for a set of indicators, the variable listing and the variable
+// details.
 
 export type HfaTaxonomyInput = {
   categories: HfaIndicatorCategory[];
@@ -279,7 +279,7 @@ function sharedCode(
 // round's issues under its line, for a listing filtered by status, and
 // `withCode` ends each line with its code. `offset` pages the listing for
 // the chat, which reads the taxonomy on its first page alone; without it
-// every listed indicator is written, as the HFA verification sends them.
+// every listed indicator is written.
 export function formatHfaIndicatorListForAI(
   input: HfaIndicatorsForAIInput,
   listed: HfaIndicator[],
@@ -562,8 +562,7 @@ function countOf(n: number): string {
 
 // One line per variable: its label and type in the first round it is in, and
 // per round it is in, how many indicators name it. `offset` pages the listing
-// for the chat; without it every listed variable is written, as the HFA
-// verification sends them.
+// for the chat; without it every listed variable is written.
 export function formatHfaVariableListForAI(
   input: HfaIndicatorsForAIInput,
   variableIds: string[],

@@ -49,7 +49,7 @@ import {
   loadIndicators,
   loadReadInput,
   loadTaxonomy,
-} from "../_shared/mod.ts";
+} from "./read_input.ts";
 import { HfaProposalDiff } from "./proposal_diff.tsx";
 
 function refuseOverCap(ids: string[], what: string): void {

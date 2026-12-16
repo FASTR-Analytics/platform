@@ -2345,19 +2345,19 @@ export function buildHfaIndicatorsTour(): TourDefinition {
           can("can_configure_data")
             ? t3({
               en:
-                "Each row is one indicator, with its labels, its type and the time points it has code for. Status and Findings show whether its code works on every time point. Click a row to write or change its code.",
+                "Each row is one indicator, with its labels, its type and the time points it has code for. Status shows whether its code works on every time point. Click a row to write or change its code.",
               fr:
-                "Chaque ligne est un indicateur, avec ses libellés, son type et les points temporels pour lesquels il a du code. Statut et Constats indiquent si son code fonctionne sur chaque point temporel. Cliquez sur une ligne pour écrire ou modifier son code.",
+                "Chaque ligne est un indicateur, avec ses libellés, son type et les points temporels pour lesquels il a du code. Statut indique si son code fonctionne sur chaque point temporel. Cliquez sur une ligne pour écrire ou modifier son code.",
               pt:
-                "Cada linha é um indicador, com os seus rótulos, o seu tipo e os pontos temporais para os quais tem código. Estado e Constatações mostram se o código funciona em todos os pontos temporais. Clique numa linha para escrever ou alterar o código.",
+                "Cada linha é um indicador, com os seus rótulos, o seu tipo e os pontos temporais para os quais tem código. Estado mostra se o código funciona em todos os pontos temporais. Clique numa linha para escrever ou alterar o código.",
             })
             : t3({
               en:
-                "Each row is one indicator, with its labels, its type and the time points it has code for. Status and Findings show whether its code works on every time point. Download saves the indicators as an Excel file.",
+                "Each row is one indicator, with its labels, its type and the time points it has code for. Status shows whether its code works on every time point. Download saves the indicators as an Excel file.",
               fr:
-                "Chaque ligne est un indicateur, avec ses libellés, son type et les points temporels pour lesquels il a du code. Statut et Constats indiquent si son code fonctionne sur chaque point temporel. Télécharger enregistre les indicateurs dans un fichier Excel.",
+                "Chaque ligne est un indicateur, avec ses libellés, son type et les points temporels pour lesquels il a du code. Statut indique si son code fonctionne sur chaque point temporel. Télécharger enregistre les indicateurs dans un fichier Excel.",
               pt:
-                "Cada linha é um indicador, com os seus rótulos, o seu tipo e os pontos temporais para os quais tem código. Estado e Constatações mostram se o código funciona em todos os pontos temporais. Transferir guarda os indicadores num ficheiro Excel.",
+                "Cada linha é um indicador, com os seus rótulos, o seu tipo e os pontos temporais para os quais tem código. Estado mostra se o código funciona em todos os pontos temporais. Transferir guarda os indicadores num ficheiro Excel.",
             }),
         placement: "top",
         ...SKIP_IF_MISSING_AFTER_LOAD,
@@ -2366,17 +2366,17 @@ export function buildHfaIndicatorsTour(): TourDefinition {
         id: "toolbar",
         target: tourTarget("hfa-indicators-add"),
         title: t3({
-          en: "Add, import and check",
-          fr: "Ajouter, importer et vérifier",
-          pt: "Adicionar, importar e verificar",
+          en: "Add and import",
+          fr: "Ajouter et importer",
+          pt: "Adicionar e importar",
         }),
         body: t3({
           en:
-            "Add makes a new indicator, and Import default indicators brings in the standard set. Verify checks every indicator's code against the survey data. Download saves the indicators as an Excel file. The menu at the end imports indicators from an Excel file and finds survey variables no indicator uses. The AI assistant can also draft indicators here; it shows you what it would add or change before anything is saved.",
+            "Add makes a new indicator, and Import default indicators brings in the standard set. Download saves the indicators as an Excel file. The menu at the end imports indicators from an Excel file and finds survey variables no indicator uses. The AI assistant can also draft indicators here; it shows you what it would add or change before anything is saved.",
           fr:
-            "Ajouter crée un nouvel indicateur, et Importer les indicateurs par défaut ajoute l'ensemble standard. Vérifier contrôle le code de chaque indicateur sur les données de l'enquête. Télécharger enregistre les indicateurs dans un fichier Excel. Le menu au bout importe des indicateurs depuis un fichier Excel et trouve les variables de l'enquête qu'aucun indicateur n'utilise. L'assistant IA peut aussi rédiger des indicateurs ici ; il vous montre ce qu'il ajouterait ou modifierait avant tout enregistrement.",
+            "Ajouter crée un nouvel indicateur, et Importer les indicateurs par défaut ajoute l'ensemble standard. Télécharger enregistre les indicateurs dans un fichier Excel. Le menu au bout importe des indicateurs depuis un fichier Excel et trouve les variables de l'enquête qu'aucun indicateur n'utilise. L'assistant IA peut aussi rédiger des indicateurs ici ; il vous montre ce qu'il ajouterait ou modifierait avant tout enregistrement.",
           pt:
-            "Adicionar cria um novo indicador, e Importar indicadores predefinidos traz o conjunto padrão. Verificar confere o código de cada indicador com os dados do inquérito. Transferir guarda os indicadores num ficheiro Excel. O menu no fim importa indicadores de um ficheiro Excel e encontra variáveis do inquérito que nenhum indicador usa. O assistente de IA também pode redigir indicadores aqui; mostra-lhe o que adicionaria ou alteraria antes de guardar seja o que for.",
+            "Adicionar cria um novo indicador, e Importar indicadores predefinidos traz o conjunto padrão. Transferir guarda os indicadores num ficheiro Excel. O menu no fim importa indicadores de um ficheiro Excel e encontra variáveis do inquérito que nenhum indicador usa. O assistente de IA também pode redigir indicadores aqui; mostra-lhe o que adicionaria ou alteraria antes de guardar seja o que for.",
         }),
         placement: "bottom",
         when: () => can("can_configure_data"),
@@ -2432,20 +2432,20 @@ export function buildHfaIndicatorEditorTour(): TourDefinition {
         ...SKIP_IF_MISSING,
       },
       {
-        id: "check",
+        id: "save",
         target: tourTarget("hfa-editor-header"),
         title: t3({
-          en: "Check and save",
-          fr: "Vérifier et enregistrer",
-          pt: "Verificar e guardar",
+          en: "Save",
+          fr: "Sauvegarder",
+          pt: "Guardar",
         }),
         body: t3({
           en:
-            "Verify runs the code on the survey data and lists anything wrong as findings. Draft a fix asks the AI assistant to correct the code and shows the change before you keep it. Save appears here once you have changed something.",
+            "Save, Save and close and Cancel appear here once you have changed something. Delete removes the indicator.",
           fr:
-            "Vérifier exécute le code sur les données de l'enquête et liste les problèmes sous forme de constats. Proposer une correction demande à l'assistant IA de corriger le code et montre la modification avant que vous la gardiez. Enregistrer apparaît ici dès que vous avez modifié quelque chose.",
+            "Sauvegarder, Sauvegarder et quitter et Annuler apparaissent ici dès que vous avez modifié quelque chose. Supprimer retire l'indicateur.",
           pt:
-            "Verificar executa o código com os dados do inquérito e lista os problemas como constatações. Propor uma correção pede ao assistente de IA que corrija o código e mostra a alteração antes de a manter. Guardar aparece aqui assim que altera algo.",
+            "Guardar, Guardar e fechar e Cancelar aparecem aqui assim que altera algo. Eliminar remove o indicador.",
         }),
         placement: "bottom",
       },

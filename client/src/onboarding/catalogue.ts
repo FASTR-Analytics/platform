@@ -833,11 +833,11 @@ export function getTourCatalogue(
       }),
       description: t3({
         en:
-          "The indicators calculated from the health facility assessment answers, and how they are checked. Opens HFA indicators on the Data tab.",
+          "The indicators calculated from the health facility assessment answers. Opens HFA indicators on the Data tab.",
         fr:
-          "Les indicateurs calculés à partir des réponses aux enquêtes auprès des établissements, et comment ils sont vérifiés. Ouvre les indicateurs HFA dans l'onglet Données.",
+          "Les indicateurs calculés à partir des réponses aux enquêtes auprès des établissements. Ouvre les indicateurs HFA dans l'onglet Données.",
         pt:
-          "Os indicadores calculados a partir das respostas às avaliações das unidades de saúde, e como são verificados. Abre os indicadores HFA no separador Dados.",
+          "Os indicadores calculados a partir das respostas às avaliações das unidades de saúde. Abre os indicadores HFA no separador Dados.",
       }),
       available: () => can("can_view_data"),
       unavailableReason: reasonNoPageAccess,
@@ -853,11 +853,11 @@ export function getTourCatalogue(
       }),
       description: t3({
         en:
-          "Writing an indicator's code, finding the survey variables and checking the result. Opens your first HFA indicator.",
+          "Writing an indicator's code, finding the survey variables and saving the result. Opens your first HFA indicator.",
         fr:
-          "Écrire le code d'un indicateur, trouver les variables de l'enquête et vérifier le résultat. Ouvre votre premier indicateur HFA.",
+          "Écrire le code d'un indicateur, trouver les variables de l'enquête et sauvegarder le résultat. Ouvre votre premier indicateur HFA.",
         pt:
-          "Escrever o código de um indicador, encontrar as variáveis do inquérito e verificar o resultado. Abre o seu primeiro indicador HFA.",
+          "Escrever o código de um indicador, encontrar as variáveis do inquérito e guardar o resultado. Abre o seu primeiro indicador HFA.",
       }),
       available: () =>
         can("can_configure_data") &&

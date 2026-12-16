@@ -1,5 +1,4 @@
 import type {
-  HfaVerificationRunStatus,
   ProductDefaultAccess,
   ProductGrantLevel,
   ProductType,
@@ -284,37 +283,6 @@ export type DBHfaImportRun = {
   n_rows_integrated: number | null;
   started_at: string | Date;
   ended_at: string | Date | null;
-};
-
-export type DBHfaIndicatorVerification = {
-  indicator_id: string;
-  input_hash: string;
-  model: string;
-  verified_at: Date;
-  verified_by: string;
-};
-
-export type DBHfaVerificationFinding = {
-  id: string;
-  indicator_id: string;
-  rule: string;
-  time_point: string | null;
-  message: string;
-  suggestion: string | null;
-  dismissed_at: Date | null;
-  dismissed_by: string | null;
-  created_at: Date;
-};
-
-export type DBHfaVerificationRun = {
-  id: string;
-  status: HfaVerificationRunStatus;
-  started_by: string;
-  started_at: Date;
-  ended_at: Date | null;
-  done: number;
-  not_checked: string;
-  error: string | null;
 };
 
 export type DBIcehImportRun = {
