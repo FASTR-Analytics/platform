@@ -5,7 +5,7 @@ import {
   t3,
 } from "lib";
 import { Button, Card, TextArea } from "panther";
-import { createMemo, For, Show } from "solid-js";
+import { createMemo, For, Index, Show } from "solid-js";
 
 // One code field of the draft: a round's indicator code or filter code, or a
 // variant item's code in that round.
@@ -41,9 +41,9 @@ export function RoundCard(p: {
           onClick={() => p.onCopyToOtherRounds?.()}
         >
           {t3({
-            en: "Copy to other rounds",
-            fr: "Copier vers les autres rounds",
-            pt: "Copiar para as outras rondas",
+            en: "Copy to other time points",
+            fr: "Copier vers les autres points temporels",
+            pt: "Copiar para os outros pontos temporais",
           })}
         </Button>
       )}
@@ -84,11 +84,11 @@ export function RoundCard(p: {
           <div class="font-700">
             {t3({
               en:
-                "Variant items (per-item numerator, shares this round's filter code)",
+                "Variant items (one numerator code per item; each uses this time point's filter code)",
               fr:
-                "Éléments de variante (numérateur par élément, partage le code filtre de ce round)",
+                "Éléments de variante (un code de numérateur par élément ; chacun utilise le code filtre de ce point temporel)",
               pt:
-                "Itens de variante (numerador por item, partilha o código de filtro desta ronda)",
+                "Itens de variante (um código de numerador por item; cada um usa o código de filtro deste ponto temporal)",
             })}
           </div>
           <div
@@ -136,23 +136,23 @@ function CodeFieldInput(p: {
       />
       <Show when={issues().length > 0}>
         <div>
-          <For each={issues()}>
+          <Index each={issues()}>
             {(issue) => (
               <div
                 class="text-xs"
                 classList={{
-                  "text-warning": issue.kind === "result_type",
-                  "text-danger": issue.kind !== "result_type",
-                  "font-700": issue.kind === "syntax",
+                  "text-warning": issue().kind === "result_type",
+                  "text-danger": issue().kind !== "result_type",
+                  "font-700": issue().kind === "syntax",
                 }}
               >
-                <Show when={issue.kind === "syntax"}>
+                <Show when={issue().kind === "syntax"}>
                   {t3({ en: "Syntax: ", fr: "Syntaxe : ", pt: "Sintaxe: " })}
                 </Show>
-                {t3(issue.text)}
+                {t3(issue().text)}
               </div>
             )}
-          </For>
+          </Index>
         </div>
       </Show>
     </div>

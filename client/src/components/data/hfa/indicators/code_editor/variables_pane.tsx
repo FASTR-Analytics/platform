@@ -18,7 +18,7 @@ import {
 } from "panther";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
-export type RoundDictionary = HfaDictionaryForValidation["timePoints"][number];
+type RoundDictionary = HfaDictionaryForValidation["timePoints"][number];
 
 const OPERATOR_MEANING: Record<
   (typeof HFA_CODE_SYMBOLS)[number] | (typeof HFA_CODE_WORDS)[number],
@@ -77,9 +77,12 @@ const OPERATORS: Operator[] = [
     text: "IN ()",
     caretAt: "IN (".length,
     meaning: {
-      en: `is one of the listed values, as in ${HFA_CODE_LIST_EXAMPLE}`,
-      fr: `est l'une des valeurs listées, comme dans ${HFA_CODE_LIST_EXAMPLE}`,
-      pt: `é um dos valores listados, como em ${HFA_CODE_LIST_EXAMPLE}`,
+      en:
+        `is one of the values in parentheses: ${HFA_CODE_LIST_EXAMPLE} means x is 1 or 2`,
+      fr:
+        `est l'une des valeurs entre parenthèses : ${HFA_CODE_LIST_EXAMPLE} signifie que x vaut 1 ou 2`,
+      pt:
+        `é um dos valores entre parênteses: ${HFA_CODE_LIST_EXAMPLE} significa que x é 1 ou 2`,
     },
   },
 ];
@@ -121,17 +124,11 @@ export function VariablesPane(p: {
     i.indicatorId !== p.indicatorId
   );
 
-  const referenced = () =>
-    p.inThisCode.map((id) => {
-      const variable = variablesById().get(id);
-      const indicator = indicatorsById.get(id);
-      return {
-        id,
-        label: variable?.variableLabel ??
-          (indicator ? composeHfaIndicatorLabel(indicator, "compact") : ""),
-        options: variable ? optionsByVariable().get(id) ?? "" : "",
-      };
-    });
+  const labelOf = (id: string) => {
+    const indicator = indicatorsById.get(id);
+    return variablesById().get(id)?.variableLabel ??
+      (indicator ? composeHfaIndicatorLabel(indicator, "compact") : "");
+  };
   const variables = () =>
     (p.round?.variables ?? []).filter((v) =>
       matches(`${v.variableId} ${v.variableLabel}`)
@@ -181,33 +178,40 @@ export function VariablesPane(p: {
         </div>
         <div class="ui-text-caption">
           {t3({
-            en: "Compare a variable with its answer codes, as in ",
-            fr: "Comparez une variable avec ses codes de réponse, comme dans ",
-            pt:
-              "Compare uma variável com os seus códigos de resposta, como em ",
+            en: "Compare a variable with an answer code, as in ",
+            fr: "Comparez une variable avec un code de réponse, comme dans ",
+            pt: "Compare uma variável com um código de resposta, como em ",
           })}
           <span class="font-mono">q5 == 1</span>
           {t3({
-            en: ", never with a quoted label.",
-            fr: ", jamais avec un libellé entre guillemets.",
-            pt: ", nunca com um rótulo entre aspas.",
+            en: ". Do not use the answer's label in quotation marks: ",
+            fr: ". N'utilisez pas le libellé de la réponse entre guillemets : ",
+            pt: ". Não use o rótulo da resposta entre aspas: ",
+          })}
+          <span class="font-mono">
+            {t3({ en: 'q5 == "Yes"', fr: 'q5 == "Oui"', pt: 'q5 == "Sim"' })}
+          </span>
+          {t3({
+            en: " is never true.",
+            fr: " n'est jamais vrai.",
+            pt: " nunca é verdadeiro.",
           })}
         </div>
       </div>
-      <Show when={referenced().length > 0}>
+      <Show when={p.inThisCode.length > 0}>
         <div class="bg-base-200 ui-pad-sm ui-spy-sm rounded">
           <div class="ui-text-overline">
             {t3({ en: "In this code", fr: "Dans ce code", pt: "Neste código" })}
           </div>
-          <For each={referenced()}>
-            {(entry) => (
+          <For each={p.inThisCode}>
+            {(id) => (
               <div>
                 <div class="ui-gap-sm flex items-baseline">
-                  <span class="font-700 font-mono">{entry.id}</span>
-                  <span class="min-w-0">{entry.label}</span>
+                  <span class="font-700 font-mono">{id}</span>
+                  <span class="min-w-0">{labelOf(id)}</span>
                 </div>
-                <Show when={entry.options !== ""}>
-                  <div class="ui-text-caption">{entry.options}</div>
+                <Show when={optionsByVariable().get(id)}>
+                  {(options) => <div class="ui-text-caption">{options()}</div>}
                 </Show>
               </div>
             )}

@@ -853,11 +853,11 @@ export function getTourCatalogue(
       }),
       description: t3({
         en:
-          "Writing an indicator's code, finding the survey variables and saving the result. Opens your first HFA indicator.",
+          "Writing an indicator's code, finding the survey variables and saving your changes. Opens your first HFA indicator.",
         fr:
-          "Écrire le code d'un indicateur, trouver les variables de l'enquête et sauvegarder le résultat. Ouvre votre premier indicateur HFA.",
+          "Écrire le code d'un indicateur, trouver les variables de l'enquête et sauvegarder vos modifications. Ouvre votre premier indicateur HFA.",
         pt:
-          "Escrever o código de um indicador, encontrar as variáveis do inquérito e guardar o resultado. Abre o seu primeiro indicador HFA.",
+          "Escrever o código de um indicador, encontrar as variáveis do inquérito e guardar as alterações. Abre o seu primeiro indicador HFA.",
       }),
       available: () =>
         can("can_configure_data") &&

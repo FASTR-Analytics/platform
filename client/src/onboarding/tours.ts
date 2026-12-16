@@ -2345,19 +2345,19 @@ export function buildHfaIndicatorsTour(): TourDefinition {
           can("can_configure_data")
             ? t3({
               en:
-                "Each row is one indicator, with its labels, its type and the time points it has code for. Status shows whether its code works on every time point. Click a row to write or change its code.",
+                "Each row is one indicator, with its labels, its type and the time points it has code for. The Status column shows whether its code works on every time point. Click a row to write or change its code.",
               fr:
-                "Chaque ligne est un indicateur, avec ses libellés, son type et les points temporels pour lesquels il a du code. Statut indique si son code fonctionne sur chaque point temporel. Cliquez sur une ligne pour écrire ou modifier son code.",
+                "Chaque ligne est un indicateur, avec ses libellés, son type et les points temporels pour lesquels il a du code. La colonne Statut indique si son code fonctionne sur chaque point temporel. Cliquez sur une ligne pour écrire ou modifier son code.",
               pt:
-                "Cada linha é um indicador, com os seus rótulos, o seu tipo e os pontos temporais para os quais tem código. Estado mostra se o código funciona em todos os pontos temporais. Clique numa linha para escrever ou alterar o código.",
+                "Cada linha é um indicador, com os seus rótulos, o seu tipo e os pontos temporais para os quais tem código. A coluna Estado mostra se o código funciona em todos os pontos temporais. Clique numa linha para escrever ou alterar o código.",
             })
             : t3({
               en:
-                "Each row is one indicator, with its labels, its type and the time points it has code for. Status shows whether its code works on every time point. Download saves the indicators as an Excel file.",
+                "Each row is one indicator, with its labels, its type and the time points it has code for. The Status column shows whether its code works on every time point. Download saves the indicators as an Excel file.",
               fr:
-                "Chaque ligne est un indicateur, avec ses libellés, son type et les points temporels pour lesquels il a du code. Statut indique si son code fonctionne sur chaque point temporel. Télécharger enregistre les indicateurs dans un fichier Excel.",
+                "Chaque ligne est un indicateur, avec ses libellés, son type et les points temporels pour lesquels il a du code. La colonne Statut indique si son code fonctionne sur chaque point temporel. Télécharger enregistre les indicateurs dans un fichier Excel.",
               pt:
-                "Cada linha é um indicador, com os seus rótulos, o seu tipo e os pontos temporais para os quais tem código. Estado mostra se o código funciona em todos os pontos temporais. Transferir guarda os indicadores num ficheiro Excel.",
+                "Cada linha é um indicador, com os seus rótulos, o seu tipo e os pontos temporais para os quais tem código. A coluna Estado mostra se o código funciona em todos os pontos temporais. Transferir guarda os indicadores num ficheiro Excel.",
             }),
         placement: "top",
         ...SKIP_IF_MISSING_AFTER_LOAD,
@@ -2404,11 +2404,11 @@ export function buildHfaIndicatorEditorTour(): TourDefinition {
         }),
         body: t3({
           en:
-            "Each time point has its own box. In it, write the code that calculates this indicator from a facility's answers, and, if you need one, a filter that limits which facilities count. Copy to other rounds copies a box's code to every other time point.",
+            "Each time point has its own box. In it, write the code that calculates this indicator from a facility's answers and, if you need one, a filter that limits which facilities are included. When there is more than one time point, Copy to other time points copies a box's code to every other time point.",
           fr:
-            "Chaque point temporel a sa propre boîte. Écrivez-y le code qui calcule cet indicateur à partir des réponses d'un établissement et, si besoin, un filtre qui limite les établissements pris en compte. Copier vers les autres rounds copie le code d'une boîte vers tous les autres points temporels.",
+            "Chaque point temporel a son propre encadré. Écrivez-y le code qui calcule cet indicateur à partir des réponses d'un établissement et, si besoin, un filtre qui limite les établissements pris en compte. Quand il y a plus d'un point temporel, Copier vers les autres points temporels copie le code d'un encadré vers tous les autres points temporels.",
           pt:
-            "Cada ponto temporal tem a sua própria caixa. Nela, escreva o código que calcula este indicador a partir das respostas de uma unidade e, se precisar, um filtro que limita as unidades que contam. Copiar para as outras rondas copia o código de uma caixa para todos os outros pontos temporais.",
+            "Cada ponto temporal tem a sua própria caixa. Nela, escreva o código que calcula este indicador a partir das respostas de uma unidade e, se precisar, um filtro que limita as unidades incluídas no cálculo. Quando há mais de um ponto temporal, Copiar para os outros pontos temporais copia o código de uma caixa para todos os outros pontos temporais.",
         }),
         placement: "right",
         ...SKIP_IF_MISSING_AFTER_LOAD,
@@ -2423,11 +2423,11 @@ export function buildHfaIndicatorEditorTour(): TourDefinition {
         }),
         body: t3({
           en:
-            "The survey questions of the time point you are writing in, with their answers, and the operators. Click a name or an operator to insert it where your cursor is. Close this pane with the arrow on its edge, and open it again from the Variables tab.",
+            "This pane lists the survey questions for the time point whose code you are writing, with their answers, and the operators, such as == and AND. Click a variable, an indicator or an operator to insert it at your cursor in the code you last clicked in. Close this pane with the arrow on its edge, and open it again from the Variables tab.",
           fr:
-            "Les questions de l'enquête du point temporel dans lequel vous écrivez, avec leurs réponses, et les opérateurs. Cliquez sur un nom ou un opérateur pour l'insérer à l'endroit du curseur. Fermez ce panneau avec la flèche sur son bord, et rouvrez-le depuis l'onglet Variables.",
+            "Ce panneau liste les questions de l'enquête du point temporel dont vous écrivez le code, avec leurs réponses, et les opérateurs, comme == et AND. Cliquez sur une variable, un indicateur ou un opérateur pour l'insérer à l'endroit du curseur, dans le dernier code où vous avez cliqué. Fermez ce panneau avec la flèche sur son bord, et rouvrez-le depuis l'onglet Variables.",
           pt:
-            "As perguntas do inquérito do ponto temporal em que está a escrever, com as suas respostas, e os operadores. Clique num nome ou num operador para o inserir onde está o cursor. Feche este painel com a seta na sua margem e volte a abri-lo a partir do separador Variáveis.",
+            "Este painel lista as perguntas do inquérito do ponto temporal cujo código está a escrever, com as suas respostas, e os operadores, como == e AND. Clique numa variável, num indicador ou num operador para o inserir no cursor, no último código em que clicou. Feche este painel com a seta na sua borda e volte a abri-lo a partir do separador Variáveis.",
         }),
         placement: "left",
         ...SKIP_IF_MISSING,
@@ -2442,11 +2442,11 @@ export function buildHfaIndicatorEditorTour(): TourDefinition {
         }),
         body: t3({
           en:
-            "Save, Save and close and Cancel appear here once you have changed something. Delete removes the indicator.",
+            "Once you have changed something, three buttons appear here: Save, Save and close, and Cancel. Delete removes the indicator.",
           fr:
-            "Sauvegarder, Sauvegarder et quitter et Annuler apparaissent ici dès que vous avez modifié quelque chose. Supprimer retire l'indicateur.",
+            "Dès que vous avez modifié quelque chose, trois boutons apparaissent ici : « Sauvegarder », « Sauvegarder et quitter » et « Annuler ». Supprimer retire l'indicateur.",
           pt:
-            "Guardar, Guardar e fechar e Cancelar aparecem aqui assim que altera algo. Eliminar remove o indicador.",
+            "Assim que altera algo, aparecem aqui três botões: «Guardar», «Guardar e fechar» e «Cancelar». Eliminar remove o indicador.",
         }),
         placement: "bottom",
       },

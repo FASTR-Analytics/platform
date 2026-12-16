@@ -362,12 +362,18 @@ function EditorInner(p: {
   }
 
   function writeCode(field: CodeField, code: string) {
-    if (field.field === "variantCode") {
-      setState("variantCode", variantKey(field.timePoint, field.itemId), code);
-    } else {
-      setState("code", roundIndex(field.timePoint), field.field, code);
-    }
-    markDirty();
+    batch(() => {
+      if (field.field === "variantCode") {
+        setState(
+          "variantCode",
+          variantKey(field.timePoint, field.itemId),
+          code,
+        );
+      } else {
+        setState("code", roundIndex(field.timePoint), field.field, code);
+      }
+      markDirty();
+    });
   }
 
   const fieldIssues = (field: CodeField) =>
@@ -447,54 +453,60 @@ function EditorInner(p: {
     }
   }
 
-  // The one write the properties column, Copy to other rounds and the chat
-  // share: a category change clears the sub-category, a group change drops the
-  // previous group's variant code before the patch's own variant rows land, a
-  // round keeps the field the patch omits, and the draft is marked unsaved.
-  const applyDraft = (patch: HfaIndicatorEditorPatch) => {
-    if (
-      patch.categoryId !== undefined && patch.categoryId !== state.categoryId
-    ) {
-      setState("categoryId", patch.categoryId);
-      setState("subCategoryId", null);
-    }
-    if (patch.subCategoryId !== undefined) {
-      setState("subCategoryId", patch.subCategoryId);
-    }
-    if (patch.serviceCategoryIds !== undefined) {
-      setState("serviceCategoryIds", patch.serviceCategoryIds);
-    }
-    if (patch.shortLabel !== undefined) {
-      setState("shortLabel", patch.shortLabel);
-    }
-    if (patch.definition !== undefined) {
-      setState("definition", patch.definition);
-    }
-    if (patch.type !== undefined) setState("type", patch.type);
-    if (patch.aggregation !== undefined) {
-      setState("aggregation", patch.aggregation);
-    }
-    if (
-      patch.variantGroupId !== undefined &&
-      patch.variantGroupId !== state.variantGroupId
-    ) {
-      setVariantGroup(patch.variantGroupId);
-    }
-    for (const round of patch.code ?? []) {
-      const idx = roundIndex(round.timePoint);
-      if (idx < 0) continue;
-      if (round.code !== undefined) {
-        setState("code", idx, "code", round.code);
+  // The one write the properties column, Copy to other time points and the
+  // chat share: a category change clears the sub-category, a group change
+  // drops the previous group's variant code before the patch's own variant rows
+  // land, a round keeps the field the patch omits, and the draft is marked
+  // unsaved.
+  const applyDraft = (patch: HfaIndicatorEditorPatch) =>
+    batch(() => {
+      if (
+        patch.categoryId !== undefined && patch.categoryId !== state.categoryId
+      ) {
+        setState("categoryId", patch.categoryId);
+        setState("subCategoryId", null);
       }
-      if (round.filterCode !== undefined) {
-        setState("code", idx, "filterCode", round.filterCode);
+      if (patch.subCategoryId !== undefined) {
+        setState("subCategoryId", patch.subCategoryId);
       }
-    }
-    for (const row of patch.variantCode ?? []) {
-      setState("variantCode", variantKey(row.timePoint, row.itemId), row.code);
-    }
-    markDirty();
-  };
+      if (patch.serviceCategoryIds !== undefined) {
+        setState("serviceCategoryIds", patch.serviceCategoryIds);
+      }
+      if (patch.shortLabel !== undefined) {
+        setState("shortLabel", patch.shortLabel);
+      }
+      if (patch.definition !== undefined) {
+        setState("definition", patch.definition);
+      }
+      if (patch.type !== undefined) setState("type", patch.type);
+      if (patch.aggregation !== undefined) {
+        setState("aggregation", patch.aggregation);
+      }
+      if (
+        patch.variantGroupId !== undefined &&
+        patch.variantGroupId !== state.variantGroupId
+      ) {
+        setVariantGroup(patch.variantGroupId);
+      }
+      for (const round of patch.code ?? []) {
+        const idx = roundIndex(round.timePoint);
+        if (idx < 0) continue;
+        if (round.code !== undefined) {
+          setState("code", idx, "code", round.code);
+        }
+        if (round.filterCode !== undefined) {
+          setState("code", idx, "filterCode", round.filterCode);
+        }
+      }
+      for (const row of patch.variantCode ?? []) {
+        setState(
+          "variantCode",
+          variantKey(row.timePoint, row.itemId),
+          row.code,
+        );
+      }
+      markDirty();
+    });
 
   // The control's change: one with code for the old group asks first.
   async function changeVariantGroup(groupId: string | null) {
@@ -555,14 +567,12 @@ function EditorInner(p: {
     const others = p.dictionary.timePoints.filter((tp) =>
       tp.timePoint !== timePoint
     );
-    batch(() =>
-      applyDraft({
-        code: others.map((tp) => ({ timePoint: tp.timePoint, ...source })),
-        variantCode: others.flatMap((tp) =>
-          variantSource.map((v) => ({ timePoint: tp.timePoint, ...v }))
-        ),
-      })
-    );
+    applyDraft({
+      code: others.map((tp) => ({ timePoint: tp.timePoint, ...source })),
+      variantCode: others.flatMap((tp) =>
+        variantSource.map((v) => ({ timePoint: tp.timePoint, ...v }))
+      ),
+    });
   }
 
   // Save refuses only what a run could never use: a filter or variant code in
