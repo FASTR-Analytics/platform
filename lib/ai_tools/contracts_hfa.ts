@@ -211,7 +211,7 @@ export const HFA_TOOL_CONTRACTS = {
 
   get_hfa_indicator_editor: {
     description:
-      "Read the HFA indicator open in the code editor as its unsaved draft stands, in full: both labels, the measure, type and aggregation, categories, the variant group and its items, and per round the code, the filter, each item's variant code, the round status and its issues; then every survey variable and every other indicator the code names, once. Also names the round the user is looking at. Call this before update_hfa_indicator_editor.",
+      "Read the HFA indicator open in the code editor as its unsaved draft stands, in full: both labels, the measure, type and aggregation, categories, the variant group and its items, and per round the code, the filter, each item's variant code, the round status and its issues; then every survey variable and every other indicator the code names, once. Call this before update_hfa_indicator_editor.",
     kind: "read",
     inputSchema: z.strictObject({}),
   },

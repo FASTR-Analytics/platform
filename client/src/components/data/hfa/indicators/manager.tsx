@@ -51,7 +51,7 @@ import { instanceState } from "~/state/instance/t1_store";
 import { getHfaDictionaryFromCacheOrFetch } from "~/state/instance/t2_datasets";
 import { getHfaIndicatorsFromCacheOrFetch } from "~/state/instance/t2_indicators";
 import { EditHfaIndicator } from "./edit_indicator";
-import { HfaIndicatorCodeEditor } from "./indicator_code_editor";
+import { HfaIndicatorCodeEditor } from "./code_editor/mod.ts";
 import {
   HfaIndicatorsXlsxUploadForm,
   type HfaWorkbookSource,

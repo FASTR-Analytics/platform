@@ -125,7 +125,7 @@ The `hfa_indicator_editor` view states the indicator id alone, and `get_hfa_indi
 
 - Deleted: `client/src/components/data/hfa/indicators/indicator_code_editor.tsx`.
 - Added, in `client/src/components/data/hfa/indicators/code_editor/`: `mod.ts`, `code_editor.tsx`, `properties_column.tsx`, `round_card.tsx`, `variables_pane.tsx`.
-- Edited: `client/src/components/data/hfa/indicators/manager.tsx`, `client/src/state/t4_ui.ts`, `client/src/components/instance/copilot/ai_views.ts`, `client/src/components/data/hfa/indicators/ai/editor_tools.ts`, `lib/ai_tools/contracts_hfa.ts`, `client/src/onboarding/tours.ts`, `client/public/info/how-to-data.md`, `validate_protocols_baseline.json`, `SYSTEM_05_facilities_indicators.md`, `SYSTEM_13_ai_assistant.md`.
+- Edited: `client/src/components/data/hfa/indicators/manager.tsx`, `client/src/state/t4_ui.ts`, `client/src/components/instance/copilot/ai_views.ts`, `client/src/components/data/hfa/indicators/ai/editor_tools.ts`, `lib/ai_tools/contracts_hfa.ts`, `client/src/onboarding/tours.ts`, `client/public/info/how-to-data.md`, `validate_protocols_baseline.json`, `SYSTEM_05_facilities_indicators.md`, `SYSTEM_13_ai_assistant.md`, `PROTOCOL_APP_STATE.md` (its T2 list names the deleted file), `PROTOCOL_APP_UI_CONVENTIONS.md` (its page layout patterns have none for the three-column frame).
 
 **Deliverable.**
 
@@ -163,3 +163,6 @@ The `hfa_indicator_editor` view states the indicator id alone, and `get_hfa_indi
 ## §6 Log
 
 - Step 1: moved `indicators/_shared/read_input.ts` and `indicators/_shared/indicator_patch.ts` into `indicators/ai/`, and deleted `_shared/mod.ts`, instead of editing `read_input.ts` in place, because with `verification/` gone `ai/` is their one consumer and `lint:structure` refuses a `_shared/` child with fewer than two.
+- Step 2: built "In this code" for a variant item's field against the round's variables and every indicator, its own included, instead of the other indicators, because the status core reads variant code that way and a variant item's code may name its parent.
+- Step 2: an insertion puts a space after the text only when whitespace does not already follow, instead of always, because an insertion mid-code before a space would otherwise leave two.
+- Step 2: a round's card shows Copy to other rounds only when there is more than one round, instead of on every card, because with one round it has nothing to copy to.

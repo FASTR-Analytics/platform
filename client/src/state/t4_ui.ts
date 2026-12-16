@@ -143,6 +143,21 @@ export function setReportOutlineClosed(closed: boolean) {
 }
 
 // ============================================================================
+// Data pages
+// ============================================================================
+
+// The HFA indicator code editor's variables pane, open unless the user closed
+// it, and then closed in every editor until they open it again.
+export const [hfaVariablesPaneClosed, setHfaVariablesPaneClosedInternal] =
+  createSignal<boolean>(
+    localStorage.getItem("hfaVariablesPaneClosed") === "true",
+  );
+export function setHfaVariablesPaneClosed(closed: boolean) {
+  localStorage.setItem("hfaVariablesPaneClosed", String(closed));
+  setHfaVariablesPaneClosedInternal(closed);
+}
+
+// ============================================================================
 // Appearance
 // ============================================================================
 

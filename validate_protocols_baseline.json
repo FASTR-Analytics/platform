@@ -16,7 +16,7 @@
   },
   {
     "id": "raw-loading-signal",
-    "file": "client/src/components/data/hfa/indicators/indicator_code_editor.tsx",
+    "file": "client/src/components/data/hfa/indicators/code_editor/code_editor.tsx",
     "text": "const [needsSaving, setNeedsSaving] = createSignal(false);"
   },
   {

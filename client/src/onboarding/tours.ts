@@ -2387,8 +2387,9 @@ export function buildHfaIndicatorsTour(): TourDefinition {
 }
 
 // An indicator's code editor (view `hfa_indicator_editor`), opened from a row
-// of the HFA indicators list by someone who can configure the data. The code
-// and the variables show once a time point is selected.
+// of the HFA indicators list by someone who can configure the data. Every
+// time point's code is in view once the code loads; the variables step is
+// skipped while the user keeps the variables pane closed.
 export function buildHfaIndicatorEditorTour(): TourDefinition {
   return {
     id: "hfa-indicator-editor",
@@ -2403,11 +2404,11 @@ export function buildHfaIndicatorEditorTour(): TourDefinition {
         }),
         body: t3({
           en:
-            "Write the code that calculates this indicator from a facility's answers, for the time point selected. The list of operators is underneath, and an optional filter limits which facilities count. Apply to other rounds copies the code to the other time points.",
+            "Each time point has its own box. In it, write the code that calculates this indicator from a facility's answers, and, if you need one, a filter that limits which facilities count. Copy to other rounds copies a box's code to every other time point.",
           fr:
-            "Écrivez le code qui calcule cet indicateur à partir des réponses d'un établissement, pour le point temporel sélectionné. La liste des opérateurs se trouve en dessous, et un filtre facultatif limite les établissements pris en compte. Appliquer aux autres rounds copie le code vers les autres points temporels.",
+            "Chaque point temporel a sa propre boîte. Écrivez-y le code qui calcule cet indicateur à partir des réponses d'un établissement et, si besoin, un filtre qui limite les établissements pris en compte. Copier vers les autres rounds copie le code d'une boîte vers tous les autres points temporels.",
           pt:
-            "Escreva o código que calcula este indicador a partir das respostas de uma unidade, para o ponto temporal selecionado. A lista de operadores está por baixo, e um filtro opcional limita as unidades que contam. Aplicar às outras rondas copia o código para os outros pontos temporais.",
+            "Cada ponto temporal tem a sua própria caixa. Nela, escreva o código que calcula este indicador a partir das respostas de uma unidade e, se precisar, um filtro que limita as unidades que contam. Copiar para as outras rondas copia o código de uma caixa para todos os outros pontos temporais.",
         }),
         placement: "right",
         ...SKIP_IF_MISSING_AFTER_LOAD,
@@ -2422,11 +2423,11 @@ export function buildHfaIndicatorEditorTour(): TourDefinition {
         }),
         body: t3({
           en:
-            "Every question in the survey for this time point, with its answers. Search for the one you need and use its name in the code.",
+            "The survey questions of the time point you are writing in, with their answers, and the operators. Click a name or an operator to insert it where your cursor is. Close this pane with the arrow on its edge, and open it again from the Variables tab.",
           fr:
-            "Chaque question de l'enquête pour ce point temporel, avec ses réponses. Cherchez celle dont vous avez besoin et utilisez son nom dans le code.",
+            "Les questions de l'enquête du point temporel dans lequel vous écrivez, avec leurs réponses, et les opérateurs. Cliquez sur un nom ou un opérateur pour l'insérer à l'endroit du curseur. Fermez ce panneau avec la flèche sur son bord, et rouvrez-le depuis l'onglet Variables.",
           pt:
-            "Cada pergunta do inquérito para este ponto temporal, com as suas respostas. Procure a que precisa e use o seu nome no código.",
+            "As perguntas do inquérito do ponto temporal em que está a escrever, com as suas respostas, e os operadores. Clique num nome ou num operador para o inserir onde está o cursor. Feche este painel com a seta na sua margem e volte a abri-lo a partir do separador Variáveis.",
         }),
         placement: "left",
         ...SKIP_IF_MISSING,

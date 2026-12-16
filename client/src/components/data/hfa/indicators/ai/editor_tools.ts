@@ -182,7 +182,6 @@ export function getClientToolsForHfaIndicatorEditor() {
       handler: async (_input, view) => {
         const indicatorId = view.params.indicatorId;
         const draft = view.context.getDraft();
-        const selected = view.context.getSelectedTimePoint();
         const input = draftInput(
           indicatorId,
           draft,
@@ -190,7 +189,7 @@ export function getClientToolsForHfaIndicatorEditor() {
           await loadDisplayRows(),
         );
         return [
-          `The unsaved state of indicator ${indicatorId} in the code editor: nothing here is saved until the user saves. The user is looking at round ${selected}.`,
+          `The unsaved state of indicator ${indicatorId} in the code editor: nothing here is saved until the user saves.`,
           "",
           formatHfaIndicatorDetailsForAI(input, [indicatorId]),
         ].join("\n");

@@ -47,13 +47,14 @@ A per-device preference: `localStorage["scheme"]` (`system` | `light` | `dark`),
 
 Every page is full-height; scrolling happens inside content areas, never the page body. Pick the pattern; don't invent new frames. (All `Frame*` components are panther exports.)
 
-| Pattern               | Frame structure                                     | Live example                              |
-| --------------------- | --------------------------------------------------- | ----------------------------------------- |
-| A: simple content     | `FrameTop pad="md" spy="md"` + `HeadingBar`, no div | `slide_deck/settings.tsx`                 |
-| B: sidebar navigation | `FrameLeft` + vertical `TabsNavigation`             | `data/hmis/population/grid.tsx`           |
-| C: list with grouping | `FrameTop` + `HeadingBar` + `FrameLeftResizable`    | `results_packages/results_packages.tsx`   |
-| D: full editor        | `FrameTop` toolbar + `FrameLeftResizable` + canvas  | `_shared/figure_editor/figure_editor.tsx` |
-| E: split columns      | `div.flex` halves with `w-1/2` + `border-r`         | `data/hfa/indicators/*` managers          |
+| Pattern               | Frame structure                                         | Live example                                      |
+| --------------------- | ------------------------------------------------------- | ------------------------------------------------- |
+| A: simple content     | `FrameTop pad="md" spy="md"` + `HeadingBar`, no div     | `slide_deck/settings.tsx`                         |
+| B: sidebar navigation | `FrameLeft` + vertical `TabsNavigation`                 | `data/hmis/population/grid.tsx`                   |
+| C: list with grouping | `FrameTop` + `HeadingBar` + `FrameLeftResizable`        | `results_packages/results_packages.tsx`           |
+| D: full editor        | `FrameTop` toolbar + `FrameLeftResizable` + canvas      | `_shared/figure_editor/figure_editor.tsx`         |
+| E: split columns      | `div.flex` halves with `w-1/2` + `border-r`             | `data/hfa/indicators/*` managers                  |
+| F: three columns      | `FrameTop` + `HeadingBar` + `FrameThreeColumnResizable` | `data/hfa/indicators/code_editor/code_editor.tsx` |
 
 Pattern specifics, from the live pages:
 
@@ -61,6 +62,7 @@ Pattern specifics, from the live pages:
 - **C (list pages):** `FrameLeftResizable startingWidth={300} minWidth={150}
   maxWidth={400}` around a `SelectList`. The product explorer (`products/products.tsx`) is the tree variant without the side panel: `HeadingBar` carries the expand/collapse toggle in `centerLeftChildren`, `searchText`/`setSearchText` and the New button, over a tree list whose column headers set the sort and its direction; open folders and sort state live in `t4_ui` signals (PROTOCOL_APP_STATE).
 - **D (editors):** opened full page, never routed. A view reached from a frame page (a product editor, module defaults, a Data sub-page, the user detail) opens through `openShellEditor` (`state/t4_ui.ts`), the shell's one `getEditorWrapper()`, and covers the header and the rail; a view a full-page view opens itself (the slide editor, an import run detail) uses that view's own `getEditorWrapper()`; panel widths in use: viz editor `384/300/600`, slide editor `400/300/600`; canvas area is `FigureHolder`/`PageHolder`.
+- **F (the HFA indicator code editor):** widths `300/360`; the left side is always open and has no tabs, and the right side closes to its tab, with its closed state in a `t4_ui` signal stored in `localStorage` (`hfaVariablesPaneClosed`), so it stays closed for the next editor.
 - **Instance page:** `ShellEditorWrapper` around a `FrameTop` whose panel is the header, a tonal `HeadingBar` (logo, instance name, right-hand cluster), and whose content is a `FrameLeft` with the rail: pattern B, a vertical collapsible `TabsNavigation` with `inset` items over `navItems()`, collapsed state in `t4_ui`'s `navCollapsed`. Nothing in the shell is responsive.
 
 ## Recurring scaffolds

@@ -508,14 +508,13 @@ export type HfaIndicatorEditorParams = {
   indicatorId: string;
 };
 export type HfaIndicatorEditorTaxonomy = HfaTaxonomyInput;
-// The code editor's view: the open indicator's saved label, the round the
-// user is looking at, the draft read live, the taxonomy the editor offers,
-// what else it holds from the manager (the indicators, their saved main and
-// variant code, the dictionary), the HFA guidance, and the write that lands
-// in the draft and marks it unsaved, for the user to save.
+// The code editor's view: the open indicator's saved label, the draft read
+// live, the taxonomy the editor offers, what else it holds from the manager
+// (the indicators, their saved main and variant code, the dictionary), the
+// HFA guidance, and the write that lands in the draft and marks it unsaved,
+// for the user to save.
 export type HfaIndicatorEditorContext = {
   getLabel: () => string;
-  getSelectedTimePoint: () => string;
   getDraft: () => HfaIndicatorEditorDraft;
   getTaxonomy: () => HfaIndicatorEditorTaxonomy;
   getIndicators: () => HfaIndicator[];
@@ -798,8 +797,7 @@ export const copilotViews = defineAIViews(
         }),
       instructions: (_params, context) =>
         getHfaIndicatorEditorInstructions(context.getGuidance()),
-      state: (params, context) =>
-        `indicatorId: ${params.indicatorId} | round: ${context.getSelectedTimePoint()}`,
+      state: (params) => `indicatorId: ${params.indicatorId}`,
     }),
     hfa_indicator_import: view({ label: "HFA indicator import" }),
     assets: view({
