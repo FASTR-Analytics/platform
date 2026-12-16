@@ -13,6 +13,16 @@ const CLIENT_REFERENCE_DOCS: ReferenceDocEntry[] = [
     readWhen: "when asked to create an ICEH equity profile",
     dataset: "iceh",
   },
+  // The standard for a clean HFA indicator set, written for the people who
+  // maintain it as well as for the model: the one statement of it.
+  {
+    id: "hfa-indicators",
+    title: "HFA indicator sets: goals and conventions",
+    description:
+      "What a clean HFA indicator set is: labels, code conventions, families of related indicators, index indicators, using every survey variable, survey rounds, and what needs a closer look by a person.",
+    readWhen: "before creating, changing or reviewing HFA indicators",
+    dataset: "hfa",
+  },
   // The app's menus, buttons and dropdowns, area by area and task by task,
   // each label in en/fr/pt: for a user who asks how to do something
   // themselves. Written from the UI code (the report editor in

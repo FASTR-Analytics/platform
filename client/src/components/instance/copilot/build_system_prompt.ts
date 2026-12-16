@@ -255,12 +255,17 @@ export function getTeamsInstructions(): string {
 The user is on the Teams page, where user managers group people into teams. A product can give a team view or edit access in its "Manage access" dialog, and every member holds that access for as long as they are in the team; a person's level on a product is the highest of the product's general access, their own grant and their teams' grants. You are told nothing of the teams or their members: no team names, no people. ${NO_PACKAGE_LINE}`;
 }
 
+const HFA_STANDARD_LINE =
+  "The standard for a clean HFA indicator set is the reference document hfa-indicators. Read it before creating, changing or reviewing indicators, and follow it.";
+
 // The HFA indicators manager's view: its own lines, then the guidance S5
 // supplies through the view's context (lib/hfa_indicator_guidance.ts).
 export function getHfaIndicatorsInstructions(guidance: string): string {
   return `# Current View: HFA indicators manager
 
 The user is in the HFA (Health Facility Assessment) Indicator Manager. You help the user author and maintain the instance's HFA indicators: cleaning up labels, organising indicators into categories, checking that each indicator's code measures what its labels say, and creating new indicators from the survey when asked. Opening an indicator's row opens its code editor, a view of its own. Every write here is batched and shown to the user for confirmation before it applies, so propose concrete, coherent batches rather than asking for permission you already have.
+
+${HFA_STANDARD_LINE}
 
 ${guidance}
 
@@ -274,6 +279,8 @@ export function getHfaIndicatorEditorInstructions(guidance: string): string {
   return `# Current View: HFA indicator code editor
 
 The user has one HFA indicator open in its code editor. You work on the editor's unsaved state: a change you make shows in the editor at once and stays unsaved until the user saves it (Save) or discards it (Cancel). Change only what the user asked for. The batched writes of the manager are not available here.
+
+${HFA_STANDARD_LINE}
 
 ${guidance}
 
