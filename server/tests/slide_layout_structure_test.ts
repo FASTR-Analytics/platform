@@ -7,17 +7,13 @@
 //   deno test -A --no-check server/tests/slide_layout_structure_test.ts
 
 import { assert, assertEquals } from "@std/assert";
-import { parseMarkdown } from "@timroberton/panther";
-import {
-  type ContentBlock,
-  type ContentSlide,
-  describeSlideTableOrImageForAI,
-  slideRenderMarkdown,
-} from "lib";
+import { MarkdownRenderer, RectCoordsDims } from "@timroberton/panther";
+import { type ContentBlock, type ContentSlide, slideRenderMarkdown } from "lib";
 import {
   describeSlideBlocks,
   describeUndrawableTextBlock,
 } from "../../client/src/components/products/copilot/slide_ai/layout_structure.ts";
+import { formulaRenderContext } from "./_formula_canvas.ts";
 
 type Layout = ContentSlide["layout"];
 
@@ -73,12 +69,11 @@ Deno.test("a layout that is not rows of cells still lists its blocks and says ho
   ]);
 });
 
-// A text block holding a table outside a quote or an image alone in a
-// top-level paragraph cannot be laid out by MarkdownRenderer, so its slide's
-// page cannot be measured: the model is told which block holds what, at which
-// line, and how to show it instead. A quoted table or any other image is
-// drawn (run together, dropped), so that page measures as the canvas shows
-// it.
+// A text block holding a table, or an image alone in a paragraph of the text
+// or of a quote, cannot be laid out by MarkdownRenderer, so its slide's page
+// cannot be measured: the model is told which block holds what, at which
+// line, and how to show it instead. Any other image is dropped, so that page
+// measures as the canvas shows it.
 Deno.test("a text block panther cannot draw is named by id, with its table or image and line", () => {
   const text = (markdown: string): ContentBlock => ({ type: "text", markdown });
   const twoBlocks = (markdown: string) =>
@@ -90,6 +85,9 @@ Deno.test("a text block panther cannot draw is named by id, with its table or im
     ["![a](b.png)", "image", 1],
     ["One.\n\n![a](b.png)\n\nTwo.", "image", 3],
     ["- a\n- \n\n![a](b.png)", "image", 4],
+    ["> a | b\n> --- | ---", "table", 1],
+    ["> quote\n>\n> ![a](b.png)", "image", 3],
+    ["> - x\n> > a | b\n> > --- | ---", "table", 2],
   ];
   const drawn = [
     "see ![a](b.png) here",
@@ -97,7 +95,7 @@ Deno.test("a text block panther cannot draw is named by id, with its table or im
     "# ![a](b.png)",
     "[![a](b.png)](http://u)",
     "![a](b.png)\n![c](d.png)",
-    "> a | b\n> --- | ---",
+    "> - ![a](b.png)",
     "Region A | Region B | Region C",
     "`a | b`\n\n```\na | b\n--- | ---\n```",
   ];
@@ -125,19 +123,28 @@ Deno.test("a text block panther cannot draw is named by id, with its table or im
     describeUndrawableTextBlock(twoBlocks("![a](b.png)")),
     "block e5f holds a markdown image at line 1, which slide text cannot draw. To show an image, use an image block naming one of the instance's image assets (get_image_assets lists them)",
   );
-  // What panther lays out as an item of its own, in the text it is given for
-  // the block, is exactly what is refused, by kind and line.
+  // Exactly the text panther's measure refuses, as it is given for the
+  // block, is refused.
+  const draws = (markdown: string) => {
+    try {
+      MarkdownRenderer.measure(
+        formulaRenderContext(),
+        new RectCoordsDims({ x: 0, y: 0, w: 800, h: 600 }),
+        { markdown: slideRenderMarkdown(markdown) },
+      );
+      return true;
+    } catch (e) {
+      if (
+        e instanceof Error &&
+        e.message.startsWith("MarkdownRenderer draws text only")
+      ) return false;
+      throw e;
+    }
+  };
   for (const markdown of [...refused.map(([m]) => m), ...drawn]) {
-    const own = parseMarkdown(slideRenderMarkdown(markdown)).items.find((i) =>
-      i.type === "table" || i.type === "image"
-    );
     assertEquals(
-      describeUndrawableTextBlock(twoBlocks(markdown)),
-      own &&
-        describeSlideTableOrImageForAI("block e5f", {
-          kind: own.type === "table" ? "table" : "image",
-          line: own.line!,
-        }),
+      describeUndrawableTextBlock(twoBlocks(markdown)) === undefined,
+      draws(markdown),
       markdown,
     );
   }

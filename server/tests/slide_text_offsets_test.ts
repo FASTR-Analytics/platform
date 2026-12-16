@@ -4,6 +4,7 @@ import {
   assignRunsToUnit,
   escapeTypedSlideText,
   findSlideTableOrImage,
+  findUndrawableSlideItem,
   slideBackspace,
   slideDeleteForward,
   slideDeleteRange,
@@ -99,14 +100,6 @@ Deno.test("markers, link urls and escapes are classified, not drawn", () => {
   const html = analyzeSlideMarkdown("x <span>s</span> y");
   assertEquals(html.units[0].text, "x s y");
   assertEquals(html.units[0].toSrc, [0, 1, 8, 16, 17]);
-});
-
-Deno.test("blockquotes split into the renderer's paragraphs", () => {
-  const an = analyzeSlideMarkdown("> one\n> two\n>\n> three");
-  assertEquals(an.units.map((u) => [u.itemIndex, u.groupIndex, u.text]), [
-    [0, 0, "one\ntwo"],
-    [0, 1, "three"],
-  ]);
 });
 
 Deno.test("tables, fences and block images are not canvas-editable", () => {
@@ -326,8 +319,8 @@ Deno.test("an empty list item is drawn (Enter on a bullet shows the bullet)", ()
 });
 
 // A text block draws text only, so the copilot refuses one holding a table or
-// an image: MarkdownRenderer cannot draw a table outside a quote or an image
-// alone in a top-level paragraph, and drops or runs together any other.
+// an image: MarkdownRenderer cannot draw a table or an image alone in a
+// paragraph of the text or of a quote, and drops any other image.
 Deno.test("every table and image a text block draws is found and refused, and nothing else", () => {
   const tables = [
     "a | b\n--- | ---\n1 | 2",
@@ -362,10 +355,7 @@ Deno.test("every table and image a text block draws is found and refused, and no
   for (const src of images) assertEquals(found(src), "image", src);
   for (const src of text) assertEquals(found(src), undefined, src);
   for (const src of [...tables, ...images, ...text]) {
-    const refused = parseMarkdown(slideRenderMarkdown(src)).items.some((i) =>
-      i.type === "table" || i.type === "image"
-    );
-    if (refused) assert(found(src), src);
+    if (findUndrawableSlideItem(src)) assert(found(src), src);
   }
   assertEquals(findSlideTableOrImage("one\n\ntwo\n\n![a](b.png)"), {
     kind: "image",
@@ -447,7 +437,7 @@ Deno.test("table syntax pasted or typed on the canvas stays text", () => {
 // it would make (a pipe typed above a row of dashes, dashes typed under pipes
 // the canvas did not write) loses its delimiter row to an escape that draws
 // nothing; an insert whose escape would draw, inside a code span, or that
-// makes an image is refused; a quoted table the text held stays as it was.
+// makes an image is refused; a table the text held stays as it was.
 Deno.test("an insert the canvas cannot render as typed stores no table or image", () => {
   const insert = (src: string, pos: number, text: string) => {
     const r = slideInsertText(analyzeSlideMarkdown(src), pos, text);

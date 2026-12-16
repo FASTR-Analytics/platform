@@ -15,9 +15,15 @@
 
 import {
   analyzeSlideMarkdown,
+  caretAt,
+  type CaretBox,
+  type DuRect,
   findNodeMap,
   findRootTextField,
+  lineEdgeOffset,
+  offsetAt,
   PAGE_WIDTH_DU,
+  selectionRects,
   slideBackspace,
   slideDeleteForward,
   slideDeleteRange,
@@ -28,7 +34,10 @@ import {
   slideWordAt,
   SRC_BREAK,
   SRC_VISIBLE,
+  stepOffset,
   t3,
+  type TextGeometry,
+  verticalOffset,
 } from "lib";
 import type { MeasuredPage } from "panther";
 import { defaultKeymap } from "@codemirror/commands";
@@ -53,19 +62,7 @@ import {
 import { Portal } from "solid-js/web";
 import { yCaretHygiene } from "report-forge";
 import type { SlideSession } from "~/state/instance/collab";
-import {
-  buildBlockGeometry,
-  buildTitleGeometry,
-  caretAt,
-  type CaretBox,
-  type DuRect,
-  lineEdgeOffset,
-  offsetAt,
-  selectionRects,
-  stepOffset,
-  type TextGeometry,
-  verticalOffset,
-} from "./text_geometry";
+import { buildBlockGeometry, buildTitleGeometry } from "./text_geometry";
 
 export type InlineEditTarget =
   | { kind: "block"; id: string }

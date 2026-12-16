@@ -19,8 +19,8 @@
 //   BREAK          a newline that draws as a line break inside an item
 //   BLOCK          everything else: list markers, `> `, `#`, blank lines, …
 //
-// DOM-free and canvas-free (the geometry lives client-side), so every rule is
-// pinned by server/tests/slide_text_offsets_test.ts.
+// DOM-free and canvas-free (the geometry is slide_text_geometry.ts), so every
+// rule is pinned by server/tests/slide_text_offsets_test.ts.
 //
 // The edit helpers at the bottom make the canvas editor WYSIWYG without ever
 // showing syntax: deletions keep inline syntax (so a half-selected bold span
@@ -49,15 +49,15 @@ export type SlideCharStyle = {
   link?: string;
 };
 
+type TextItem = Extract<ParsedMarkdownItem, { content: MarkdownInline[] }>;
+
 /** One run of formatted text as panther measures it: a paragraph, heading or
- *  list item's content, or ONE paragraph of a blockquote. */
+ *  list item's content, at the top level or inside a quote. */
 export type SlideTextUnit = {
-  /** Index into parseMarkdown(src).items === MeasuredMarkdown.markdownItems. */
-  itemIndex: number;
-  /** Blockquote paragraph index (the renderer splits quotes at double
-   *  breaks); 0 for every other item type. */
-  groupIndex: number;
-  itemType: ParsedMarkdownItem["type"];
+  /** The item's index in parseMarkdown(src).items, then in each enclosing
+   *  quote's items: the same path through MeasuredMarkdown.markdownItems. */
+  path: number[];
+  itemType: TextItem["type"];
   /** The rendered inline text: "\n" is a line break. */
   text: string;
   /** Per char of `text`: its source offset, or -1 when it has none. */
@@ -96,58 +96,66 @@ type MdToken = {
 };
 
 type MdItem =
-  | { kind: "inline"; tokens: MdToken[] }
+  | { kind: "inline"; token: MdToken }
+  | { kind: "quote"; items: MdItem[] }
   | { kind: "none" }
   | { kind: "unsupported" };
 
-// Walks the token stream in EXACTLY the order panther's parseMarkdown does
-// (see panther/_105_markdown/parser.ts), collecting each item's inline tokens.
-// The item counts are compared afterwards: any drift disables editing rather
-// than mis-mapping.
-function collectItems(tokens: MdToken[]): MdItem[] {
+// Walks tokens[start, end) in EXACTLY the order panther's parseMarkdown does
+// (parseBlocks in panther/_105_markdown/parser.ts), collecting each item's
+// inline token, and a quote's items from the tokens one level inside it. The
+// items are paired with panther's afterwards: any drift disables editing
+// rather than mis-mapping.
+function collectItems(
+  tokens: MdToken[],
+  start: number,
+  end: number,
+  level: number,
+): MdItem[] {
   const out: MdItem[] = [];
-  for (let i = 0; i < tokens.length; i++) {
+  for (let i = start; i < end; i++) {
     const t = tokens[i];
     if (t.type === "hr") {
       out.push({ kind: "none" });
-    } else if (t.type === "fence") {
+    } else if (t.type === "fence" || t.type === "code_block") {
       out.push({ kind: "unsupported" });
     } else if (t.type === "blockquote_open") {
-      const inl: MdToken[] = [];
-      let j = i + 1;
-      while (j < tokens.length && tokens[j].type !== "blockquote_close") {
-        if (tokens[j].type === "inline") inl.push(tokens[j]);
-        j++;
-      }
-      out.push({ kind: "inline", tokens: inl });
-      i = j;
+      let close = i + 1;
+      while (
+        close < end &&
+        !(tokens[close].type === "blockquote_close" &&
+          tokens[close].level === t.level)
+      ) close++;
+      out.push({
+        kind: "quote",
+        items: collectItems(tokens, i + 1, close, t.level + 1),
+      });
+      i = close;
     } else if (t.type === "heading_open") {
       const c = tokens[i + 1];
-      if (c && c.type === "inline") {
-        out.push({ kind: "inline", tokens: [c] });
-      }
+      if (c && c.type === "inline") out.push({ kind: "inline", token: c });
       i += 2;
     } else if (t.type === "table_open") {
       out.push({ kind: "unsupported" });
       let j = i + 1;
       while (j < tokens.length && tokens[j].type !== "table_close") j++;
       i = j;
-    } else if (t.type === "paragraph_open" && t.level === 0) {
+    } else if (t.type === "paragraph_open" && t.level === level) {
       const c = tokens[i + 1];
       if (c && c.type === "inline") {
         const kids = c.children ?? [];
-        if (kids.length === 1 && kids[0].type === "image") {
-          out.push({ kind: "unsupported" });
-        } else {
-          out.push({ kind: "inline", tokens: [c] });
-        }
+        out.push(
+          kids.length === 1 && kids[0].type === "image"
+            ? { kind: "unsupported" }
+            : { kind: "inline", token: c },
+        );
       }
       i += 2;
     } else if (t.type === "list_item_open") {
       let j = i + 1;
-      while (j < tokens.length && tokens[j].type !== "list_item_close") {
+      while (j < end && tokens[j].type !== "list_item_close") {
         if (tokens[j].type === "inline") {
-          out.push({ kind: "inline", tokens: [tokens[j]] });
+          out.push({ kind: "inline", token: tokens[j] });
           break;
         }
         j++;
@@ -417,37 +425,6 @@ function styleOf(inline: MarkdownInline): SlideCharStyle {
   }
 }
 
-// The renderer splits a blockquote into paragraphs at double breaks (and
-// drops a trailing single one): see measureBlockquote. Returns, per inline,
-// its group index or -1 when the inline is a separator the renderer drops.
-function blockquoteGroups(inlines: MarkdownInline[]): number[] {
-  const groupOf = new Array<number>(inlines.length).fill(-1);
-  let group = 0;
-  let groupLen = 0;
-  let pendingBreaks: number[] = [];
-  for (let i = 0; i < inlines.length; i++) {
-    if (inlines[i].type === "break") {
-      pendingBreaks.push(i);
-      if (pendingBreaks.length >= 2) {
-        if (groupLen > 0) {
-          group++;
-          groupLen = 0;
-        }
-        pendingBreaks = [];
-      }
-    } else {
-      for (const b of pendingBreaks) {
-        groupOf[b] = group;
-        groupLen++;
-      }
-      pendingBreaks = [];
-      groupOf[i] = group;
-      groupLen++;
-    }
-  }
-  return groupOf;
-}
-
 // ── Empty list items ─────────────────────────────────────────────────────────
 
 /** What slideRenderMarkdown puts in an empty list item: a zero-width space. */
@@ -527,32 +504,36 @@ function slideTablesAndImages(src: string): SlideTableOrImage[] {
 
 /** The first markdown table or image in what panther draws for a slide text
  *  block (slideRenderMarkdown), with its 0-based source line. A text block
- *  draws text only: MarkdownRenderer refuses a table outside a quote and an
- *  image alone in a top-level paragraph, drops any other image, and runs a
- *  quoted table's cells together as one line of text, so every one is
- *  found. */
+ *  draws text only: MarkdownRenderer refuses a table and an image alone in a
+ *  paragraph of the text or of a quote, and drops any other image, so every
+ *  one is found. */
 export function findSlideTableOrImage(
   src: string,
 ): SlideTableOrImage | undefined {
   return slideTablesAndImages(src)[0];
 }
 
+function undrawableItems(items: ParsedMarkdownItem[]): SlideTableOrImage[] {
+  return items.flatMap((item) =>
+    item.type === "blockquote"
+      ? undrawableItems(item.items)
+      // markdown-it maps every block token to its source lines.
+      : item.type === "table" || item.type === "image"
+      ? [{ kind: item.type, line: item.line! }]
+      : []
+  );
+}
+
 /** The first table or image of a slide text block that MarkdownRenderer is
  *  given as an item of its own, with its 0-based source line: it cannot lay
- *  one out, so the page cannot be measured or drawn: a table outside a quote,
- *  or an image alone in a top-level paragraph. A quoted table and any other
- *  image are drawn (run together, dropped), so the page measures as the
- *  canvas shows it and only findSlideTableOrImage finds them. */
+ *  one out, so the page cannot be measured or drawn: a table, or an image
+ *  alone in a paragraph of the text or of a quote. Any other image is
+ *  dropped, so the page measures as the canvas shows it and only
+ *  findSlideTableOrImage finds it. */
 export function findUndrawableSlideItem(
   src: string,
 ): SlideTableOrImage | undefined {
-  for (const item of parseMarkdown(slideRenderMarkdown(src)).items) {
-    if (item.type === "table" || item.type === "image") {
-      // markdown-it maps every block token to its source lines.
-      return { kind: item.type, line: item.line! };
-    }
-  }
-  return undefined;
+  return undrawableItems(parseMarkdown(slideRenderMarkdown(src)).items)[0];
 }
 
 /** The first text block of a content slide's layout holding what
@@ -630,39 +611,14 @@ function analyzeRendered(src: string): SlideTextAnalysis {
     srcChar,
   };
 
-  const parsed = parseMarkdown(src).items;
-  const md = createMarkdownIt({ html: true });
-  const tokens = md.parse(src, {}) as unknown as MdToken[];
-  const mdItems = collectItems(tokens);
-  if (mdItems.length !== parsed.length) {
-    result.editable = false;
-    return result;
-  }
-
   const srcLines = src.split("\n");
   const lineStarts = lineStartsOf(src);
 
-  for (let itemIndex = 0; itemIndex < parsed.length; itemIndex++) {
-    const item = parsed[itemIndex];
-    const mdItem = mdItems[itemIndex];
-    if (mdItem.kind === "unsupported") {
-      result.editable = false;
-      continue;
-    }
-    if (mdItem.kind === "none" || !("content" in item)) continue;
+  const mapTextItem = (item: TextItem, token: MdToken, path: number[]) => {
     const inlines = item.content;
-
-    // Raw inline source, with two synthetic breaks between a blockquote's
-    // paragraphs (the renderer's separator, which has no source char).
-    const raw: RawChar[] = [];
-    mdItem.tokens.forEach((tok, ti) => {
-      if (ti > 0) {
-        raw.push({ ch: "\n", src: -1 }, { ch: "\n", src: -1 });
-      }
-      raw.push(...rawCharsOf(tok, srcLines, lineStarts));
-    });
+    const raw = rawCharsOf(token, srcLines, lineStarts);
     for (const r of raw) {
-      if (r.src >= 0 && r.src < src.length) {
+      if (r.src < src.length) {
         kind[r.src] = r.ch === "\n" ? SRC_BREAK : SRC_INLINE_SYNTAX;
       }
     }
@@ -692,33 +648,54 @@ function analyzeRendered(src: string): SlideTextAnalysis {
       }
     }
 
-    const groups = item.type === "blockquote"
-      ? blockquoteGroups(inlines)
-      : inlines.map(() => 0);
-    const byGroup = new Map<number, SlideTextUnit>();
-    for (let i = 0; i < rendered.length; i++) {
-      const g = groups[inlineOf[i]];
-      if (g < 0) continue;
-      let unit = byGroup.get(g);
-      if (!unit) {
-        unit = {
-          itemIndex,
-          groupIndex: g,
-          itemType: item.type,
-          text: "",
-          toSrc: [],
-          styles: [],
-        };
-        byGroup.set(g, unit);
+    if (!rendered) return;
+    result.units.push({
+      path,
+      itemType: item.type,
+      text: rendered,
+      toSrc,
+      styles: inlineOf.map((ii) => styleOf(inlines[ii])),
+    });
+  };
+
+  // Pairs panther's items with markdown-it's, a quote's inside its own;
+  // false on drift.
+  const mapItems = (
+    items: ParsedMarkdownItem[],
+    mdItems: MdItem[],
+    at: number[],
+  ): boolean => {
+    if (items.length !== mdItems.length) return false;
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      const mdItem = mdItems[i];
+      const path = [...at, i];
+      if (mdItem.kind === "unsupported") {
+        result.editable = false;
+      } else if (mdItem.kind === "quote") {
+        if (
+          item.type !== "blockquote" ||
+          !mapItems(item.items, mdItem.items, path)
+        ) return false;
+      } else if (mdItem.kind === "inline") {
+        if (!("content" in item)) return false;
+        mapTextItem(item, mdItem.token, path);
       }
-      unit.text += rendered[i];
-      unit.toSrc.push(toSrc[i]);
-      unit.styles.push(styleOf(inlines[inlineOf[i]]));
     }
-    for (const g of [...byGroup.keys()].sort((a, b) => a - b)) {
-      result.units.push(byGroup.get(g)!);
-    }
-  }
+    return true;
+  };
+
+  const tokens = createMarkdownIt({ html: true }).parse(
+    src,
+    {},
+  ) as unknown as MdToken[];
+  if (
+    !mapItems(
+      parseMarkdown(src).items,
+      collectItems(tokens, 0, tokens.length, 0),
+      [],
+    )
+  ) result.editable = false;
   return result;
 }
 
@@ -1263,6 +1240,17 @@ function hasBlockOnly(
   return any;
 }
 
+const QUOTE_MARKERS = /^(?:[ \t]*>[ \t]?)*/;
+
+// Where a line's innermost block marker starts in its prefix: the list or
+// heading marker inside its quote markers, else its last quote marker.
+function innermostMarkerStart(prefix: string): number {
+  const quotes = QUOTE_MARKERS.exec(prefix)![0];
+  return prefix.slice(quotes.length).trim()
+    ? quotes.length
+    : Math.max(0, quotes.lastIndexOf(">"));
+}
+
 /** Backspace at a caret. Undefined when plain character deletion is right
  *  (the caret is off rendered text, e.g. on a freshly typed empty line). */
 export function slideBackspace(
@@ -1271,14 +1259,17 @@ export function slideBackspace(
 ): SlideEditResult | undefined {
   const line = lineBounds(an.src, caret);
   const pe = prefixEnd(an, line.start, line.end);
-  // At the start of a line's text with a block prefix (`- `, `# `): the prefix
-  // goes first (bullet → plain line), like a word processor.
+  // At the start of a line's text with a block prefix (`- `, `# `, `> `):
+  // its innermost marker goes first (bullet → plain line, quoted bullet →
+  // quoted line), like a word processor.
   if (
     caret > line.start && caret <= pe + countSyntaxAt(an, pe) &&
     hasBlockOnly(an, line.start, caret)
   ) {
-    const next = an.src.slice(0, line.start) + an.src.slice(pe);
-    const at = line.start + (caret - pe > 0 ? caret - pe : 0);
+    const cut = line.start +
+      innermostMarkerStart(an.src.slice(line.start, pe));
+    const next = an.src.slice(0, cut) + an.src.slice(pe);
+    const at = cut + (caret - pe > 0 ? caret - pe : 0);
     return { changes: wholeDocChange(an.src, next), anchor: at, head: at };
   }
   const v = prevVisible(an, caret);
@@ -1333,8 +1324,8 @@ const CODE_PROBE = String.fromCharCode(0xe000);
 // is never lost. That can still make a table the canvas never wrote (a pipe
 // typed above a row of dashes, dashes typed under literal pipes), so each new
 // table gets a `\` before its delimiter row's first char, which ends the
-// table and draws nothing; a quoted table the text already held stays as it
-// was. Undefined, so the insert is refused, when a new table's delimiter row
+// table and draws nothing; a table the text already held stays as it was.
+// Undefined, so the insert is refused, when a new table's delimiter row
 // starts with no char such a `\` ends it at, when such a `\` would draw
 // (inside a code span), or when the insert would add an image, which slide
 // text cannot draw.
