@@ -18,7 +18,7 @@
 
 export { defineOps } from "./define.ts";
 export { createOpKernel } from "./kernel.ts";
-export { createOpHttpHandler } from "./http.ts";
+export { createOpHttpHandler, getOpCallResponse } from "./http.ts";
 export { callWithApproval, createOpClient, createOpRunner } from "./client.ts";
 export { createOpEventHub, createOpEventsHandler } from "./notify.ts";
 export { connectOpEvents } from "./notify_client.ts";
@@ -67,6 +67,7 @@ export type {
   NavOpNameOf,
   OpApprovalCallData,
   OpArgsOf,
+  OpCallResponse,
   OpCatalogEntry,
   OpChangeEvent,
   OpContract,

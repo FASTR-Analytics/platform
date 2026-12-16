@@ -5,9 +5,9 @@
 
 import {
   FigureRenderer,
-  isMeasuredSceneFigure,
+  isMeasuredDiagram,
   phaseProgress,
-  renderSceneTransitionFrame,
+  renderDiagramTransitionFrame,
   transitionTotalMs,
 } from "./deps.ts";
 import type { MeasuredFigure, RenderContext, Transition } from "./deps.ts";
@@ -19,8 +19,8 @@ export function renderTransitionFrame(
   elapsedMs: number,
   transition: Transition,
 ): void {
-  if (isMeasuredSceneFigure(from) && isMeasuredSceneFigure(to)) {
-    renderSceneTransitionFrame(
+  if (isMeasuredDiagram(from) && isMeasuredDiagram(to)) {
+    renderDiagramTransitionFrame(
       rc,
       from,
       to,

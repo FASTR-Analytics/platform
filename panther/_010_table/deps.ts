@@ -28,7 +28,6 @@ export type {
   MemberSortConfig,
   Primitive,
   RenderContext,
-  Renderer,
   SizeConstraints,
   TableCellInfo,
   TableCellInfoFunc,
@@ -46,8 +45,15 @@ export type {
   TableHeaderStyle,
 } from "../_003_figure_style/mod.ts";
 export {
-  estimateMinSurroundsWidth,
   findFitScaleWithFloor,
+  memoizeByScale,
+  runFitSearch,
+  settleMinWidth,
+} from "../_006_scene/mod.ts";
+export type { MembersAlongAxis } from "../_006_scene/mod.ts";
+export {
+  defineFigureRenderer,
+  estimateMinSurroundsWidth,
   generateSurroundsPrimitives,
   getColumnNamedTwiceIssues,
   getColumnNotInRowsIssues,
@@ -62,20 +68,14 @@ export {
   getRowColumns,
   getTwoRowsOneValueIssues,
   measureSurrounds,
-  memoizeByScale,
-  renderFigureBackground,
-  renderFigurePrimitives,
   resolveFigureAutofitOptions,
   resolveFigureFloorScale,
-  runFitSearch,
-  settleMinWidth,
 } from "../_007_figure_core/mod.ts";
 export type {
   DataConfigField,
   DataConfigIssue,
   FigureInputsBase,
   MeasuredFigureBase,
-  MembersAlongAxis,
   ReadRows,
   ReadRowsCheck,
   UnpivotConfig,

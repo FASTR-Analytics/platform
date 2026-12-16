@@ -111,7 +111,7 @@ For each node, compute `{ minH, idealH, maxH }`:
 
 ### Phase 2: Allocate Space (top-down)
 
-Starting from the root with container bounds:
+The root is given the container bounds no higher than its maximum, at their top, as a rows or cols node places a child it caps. Measurement then goes down from it:
 
 #### Rows Container
 
@@ -192,8 +192,12 @@ Both cols containers are flexible, so they divide the container height equally.
 
 2. **minH is iron-clad** - Content is never shrunk below minH. Gaps are acceptable; a layout whose minimum is taller than its bounds reports `overflow`.
 
-3. **maxH limits growth** - In cols, the largest maxH limits the row height, and each child stops at its own maxH
+3. **maxH limits growth** - An item, a rows or a cols node is held to its maxH wherever it stands: as the root, as a child of rows, or as a child of cols, where the largest maxH limits the row height and each child stops at its own. So an item alone and the same item as the only child of a rows node get one rect wherever the bounds hold its minH
 
 4. **A node's own maxH makes it flexible** - Set `maxH: Infinity` on any node to make it flexible, regardless of its content's natural constraints
 
 5. **Constraints propagate** - A rows container's constraints are the sum of its children; a cols container's are the largest of its children's
+
+## Known limits
+
+- A root item given less than its minH is drawn in the bounds, below its minH, where the same item as the only child of a rows node is given its minH, past the bounds. The layout reports `overflow` either way.

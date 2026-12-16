@@ -10,6 +10,7 @@ export {
   getLastUnitsBounds,
   getPeriodTypeFromValue,
   isBlankText,
+  listWithAnd,
   MAX_PERIOD_YEAR,
   MIN_PERIOD_YEAR,
   stableStringify,

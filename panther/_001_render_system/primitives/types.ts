@@ -14,7 +14,9 @@ import type {
   Coordinates,
   DimensionMember,
   Padding,
+  PathSpec,
   RectCoordsDims,
+  TextInfoUnkeyed,
 } from "../deps.ts";
 import type {
   AreaStyle,
@@ -78,10 +80,10 @@ export const Z_INDEX = {
   TABLE_BORDER: 300,
   TABLE_TEXT: 400,
   ANNOTATION_RECT: 750,
-  // Scene defaults: regions behind connectors behind elements
-  SCENE_REGION: 470,
-  SCENE_CONNECTOR: 490,
-  SCENE_ELEMENT: 500,
+  // Diagram defaults: regions behind connectors behind elements
+  DIAGRAM_REGION: 470,
+  DIAGRAM_CONNECTOR: 490,
+  DIAGRAM_ELEMENT: 500,
 } as const;
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -95,13 +97,15 @@ export type BasePrimitive = {
   key: string;
   // What the primitive stands for, absent when it stands for no data member.
   item?: PrimitiveItem;
-  // What the primitive draws, the union of its drawn parts (getDrawnParts).
+  // What the primitive draws, the union of its drawn parts (getDrawnParts),
+  // but a diagram box's, which is the rect it is measured from, its texts and
+  // badges reaching past it where they are wider.
   bounds: RectCoordsDims;
   zIndex?: number;
   // A group alpha: the primitive composites over what is beneath it at this
   // alpha (RenderContext.withOpacity). Consecutive primitives sharing a
-  // `group` and an `opacity` composite as one layer, so a scene element's
-  // text is not tinted by its own fill.
+  // `group` and an `opacity` composite as one layer, so the shapes of one
+  // custom draw do not tint one another.
   opacity?: number;
   group?: string;
   annotationGroup?: string;
@@ -847,12 +851,197 @@ export type AnnotationRectPrimitive =
 
 ////////////////////////////////////////////////////////////////////////////////
 //                                                                            //
+//    Diagram Primitives                                                      //
+//                                                                            //
+////////////////////////////////////////////////////////////////////////////////
+
+// A diagram element stands for a thing only when its author gives it an item.
+type DiagramIdentity<P extends PrimitivePart> =
+  | ({ item: PrimitiveItem } & Hittable<P>)
+  | ({ item?: never } & Decoration);
+
+export type DiagramSide = "top" | "bottom" | "left" | "right";
+export type DiagramConnectorHeads = "end" | "start" | "both" | "none";
+export type DiagramRegionShape = "panel" | "band" | "bracket" | "ring";
+
+export type DiagramBoxContent = {
+  title: string;
+  sub?: string;
+  lines?: string[];
+  badges?: { text: string; kind?: string }[];
+};
+
+// A badge's own chrome, by its index in the content.
+export type DiagramBadgeStyle = {
+  fillColor?: ColorKeyOrString;
+  strokeColor?: ColorKeyOrString;
+  textColor?: ColorKeyOrString;
+  opacity?: number;
+};
+
+export type DiagramBoxStyle = {
+  fillColor: ColorKeyOrString;
+  strokeColor: ColorKeyOrString;
+  strokeWidth: number;
+  rectRadius: number;
+  dashed: boolean;
+  padding: Padding;
+  alignH: AlignH;
+  // Between the title, the sub, the lines and the badges.
+  textGap: number;
+  text: {
+    title: TextInfoUnkeyed;
+    sub: TextInfoUnkeyed;
+    line: TextInfoUnkeyed;
+    badge: TextInfoUnkeyed;
+  };
+  badge: {
+    fillColor: ColorKeyOrString;
+    strokeColor: ColorKeyOrString;
+    strokeWidth: number;
+    padding: Padding;
+    gap: number;
+  };
+  badges?: DiagramBadgeStyle[];
+};
+
+// Each carries what it is measured from and what was measured, so its painter
+// draws data and a morph can measure it again. A pill is a box whose resolved
+// style is the badge's.
+export type DiagramBoxPrimitive =
+  & BasePrimitive
+  & DiagramIdentity<"body">
+  & {
+    type: "diagram-box";
+    // Measured from, with bounds, the box's rect.
+    content: DiagramBoxContent;
+    style: DiagramBoxStyle;
+    // Measured. rcd is the drawn rect: bounds inset by half the stroke. A
+    // dashed box paints path, rcd as a rounded path, since RectStyle has no
+    // dash.
+    rcd: RectCoordsDims;
+    path?: PathSegment[];
+    // The title, the sub, then the lines.
+    texts: { mText: MeasuredText; position: Coordinates }[];
+    // A badge's rcd is its pill, whose stroke is inset by half its width.
+    badges: {
+      rcd: RectCoordsDims;
+      mText: MeasuredText;
+      fillColor: ColorKeyOrString;
+      strokeColor: ColorKeyOrString;
+      opacity?: number;
+    }[];
+    // The height of the stack of texts and badge rows.
+    contentH: number;
+  };
+
+export type DiagramConnectorPrimitive =
+  & BasePrimitive
+  & DiagramIdentity<"link">
+  & {
+    type: "diagram-connector";
+    // Measured from.
+    path: PathSpec;
+    heads: DiagramConnectorHeads;
+    style: {
+      strokeColor: ColorKeyOrString;
+      strokeWidth: number;
+      dashed: boolean;
+      headSize: number;
+    };
+    label?: {
+      text: string;
+      // Its place along the path, 0 to 1.
+      t: number;
+      ti: TextInfoUnkeyed;
+      padding: Padding;
+      fillColor: ColorKeyOrString;
+      // Measured: the text centred on its place, on a halo of the padding.
+      mText: MeasuredText;
+      position: Coordinates;
+      rcd: RectCoordsDims;
+    };
+    // Measured: the shaft, pulled back by half its stroke at a headed end.
+    pathSegments: PathSegment[];
+    arrowheads?: { start?: Arrowhead; end?: Arrowhead };
+  };
+
+// `side` is where a band's label sits and which side a bracket stands on;
+// `outline` carries a ring's closed rectilinear paths. A label `at` a rect is
+// set in it, wrapped at its width less the label inset on each side, at the
+// inset from its left and centred on its height: a layout that reserved a
+// header row for the label at that width places it there.
+export type DiagramRegionPrimitive =
+  & BasePrimitive
+  & DiagramIdentity<"body">
+  & {
+    type: "diagram-region";
+    // Measured from. rect is what a panel, a band or a ring fills and what a
+    // bracket stands off; bounds is what the region paints, its label
+    // included.
+    shape: DiagramRegionShape;
+    rect: RectCoordsDims;
+    side?: DiagramSide;
+    outline?: PathSpec[];
+    style: {
+      fillColor: ColorKeyOrString;
+      strokeColor: ColorKeyOrString;
+      strokeWidth: number;
+      rectRadius: number;
+      dashed: boolean;
+      // A bracket's stand-off from its rect.
+      depth?: number;
+      labelInset: number;
+    };
+    label?: {
+      text: string;
+      ti: TextInfoUnkeyed;
+      // The header row a layout reserved for the label.
+      at?: RectCoordsDims;
+      // Measured.
+      mText: MeasuredText;
+      position: Coordinates;
+      alignH: AlignH;
+      alignV: AlignV;
+    };
+    // Measured: the drawn rect of a solid panel or band, or of a ring with no
+    // outline; the paths of a bracket, a ring, or a dashed panel or band.
+    rcd?: RectCoordsDims;
+    paths?: PathSegment[][];
+  };
+
+export type DiagramTextPrimitive =
+  & BasePrimitive
+  & DiagramIdentity<"label">
+  & {
+    type: "diagram-text";
+    // Measured from, with alignRcd. Wrapped at its align rect's width, or its
+    // height when turned.
+    text: string;
+    ti: TextInfoUnkeyed;
+    rotation?: "anticlockwise" | "clockwise";
+    // Measured.
+    mText: MeasuredText;
+    // The align rect; bounds is the painted text box.
+    alignRcd: RectCoordsDims;
+    alignH: AlignH;
+    alignV: AlignV;
+  };
+
+export type DiagramPrimitive =
+  | DiagramBoxPrimitive
+  | DiagramConnectorPrimitive
+  | DiagramRegionPrimitive
+  | DiagramTextPrimitive;
+
+////////////////////////////////////////////////////////////////////////////////
+//                                                                            //
 //    Shape Primitives                                                        //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 
-// The generic shapes a scene element lowers to. `meta.element` is the key of
-// the element the shape belongs to.
+// The generic shapes a custom draw paints. `meta.element` names a shape within
+// its custom draw, and is set by the draw.
 type ShapeBase = BasePrimitive & Decoration & {
   item?: never;
   meta: { element: string };
@@ -895,11 +1084,6 @@ export type ShapePrimitive =
   | ShapeTextPrimitive
   | ShapePathPrimitive
   | ShapeImagePrimitive;
-
-export function isShapePrimitive(p: Primitive): p is ShapePrimitive {
-  return p.type === "shape-rect" || p.type === "shape-text" ||
-    p.type === "shape-path" || p.type === "shape-image";
-}
 
 ////////////////////////////////////////////////////////////////////////////////
 //                                                                            //
@@ -947,5 +1131,7 @@ export type Primitive =
   | TableHeaderBorderPrimitive
   // Annotation primitives
   | AnnotationRectPrimitive
-  // Shapes (scene elements lowered)
+  // Diagram primitives
+  | DiagramPrimitive
+  // Shapes (a custom draw's)
   | ShapePrimitive;

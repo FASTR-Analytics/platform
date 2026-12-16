@@ -29,7 +29,7 @@ export function edgeOpacityKey(id: string): string {
 // The geometry between `from` and `to` at the transition's phase progress
 // (DOC_VIZGRAPH_ARCHITECTURE.md): removed nodes and edges fade out over the
 // exit, survivors move over the move, newcomers fade in at their destination
-// over the enter. Matched edges are tweened pairwise by the engine.
+// over the enter. Matched edges are tweened pairwise by _001_geometry's tween.
 export function buildTransitionFrame(
   from: Geometry,
   to: Geometry,

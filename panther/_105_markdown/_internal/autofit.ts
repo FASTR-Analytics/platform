@@ -248,7 +248,7 @@ function textWidths(
     case "list-item":
       return [formatted(item.content.mFormattedText)];
     case "blockquote":
-      return item.paragraphs.map((p) => formatted(p.mFormattedText));
+      return item.items.flatMap(textWidths);
     case "code-block": {
       const inset = item.contentPosition.x() - item.bounds.x();
       const maxW = item.bounds.w() - 2 * inset;

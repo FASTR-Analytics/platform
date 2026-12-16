@@ -270,15 +270,26 @@ export type OpChangeEvent = { type: "op"; name: string; scope?: string };
 // The dispatch result. 401/503-resolve never appear: an unresolved identity
 // never reaches dispatch — the door owns that distinction. unavailable is a
 // guard that THREW (cannot judge → 503, per _113's tri-state doctrine).
+// expired is a commit whose proposal key the kernel does not hold for that
+// op, those args and that identity, kept apart from invalid input so a caller
+// can tell that proposing again may succeed.
 export type OpOutcome =
   | { kind: "ok"; data: unknown }
   | { kind: "pending"; preview: ProposalPreview; proposalKey: string }
   | { kind: "stream"; frames: AsyncIterable<QueryState<unknown>> }
   | { kind: "notfound"; err: string }
   | { kind: "invalid"; err: string }
+  | { kind: "expired"; err: string }
   | { kind: "denied"; err: string }
   | { kind: "unavailable"; err: string }
   | { kind: "failed"; err: string };
+
+// What an op call answers on every surface, the door's envelope
+// (PROTOCOL_DENO_API rule 2), which carries expired so a caller off the
+// kernel can still tell a refused proposal key from any other failure.
+export type OpCallResponse<T> =
+  | { success: true; data: T }
+  | { success: false; err: string; expired?: true };
 
 // What an approval-gated op's call resolves to on the wire: the kernel wraps
 // so the client can discriminate without guessing.

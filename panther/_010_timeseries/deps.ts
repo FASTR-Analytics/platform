@@ -15,7 +15,6 @@ export type {
   DataDimension,
   MemberSortConfig,
   RenderContext,
-  Renderer,
   SizeConstraints,
 } from "../_001_render_system/mod.ts";
 export type { MergedTimeseriesStyle } from "../_003_figure_style/mod.ts";
@@ -28,6 +27,7 @@ export {
   calculateMinSubChartHeight,
   calculateSubChartOuterInsets,
   calculateTimeseriesMinSubChartWidth,
+  defineFigureRenderer,
   estimateChartHeaderHeight,
   estimateMinSurroundsWidth,
   estimateMinXPeriodAxisHeight,
@@ -49,8 +49,6 @@ export {
   measureChart,
   measureChartWithAutofit,
   referenceLinesOn,
-  renderFigureBackground,
-  renderFigurePrimitives,
   resolveChartStyleAndData,
   resolveDefaultLegend,
   resolveValueAxisSubChartHeight,

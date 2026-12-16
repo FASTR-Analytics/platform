@@ -22,6 +22,14 @@ export type DataDimension = {
 export const MARKDOWN_TABLE_ROW_DIMENSION = "--row";
 export const MARKDOWN_TABLE_COLUMN_DIMENSION = "--column";
 
+// Dimension names for the ids of a diagram laid out from data, whose author
+// named none.
+export const DIAGRAM_NODE_DIMENSION = "--node";
+export const DIAGRAM_CONNECTOR_DIMENSION = "--connector";
+export const DIAGRAM_BAND_DIMENSION = "--band";
+export const DIAGRAM_GROUP_DIMENSION = "--group";
+export const DIAGRAM_TEXT_DIMENSION = "--text";
+
 // The members to lay out: a dimension's members, or one position with no
 // member when no prop is given.
 export function getDimensionMembers(

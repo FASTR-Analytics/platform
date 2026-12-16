@@ -8,14 +8,15 @@ import type { PrimitivePart } from "./identity.ts";
 import {
   type DataLabel,
   type FigureLegendPrimitive,
-  isShapePrimitive,
   type Primitive,
   SCALE_LEGEND_GRADIENT_SLICE_OVERLAP,
   SCALE_LEGEND_TICK_STROKE_WIDTH,
-  type ShapePrimitive,
 } from "./types.ts";
 import {
   arrowheadExtent,
+  diagramFilledPathStyle,
+  diagramRectStyle,
+  diagramStrokedPathStyle,
   figureLabelLeaderCoords,
   labelWithHaloExtent,
   lineExtent,
@@ -105,8 +106,10 @@ function noDataExtent(
 }
 
 // Each part a primitive paints, with its painted extent: its body (the mark,
-// shape, text or legend itself), a mark's label (a data label, a line's point
-// labels, each with its halo), and an axis's line (its axis line and tick
+// shape, text or legend itself, a diagram box's rect, texts and badges'
+// pills, a connector's shaft and heads), a mark's label (a data label, a
+// line's point labels, each with its halo), a diagram connector's label with
+// its halo and a region's label, and an axis's line (its axis line and tick
 // lines), its tick labels and its axis label. A part that paints nothing is
 // left out.
 export function getPrimitiveParts(
@@ -400,6 +403,64 @@ export function getPrimitiveParts(
           ]),
         ],
       ]);
+    case "diagram-box":
+      return painted([[
+        "body",
+        unionExtents([
+          rectExtent(p.rcd, diagramRectStyle(p.style)),
+          ...p.texts.map(({ mText, position }) =>
+            textExtent(mText, position, p.style.alignH, "top")
+          ),
+          ...p.badges.flatMap((badge) =>
+            badge.opacity === 0 ? [] : [badge.rcd]
+          ),
+        ]),
+      ]]);
+    case "diagram-connector": {
+      const width = p.style.strokeWidth;
+      return painted([
+        [
+          "body",
+          unionExtents([
+            pathExtent(p.pathSegments, diagramStrokedPathStyle(p.style)),
+            ...[p.arrowheads?.start, p.arrowheads?.end].map((a) =>
+              a === undefined ? undefined : arrowheadExtent(a, width)
+            ),
+          ]),
+        ],
+        ["label", p.label?.rcd],
+      ]);
+    }
+    case "diagram-region": {
+      const pathStyle = p.shape === "bracket"
+        ? diagramStrokedPathStyle(p.style)
+        : diagramFilledPathStyle(p.style);
+      return painted([
+        [
+          "body",
+          p.rcd !== undefined
+            ? rectExtent(p.rcd, diagramRectStyle(p.style))
+            : unionExtents(
+              (p.paths ?? []).map((segments) =>
+                pathExtent(segments, pathStyle)
+              ),
+            ),
+        ],
+        [
+          "label",
+          p.label === undefined ? undefined : textExtent(
+            p.label.mText,
+            p.label.position,
+            p.label.alignH,
+            p.label.alignV,
+          ),
+        ],
+      ]);
+    }
+    case "diagram-text":
+      return painted([
+        ["body", textExtent(p.mText, p.alignRcd, p.alignH, p.alignV)],
+      ]);
     case "shape-rect":
       return painted([["body", rectExtent(p.rcd, p.style)]]);
     case "shape-text":
@@ -495,24 +556,4 @@ export function withPaintedHitBounds<P extends UnboundedPrimitive>(
 ): P & { bounds: RectCoordsDims; hitBounds: RectCoordsDims } {
   const bounds = paintedBounds(p);
   return { ...p, bounds, hitBounds: bounds };
-}
-
-// The topmost shape under a point, by z and then by paint order, which names
-// the scene element a click there reaches. A shape is drawn whole, so it is
-// hit wherever its bounds lie.
-export function shapeAt(
-  primitives: Primitive[],
-  x: number,
-  y: number,
-): ShapePrimitive | undefined {
-  let hit: ShapePrimitive | undefined;
-  for (const p of primitives) {
-    if (!isShapePrimitive(p) || !p.bounds.contains(x, y)) {
-      continue;
-    }
-    if (hit === undefined || (p.zIndex ?? 0) >= (hit.zIndex ?? 0)) {
-      hit = p;
-    }
-  }
-  return hit;
 }

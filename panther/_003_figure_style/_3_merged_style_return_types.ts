@@ -459,15 +459,14 @@ export type MergedXPeriodAxisStyle = {
   calendar: CalendarType;
 };
 
-export type MergedSceneRegionChrome = {
+export type MergedDiagramRegionChrome = {
   fillColor: string;
   strokeColor: string;
   strokeWidth: number;
   rectRadius: number;
 };
 
-export type MergedSceneStyle = {
-  alreadyScaledValue: number;
+export type MergedDiagramStyle = {
   text: {
     boxTitle: TextInfoUnkeyed;
     boxSub: TextInfoUnkeyed;
@@ -506,45 +505,41 @@ export type MergedSceneStyle = {
   };
   regions: {
     labelInset: number;
-    rect: MergedSceneRegionChrome;
-    panel: MergedSceneRegionChrome;
-    band: MergedSceneRegionChrome;
+    rect: MergedDiagramRegionChrome;
+    panel: MergedDiagramRegionChrome;
+    band: MergedDiagramRegionChrome;
     bracket: {
       strokeColor: string;
       strokeWidth: number;
       depth: number;
     };
-    ring: MergedSceneRegionChrome;
+    ring: MergedDiagramRegionChrome;
   };
-  // The diagram block, merged here because a diagram is a producer of
-  // scenes and the builder lays diagrams out too.
-  diagram: {
-    maxNodeTextWidth: number;
-    groupPad: number;
-    nodeInfo: (info: DiagramNodeInfo) => {
-      fillColor?: string;
-      strokeColor?: string;
-      strokeWidth?: number;
-      rectRadius?: number;
-      textColor?: string;
-      opacity?: number;
-    };
-    badgeInfo: (info: DiagramBadgeInfo) => {
-      fillColor?: string;
-      strokeColor?: string;
-      textColor?: string;
-      opacity?: number;
-    };
-    edgeInfo: (info: DiagramEdgeInfo) => {
-      thickness?: number;
-      strokeColor?: string;
-      lineDash?: "solid" | "dashed";
-      opacity?: number;
-    };
-    textInfo: (info: DiagramTextInfo) => {
-      textColor?: string;
-      opacity?: number;
-    };
+  maxNodeTextWidth: number;
+  groupPad: number;
+  nodeInfo: (info: DiagramNodeInfo) => {
+    fillColor?: string;
+    strokeColor?: string;
+    strokeWidth?: number;
+    rectRadius?: number;
+    textColor?: string;
+    opacity?: number;
+  };
+  badgeInfo: (info: DiagramBadgeInfo) => {
+    fillColor?: string;
+    strokeColor?: string;
+    textColor?: string;
+    opacity?: number;
+  };
+  edgeInfo: (info: DiagramEdgeInfo) => {
+    thickness?: number;
+    strokeColor?: string;
+    lineDash?: "solid" | "dashed";
+    opacity?: number;
+  };
+  textInfo: (info: DiagramTextInfo) => {
+    textColor?: string;
+    opacity?: number;
   };
 };
 

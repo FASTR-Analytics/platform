@@ -9,6 +9,8 @@ import {
   isBlankValue,
   type JsonArray,
   type JsonArrayRow,
+  listWithAnd,
+  listWithOr,
   MAX_PERIOD_YEAR,
   MIN_PERIOD_YEAR,
   type PeriodType,
@@ -842,12 +844,6 @@ function isSameCell(a: unknown, b: unknown): boolean {
   return String(a) === String(b);
 }
 
-function listWithAnd(items: string[]): string {
-  return items.length <= 1
-    ? items.join("")
-    : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
-}
-
 const N_MEMBERS_NAMED = 10;
 
 function listMemberIds(ids: string[]): string {
@@ -856,12 +852,6 @@ function listMemberIds(ids: string[]): string {
   return nMore > 0
     ? `${named.join(", ")} and ${nMore} more`
     : listWithAnd(named);
-}
-
-function listWithOr(items: string[]): string {
-  return items.length <= 1
-    ? items.join("")
-    : `${items.slice(0, -1).join(", ")} or ${items[items.length - 1]}`;
 }
 
 function countCells(n: number, isWhat: string, areWhat: string): string {

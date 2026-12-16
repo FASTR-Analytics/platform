@@ -32,6 +32,21 @@ export function createMarkdownIt(
   // images:false leaves the link rule on, so `![alt](url)` renders as a link
   // to the url instead of an element the browser would fetch.
   if (options?.images === false) md.disable("image");
+  // A paragraph holding one image and nothing else is an image block, as
+  // parseMarkdown reads it, so it renders without its <p> and the image takes
+  // its own margins rather than a paragraph's.
+  md.core.ruler.push("image_block", (state: { tokens: BlockToken[] }) => {
+    state.tokens.forEach((token, i) => {
+      const children = state.tokens[i + 1]?.children;
+      if (
+        token.type === "paragraph_open" && children?.length === 1 &&
+        children[0].type === "image"
+      ) {
+        token.hidden = true;
+        state.tokens[i + 2].hidden = true;
+      }
+    });
+  });
   return md;
 }
 
@@ -42,12 +57,25 @@ export function parseMarkdown(markdownContent: string): ParsedMarkdown {
   const md = createMarkdownIt({ html: true });
 
   const tokens = md.parse(markdownContent, {});
+  return { items: parseBlocks(tokens, 0, tokens.length, 0) };
+}
+
+type BlockToken = ReturnType<MarkdownIt["parse"]>[number];
+
+// The blocks of tokens[start, end), whose own tokens sit at nesting `level`:
+// the whole text at 0, and a blockquote's inside one level below the quote.
+function parseBlocks(
+  tokens: BlockToken[],
+  start: number,
+  end: number,
+  level: number,
+): ParsedMarkdownItem[] {
   const items: ParsedMarkdownItem[] = [];
 
   const openLists: { numbered: boolean; nItems: number }[] = [];
   let lastListItem: ParsedListItem | undefined;
 
-  for (let i = 0; i < tokens.length; i++) {
+  for (let i = start; i < end; i++) {
     const token = tokens[i];
     // 0-based start line of this block (markdown-it provides it on block tokens).
     const line = token.map?.[0];
@@ -57,24 +85,13 @@ export function parseMarkdown(markdownContent: string): ParsedMarkdown {
     } else if (token.type === "fence" || token.type === "code_block") {
       items.push({ type: "code-block", code: token.content ?? "", line });
     } else if (token.type === "blockquote_open") {
-      const content: MarkdownInline[] = [];
-      let j = i + 1;
-      let paragraphCount = 0;
-      while (j < tokens.length && tokens[j].type !== "blockquote_close") {
-        if (tokens[j].type === "paragraph_open") {
-          if (paragraphCount > 0) {
-            // Add double break between paragraphs
-            content.push({ type: "break" });
-            content.push({ type: "break" });
-          }
-          paragraphCount++;
-        } else if (tokens[j].type === "inline") {
-          content.push(...parseInlineTokens(tokens[j].children || []));
-        }
-        j++;
-      }
-      items.push({ type: "blockquote", content, line });
-      i = j;
+      const close = blockquoteCloseIndex(tokens, i, end);
+      items.push({
+        type: "blockquote",
+        items: parseBlocks(tokens, i + 1, close, token.level + 1),
+        line,
+      });
+      i = close;
     } else if (token.type === "heading_open") {
       const level = parseInt(token.tag.substring(1)) as 1 | 2 | 3 | 4 | 5 | 6;
       const contentToken = tokens[i + 1];
@@ -92,7 +109,7 @@ export function parseMarkdown(markdownContent: string): ParsedMarkdown {
       const tableResult = parseTable(tokens, i);
       items.push({ ...tableResult.item, line });
       i = tableResult.endIndex;
-    } else if (token.type === "paragraph_open" && token.level === 0) {
+    } else if (token.type === "paragraph_open" && token.level === level) {
       const contentToken = tokens[i + 1];
 
       if (contentToken && contentToken.type === "inline") {
@@ -136,10 +153,10 @@ export function parseMarkdown(markdownContent: string): ParsedMarkdown {
       }
     } else if (token.type === "list_item_open") {
       const list = openLists[openLists.length - 1];
-      const listLevel = Math.floor((token.level - 1) / 2) as 0 | 1 | 2;
+      const listLevel = Math.floor((token.level - level - 1) / 2) as 0 | 1 | 2;
 
       let j = i + 1;
-      while (j < tokens.length && tokens[j].type !== "list_item_close") {
+      while (j < end && tokens[j].type !== "list_item_close") {
         if (tokens[j].type === "inline") {
           const item: ParsedListItem = {
             type: "list-item",
@@ -165,7 +182,23 @@ export function parseMarkdown(markdownContent: string): ParsedMarkdown {
     }
   }
 
-  return { items };
+  return items;
+}
+
+function blockquoteCloseIndex(
+  tokens: BlockToken[],
+  openIndex: number,
+  end: number,
+): number {
+  const openLevel = tokens[openIndex].level;
+  for (let j = openIndex + 1; j < end; j++) {
+    if (
+      tokens[j].type === "blockquote_close" && tokens[j].level === openLevel
+    ) {
+      return j;
+    }
+  }
+  return end;
 }
 
 function isLineBreak(token: MarkdownItToken): boolean {

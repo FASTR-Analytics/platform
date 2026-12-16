@@ -27,6 +27,7 @@ import type {
   MeasuredMarkdownParagraph,
   TextMarkdownItem,
 } from "../types.ts";
+import { getQuotedBlockMargins } from "../blockquote_margins.ts";
 import { measureFormattedText } from "./formatted_text.ts";
 
 export type MeasuredMarkdownItemsResult = {
@@ -42,33 +43,74 @@ export function measureMarkdownItems(
   alignH: AlignH,
   _debug = false,
 ): MeasuredMarkdownItemsResult {
+  const result = measureBlockRun(
+    rc,
+    bounds.x(),
+    bounds.y(),
+    bounds.w(),
+    textItems,
+    style,
+    {
+      alignH,
+      paragraphText: style.text.paragraph,
+      margins: (item) => getItemMargins(item, style),
+    },
+    _debug,
+  );
+  return {
+    bounds: new RectCoordsDims({
+      x: bounds.x(),
+      y: bounds.y(),
+      w: bounds.w(),
+      h: result.height,
+    }),
+    items: result.items,
+  };
+}
+
+// How a run of blocks is laid out: the whole text, or a blockquote's inside.
+type BlockRun = {
+  alignH: AlignH;
+  paragraphText: TextInfoUnkeyed;
+  margins: (item: TextMarkdownItem) => ItemMargins;
+};
+
+function measureBlockRun(
+  rc: RenderContext,
+  x: number,
+  y: number,
+  maxWidth: number,
+  textItems: TextMarkdownItem[],
+  style: MergedMarkdownStyle,
+  run: BlockRun,
+  _debug = false,
+): { items: MeasuredMarkdownItem[]; height: number } {
   const items: MeasuredMarkdownItem[] = [];
-  let currentY = bounds.y();
-  const maxWidth = bounds.w();
+  let currentY = y;
   let prevMarginBottom = 0;
 
   if (_debug) {
     console.log(
-      `    MD: bounds.w=${bounds.w().toFixed(1)}, items=${textItems.length}`,
+      `    MD: bounds.w=${maxWidth.toFixed(1)}, items=${textItems.length}`,
     );
   }
 
   for (let i = 0; i < textItems.length; i++) {
     const parsedItem = textItems[i];
-    const margins = getItemMargins(parsedItem, style);
+    const margins = run.margins(parsedItem);
     const isFirst = i === 0;
 
-    const gap = isFirst ? 0 : Math.max(prevMarginBottom, margins.marginTop);
+    const gap = isFirst ? 0 : Math.max(prevMarginBottom, margins.top);
     currentY += gap;
 
     const item = measureItem(
       rc,
       parsedItem,
-      bounds.x(),
+      x,
       currentY,
       maxWidth,
       style,
-      alignH,
+      run,
     );
     items.push(item);
 
@@ -87,62 +129,45 @@ export function measureMarkdownItems(
     }
 
     currentY += item.bounds.h();
-    prevMarginBottom = margins.marginBottom;
+    prevMarginBottom = margins.bottom;
   }
 
-  const totalHeight = currentY - bounds.y();
+  const height = currentY - y;
 
   if (_debug) {
-    console.log(`    MD total: ${totalHeight.toFixed(1)}`);
+    console.log(`    MD total: ${height.toFixed(1)}`);
   }
 
-  return {
-    bounds: new RectCoordsDims({
-      x: bounds.x(),
-      y: bounds.y(),
-      w: maxWidth,
-      h: totalHeight,
-    }),
-    items,
-  };
+  return { items, height };
 }
 
-type ItemMargins = { marginTop: number; marginBottom: number };
+type ItemMargins = { top: number; bottom: number };
 
 function getItemMargins(
   item: TextMarkdownItem,
   style: MergedMarkdownStyle,
 ): ItemMargins {
   switch (item.type) {
-    case "paragraph": {
-      const m = style.margins.paragraph;
-      return { marginTop: m.top, marginBottom: m.bottom };
-    }
+    case "paragraph":
+      return style.margins.paragraph;
     case "heading": {
       const key = `h${item.level}` as "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
-      const m = style.margins[key];
-      return { marginTop: m.top, marginBottom: m.bottom };
+      return style.margins[key];
     }
     case "list-item": {
       const listMargins = style.margins.list;
 
       return {
-        marginTop: item.isFirstInList ? listMargins.top : listMargins.gap,
-        marginBottom: item.isLastInList ? listMargins.bottom : listMargins.gap,
+        top: item.isFirstInList ? listMargins.top : listMargins.gap,
+        bottom: item.isLastInList ? listMargins.bottom : listMargins.gap,
       };
     }
-    case "blockquote": {
-      const m = style.margins.blockquote;
-      return { marginTop: m.top, marginBottom: m.bottom };
-    }
-    case "horizontal-rule": {
-      const m = style.margins.horizontalRule;
-      return { marginTop: m.top, marginBottom: m.bottom };
-    }
-    case "code-block": {
-      const m = style.margins.code;
-      return { marginTop: m.top, marginBottom: m.bottom };
-    }
+    case "blockquote":
+      return style.margins.blockquote;
+    case "horizontal-rule":
+      return style.margins.horizontalRule;
+    case "code-block":
+      return style.margins.code;
   }
 }
 
@@ -153,15 +178,24 @@ function measureItem(
   y: number,
   maxWidth: number,
   style: MergedMarkdownStyle,
-  alignH: "left" | "center" | "right",
+  run: BlockRun,
 ): MeasuredMarkdownItem {
   switch (item.type) {
     case "paragraph":
-      return measureParagraph(rc, item, x, y, maxWidth, style, alignH);
+      return measureParagraph(
+        rc,
+        item,
+        x,
+        y,
+        maxWidth,
+        style,
+        run.paragraphText,
+        run.alignH,
+      );
     case "heading":
-      return measureHeading(rc, item, x, y, maxWidth, style, alignH);
+      return measureHeading(rc, item, x, y, maxWidth, style, run.alignH);
     case "list-item":
-      return measureListItem(rc, item, x, y, maxWidth, style, alignH);
+      return measureListItem(rc, item, x, y, maxWidth, style, run.alignH);
     case "blockquote":
       return measureBlockquote(rc, item, x, y, maxWidth, style);
     case "horizontal-rule":
@@ -178,9 +212,9 @@ function measureParagraph(
   y: number,
   maxWidth: number,
   style: MergedMarkdownStyle,
+  textInfo: TextInfoUnkeyed,
   alignH: AlignH,
 ): MeasuredMarkdownParagraph {
-  const textInfo = style.text.paragraph;
   const formattedText = inlinesToFormattedText(item.content, textInfo, style);
   const mFormattedText = measureFormattedText(
     rc,
@@ -302,84 +336,31 @@ function measureListItem(
 
 function measureBlockquote(
   rc: RenderContext,
-  item: { type: "blockquote"; content: MarkdownInline[] },
+  item: { type: "blockquote"; items: TextMarkdownItem[] },
   x: number,
   y: number,
   maxWidth: number,
   style: MergedMarkdownStyle,
 ): MeasuredMarkdownBlockquote {
   const bqStyle = style.blockquote;
-  const textInfo = style.text.blockquote;
 
-  const contentX = x + bqStyle.leftBorderWidth + bqStyle.paddingLeft;
-  const contentStartY = y + bqStyle.paddingTop;
-  const contentWidth = maxWidth - bqStyle.leftBorderWidth -
-    bqStyle.paddingLeft -
-    bqStyle.paddingRight;
+  const content = measureBlockRun(
+    rc,
+    x + bqStyle.leftBorderWidth + bqStyle.paddingLeft,
+    y + bqStyle.paddingTop,
+    maxWidth - bqStyle.leftBorderWidth - bqStyle.paddingLeft -
+      bqStyle.paddingRight,
+    item.items,
+    style,
+    {
+      alignH: bqStyle.alignH,
+      paragraphText: style.text.blockquote,
+      margins: (quoted) => getQuotedBlockMargins(quoted, style),
+    },
+  );
 
-  // Split content into paragraphs at double-break boundaries
-  const contentGroups: MarkdownInline[][] = [];
-  let currentGroup: MarkdownInline[] = [];
-  let consecutiveBreaks = 0;
-
-  for (const inline of item.content) {
-    if (inline.type === "break") {
-      consecutiveBreaks++;
-      if (consecutiveBreaks >= 2) {
-        if (currentGroup.length > 0) {
-          contentGroups.push(currentGroup);
-          currentGroup = [];
-        }
-        consecutiveBreaks = 0;
-      }
-    } else {
-      while (consecutiveBreaks > 0) {
-        currentGroup.push({ type: "break" });
-        consecutiveBreaks--;
-      }
-      currentGroup.push(inline);
-    }
-  }
-  if (currentGroup.length > 0) {
-    contentGroups.push(currentGroup);
-  }
-
-  // Measure each paragraph
-  const measuredParagraphs: {
-    mFormattedText: ReturnType<typeof measureFormattedText>;
-    position: Coordinates;
-  }[] = [];
-  let currentY = contentStartY;
-
-  for (let i = 0; i < contentGroups.length; i++) {
-    if (i > 0) {
-      currentY += bqStyle.paragraphGap;
-    }
-
-    const formattedText = inlinesToFormattedText(
-      contentGroups[i],
-      textInfo,
-      style,
-    );
-    const mFormattedText = measureFormattedText(
-      rc,
-      formattedText,
-      contentWidth,
-      bqStyle.alignH,
-      style.link.color,
-      style.link.underline,
-    );
-
-    measuredParagraphs.push({
-      mFormattedText,
-      position: new Coordinates({ x: contentX, y: currentY }),
-    });
-
-    currentY += mFormattedText.dims.h();
-  }
-
-  const textHeight = currentY - contentStartY;
-  const totalHeight = bqStyle.paddingTop + textHeight + bqStyle.paddingBottom;
+  const totalHeight = bqStyle.paddingTop + content.height +
+    bqStyle.paddingBottom;
   const borderX = x + bqStyle.leftBorderWidth / 2;
 
   return {
@@ -406,7 +387,7 @@ function measureBlockquote(
         color: bqStyle.backgroundColor,
       }
       : undefined,
-    paragraphs: measuredParagraphs,
+    items: content.items,
   };
 }
 

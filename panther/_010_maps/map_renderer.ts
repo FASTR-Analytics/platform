@@ -9,6 +9,7 @@ import {
   type ChartComponentSizes,
   type ChartProbeSizing,
   CustomFigureStyle,
+  defineFigureRenderer,
   estimateChartHeaderHeight,
   estimateMinSurroundsWidth,
   estimateTierHeaderAndLabelGapWidth,
@@ -20,14 +21,12 @@ import {
   measureChartWithAutofit,
   RectCoordsDims,
   type RenderContext,
-  type Renderer,
   resolveAutoScaleLegend,
   type SizeConstraints,
 } from "./deps.ts";
 import type { MapDataTransformed, MapInputs, MeasuredMap } from "./types.ts";
 import type { MergedMapStyle } from "./deps.ts";
 import { featuresForFit, measureMap } from "./_internal/measure_map.ts";
-import { renderMap } from "./_internal/render_map.ts";
 import { getMapDataTransformed } from "./get_map_data.ts";
 import { getProjectionFn } from "./_internal/projections.ts";
 import {
@@ -41,61 +40,11 @@ import {
 import { resolveShownMapAreas } from "./_internal/generate_map_area_primitives.ts";
 import { getFeatureMatchKey } from "./_internal/label_shared.ts";
 
-export const MapRenderer: Renderer<MapInputs, MeasuredMap> = {
-  isType(inputs: unknown): inputs is MapInputs {
-    return typeof inputs === "object" && inputs !== null &&
-      "figureType" in inputs && inputs.figureType === "map";
-  },
-
-  measure(
-    rc: RenderContext,
-    bounds: RectCoordsDims,
-    inputs: MapInputs,
-  ): MeasuredMap {
-    const data = getMapDataTransformed(inputs.data);
-    return measureChartWithAutofit(
-      rc,
-      bounds,
-      inputs,
-      (scale) => getMapComponentSizes(rc, inputs, data, scale),
-      (rc2, b, inp, paneGrid, fitScale) =>
-        measureMap(rc2, b, inp, data, paneGrid, fitScale),
-      buildMapProbeSizing(rc, inputs, data),
-    );
-  },
-
-  render(rc: RenderContext, measured: MeasuredMap): void {
-    renderMap(rc, measured);
-  },
-
-  measureAndRender(
-    rc: RenderContext,
-    bounds: RectCoordsDims,
-    inputs: MapInputs,
-  ): void {
-    const measured = this.measure(rc, bounds, inputs);
-    this.render(rc, measured);
-  },
-
-  // maxH is Infinity, never idealH: a map fills freely.
-  getIdealHeight(
-    rc: RenderContext,
-    width: number,
-    inputs: MapInputs,
-  ): SizeConstraints {
-    const data = getMapDataTransformed(inputs.data);
-    return {
-      ...getChartSizeConstraintsByMeasure(
-        rc,
-        width,
-        inputs,
-        (scale) => getMapComponentSizes(rc, inputs, data, scale),
-        buildMapProbeSizing(rc, inputs, data),
-      ),
-      maxH: Infinity,
-    };
-  },
-};
+export const MapRenderer = defineFigureRenderer({
+  figureType: "map",
+  measure,
+  getIdealHeight,
+});
 
 export function getMapComponentSizes(
   rc: RenderContext,
@@ -167,6 +116,42 @@ export function getMapComponentSizes(
       kind: "none",
     }),
     resolvedLegendLabels,
+  };
+}
+
+function measure(
+  rc: RenderContext,
+  bounds: RectCoordsDims,
+  inputs: MapInputs,
+): MeasuredMap {
+  const data = getMapDataTransformed(inputs.data);
+  return measureChartWithAutofit(
+    rc,
+    bounds,
+    inputs,
+    (scale) => getMapComponentSizes(rc, inputs, data, scale),
+    (rc2, b, inp, paneGrid, fitScale) =>
+      measureMap(rc2, b, inp, data, paneGrid, fitScale),
+    buildMapProbeSizing(rc, inputs, data),
+  );
+}
+
+// maxH is Infinity, never idealH: a map fills freely.
+function getIdealHeight(
+  rc: RenderContext,
+  width: number,
+  inputs: MapInputs,
+): SizeConstraints {
+  const data = getMapDataTransformed(inputs.data);
+  return {
+    ...getChartSizeConstraintsByMeasure(
+      rc,
+      width,
+      inputs,
+      (scale) => getMapComponentSizes(rc, inputs, data, scale),
+      buildMapProbeSizing(rc, inputs, data),
+    ),
+    maxH: Infinity,
   };
 }
 

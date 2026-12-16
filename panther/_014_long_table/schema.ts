@@ -6,6 +6,7 @@
 import {
   BLANK_SENTINEL,
   getPeriodTypeFromValue,
+  listWithAnd,
   MAX_PERIOD_YEAR,
   MIN_PERIOD_YEAR,
 } from "./deps.ts";
@@ -191,6 +192,36 @@ export function getDimensionNames(schema: LongTableSchema): string[] {
     ...(schema.time === undefined ? [] : [schema.time.column]),
     ...getDerivedDimensions(schema).map((d) => d.name),
   ];
+}
+
+// A query names dimensions as free strings, so the refusal of one is where a
+// writer learns which names this schema takes; which time dimensions exist
+// depends on the time column's grain, so the grain is named too. A name that
+// differs only in case needs its spelling alone.
+export function dimensionRemedy(
+  schema: LongTableSchema,
+  name: string,
+  use: "groupBy" | "filter",
+): string {
+  const hint = caseHint(name, getDimensionNames(schema));
+  if (hint !== "") {
+    return hint;
+  }
+  const dimensions = schema.dimensions
+    .filter((d) => use === "filter" || d.kind !== "set")
+    .map((d) => `"${d.column}"`);
+  const time = schema.time;
+  if (time === undefined) {
+    return dimensions.length === 0
+      ? "; this schema has no dimension and no time column"
+      : `; this schema has ${listWithAnd([...dimensions, "no time column"])}`;
+  }
+  const derived = getDerivedDimensions(schema).map((d) => `"${d.name}"`);
+  const timeItem =
+    `the time column "${time.column}" at grain ${time.grain}, which derives ${
+      derived.length === 0 ? "no time dimension" : listWithAnd(derived)
+    }`;
+  return `; this schema has ${listWithAnd([...dimensions, timeItem])}`;
 }
 
 // Every rule a column name must pass wherever one enters the layer: a schema

@@ -58,3 +58,19 @@ export function getFirstString(
   }
   return val;
 }
+
+export function listWithAnd(items: string[]): string {
+  return listWith(items, "and");
+}
+
+export function listWithOr(items: string[]): string {
+  return listWith(items, "or");
+}
+
+function listWith(items: string[], conjunction: string): string {
+  return items.length < 2
+    ? items.join("")
+    : `${items.slice(0, -1).join(", ")} ${conjunction} ${
+      items[items.length - 1]
+    }`;
+}
