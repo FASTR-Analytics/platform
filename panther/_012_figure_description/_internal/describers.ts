@@ -17,7 +17,12 @@ import {
 } from "../deps.ts";
 import { chartAltText, type ChartSpec, describeChart } from "./chart.ts";
 import type { DescriptionParts } from "./common.ts";
-import { describeDiagram, diagramAltText } from "./diagram.ts";
+import {
+  describeDiagram,
+  describeScene,
+  diagramAltText,
+  sceneAltText,
+} from "./diagram.ts";
 import { describeMap, mapAltText } from "./map.ts";
 import { describePie, pieAltText } from "./pie.ts";
 import { describeScatter, scatterAltText } from "./scatter.ts";
@@ -136,6 +141,7 @@ export const FIGURE_DESCRIBERS: {
   map: { describe: describeMap, altText: mapAltText },
   pie: { describe: describePie, altText: pieAltText },
   scatter: { describe: describeScatter, altText: scatterAltText },
+  scene: { describe: describeScene, altText: sceneAltText },
   diagram: { describe: describeDiagram, altText: diagramAltText },
 };
 

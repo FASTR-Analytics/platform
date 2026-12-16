@@ -9,13 +9,15 @@
 // tools share, so there is no privileged AI path. Both are derived from the
 // same contract objects the server boots, so a divergence is unwritable.
 
-import { commitApprovedProposal } from "./approval.ts";
-import type { OpApprovalCall, OpProposal } from "./approval.ts";
-import type { ProposalPreview, QueryState } from "./deps.ts";
+import type {
+  APIResponseWithData,
+  ProposalPreview,
+  QueryState,
+} from "./deps.ts";
 import type {
   NavOpNameOf,
+  OpApprovalCallData,
   OpArgsOf,
-  OpCallResponse,
   OpContract,
   OpOutputOf,
   OpRegistry,
@@ -56,9 +58,12 @@ export type OpClientMethod<C extends OpContract> = C["streaming"] extends true
   ? (
     args: OpArgsOf<C>,
     onProgress?: (frame: QueryState<OpOutputOf<C>>) => void,
-  ) => Promise<OpCallResponse<OpOutputOf<C>>>
-  : C["approval"] extends true ? OpApprovalCall<OpArgsOf<C>, OpOutputOf<C>>
-  : (args: OpArgsOf<C>) => Promise<OpCallResponse<OpOutputOf<C>>>;
+  ) => Promise<APIResponseWithData<OpOutputOf<C>>>
+  : C["approval"] extends true ? (
+      args: OpArgsOf<C>,
+      opts?: { proposalKey?: string },
+    ) => Promise<APIResponseWithData<OpApprovalCallData<OpOutputOf<C>>>>
+  : (args: OpArgsOf<C>) => Promise<APIResponseWithData<OpOutputOf<C>>>;
 
 export type OpClient<TReg extends OpRegistry> = {
   // The typed per-op callers (surface "ui").
@@ -69,7 +74,7 @@ export type OpClient<TReg extends OpRegistry> = {
     name: string,
     args: unknown,
     opts?: OpCallOpts,
-  ) => Promise<OpCallResponse<unknown>>;
+  ) => Promise<APIResponseWithData<unknown>>;
 };
 
 export function createOpClient<TReg extends OpRegistry>(
@@ -85,7 +90,7 @@ export function createOpClient<TReg extends OpRegistry>(
     name: string,
     args: unknown,
     opts?: OpCallOpts,
-  ): Promise<OpCallResponse<unknown>> {
+  ): Promise<APIResponseWithData<unknown>> {
     const op = ops[name];
     const headers: Record<string, string> = {
       "content-type": "application/json",
@@ -128,7 +133,7 @@ export function createOpClient<TReg extends OpRegistry>(
     if (
       typeof json === "object" && json !== null && "success" in json
     ) {
-      return json as OpCallResponse<unknown>;
+      return json as APIResponseWithData<unknown>;
     }
     return { success: false, err: `Unexpected response (${res.status})` };
   }
@@ -163,29 +168,30 @@ export function createOpClient<TReg extends OpRegistry>(
 ////////////////////////////////////////////////////////////////////////////////
 
 // What a driven approval flow resolves to: committed with the result, or
-// declined by the human. Failures ride the envelope's success: false.
+// declined by the human. Failures (including a proposal that expired before
+// the confirm — the kernel's TTL) ride the envelope's success: false.
 export type OpApprovalFlowData<T> =
   | { status: "committed"; result: T }
   | { status: "declined" };
 
 // Drives an approval-op client method through the full lifecycle: propose
-// (keyless call) → present(preview) to the human → commit what was approved
-// (commitApprovedProposal). `present` is the UI seam — framework-free here;
-// solid apps pass _305's openProposalPreview (the two are ONE idiom: this
-// owns the state machine, that owns the rendering). Every call re-sends the
-// SAME args value: the kernel's argsKey is a stable stringify of the
-// validated args, so a key commits only what its preview showed. A key that
-// expired while the human decided is replaced by a fresh one where the fresh
-// preview equals the approved one; a fresh preview that differs is presented
-// in turn, so `present` runs once for each preview the human is shown. A
-// declined preview makes no further call and nothing commits.
+// (keyless call) → present(preview) to the human → confirm with the staged
+// key. `present` is the UI seam — framework-free here; solid apps pass
+// _305's openProposalPreview (the two are ONE idiom: this owns the state
+// machine, that owns the rendering). The confirm re-sends the SAME args
+// value: the kernel's argsKey is a stable stringify of the validated args,
+// so a key commits only what its preview showed. A declined preview makes
+// no second call and nothing commits.
 export async function callWithApproval<TArgs, TOutput>(
-  call: OpApprovalCall<TArgs, TOutput>,
+  call: (
+    args: TArgs,
+    opts?: { proposalKey?: string },
+  ) => Promise<APIResponseWithData<OpApprovalCallData<TOutput>>>,
   args: TArgs,
   opts: {
     present: (preview: ProposalPreview) => boolean | Promise<boolean>;
   },
-): Promise<OpCallResponse<OpApprovalFlowData<TOutput>>> {
+): Promise<APIResponseWithData<OpApprovalFlowData<TOutput>>> {
   const proposed = await call(args);
   if (!proposed.success) {
     return proposed;
@@ -198,26 +204,20 @@ export async function callWithApproval<TArgs, TOutput>(
     // preview.
     return { success: true, data: proposed.data };
   }
-  const decide = async (
-    proposal: OpProposal,
-  ): Promise<OpCallResponse<OpApprovalFlowData<TOutput>>> => {
-    if (!(await opts.present(proposal.preview))) {
-      return { success: true, data: { status: "declined" } };
-    }
-    const commit = await commitApprovedProposal(call, args, proposal);
-    if (commit.changed) {
-      return await decide(commit.proposal);
-    }
-    const committed = commit.response;
-    if (!committed.success) {
-      return committed;
-    }
-    if (committed.data.status !== "committed") {
-      return { success: false, err: "Unexpected confirm response" };
-    }
-    return { success: true, data: committed.data };
-  };
-  return await decide(proposed.data);
+  const accepted = await opts.present(proposed.data.preview);
+  if (!accepted) {
+    return { success: true, data: { status: "declined" } };
+  }
+  const committed = await call(args, {
+    proposalKey: proposed.data.proposalKey,
+  });
+  if (!committed.success) {
+    return committed;
+  }
+  if (committed.data.status !== "committed") {
+    return { success: false, err: "Unexpected confirm response" };
+  }
+  return { success: true, data: committed.data };
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -237,7 +237,7 @@ export type OpRunner = (
   name: string,
   args: unknown,
   opts?: OpCallOpts,
-) => Promise<OpCallResponse<unknown>>;
+) => Promise<APIResponseWithData<unknown>>;
 
 export function createOpRunner<TReg extends OpRegistry>(config: {
   ops: TReg;

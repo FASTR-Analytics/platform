@@ -21,7 +21,7 @@ import {
 } from "./deps.ts";
 import type { FigureInputs } from "./figure_renderer.ts";
 
-// Transformed data and a diagram have no data config, so none.
+// Transformed data, a scene and a diagram have no data config, so none.
 export function getDataConfigIssues(inputs: FigureInputs): DataConfigIssue[] {
   switch (inputs.figureType) {
     case "chart-ov":
@@ -52,6 +52,7 @@ export function getDataConfigIssues(inputs: FigureInputs): DataConfigIssue[] {
       return isTableDataJson(inputs.data)
         ? getTableDataConfigIssues(inputs.data)
         : [];
+    case "scene":
     case "diagram":
       return [];
     default: {

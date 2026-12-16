@@ -157,9 +157,8 @@ export function createOpKernel<
   // what was shown, by anyone but the person it was shown to (the argsKey
   // discipline _112's MCP core uses, plus principal binding — the guarantee
   // must hold at this layer, not depend on an adapter's core isolation: the
-  // UI door hands keys to clients). In-memory and TTL-bound: a key past its
-  // TTL, used, never issued, or staged for another call or identity is
-  // answered "expired", never a silent commit, and the caller proposes again.
+  // UI door hands keys to clients). In-memory and TTL-bound: an expired or
+  // mismatched key means "re-propose", never a silent commit.
   const proposals = new Map<
     string,
     { name: string; argsKey: string; identityKey: string; expiresAt: number }
@@ -331,7 +330,7 @@ export function createOpKernel<
       ) {
         rec(recArgs, "invalid:proposal expired or does not match");
         return {
-          kind: "expired",
+          kind: "invalid",
           err: "Proposal expired or does not match; request a new preview",
         };
       }

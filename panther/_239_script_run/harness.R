@@ -13,11 +13,8 @@ local({
   work <- getwd()
   manifest <- fromJSON("manifest.json", simplifyVector = FALSE)
   inputs <- list()
-  # read_parquet adds a class of its own ("tbl" unless the option
-  # nanoparquet.class names another), and a method a script's packages
-  # register for that class would apply to an input that kept it.
   for (input in manifest$inputs) {
-    inputs[[input$name]] <- as.data.frame(read_parquet(input$file))
+    inputs[[input$name]] <- read_parquet(input$file)
   }
 
   stop_run <- function(text) {

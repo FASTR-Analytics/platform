@@ -38,17 +38,17 @@
 import {
   createMCPHttpHandler,
   digestOpRecords,
-  getOpCallResponse,
   opsApprovalExempt,
   opsToMCPTools,
 } from "./deps.ts";
 import type {
+  APIResponseWithData,
   CreateMCPHttpHandlerOptions,
   IdentityProvider,
   OpAwarenessSource,
   OpKernel,
+  OpOutcome,
   OpRegistry,
-  RunOpFn,
 } from "./deps.ts";
 
 export type OpMCPHandlerConfig<TIdentity> = {
@@ -82,6 +82,29 @@ export type OpMCPHandlerConfig<TIdentity> = {
     "authenticate" | "principalKey" | "resourceMetadataUrl" | "decorateResult"
   >;
 };
+
+// OpOutcome → the projection envelope. The stream arm is unreachable by
+// construction: the kernel's boot validation forbids streaming + headless,
+// so no projected tool can dispatch a streaming op.
+function toEnvelope(outcome: OpOutcome): APIResponseWithData<unknown> {
+  switch (outcome.kind) {
+    case "ok":
+      return { success: true, data: outcome.data };
+    case "pending":
+      return {
+        success: true,
+        data: {
+          status: "pending",
+          preview: outcome.preview,
+          proposalKey: outcome.proposalKey,
+        },
+      };
+    case "stream":
+      throw new Error("A streaming op cannot be dispatched from MCP");
+    default:
+      return { success: false, err: outcome.err };
+  }
+}
 
 // Awareness cursors: one per MCP conversation (session id when the wire
 // carries one, principal key otherwise), bounded FIFO. The value is the id
@@ -129,24 +152,6 @@ function buildAwarenessDecorator<TIdentity>(
   };
 }
 
-export function createOpMCPRun<TIdentity>(
-  kernel: Pick<OpKernel<TIdentity>, "dispatch">,
-  identity: TIdentity,
-): RunOpFn {
-  return async (name, args, opts) => {
-    const outcome = await kernel.dispatch(name, args, identity, "mcp", {
-      proposalKey: opts?.proposalKey,
-    });
-    if (outcome.kind === "stream") {
-      // Unreachable by construction: the kernel's boot validation
-      // forbids streaming + headless, so no projected tool can
-      // dispatch a streaming op.
-      throw new Error("A streaming op cannot be dispatched from MCP");
-    }
-    return getOpCallResponse(outcome);
-  };
-}
-
 export function createOpMCPHandler<TIdentity>(
   config: OpMCPHandlerConfig<TIdentity>,
 ): (req: Request) => Promise<Response> {
@@ -158,7 +163,12 @@ export function createOpMCPHandler<TIdentity>(
       : {}),
     tools: (ctx) =>
       opsToMCPTools(config.ops, {
-        run: createOpMCPRun(config.kernel, ctx.principal),
+        run: async (name, args, opts) =>
+          toEnvelope(
+            await config.kernel.dispatch(name, args, ctx.principal, "mcp", {
+              proposalKey: opts?.proposalKey,
+            }),
+          ),
       }),
     approvalMode: "elicit",
     approvalPolicy: {

@@ -61,91 +61,85 @@ type ElementsRendererProps = {
   renderImage?: MarkdownImageRenderer;
 };
 
-type ListItemElement = ParsedMarkdownItem & { type: "list-item" };
-
-type ListTree = {
-  type: "bullet" | "numbered";
-  items: { element: ListItemElement; lists: ListTree[] }[];
-};
-
-type ElementGroup =
-  | { type: "list"; list: ListTree }
-  | { type: "single"; element: ParsedMarkdownItem };
-
-// Each list item carries its level, so the items nest under the item before
-// them a level up, as each renderer of the model indents them.
-function groupElements(elements: ParsedMarkdownItem[]): ElementGroup[] {
-  const groups: ElementGroup[] = [];
-  let open: { level: number; list: ListTree }[] = [];
-
-  for (const element of elements) {
-    if (element.type !== "list-item") {
-      open = [];
-      groups.push({ type: "single", element });
-      continue;
-    }
-    open = open.filter((o) =>
-      o.level < element.level ||
-      (o.level === element.level && o.list.type === element.listType)
-    );
-    const item: ListTree["items"][number] = { element, lists: [] };
-    const top = open.at(-1);
-    if (top?.level === element.level) {
-      top.list.items.push(item);
-      continue;
-    }
-    const list: ListTree = { type: element.listType, items: [item] };
-    if (top) {
-      top.list.items.at(-1)?.lists.push(list);
-    } else {
-      groups.push({ type: "list", list });
-    }
-    open = [...open, { level: element.level, list }];
-  }
-
-  return groups;
-}
-
 function ElementsRenderer(p: ElementsRendererProps) {
-  const groups = createMemo(() => groupElements(p.elements));
+  const groupedElements = createMemo(() => {
+    const groups: {
+      type: "single" | "bullet" | "numbered";
+      elements: ParsedMarkdownItem[];
+    }[] = [];
+    let currentList: {
+      type: "bullet" | "numbered";
+      elements: ParsedMarkdownItem[];
+    } | null = null;
+
+    for (const el of p.elements) {
+      if (el.type === "list-item") {
+        const listType = el.listType === "numbered" ? "numbered" : "bullet";
+        if (currentList && currentList.type === listType) {
+          currentList.elements.push(el);
+        } else {
+          if (currentList) groups.push(currentList);
+          currentList = { type: listType, elements: [el] };
+        }
+      } else {
+        if (currentList) {
+          groups.push(currentList);
+          currentList = null;
+        }
+        groups.push({ type: "single", elements: [el] });
+      }
+    }
+    if (currentList) groups.push(currentList);
+
+    return groups;
+  });
 
   return (
-    <For each={groups()}>
+    <For each={groupedElements()}>
       {(group) => (
         <Switch>
-          <Match when={group.type === "list" && group.list}>
-            {(list) => <ListRenderer list={list()} />}
+          <Match when={group.type === "bullet"}>
+            <ul>
+              <For each={group.elements}>
+                {(el) => (
+                  <li data-line={el.line}>
+                    <InlineContentRenderer
+                      content={(el as ParsedMarkdownItem & {
+                        type: "list-item";
+                      })
+                        .content}
+                    />
+                  </li>
+                )}
+              </For>
+            </ul>
           </Match>
-          <Match when={group.type === "single" && group.element}>
-            {(element) => (
-              <DocElementRenderer
-                element={element()}
-                images={p.images}
-                renderImage={p.renderImage}
-              />
-            )}
+          <Match when={group.type === "numbered"}>
+            <ol>
+              <For each={group.elements}>
+                {(el) => (
+                  <li data-line={el.line}>
+                    <InlineContentRenderer
+                      content={(el as ParsedMarkdownItem & {
+                        type: "list-item";
+                      })
+                        .content}
+                    />
+                  </li>
+                )}
+              </For>
+            </ol>
+          </Match>
+          <Match when={group.type === "single"}>
+            <DocElementRenderer
+              element={group.elements[0]}
+              images={p.images}
+              renderImage={p.renderImage}
+            />
           </Match>
         </Switch>
       )}
     </For>
-  );
-}
-
-function ListRenderer(p: { list: ListTree }) {
-  const items = () => (
-    <For each={p.list.items}>
-      {(item) => (
-        <li data-line={item.element.line}>
-          <InlineContentRenderer content={item.element.content} />
-          <For each={item.lists}>{(list) => <ListRenderer list={list} />}</For>
-        </li>
-      )}
-    </For>
-  );
-  return (
-    <Show when={p.list.type === "numbered"} fallback={<ul>{items()}</ul>}>
-      <ol>{items()}</ol>
-    </Show>
   );
 }
 
@@ -220,11 +214,7 @@ function DocElementRenderer(p: DocElementRendererProps) {
       </Match>
       <Match when={p.element.type === "blockquote"}>
         <blockquote data-line={p.element.line}>
-          <ElementsRenderer
-            elements={blockquoteElement().items}
-            images={p.images}
-            renderImage={p.renderImage}
-          />
+          <InlineContentRenderer content={blockquoteElement().content} />
         </blockquote>
       </Match>
       <Match when={p.element.type === "table"}>

@@ -4,6 +4,7 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import { measureChartOH } from "./_internal/measure_chartoh.ts";
+import { renderChartOH } from "./_internal/render_chartoh.ts";
 import {
   getChartOHComponentSizes,
   resolveChartOHStyleAndData,
@@ -14,7 +15,6 @@ import {
   type ChartComponentSizes,
   type ChartProbeSizing,
   countProportionalSlots,
-  defineFigureRenderer,
   getChartSizeConstraintsByMeasure,
   maxNVisible,
   maxProportionalPaneCategoryAxisExtent,
@@ -22,6 +22,7 @@ import {
   type PaneLayout,
   RectCoordsDims,
   type RenderContext,
+  type Renderer,
   type ResolveFloorExtent,
   type ResolveTargetExtent,
   sampleSeriesInfos,
@@ -33,53 +34,6 @@ import type {
   ChartOHInputs,
   MeasuredChartOH,
 } from "./types.ts";
-
-export const ChartOHRenderer = defineFigureRenderer({
-  figureType: "chart-oh",
-  measure,
-  getIdealHeight,
-});
-
-function measure(
-  rc: RenderContext,
-  bounds: RectCoordsDims,
-  inputs: ChartOHInputs,
-): MeasuredChartOH {
-  const data = resolveChartOHStyleAndData(inputs).transformedData;
-  return measureChartWithAutofit(
-    rc,
-    bounds,
-    inputs,
-    (scale) => getChartOHComponentSizes(rc, inputs, data, scale),
-    (rc2, b, inp, paneGrid, fitScale, contentStyleMemo) =>
-      measureChartOH(
-        rc2,
-        b,
-        inp,
-        paneGrid,
-        fitScale,
-        data,
-        false,
-        contentStyleMemo,
-      ),
-    buildOHProbeSizing(rc, inputs, data),
-  );
-}
-
-function getIdealHeight(
-  rc: RenderContext,
-  width: number,
-  inputs: ChartOHInputs,
-): SizeConstraints {
-  const data = resolveChartOHStyleAndData(inputs).transformedData;
-  return getChartSizeConstraintsByMeasure(
-    rc,
-    width,
-    inputs,
-    (scale) => getChartOHComponentSizes(rc, inputs, data, scale),
-    buildOHProbeSizing(rc, inputs, data),
-  );
-}
 
 // Real category-label height at the y-text axis wrap width. The real axis wraps
 // at pane inner width × pct (measureYTextAxisWidthInfo), so use the probe's
@@ -303,3 +257,71 @@ function buildOHProbeSizing(
     slotMembers: { along: "height", floorSlotExtent },
   };
 }
+
+function measureOH(
+  rc: RenderContext,
+  bounds: RectCoordsDims,
+  inputs: ChartOHInputs,
+): MeasuredChartOH {
+  const data = resolveChartOHStyleAndData(inputs).transformedData;
+  return measureChartWithAutofit(
+    rc,
+    bounds,
+    inputs,
+    (scale) => getChartOHComponentSizes(rc, inputs, data, scale),
+    (rc2, b, inp, paneGrid, fitScale, contentStyleMemo) =>
+      measureChartOH(
+        rc2,
+        b,
+        inp,
+        paneGrid,
+        fitScale,
+        data,
+        false,
+        contentStyleMemo,
+      ),
+    buildOHProbeSizing(rc, inputs, data),
+  );
+}
+
+export const ChartOHRenderer: Renderer<ChartOHInputs, MeasuredChartOH> = {
+  isType(inputs: unknown): inputs is ChartOHInputs {
+    return typeof inputs === "object" && inputs !== null &&
+      "figureType" in inputs && inputs.figureType === "chart-oh";
+  },
+
+  measure(
+    rc: RenderContext,
+    bounds: RectCoordsDims,
+    inputs: ChartOHInputs,
+  ): MeasuredChartOH {
+    return measureOH(rc, bounds, inputs);
+  },
+
+  render(rc: RenderContext, mChartOH: MeasuredChartOH) {
+    renderChartOH(rc, mChartOH);
+  },
+
+  measureAndRender(
+    rc: RenderContext,
+    bounds: RectCoordsDims,
+    inputs: ChartOHInputs,
+  ): void {
+    renderChartOH(rc, measureOH(rc, bounds, inputs));
+  },
+
+  getIdealHeight(
+    rc: RenderContext,
+    width: number,
+    inputs: ChartOHInputs,
+  ): SizeConstraints {
+    const data = resolveChartOHStyleAndData(inputs).transformedData;
+    return getChartSizeConstraintsByMeasure(
+      rc,
+      width,
+      inputs,
+      (scale) => getChartOHComponentSizes(rc, inputs, data, scale),
+      buildOHProbeSizing(rc, inputs, data),
+    );
+  },
+};

@@ -65,12 +65,6 @@ export type {
   ChartOVInputs,
   ChartOVJsonDataConfig,
 } from "../_010_chartov/mod.ts";
-export { DiagramBuilder } from "../_010_diagram/mod.ts";
-export type {
-  DiagramCustomNode,
-  DiagramData,
-  DiagramInputs,
-} from "../_010_diagram/mod.ts";
 export type { MapData, MapInputs } from "../_010_maps/mod.ts";
 export type {
   PieData,
@@ -87,6 +81,13 @@ export type {
   ScatterJsonDataConfig,
   ScatterReferenceLineDataConfig,
 } from "../_010_scatter/mod.ts";
+export { SceneBuilder } from "../_010_scene/mod.ts";
+export type {
+  DiagramCustomNode,
+  DiagramData,
+  DiagramInputs,
+  SceneInputs,
+} from "../_010_scene/mod.ts";
 export type {
   ColGroup,
   ColGroupCol,

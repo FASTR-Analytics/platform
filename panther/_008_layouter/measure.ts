@@ -106,13 +106,10 @@ export function measureLayout<T, U>(
     )]
     : [];
 
-  // A container gives no child more than the child's maximum, so the root is
-  // held to its own too, at the top of the bounds: a lone item draws as it
-  // would as the only child of a rows node.
   const { measured, widthCauses } = measureNode(
     measureCtx,
     normalizedLayout,
-    bounds.getAdjusted({ h: Math.min(bounds.h(), root.maxH) }),
+    bounds,
   );
   // A box of negative width has no room for anything it holds, so its one
   // cause names the root in place of every item it leaves short.

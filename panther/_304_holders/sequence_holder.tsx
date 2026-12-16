@@ -11,7 +11,7 @@ import {
   Show,
 } from "solid-js";
 import { resolveSequence, transitionTotalMs } from "./deps.ts";
-import type { MeasuredFigure, PrimitiveItem, SequenceInputs } from "./deps.ts";
+import type { MeasuredFigure, SequenceInputs } from "./deps.ts";
 import { FigureHolder } from "./figure_holder.tsx";
 
 type Props = {
@@ -19,7 +19,7 @@ type Props = {
   // Controlled when given; otherwise the holder keeps its own.
   index?: number;
   onIndexChange?: (i: number) => void;
-  onElementClick?: (item: PrimitiveItem) => void;
+  onElementClick?: (key: string) => void;
   // The overflow notice is for the sequence's author, not an audience.
   hideOverflowNotice?: boolean;
   // Called with an entry's measured figure and its index at the paint that

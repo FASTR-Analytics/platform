@@ -194,14 +194,6 @@ export type LayoutGapColDivider = {
 
 export type LayoutGap = LayoutGapRowGap | LayoutGapColGap | LayoutGapColDivider;
 
-export type DividerDragUpdate = {
-  colsNodeId: LayoutNodeId;
-  leftNodeId: LayoutNodeId;
-  rightNodeId: LayoutNodeId;
-  suggestedSpans: { left: number; right: number };
-  totalSpans: number;
-};
-
 export function isRowsLayoutNode<U>(
   node: LayoutNode<U>,
 ): node is RowsLayoutNode<U> {

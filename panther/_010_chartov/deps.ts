@@ -14,6 +14,7 @@ export type {
   DimensionMembership,
   MemberSortConfig,
   RenderContext,
+  Renderer,
   SizeConstraints,
 } from "../_001_render_system/mod.ts";
 export type { MergedChartOVStyle } from "../_003_figure_style/mod.ts";
@@ -23,7 +24,6 @@ export {
   calculateMinSubChartHeight,
   calculateSubChartOuterInsets,
   categoryAxisExtent,
-  defineFigureRenderer,
   estimateChartHeaderHeight,
   estimateMinSurroundsWidth,
   estimateMinXTextAxisHeight,
@@ -36,6 +36,8 @@ export {
   measureChart,
   measureChartWithAutofit,
   referenceLinesOn,
+  renderFigureBackground,
+  renderFigurePrimitives,
   resolveChartStyleAndData,
   resolveDefaultLegend,
   resolveValueAxisSubChartHeight,

@@ -1,13 +1,13 @@
 # _007_figure_core
 
-Core visualization framework providing the foundational rendering system for all Figures (Charts, Tables and Diagrams).
+Core visualization framework providing the foundational rendering system for all Figures (Charts, Tables, Scenes and Diagrams).
 
 ## Purpose
 
 The heart of the Panther visualization system, providing shared infrastructure for all Figure types:
 
 - **Primitive system**: Low-level rendering instructions (points, lines, bars, areas, nodes, edges, axes, grids, figure texts, legends)
-- **Renderer factory**: `defineFigureRenderer`, which makes every figure type's renderer from its measure and its `getIdealHeight`, and `renderFigure`, which paints any measured figure
+- **Renderer pattern**: Common `measure()` and `render()` interface
 - **Styling infrastructure**: Consistent style merging across all figures
 - **Surrounds**: Titles, subtitles, footnotes (shared by all figures)
 - **Legend**: Measurement and primitive generation for legends
@@ -26,7 +26,7 @@ The heart of the Panther visualization system, providing shared infrastructure f
 **Chart** is a specific type of Figure that uses a grid-based coordinate system with panes, tiers, and lanes:
 
 - **Chart types**: ChartOV (`_010_chartov/`), ChartOH (`_010_chartoh/`), Timeseries (`_010_timeseries/`), Map (`_010_maps/`), Pie (`_010_pie/`)
-- **Non-Chart Figures**: Table (`_010_table/`), Diagram (`_010_diagram/`)
+- **Non-Chart Figures**: Table (`_010_table/`), Scene and Diagram (`_010_scene/`)
 
 See `DOC_FIGURE_ARCHITECTURE.md` for detailed taxonomy.
 
@@ -45,7 +45,7 @@ const measured = measureChart(rc, bounds, inputs, config);
 
 ### 2. Render Phase
 
-Render primitives to canvas, through the painters in `_006_scene`, below this module:
+Render primitives to canvas:
 
 ```typescript
 renderFigurePrimitives(rc, measured.primitives);
@@ -59,9 +59,7 @@ renderFigurePrimitives(rc, measured.primitives);
 
 **Figure primitives** (every figure): `FigureTextPrimitive`, `FigureLegendPrimitive`, `FigureScaleLegendGradientPrimitive`, `FigureScaleLegendSteppedPrimitive`, `FigureLabelPrimitive`
 
-**Diagram primitives** (`diagram-box`, `diagram-connector`, `diagram-region`, `diagram-text`): the elements of a diagram's scene (`_010_diagram`), each measured at build, placed by lowering, and painted with an optional group `opacity`.
-
-**Shape primitives** (`shape-rect`, `shape-text`, `shape-path`, `shape-image`): the generic shapes a custom draw paints, keyed under its custom element.
+**Shape primitives** (`shape-rect`, `shape-text`, `shape-path`, `shape-image`): the generic shapes a scene element lowers to (`_010_scene`), each keyed under its element and painted with an optional ambient `opacity`.
 
 **Table**: Uses surrounds primitives for the figure's texts and legend
 
@@ -95,21 +93,6 @@ This pane/tier/lane system is what distinguishes Charts from other Figures.
 
 ## Key Exports
 
-### Renderers
-
-```typescript
-// A figure type's renderer: isType reads the figureType tag, render is
-// renderFigure, and measureAndRender paints what measure returns
-defineFigureRenderer<TInputs, TMeasured>(def: {
-  figureType: TInputs["figureType"];
-  measure: (rc: RenderContext, bounds: RectCoordsDims, inputs: TInputs) => TMeasured;
-  getIdealHeight: (rc: RenderContext, width: number, inputs: TInputs) => SizeConstraints;
-}): Renderer<TInputs, TMeasured>
-
-// Any measured figure: its background, then its primitives
-renderFigure(rc: RenderContext, measured: MeasuredFigureBase<unknown>): void
-```
-
 ### Chart Measurement
 
 The stages: `measureChart` → `resolvePaneGridLayout` → `measurePane` → `buildSubCharts` → `generatePaneContentPrimitives`. On a category-and-value chart, `measurePane` resolves each sub-chart's content before it measures the category axis (`resolvePaneContent`, each sub-chart through `resolveSubChartContent`: the info and the styles of every series, drawn value, connector and cascade arrow, the bar series the bar group is divided among, every data label and cascade arrow label measured, each value's reach past its value at each end of its value axis, its label's, its point's marker's, its line's stroke's and its error bar's caps', each label's reach along the category axis past its mark, and whether a bar or an area rests on the zero line at its value axis's start). The labels decide the category clearance at each end of the slots (`measureCategoryClearance`), which decides the slot extent the category axis is measured at, so the content is resolved at the slots no clearance narrows and, where the clearance narrows them, again at the slots it leaves. `buildSubCharts` places each sub-chart with that content, its slots carrying the category clearance. On a scatter's value-and-value axis layout `buildSubCharts` resolves each sub-chart's points (`resolveScatterSubChartContent`: each drawn point's info and style, and its reach along each axis). It then solves each value axis's clearance at both ends over those reaches (`measureValueClearance`), resolves each sub-chart's reference lines at it (`resolveReferenceLines`: each line's style, its stroke's reach, and its label, measured and given its side of the line), and solves the clearance again with the lines' reaches. Where a start rests on the zero line, no reach lifts it: the labels that would stand past it stand on the end side of their values, and the sub-chart's plot area (`subChartPlotArea`) grows to hold the marks drawn over the axis line (`onRestingStart`). A layout-only probe builds the sub-charts too, so its `PaneLayout` carries the least sub-chart height and width at which each clearance holds its reaches within its clamp (`minValueClearanceExtent`), which the floor holds. The content style functions and text formatters are asked through a `ContentStyleMemo`, one for each scale of a measure, which its probes and its draw share.
@@ -138,6 +121,12 @@ measurePane<TData>(
 generateSurroundsPrimitives(
   mSurrounds: MeasuredSurrounds,
 ): Primitive[]
+
+// Render all primitives
+renderFigurePrimitives(
+  rc: RenderContext,
+  primitives: Primitive[],
+): void
 ```
 
 ### Axes (Measurement Only)
@@ -229,13 +218,6 @@ minWidthWithSurrounds(
 ): number
 
 // Surrounds primitives generated via generateSurroundsPrimitives()
-
-// The figure's background colour, painted in its bounds where its style sets
-// one, before its primitives
-renderFigureBackground(
-  rc: RenderContext,
-  measuredSurrounds: MeasuredSurrounds,
-): void
 ```
 
 ## Usage Example
@@ -269,7 +251,6 @@ renderFigurePrimitives(renderContext, measured.primitives);
 - `_001_geometry` - Coordinates and dimensions
 - `_001_render_system` - RenderContext interface and primitive types
 - `_003_figure_style` - Figure styling
-- `_006_scene` - The painters and the fit search
 - `_000_utils` - Utility functions
 
 ## Internal Organization
@@ -288,10 +269,11 @@ Legend measurement and primitive generation.
 
 ### `_surrounds/`
 
-Surrounds measurement and primitive generation (figure texts + legend), and the figure's background painter (`render_figure_background.ts`).
+Surrounds measurement and primitive generation (figure texts + legend).
 
 ### Root files
 
+- `render_primitives.ts` - Primitive rendering dispatcher
 - `measure_chart.ts` / `measure_pane.ts` - Chart/pane measurement
 - `pane_grid_layout.ts` - Each pane's place in the pane grid, the pane headers, and the proportional panes solve
 - `sub_charts.ts` - Each sub-chart's record: its rect, its slots, its value range, its content and its value clearance; a pane's content resolved before its category axis is measured (`resolvePaneContent`)

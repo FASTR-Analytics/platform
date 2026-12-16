@@ -67,11 +67,6 @@ export type {
   ChartOVDataTransformed,
   ChartOVInputs,
 } from "../_010_chartov/mod.ts";
-export type {
-  DiagramData,
-  DiagramGroup,
-  DiagramInputs,
-} from "../_010_diagram/mod.ts";
 export {
   buildMapAreaInfo,
   getFeatureMatchKey,
@@ -90,6 +85,12 @@ export type {
   ScatterDataTransformed,
   ScatterInputs,
 } from "../_010_scatter/mod.ts";
+export type {
+  DiagramData,
+  DiagramGroup,
+  DiagramInputs,
+  SceneInputs,
+} from "../_010_scene/mod.ts";
 export {
   buildColGroupMembersByColIndex,
   buildExcludedRowIndices,

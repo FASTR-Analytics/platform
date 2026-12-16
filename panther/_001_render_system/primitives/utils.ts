@@ -7,7 +7,6 @@ import {
   type AlignH,
   type AlignV,
   Coordinates,
-  getColor,
   getRectAlignmentCoords,
   Padding,
   type Pt,
@@ -22,12 +21,7 @@ import type {
   PointStyle,
   RectStyle,
 } from "../render_context.ts";
-import type {
-  Arrowhead,
-  DiagramBoxStyle,
-  FigureLabelPrimitive,
-  LabelHalo,
-} from "./types.ts";
+import type { Arrowhead, FigureLabelPrimitive, LabelHalo } from "./types.ts";
 
 export function computeBoundsForPoint(
   coords: Coordinates,
@@ -161,51 +155,6 @@ export function haloRectStyle(halo: LabelHalo): RectStyle {
     strokeColor: halo.borderColor,
     strokeWidth: halo.borderWidth,
     rectRadius: halo.rectRadius,
-  };
-}
-
-// The chrome of a diagram box, a badge's pill, a connector label's halo, a
-// panel, a band or a ring.
-type DiagramChrome = Pick<
-  DiagramBoxStyle,
-  "fillColor" | "strokeColor" | "strokeWidth" | "rectRadius" | "dashed"
->;
-
-// The chrome as a rect paints it, which cannot dash.
-export function diagramRectStyle(chrome: DiagramChrome): RectStyle {
-  return {
-    fillColor: getColor(chrome.fillColor),
-    strokeColor: getColor(chrome.strokeColor),
-    strokeWidth: chrome.strokeWidth,
-    rectRadius: chrome.rectRadius,
-  };
-}
-
-// The chrome as a path paints it: a dashed rect's, or a ring's outline.
-export function diagramFilledPathStyle(chrome: DiagramChrome): PathStyle {
-  const stroke = getColor(chrome.strokeColor);
-  return {
-    fill: { color: getColor(chrome.fillColor) },
-    stroke: chrome.strokeWidth > 0 && stroke !== "none"
-      ? {
-        color: stroke,
-        width: chrome.strokeWidth,
-        lineDash: chrome.dashed ? "dashed" : "solid",
-      }
-      : undefined,
-  };
-}
-
-// A connector's shaft and a bracket: a stroke with no fill.
-export function diagramStrokedPathStyle(
-  style: Pick<DiagramChrome, "strokeColor" | "strokeWidth" | "dashed">,
-): PathStyle {
-  return {
-    stroke: {
-      color: getColor(style.strokeColor),
-      width: style.strokeWidth,
-      lineDash: style.dashed ? "dashed" : "solid",
-    },
   };
 }
 

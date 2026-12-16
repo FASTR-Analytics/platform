@@ -5,13 +5,14 @@
 
 import { getScatterComponentSizes } from "./_internal/get_size_info.ts";
 import { measureScatter } from "./_internal/measure_scatter.ts";
+import { renderScatter } from "./_internal/render_scatter.ts";
 import {
   type ChartProbeSizing,
-  defineFigureRenderer,
   getChartSizeConstraintsByMeasure,
   measureChartWithAutofit,
   RectCoordsDims,
   type RenderContext,
+  type Renderer,
   resolveValueAxisSubChartHeight,
   type SizeConstraints,
 } from "./deps.ts";
@@ -22,13 +23,49 @@ import type {
   ScatterInputs,
 } from "./types.ts";
 
-export const ScatterRenderer = defineFigureRenderer({
-  figureType: "scatter",
-  measure,
-  getIdealHeight,
-});
+export const ScatterRenderer: Renderer<ScatterInputs, MeasuredScatter> = {
+  isType(inputs: unknown): inputs is ScatterInputs {
+    return typeof inputs === "object" && inputs !== null &&
+      "figureType" in inputs && inputs.figureType === "scatter";
+  },
 
-function measure(
+  measure(
+    rc: RenderContext,
+    bounds: RectCoordsDims,
+    inputs: ScatterInputs,
+  ): MeasuredScatter {
+    return measureScatterWithAutofit(rc, bounds, inputs);
+  },
+
+  render(rc: RenderContext, measured: MeasuredScatter) {
+    renderScatter(rc, measured);
+  },
+
+  measureAndRender(
+    rc: RenderContext,
+    bounds: RectCoordsDims,
+    inputs: ScatterInputs,
+  ): void {
+    renderScatter(rc, measureScatterWithAutofit(rc, bounds, inputs));
+  },
+
+  getIdealHeight(
+    rc: RenderContext,
+    width: number,
+    inputs: ScatterInputs,
+  ): SizeConstraints {
+    const data = getScatterDataTransformed(inputs.data);
+    return getChartSizeConstraintsByMeasure(
+      rc,
+      width,
+      inputs,
+      (scale) => getScatterComponentSizes(rc, inputs, data, scale),
+      buildScatterProbeSizing(rc, inputs, data),
+    );
+  },
+};
+
+function measureScatterWithAutofit(
   rc: RenderContext,
   bounds: RectCoordsDims,
   inputs: ScatterInputs,
@@ -50,21 +87,6 @@ function measure(
         false,
         contentStyleMemo,
       ),
-    buildScatterProbeSizing(rc, inputs, data),
-  );
-}
-
-function getIdealHeight(
-  rc: RenderContext,
-  width: number,
-  inputs: ScatterInputs,
-): SizeConstraints {
-  const data = getScatterDataTransformed(inputs.data);
-  return getChartSizeConstraintsByMeasure(
-    rc,
-    width,
-    inputs,
-    (scale) => getScatterComponentSizes(rc, inputs, data, scale),
     buildScatterProbeSizing(rc, inputs, data),
   );
 }

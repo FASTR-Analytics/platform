@@ -337,11 +337,10 @@ export type CustomFigureStyleOptions = {
     minWidth?: number;
   };
 
-  // A diagram's text is styled by text.diagramBoxTitle, diagramBoxSub,
-  // diagramBoxLine, diagramBadge, diagramRegionLabel, diagramConnectorLabel
-  // and diagramText. The callbacks are resolved before layout, so a
-  // strokeWidth or a thickness they return folds into the measured layout.
-  diagram?: {
+  // Scene (hand-built figures and diagrams; the element model). Text via
+  // text.sceneBoxTitle, sceneBoxSub, sceneBoxLine, sceneBadge,
+  // sceneRegionLabel, sceneConnectorLabel and sceneText.
+  scene?: {
     boxes?: {
       fillColor?: ColorKeyOrString;
       strokeColor?: ColorKeyOrString;
@@ -405,6 +404,11 @@ export type CustomFigureStyleOptions = {
         rectRadius?: number;
       };
     };
+  };
+  // Diagram (a scene laid out from data; its chrome is the scene block's).
+  // The callbacks are resolved before layout, so a strokeWidth or a
+  // thickness they return folds into the measured layout.
+  diagram?: {
     maxNodeTextWidth?: number;
     groupPad?: number;
     nodeInfo?: DiagramNodeInfoFunc;

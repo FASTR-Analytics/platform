@@ -93,11 +93,7 @@ type L<T> = Readonly<Record<Language, T>>;
 // Shared pieces, each in one language
 ////////////////////////////////////////////////////////////////////////////////
 
-// A figure's kind as a description states it: its type, or a drawing for a
-// diagram built by code, whose elements hold no data a description reads.
-type Kind = FigureType | "drawing";
-
-const KINDS: L<Readonly<Record<Kind, string>>> = {
+const KINDS: L<Readonly<Record<FigureType, string>>> = {
   en: {
     "chart-ov": "a chart with categories across and values up",
     "chart-oh": "a chart with categories down and values across",
@@ -107,7 +103,7 @@ const KINDS: L<Readonly<Record<Kind, string>>> = {
     map: "a map",
     table: "a table",
     diagram: "a diagram",
-    drawing: "a drawing built by its author",
+    scene: "a drawing built by its author",
   },
   fr: {
     "chart-ov":
@@ -120,7 +116,7 @@ const KINDS: L<Readonly<Record<Kind, string>>> = {
     map: "une carte",
     table: "un tableau",
     diagram: "un diagramme",
-    drawing: "un dessin construit par son auteur",
+    scene: "un dessin construit par son auteur",
   },
   pt: {
     "chart-ov":
@@ -133,7 +129,7 @@ const KINDS: L<Readonly<Record<Kind, string>>> = {
     map: "um mapa",
     table: "uma tabela",
     diagram: "um diagrama",
-    drawing: "um desenho construído pelo seu autor",
+    scene: "um desenho construído pelo seu autor",
   },
   th: {
     "chart-ov": "แผนภูมิที่มีหมวดหมู่ตามแนวนอนและค่าตามแนวตั้ง",
@@ -144,7 +140,7 @@ const KINDS: L<Readonly<Record<Kind, string>>> = {
     map: "แผนที่",
     table: "ตาราง",
     diagram: "แผนภาพ",
-    drawing: "ภาพวาดที่ผู้สร้างวาดขึ้นเอง",
+    scene: "ภาพวาดที่ผู้สร้างวาดขึ้นเอง",
   },
 };
 
@@ -567,27 +563,27 @@ function sentence(language: Language, text: string, f: Format): string {
 // What every figure states
 ////////////////////////////////////////////////////////////////////////////////
 
-export const KIND: Words<{ kind: Kind; mark: Mark | undefined }> = {
+export const KIND: Words<{ kind: FigureType; mark: Mark | undefined }> = {
   en: ({ kind, mark }) =>
-    kind === "drawing"
+    kind === "scene"
       ? "The figure is a drawing built by its author, and it holds no data."
       : `The figure is ${KINDS.en[kind]}${
         mark === undefined ? "" : `, drawn as ${MARKS.en[mark]}`
       }.`,
   fr: ({ kind, mark }) =>
-    kind === "drawing"
+    kind === "scene"
       ? "La figure est un dessin construit par son auteur, et elle ne contient aucune donnée."
       : `La figure est ${KINDS.fr[kind]}${
         mark === undefined ? "" : `, dessiné en ${MARKS.fr[mark]}`
       }.`,
   pt: ({ kind, mark }) =>
-    kind === "drawing"
+    kind === "scene"
       ? "A figura é um desenho construído pelo seu autor e não contém dados."
       : `A figura é ${KINDS.pt[kind]}${
         mark === undefined ? "" : `, desenhado com ${MARKS.pt[mark]}`
       }.`,
   th: ({ kind, mark }) =>
-    kind === "drawing"
+    kind === "scene"
       ? "รูปนี้เป็นภาพวาดที่ผู้สร้างวาดขึ้นเอง และไม่มีข้อมูล"
       : `รูปนี้เป็น${KINDS.th[kind]}${
         mark === undefined ? "" : ` วาดเป็น${MARKS.th[mark]}`
@@ -2297,7 +2293,7 @@ export const DIAGRAM_TEXT: Words<{ text: string; at: DiagramTextAt }> = {
 ////////////////////////////////////////////////////////////////////////////////
 
 export const ALT_KIND: Words<
-  { kind: Kind; mark: Mark | undefined; title: string | undefined }
+  { kind: FigureType; mark: Mark | undefined; title: string | undefined }
 > = {
   en: ({ kind, mark, title }, f) =>
     `${f.capital(KINDS.en[kind])}${

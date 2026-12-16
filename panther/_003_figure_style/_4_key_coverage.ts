@@ -17,7 +17,6 @@ import type { CustomFigureStyleOptions } from "./_2_custom_figure_style_options.
 import type {
   MergedChartStyleBase,
   MergedContentStyle,
-  MergedDiagramStyle,
   MergedGridStyle,
   MergedIdealHeightStyle,
   MergedLegendStyle,
@@ -26,6 +25,7 @@ import type {
   MergedPieStyle,
   MergedSankeyStyle,
   MergedScaleLegendStyle,
+  MergedSceneStyle,
   MergedSurroundsStyle,
   MergedTableStyle,
   MergedXPeriodAxisStyle,
@@ -114,7 +114,8 @@ export type FigureStyleKeyCoverage = {
   grid: AssertNoMissingKeys<Missing<"grid", MergedGridStyle>>;
   panes: AssertNoMissingKeys<Missing<"panes", MergedPaneStyle>>;
   sankey: AssertNoMissingKeys<Missing<"sankey", MergedSankeyStyle>>;
-  diagram: AssertNoMissingKeys<Missing<"diagram", MergedDiagramStyle>>;
+  scene: AssertNoMissingKeys<Missing<"scene", MergedSceneStyle>>;
+  diagram: AssertNoMissingKeys<Missing<"diagram", MergedSceneStyle["diagram"]>>;
   map: AssertNoMissingKeys<Missing<"map", MergedMapStyle["map"]>>;
   pie: AssertNoMissingKeys<Missing<"pie", MergedPieStyle["pie"]>>;
   idealHeight: AssertNoMissingKeys<
@@ -149,12 +150,12 @@ type MergedFigureTextKey =
   | keyof MergedYValueAxisStyle["text"]
   | keyof MergedPieStyle["pie"]["text"]
   | (MergedLegendStyle["text"] extends TextInfoUnkeyed ? "legend" : never)
-  | MergedDiagramTextKey;
+  | MergedSceneTextKey;
 
-// diagram.text.boxTitle lands text.diagramBoxTitle, and so on for every field.
-type MergedDiagramTextKey = {
-  [K in keyof MergedDiagramStyle["text"] & string]:
-    MergedDiagramStyle["text"][K] extends TextInfoUnkeyed
-      ? `diagram${Capitalize<K>}`
+// scene.text.boxTitle lands text.sceneBoxTitle, and so on for every field.
+type MergedSceneTextKey = {
+  [K in keyof MergedSceneStyle["text"] & string]:
+    MergedSceneStyle["text"][K] extends TextInfoUnkeyed
+      ? `scene${Capitalize<K>}`
       : never;
-}[keyof MergedDiagramStyle["text"] & string];
+}[keyof MergedSceneStyle["text"] & string];

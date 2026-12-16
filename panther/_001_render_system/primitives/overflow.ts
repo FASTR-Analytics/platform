@@ -45,14 +45,8 @@ export type FigureOverflowCause =
     available: number;
   }
   // A cause a scene's custom element's draw returned, as an embedded figure's
-  // own, against the rect the element gave its draw. The element is named as a
-  // primitive is: by the key lowering gave it, under which its draw's
-  // primitives are keyed, and by its item where its author gave one.
-  | {
-    where: "element";
-    element: { key: string; item?: PrimitiveItem };
-    cause: FigureOverflowCause;
-  };
+  // own, against the rect the element gave its draw.
+  | { where: "element"; element: string; cause: FigureOverflowCause };
 
 // Each part is measured as it is drawn: a mark's cut at its plot area, so a
 // value past a fixed bound overflows nothing, and every other part whole.

@@ -375,13 +375,7 @@
      the document model's defaults (_004_markdown_style) except font
      family (app tokens), text colors (currentColor), link color
      (--color-primary), and code family (--font-mono). Zero margins keep
-     units (0em) — they feed Tailwind arbitrary-value utilities. Sizes here
-     are em of the parent, and cannot compound, since every block but a
-     heading is the paragraph's size and a heading holds no block. The
-     document look's sizes are multiples of --md-base, the markdown root's
-     own font size (registered below the theme), declared on the root itself:
-     a var() in a property declared here would be read at :root, where the
-     base is not set. */
+     units (0em) — they feed Tailwind arbitrary-value utilities. */
 
   /* paragraph (size comes from surrounding text, e.g. the bubble's text-sm) */
   --md-p-family: var(--font-sans);
@@ -456,14 +450,9 @@
   --md-list-color: currentColor;
   --md-list-mt: 0.5em;
   --md-list-mb: 0.5em;
-  /* each level's text indent from the outermost list's edge */
   --md-bullet-indent: 1.714em;
-  --md-bullet-indent-1: 3.429em;
-  --md-bullet-indent-2: 5.143em;
   --md-bullet-gap: 0.5em;
   --md-numbered-indent: 1.714em;
-  --md-numbered-indent-1: 3.429em;
-  --md-numbered-indent-2: 5.143em;
   --md-numbered-gap: 0.5em;
 
   /* code — the app look uses the app mono stack; the document model
@@ -477,17 +466,13 @@
   --md-code-weight: var(--font-weight-400);
   --md-code-style: normal;
   --md-code-size: 1em;
-  --md-code-block-size: 1em;
   --md-code-lh: 1.2;
   --md-code-color: currentColor;
   --md-code-px: 1em;
   --md-code-py: 1em;
-  --md-code-mt: 1.5em;
-  --md-code-mb: 1.5em;
+  --md-code-my: 1.5em;
 
-  /* blockquote — its alignment, like the text's, belongs to the document
-     look, whose --md-align and --md-bq-align arrive as inline vars
-     (deriveMarkdownCssVars); the app look inherits the alignment around it. */
+  /* blockquote */
   --md-bq-family: var(--font-sans);
   --md-bq-weight: var(--font-weight-400);
   --md-bq-style: normal;
@@ -501,8 +486,7 @@
   --md-bq-pl: 0.75em;
   --md-bq-pr: 0em;
   --md-bq-gap: 0.5em;
-  --md-bq-mt: 1.5em;
-  --md-bq-mb: 1.5em;
+  --md-bq-my: 1.5em;
 
   /* link — token substitution for the model's #0066cc */
   --md-link-color: var(--color-primary);
@@ -525,17 +509,8 @@
   /* Headers read by weight (font-700), not by tone — same surface as body
      cells. The document look overrides this with the model's header shading. */
   --md-table-header-bg: var(--color-base-100);
-  --md-hr-mt: 1.5em;
-  --md-hr-mb: 1.5em;
+  --md-hr-my: 1.5em;
   --md-hr-color: var(--color-base-300);
-}
-
-/* The markdown root sets --md-base to 1em; registered as a length, it is
-   computed there, so every element under the root reads the root's size. */
-@property --md-base {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0px;
 }
 
 /* =============================================================

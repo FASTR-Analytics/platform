@@ -14,5 +14,5 @@
 // with auth from a _113 identity provider, elicit-mode approval, and the
 // approval-exempt list derived from the registry.
 
-export { createOpMCPHandler, createOpMCPRun } from "./op_mcp_handler.ts";
+export { createOpMCPHandler } from "./op_mcp_handler.ts";
 export type { OpMCPHandlerConfig } from "./op_mcp_handler.ts";

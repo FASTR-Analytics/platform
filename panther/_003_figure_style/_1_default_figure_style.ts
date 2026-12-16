@@ -552,8 +552,8 @@ const _DS = {
   // Tiers
   tiers: {
     hideHeaders: false,
-    paddingTop: 0,
-    paddingBottom: 0,
+    paddingTop: 10,
+    paddingBottom: 10,
     gapY: 50,
     maxHeaderWidthFractionOfPane: 0.3,
     headerAlignH: typed<"left" | "center" | "right">("left"),
@@ -573,11 +573,12 @@ const _DS = {
     nCols: typed<NColsOrAuto>("auto"),
     minWidth: 230,
   },
-  // Diagram. A box's chrome sits inside its rect (the stroke is inset by half
-  // its width), so an element's rect is its full painted extent.
-  diagram: {
+  // Scene: the element model under hand-built figures and diagrams. A box's
+  // chrome sits inside its rect (the stroke is inset by half its width), so
+  // an element's rect is its full painted extent.
+  scene: {
     // A text key's default size and font beneath the custom and global
-    // options; the keys themselves are text.diagramBoxTitle and so on.
+    // options; the keys themselves are text.sceneBoxTitle and so on.
     text: {
       boxTitle: typed<TextKeyDefaults>({
         relFontSize: 1,
@@ -662,6 +663,10 @@ const _DS = {
         rectRadius: 6,
       },
     },
+  },
+  // Diagram: a scene laid out from data. Its boxes, connectors and regions
+  // take the scene block's chrome; these are what only a layout needs.
+  diagram: {
     // The widest a node's text wraps where the engine allocates node widths.
     maxNodeTextWidth: 200,
     // Between a placed group's region and its members.

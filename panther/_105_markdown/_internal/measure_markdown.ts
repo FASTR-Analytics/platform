@@ -11,7 +11,6 @@ import {
 import type {
   MarkdownRendererInput,
   MeasuredMarkdown,
-  ParsedMarkdownItem,
   TextMarkdownItem,
 } from "../types.ts";
 import { parseMarkdown } from "../parser.ts";
@@ -43,19 +42,14 @@ export function measureMarkdown(
 }
 
 function parseTextMarkdown(markdown: string): TextMarkdownItem[] {
-  return parseMarkdown(markdown).items.map(toTextItem);
-}
-
-function toTextItem(item: ParsedMarkdownItem): TextMarkdownItem {
-  if (item.type === "table" || item.type === "image") {
-    const what = item.type === "table" ? "a table" : "an image";
-    const where = item.line === undefined ? "" : ` at line ${item.line + 1}`;
-    throw new Error(
-      `MarkdownRenderer draws text only, got ${what}${where}: give each table and image its own page item, as groupDocElementsByContentType splits markdown`,
-    );
-  }
-  if (item.type === "blockquote") {
-    return { ...item, items: item.items.map(toTextItem) };
-  }
-  return item;
+  return parseMarkdown(markdown).items.map((item) => {
+    if (item.type === "table" || item.type === "image") {
+      const what = item.type === "table" ? "a table" : "an image";
+      const where = item.line === undefined ? "" : ` at line ${item.line + 1}`;
+      throw new Error(
+        `MarkdownRenderer draws text only, got ${what}${where}: give each table and image its own page item, as groupDocElementsByContentType splits markdown`,
+      );
+    }
+    return item;
+  });
 }

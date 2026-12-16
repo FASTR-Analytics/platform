@@ -9,15 +9,17 @@
 // from its own declaration: the in-app AI list from `exposure.ai`, the MCP
 // list from `exposure.headless`.
 
-import { commitApprovedProposal } from "./approval.ts";
-import type { OpApprovalCall } from "./approval.ts";
 import { AIToolFailure, createAITool } from "./deps.ts";
-import type { AIToolDisplayProps, AnyAITool, Component } from "./deps.ts";
+import type {
+  AIToolDisplayProps,
+  AnyAITool,
+  APIResponseWithData,
+  Component,
+} from "./deps.ts";
 import type {
   DescribedOpContract,
   OpApprovalCallData,
   OpArgsOf,
-  OpCallResponse,
   OpContract,
   OpOutputOf,
   OpRegistry,
@@ -31,7 +33,7 @@ export type RunOpFn = (
   name: string,
   args: unknown,
   opts?: { proposalKey?: string; surface?: OpSurface },
-) => Promise<OpCallResponse<unknown>>;
+) => Promise<APIResponseWithData<unknown>>;
 
 // Each card of an op given to the AI, by op name, typed by the op's input
 // and output: the client's projection holds it, since a component is UI code
@@ -104,13 +106,10 @@ export function opsToMCPTools<TReg extends OpRegistry>(
 
 // One op → one _112 tool, shared by both projections so the approval
 // composition exists once. For approval ops the wire IS the lifecycle: a
-// keyless call previews (pending), and the commit closure commits what was
-// approved (commitApprovedProposal), re-sending the same args with the staged
-// key, or, where that key expired while the human decided, with a fresh key
-// whose preview equals the approved one. A fresh preview that differs is a
-// failure the model reads, and nothing commits: the engine's structural
-// guarantee (commit exists only after consent) composes with the kernel's (a
-// key commits only the args its proposer previewed).
+// keyless call previews (pending), the commit closure re-sends the same
+// args with the staged key — the engine's structural guarantee (commit
+// exists only after consent) composes with the kernel's (a key commits only
+// the args its proposer previewed).
 function projectOpTool(
   name: string,
   op: DescribedOpContract,
@@ -127,10 +126,6 @@ function projectOpTool(
     displayComponent,
   };
   if (op.approval === true) {
-    const call: OpApprovalCall<unknown, unknown> = async (args, opts) =>
-      await run(name, args, { ...opts, surface }) as OpCallResponse<
-        OpApprovalCallData<unknown>
-      >;
     return createAITool({
       name,
       description: op.description,
@@ -144,32 +139,25 @@ function projectOpTool(
       validation: "internal",
       approval: {
         propose: async (input: unknown) => {
-          const res = await call(input);
+          const res = await run(name, input, { surface });
           if (!res.success) {
             return { invalid: res.err };
           }
-          const proposal = res.data;
-          if (proposal.status !== "pending") {
+          const data = res.data as OpApprovalCallData<unknown>;
+          if (data.status !== "pending") {
             return { invalid: "Unexpected proposal response" };
           }
           return {
-            preview: proposal.preview,
+            preview: data.preview,
             commit: async () => {
-              const commit = await commitApprovedProposal(
-                call,
-                input,
-                proposal,
-              );
-              if (commit.changed) {
-                throw new AIToolFailure(
-                  "The preview changed while the approval waited, so nothing was committed. Call the tool again to see the new preview.",
-                );
-              }
-              const committed = commit.response;
+              const committed = await run(name, input, {
+                surface,
+                proposalKey: data.proposalKey,
+              });
               if (!committed.success) {
                 throw new AIToolFailure(committed.err);
               }
-              const payload = committed.data;
+              const payload = committed.data as OpApprovalCallData<unknown>;
               // Raw, not pre-stringified: _112 owns what the model reads, and
               // the raw value is the structured output, MCP's
               // structuredContent and the card's.

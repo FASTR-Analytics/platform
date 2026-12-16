@@ -31,43 +31,13 @@ type ElementCause = Extract<FigureOverflowCause, { where: "element" }>;
 
 // Whose causes a sentence states: the figure's own, on its own or as a page
 // draws it in a block, or those a scene's custom element's draw returned,
-// against the rect the element gave it. An element is named by the item its
-// author gave it, and one given none is an element.
+// against the rect the element gave it.
 type Subject =
   | { kind: "figure"; onPage: boolean }
-  | { kind: "element"; item: PrimitiveItem | undefined };
+  | { kind: "element"; element: string };
 
 const FIGURE: Subject = { kind: "figure", onPage: false };
 const PAGE_FIGURE: Subject = { kind: "figure", onPage: true };
-
-// The element by its item's members, as a sentence names it mid-sentence.
-const THE_ELEMENT: Words<{ item: PrimitiveItem | undefined }> = {
-  en: ({ item }, f) =>
-    item === undefined ? "an element" : `the element ${members(item, f)}`,
-  fr: ({ item }, f) =>
-    item === undefined ? "un élément" : `l'élément ${members(item, f)}`,
-  pt: ({ item }, f) =>
-    item === undefined ? "um elemento" : `o elemento ${members(item, f)}`,
-  th: ({ item }, f) =>
-    item === undefined ? "องค์ประกอบหนึ่ง" : `องค์ประกอบ ${members(item, f)}`,
-};
-
-// What is in the element, at the head of a sentence.
-const IN_THE_ELEMENT: Words<{ item: PrimitiveItem | undefined }> = {
-  en: ({ item }, f) =>
-    item === undefined ? "In an element" : `In the element ${members(item, f)}`,
-  fr: ({ item }, f) =>
-    item === undefined
-      ? "Dans un élément"
-      : `Dans l'élément ${members(item, f)}`,
-  pt: ({ item }, f) =>
-    item === undefined ? "Num elemento" : `No elemento ${members(item, f)}`,
-  th: (args, f) => `ใน${THE_ELEMENT.th(args, f)}`,
-};
-
-function members(item: PrimitiveItem, f: Format): string {
-  return Object.values(item).map(f.quote).join(" / ");
-}
 
 const DIMENSION: Readonly<Record<Language, Readonly<Record<Axis, string>>>> = {
   en: { width: "width", height: "height" },
@@ -121,7 +91,7 @@ const FLOOR_HEAD: Words<{ subject: Subject; width: boolean; height: boolean }> =
     en: ({ subject, width, height }, f) => {
       const who = subject.kind === "figure"
         ? "The figure"
-        : f.capital(THE_ELEMENT.en(subject, f));
+        : `The element ${f.quote(subject.element)}`;
       const room = subject.kind === "figure"
         ? "it is drawn at"
         : "the figure gives it";
@@ -132,7 +102,7 @@ const FLOOR_HEAD: Words<{ subject: Subject; width: boolean; height: boolean }> =
     fr: ({ subject, width, height }, f) => {
       const [who, room] = subject.kind === "figure"
         ? ["La figure", "dont elle dispose"]
-        : [f.capital(THE_ELEMENT.fr(subject, f)), "que lui donne la figure"];
+        : [`L'élément ${f.quote(subject.element)}`, "que lui donne la figure"];
       return width && height
         ? `${who} ne tient ni dans la largeur ni dans la hauteur ${room}.`
         : `${who} ne tient pas dans la ${
@@ -142,7 +112,7 @@ const FLOOR_HEAD: Words<{ subject: Subject; width: boolean; height: boolean }> =
     pt: ({ subject, width, height }, f) => {
       const [who, room] = subject.kind === "figure"
         ? ["A figura", "de que dispõe"]
-        : [f.capital(THE_ELEMENT.pt(subject, f)), "que a figura lhe dá"];
+        : [`O elemento ${f.quote(subject.element)}`, "que a figura lhe dá"];
       return width && height
         ? `${who} não cabe nem na largura nem na altura ${room}.`
         : `${who} não cabe na ${width ? "largura" : "altura"} ${room}.`;
@@ -150,7 +120,7 @@ const FLOOR_HEAD: Words<{ subject: Subject; width: boolean; height: boolean }> =
     th: ({ subject, width, height }, f) => {
       const [room, whom] = subject.kind === "figure"
         ? ["ที่ใช้วาด", "รูปนี้"]
-        : ["ที่รูปให้ไว้", THE_ELEMENT.th(subject, f)];
+        : ["ที่รูปให้ไว้", `องค์ประกอบ ${f.quote(subject.element)}`];
       return width && height
         ? `ทั้งความกว้างและความสูง${room}ไม่พอสำหรับ${whom}`
         : `${width ? "ความกว้าง" : "ความสูง"}${room}ไม่พอสำหรับ${whom}`;
@@ -776,7 +746,7 @@ type PlacesArgs = {
   items: (PrimitiveItem | undefined)[];
   axis: Axis;
   excess: Excess;
-  element: { item: PrimitiveItem | undefined } | undefined;
+  element: string | undefined;
 };
 
 // Which pies or maps, by their items: the members, then the dimensions they
@@ -844,7 +814,7 @@ const PLACES: Words<PlacesArgs> = {
     const which = `the ${noun}${named === undefined ? "" : ` for ${named}`}`;
     const lead = element === undefined
       ? f.capital(which)
-      : `${IN_THE_ELEMENT.en(element, f)}, ${which}`;
+      : `In the element ${f.quote(element)}, ${which}`;
     const giver = element === undefined ? "the figure" : "the element";
     if (excess.kind === "no-room") {
       return `${lead} ${several ? "are" : "is"} given no ${axis} at all.`;
@@ -873,7 +843,7 @@ const PLACES: Words<PlacesArgs> = {
     const which = `${noun}${named === undefined ? "" : ` pour ${named}`}`;
     const lead = element === undefined
       ? f.capital(which)
-      : `${IN_THE_ELEMENT.fr(element, f)}, ${which}`;
+      : `Dans l'élément ${f.quote(element)}, ${which}`;
     const giver = element === undefined ? "la figure" : "l'élément";
     if (excess.kind === "no-room") {
       return `${lead} ${
@@ -906,7 +876,7 @@ const PLACES: Words<PlacesArgs> = {
     const which = `${noun}${named === undefined ? "" : ` de ${named}`}`;
     const lead = element === undefined
       ? f.capital(which)
-      : `${IN_THE_ELEMENT.pt(element, f)}, ${which}`;
+      : `No elemento ${f.quote(element)}, ${which}`;
     const giver = element === undefined ? "a figura" : "o elemento";
     if (excess.kind === "no-room") {
       return `${lead} não ${several ? "têm" : "tem"} nenhuma ${dim}.`;
@@ -934,7 +904,7 @@ const PLACES: Words<PlacesArgs> = {
     const which = `${noun}${named === undefined ? "" : `สำหรับ ${named} `}`;
     const lead = element === undefined
       ? which
-      : `${IN_THE_ELEMENT.th(element, f)} ${which}`;
+      : `ในองค์ประกอบ ${f.quote(element)} ${which}`;
     const giver = element === undefined ? "รูป" : "องค์ประกอบนี้";
     if (excess.kind === "no-room") {
       return `${lead}ไม่มี${dim}ให้เลย`;
@@ -977,7 +947,7 @@ const PAST_EDGE: Words<PastEdgeArgs> = {
     const several = parts.length > 1;
     const owner = subject.kind === "figure"
       ? "the figure"
-      : THE_ELEMENT.en(subject, f);
+      : `the element ${f.quote(subject.element)}`;
     const edge = several ? "edges" : "edge";
     const drawn = `${f.capital(what)} ${
       several ? "are" : "is"
@@ -1005,7 +975,7 @@ const PAST_EDGE: Words<PastEdgeArgs> = {
     const edge = parts.length > 1 ? "ses bords" : "son bord";
     const who = subject.kind === "figure"
       ? "La figure"
-      : f.capital(THE_ELEMENT.fr(subject, f));
+      : `L'élément ${f.quote(subject.element)}`;
     const drawn = `${who} dessine ${what} au-delà de ${edge}.`;
     if (excess === undefined) {
       return drawn;
@@ -1030,7 +1000,7 @@ const PAST_EDGE: Words<PastEdgeArgs> = {
     const edge = parts.length > 1 ? "dos seus limites" : "do seu limite";
     const who = subject.kind === "figure"
       ? "A figura"
-      : f.capital(THE_ELEMENT.pt(subject, f));
+      : `O elemento ${f.quote(subject.element)}`;
     const drawn = `${who} desenha ${what} para lá ${edge}.`;
     if (excess === undefined) {
       return drawn;
@@ -1054,7 +1024,7 @@ const PAST_EDGE: Words<PastEdgeArgs> = {
     const dim = DIMENSION.th[axis];
     const owner = subject.kind === "figure"
       ? "รูป"
-      : `${THE_ELEMENT.th(subject, f)} `;
+      : `องค์ประกอบ ${f.quote(subject.element)} `;
     const drawn = `มี${what}ที่วาดเลยขอบของ${owner}ออกไป`;
     if (excess === undefined) {
       return drawn;
@@ -1103,6 +1073,7 @@ function drawsKey(
       return "maps-short";
     case "pie":
       return "pies-short";
+    case "scene":
     case "diagram":
       return "past-bottom";
   }
@@ -1238,7 +1209,7 @@ function placeSentences(
         items: group.map((c) => c.item),
         axis,
         excess: largestExcess(group),
-        element: subject.kind === "element" ? subject : undefined,
+        element: subject.kind === "element" ? subject.element : undefined,
       })];
     })
   );
@@ -1271,39 +1242,25 @@ function pastEdgeSentences(
   });
 }
 
-// A cause an element nested in an element returned is the inner element's,
-// found by the path of keys, as the inner element's primitives are keyed, and
-// named by the innermost item on that path.
-type UnwrappedCause = {
-  path: string;
-  item: PrimitiveItem | undefined;
-  cause: Exclude<FigureOverflowCause, ElementCause>;
-};
-
-function unwrapElement(cause: ElementCause): UnwrappedCause {
-  const { key, item } = cause.element;
+// A cause an element nested in an element returned is named by the path of
+// keys, as the inner element's primitives are.
+function unwrapElement(
+  cause: ElementCause,
+): { element: string; cause: Exclude<FigureOverflowCause, ElementCause> } {
   if (cause.cause.where !== "element") {
-    return { path: key, item, cause: cause.cause };
+    return { element: cause.element, cause: cause.cause };
   }
   const inner = unwrapElement(cause.cause);
-  return {
-    path: `${key}/${inner.path}`,
-    item: inner.item ?? item,
-    cause: inner.cause,
-  };
+  return { element: `${cause.element}/${inner.element}`, cause: inner.cause };
 }
 
 function elementSentences(causes: ElementCause[]): TranslatableString[] {
-  const byElement = new Map<
-    string,
-    { item: PrimitiveItem | undefined; causes: FigureOverflowCause[] }
-  >();
-  for (const { path, item, cause } of causes.map(unwrapElement)) {
-    const element = byElement.get(path) ?? { item, causes: [] };
-    byElement.set(path, { item, causes: [...element.causes, cause] });
+  const byElement = new Map<string, FigureOverflowCause[]>();
+  for (const { element, cause } of causes.map(unwrapElement)) {
+    byElement.set(element, [...(byElement.get(element) ?? []), cause]);
   }
-  return [...byElement.values()].flatMap(({ item, causes: inner }) => {
-    const subject: Subject = { kind: "element", item };
+  return [...byElement].flatMap(([element, inner]) => {
+    const subject: Subject = { kind: "element", element };
     const floor = inner.flatMap((c) => c.where === "figure" ? [c] : []);
     return [
       ...(floor.length === 0 ? [] : floorSentences(floor, subject, undefined)),

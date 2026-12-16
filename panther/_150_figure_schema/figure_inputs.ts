@@ -9,7 +9,6 @@ import type {
   ChartOHInputs,
   ChartOVInputs,
   CustomFigureStyleOptions,
-  DiagramBuilder,
   DiagramCustomNode,
   DiagramData,
   DiagramInputs,
@@ -24,6 +23,8 @@ import type {
   PointType,
   ScaleLegendConfig,
   ScatterInputs,
+  SceneBuilder,
+  SceneInputs,
   TableInputs,
   TimeseriesInputs,
 } from "./deps.ts";
@@ -227,20 +228,22 @@ const _zScatterInputsConforms: Conforms<
   ScatterInputs
 > = true;
 
-// A diagram's build is code (cf. zLabelFormatter): accepted for in-memory
-// inputs, never survives JSON storage.
-const zDiagramBuild = z.custom<(s: DiagramBuilder) => void>(
+// A scene is code (cf. zLabelFormatter): accepted for in-memory inputs, never
+// survives JSON storage.
+const zSceneBuild = z.custom<(s: SceneBuilder) => void>(
   (v) => typeof v === "function",
 );
 
-const zDiagramBuildInputs = z.object({
+export const zSceneInputs = z.object({
   ...figureInputsBaseFields,
-  figureType: z.literal("diagram"),
+  figureType: z.literal("scene"),
   frame: z.object({ w: z.number(), h: z.number().optional() }).optional(),
-  build: zDiagramBuild,
-  data: z.never().optional(),
-  customNode: z.never().optional(),
+  build: zSceneBuild,
 });
+const _zSceneInputsConforms: Conforms<
+  z.infer<typeof zSceneInputs>,
+  SceneInputs
+> = true;
 
 // A custom node is a pair of functions (cf. zLabelFormatter): accepted for
 // in-memory inputs, never survives JSON storage.
@@ -252,37 +255,25 @@ const zDiagramCustomNode = z.custom<DiagramCustomNode>(
     typeof (v as Record<string, unknown>).draw === "function",
 );
 
-const zDiagramDataInputs = z.object({
+export const zDiagramInputs = z.object({
   ...figureInputsBaseFields,
   figureType: z.literal("diagram"),
   data: zAnyPresentObject<DiagramData>(),
   customNode: zDiagramCustomNode.optional(),
-  build: z.never().optional(),
-  frame: z.never().optional(),
 });
-
-// The two forms share one tag, which zod refuses in one discriminated union,
-// so a diagram is either form by which of `build` and `data` it holds; each
-// form refuses the other's keys, which it would otherwise strip, parsing a
-// diagram that holds both as built and dropping its data.
-export const zDiagramInputs = z.union([
-  zDiagramBuildInputs,
-  zDiagramDataInputs,
-]);
 const _zDiagramInputsConforms: Conforms<
   z.infer<typeof zDiagramInputs>,
   DiagramInputs
 > = true;
 
-// The full FigureInputs union: surrounds and data validated, style opaque.
-// zod refuses a union as a member of a discriminated union, so the seven
-// figures with one form each are discriminated on figureType and the diagram
-// stands beside them. The map and diagram `data` members are deliberately
+// The full FigureInputs union, discriminated on figureType: surrounds and data
+// validated, style opaque. The map and diagram `data` members are deliberately
 // unvalidated: map has no production drift history (and map geoData is
 // stripped before storage), and no consumer stores diagram blobs. A deep
 // zDiagramData is warranted only when a consumer persists diagram figures.
-export const zFigureInputs: z.ZodType<FigureInputs> = z.union([
-  z.discriminatedUnion("figureType", [
+export const zFigureInputs: z.ZodType<FigureInputs> = z.discriminatedUnion(
+  "figureType",
+  [
     zTableInputs,
     zChartOVInputs,
     zChartOHInputs,
@@ -290,9 +281,10 @@ export const zFigureInputs: z.ZodType<FigureInputs> = z.union([
     zMapInputs,
     zPieInputs,
     zScatterInputs,
-  ]),
-  zDiagramInputs,
-]);
+    zSceneInputs,
+    zDiagramInputs,
+  ],
+);
 
 export function isValidFigureInputs(x: unknown): boolean {
   return zFigureInputs.safeParse(x).success;

@@ -20,6 +20,7 @@ import type {
   PieInputs,
   ScatterDataTransformed,
   ScatterInputs,
+  SceneInputs,
   TableDataTransformed,
   TableInputs,
   TextInfoUnkeyed,
@@ -36,9 +37,7 @@ export type FieldCoverage =
 
 // A figure's own fields, less those every figure shares, which
 // FIGURE_INPUTS_BASE_COVERAGE covers, with its data as its transform gives
-// it. A diagram's data is drawn as given, and one built by code has none: its
-// table holds the fields of both its forms, each less the keys it refuses,
-// whose `never` would erase the other form's fields from the intersection.
+// it. A scene has no data, and a diagram's is drawn as given.
 type Own<TInputs, TData> =
   & Omit<TInputs, keyof FigureInputsBase | "data">
   & { data: TData };
@@ -51,15 +50,8 @@ type Described = {
   map: Own<MapInputs, MapDataTransformed>;
   pie: Own<PieInputs, PieDataTransformed>;
   scatter: Own<ScatterInputs, ScatterDataTransformed>;
-  diagram:
-    & Omit<
-      Extract<DiagramInputs, { build: unknown }>,
-      keyof FigureInputsBase | "data" | "customNode"
-    >
-    & Omit<
-      Extract<DiagramInputs, { data: unknown }>,
-      keyof FigureInputsBase | "build" | "frame"
-    >;
+  scene: Omit<SceneInputs, keyof FigureInputsBase>;
+  diagram: Omit<DiagramInputs, keyof FigureInputsBase>;
 };
 
 type Coverage<Path extends string> = Readonly<Record<Path, FieldCoverage>>;
@@ -67,7 +59,6 @@ type Coverage<Path extends string> = Readonly<Record<Path, FieldCoverage>>;
 type FigureCoverage<K extends FigureType> = Coverage<KeyPaths<Described[K]>>;
 
 type Style = CustomFigureStyleOptions;
-type DiagramStyle = NonNullable<Style["diagram"]>;
 
 // The blocks of the style that are look by construction, each one entry: no
 // field in them can carry what a reader acts on. Every other block is
@@ -77,10 +68,7 @@ type LookBlock =
   | NonNullable<Style["scaleLegend"]>
   | NonNullable<Style["table"]>
   | NonNullable<Style["grid"]>
-  | NonNullable<DiagramStyle["boxes"]>
-  | NonNullable<DiagramStyle["badges"]>
-  | NonNullable<DiagramStyle["connectors"]>
-  | NonNullable<DiagramStyle["regions"]>
+  | NonNullable<Style["scene"]>
   | NonNullable<Style["sankey"]>
   | NonNullable<Style["idealHeight"]>
   | NonNullable<NonNullable<Style["content"]>["dataLabel"]>
@@ -377,14 +365,18 @@ const TABLE_COVERAGE: FigureCoverage<"table"> = {
   "data.rows.groups.rows.index": KEY,
 };
 
-const DIAGRAM_COVERAGE: FigureCoverage<"diagram"> = {
-  figureType: { stated: "diagram" },
+const SCENE_COVERAGE: FigureCoverage<"scene"> = {
+  figureType: { stated: "scene" },
+  "frame.w": SIZING,
+  "frame.h": SIZING,
   build: {
     notStated:
       "draws the elements its author built, which hold no data a description reads",
   },
-  "frame.w": SIZING,
-  "frame.h": SIZING,
+};
+
+const DIAGRAM_COVERAGE: FigureCoverage<"diagram"> = {
+  figureType: { stated: "diagram" },
   "customNode.measure": {
     notStated:
       "sizes a box the caller draws in its own way; the box is stated by its content",
@@ -454,6 +446,7 @@ export const FIGURE_COVERAGE: {
   map: MAP_COVERAGE,
   pie: PIE_COVERAGE,
   scatter: SCATTER_COVERAGE,
+  scene: SCENE_COVERAGE,
   diagram: DIAGRAM_COVERAGE,
 };
 
@@ -511,6 +504,9 @@ export const FIGURE_INPUTS_BASE_COVERAGE: Coverage<
     notStated: "a table's borders, padding and header direction",
   },
   "style.grid": { notStated: "the axis and grid lines and the plot's colour" },
+  "style.scene": {
+    notStated: "the fills, strokes, padding and gaps of a scene's elements",
+  },
   "style.sankey": {
     notStated: "styles the archived sankey, which no figure type draws",
   },
@@ -652,10 +648,6 @@ export const FIGURE_INPUTS_BASE_COVERAGE: Coverage<
   "style.content.tableRowHeaders.textFormatter": { stated: "table listed" },
   "style.content.tableColHeaders.func": LOOK,
   "style.content.tableColHeaders.textFormatter": { stated: "table listed" },
-  "style.diagram.boxes": LOOK,
-  "style.diagram.badges": LOOK,
-  "style.diagram.connectors": LOOK,
-  "style.diagram.regions": LOOK,
   "style.diagram.maxNodeTextWidth": LOOK,
   "style.diagram.groupPad": LOOK,
   "style.diagram.nodeInfo": LOOK,

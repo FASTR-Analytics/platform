@@ -4,7 +4,6 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 export { BLANK_LABEL, BLANK_SENTINEL, t3 } from "../_000_utils/mod.ts";
-export { getColor } from "../_001_color/mod.ts";
 export type {
   ColorAdjustmentStrategy,
   ColorKeyOrString,
@@ -24,7 +23,6 @@ export type {
   AlignH,
   AlignV,
   CoordinatesOptions,
-  PathSpec,
   Pt,
   RectCoordsDimsOptions,
 } from "../_001_geometry/mod.ts";

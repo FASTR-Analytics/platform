@@ -12,9 +12,9 @@ import {
 import type { PeriodType } from "./deps.ts";
 import {
   caseHint,
-  dimensionRemedy,
   foldName,
   getColumnType,
+  getDimensionNames,
   hasControlCharacter,
   resolveDimension,
 } from "./schema.ts";
@@ -169,6 +169,7 @@ export function validateLongTableQuery(
       }
     }
   }
+  const dimensionNames = getDimensionNames(schema);
   const groupBy = new Set<string>();
   for (const name of query.groupBy) {
     if (groupBy.has(foldName(name))) {
@@ -178,9 +179,7 @@ export function validateLongTableQuery(
     const resolved = resolveDimension(schema, name);
     if (resolved === undefined) {
       fail(
-        `groupBy "${name}" is not a dimension${
-          dimensionRemedy(schema, name, "groupBy")
-        }`,
+        `groupBy "${name}" is not a dimension${caseHint(name, dimensionNames)}`,
       );
     }
     if (resolved.kind === "dimension" && resolved.dimension.kind === "set") {
@@ -358,7 +357,7 @@ function validateFilter(
   if (resolved === undefined) {
     fail(
       `Filter "${filter.dim}" is not a dimension${
-        dimensionRemedy(schema, filter.dim, "filter")
+        caseHint(filter.dim, getDimensionNames(schema))
       }`,
     );
   }

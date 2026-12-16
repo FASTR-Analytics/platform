@@ -18,12 +18,7 @@
 
 import type { IdentityProvider, QueryState } from "./deps.ts";
 import type { OpKernel } from "./kernel.ts";
-import type {
-  OpApprovalCallData,
-  OpCallResponse,
-  OpOutcome,
-  OpSurface,
-} from "./types.ts";
+import type { OpSurface } from "./types.ts";
 
 export type OpHttpHandlerConfig<TIdentity> = {
   kernel: Pick<OpKernel<TIdentity>, "dispatch">;
@@ -100,52 +95,33 @@ export function createOpHttpHandler<TIdentity>(
       { proposalKey },
     );
 
-    if (outcome.kind === "stream") {
-      return ndjsonResponse(outcome.frames);
-    }
-    return Response.json(getOpCallResponse(outcome), {
-      status: OUTCOME_STATUS[outcome.kind],
-    });
-  };
-}
-
-type OpEnvelopeOutcome = Exclude<OpOutcome, { kind: "stream" }>;
-
-const OUTCOME_STATUS: Record<OpEnvelopeOutcome["kind"], number> = {
-  ok: 200,
-  pending: 200,
-  notfound: 404,
-  invalid: 400,
-  expired: 409,
-  denied: 403,
-  unavailable: 503,
-  failed: 500,
-};
-
-export function getOpCallResponse(
-  outcome: OpEnvelopeOutcome,
-): OpCallResponse<unknown> {
-  switch (outcome.kind) {
-    case "ok":
-      return { success: true, data: outcome.data };
-    case "pending":
-      return {
-        success: true,
-        data: {
+    switch (outcome.kind) {
+      case "ok":
+        return okJson(outcome.data);
+      case "pending":
+        return okJson({
           status: "pending",
           preview: outcome.preview,
           proposalKey: outcome.proposalKey,
-        } satisfies OpApprovalCallData<never>,
-      };
-    case "expired":
-      return { success: false, err: outcome.err, expired: true };
-    case "notfound":
-    case "invalid":
-    case "denied":
-    case "unavailable":
-    case "failed":
-      return { success: false, err: outcome.err };
-  }
+        });
+      case "stream":
+        return ndjsonResponse(outcome.frames);
+      case "notfound":
+        return errJson(404, outcome.err);
+      case "invalid":
+        return errJson(400, outcome.err);
+      case "denied":
+        return errJson(403, outcome.err);
+      case "unavailable":
+        return errJson(503, outcome.err);
+      case "failed":
+        return errJson(500, outcome.err);
+    }
+  };
+}
+
+function okJson(data: unknown): Response {
+  return Response.json({ success: true, data }, { status: 200 });
 }
 
 function errJson(status: number, err: string): Response {

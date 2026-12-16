@@ -90,36 +90,26 @@ export type MarkdownInline =
   // A code span's emphasis, from emphasis around it (`**`x`**`).
   | { type: "code-inline"; text: string; style?: InlineEmphasis };
 
-type MarkdownTextBlock =
-  | { type: "paragraph"; content: MarkdownInline[] }
-  | {
-    type: "heading";
-    level: 1 | 2 | 3 | 4 | 5 | 6;
-    content: MarkdownInline[];
-  }
-  | {
-    type: "list-item";
-    listType: "bullet" | "numbered";
-    level: 0 | 1 | 2;
-    listIndex?: number;
-    isFirstInList: boolean;
-    isLastInList: boolean;
-    content: MarkdownInline[];
-  }
-  | { type: "horizontal-rule" }
-  | { type: "code-block"; code: string };
-
-type MarkdownSourceLine = {
-  // 0-based source line where this block starts (from markdown-it token.map).
-  // Enables editor↔preview scroll sync and source mapping. Optional so callers
-  // that don't need it are unaffected.
-  line?: number;
-};
-
 export type ParsedMarkdownItem =
   & (
-    | MarkdownTextBlock
-    | { type: "blockquote"; items: ParsedMarkdownItem[] }
+    | { type: "paragraph"; content: MarkdownInline[] }
+    | {
+      type: "heading";
+      level: 1 | 2 | 3 | 4 | 5 | 6;
+      content: MarkdownInline[];
+    }
+    | {
+      type: "list-item";
+      listType: "bullet" | "numbered";
+      level: 0 | 1 | 2;
+      listIndex?: number;
+      isFirstInList: boolean;
+      isLastInList: boolean;
+      content: MarkdownInline[];
+    }
+    | { type: "blockquote"; content: MarkdownInline[] }
+    | { type: "horizontal-rule" }
+    | { type: "code-block"; code: string }
     | {
       type: "image";
       src: string;
@@ -136,18 +126,21 @@ export type ParsedMarkdownItem =
       align?: (AlignH | undefined)[];
     }
   )
-  & MarkdownSourceLine;
+  & {
+    // 0-based source line where this block starts (from markdown-it token.map).
+    // Enables editor↔preview scroll sync and source mapping. Optional so callers
+    // that don't need it are unaffected.
+    line?: number;
+  };
 
 export type ParsedMarkdown = {
   items: ParsedMarkdownItem[];
 };
 
-export type TextMarkdownItem =
-  & (
-    | MarkdownTextBlock
-    | { type: "blockquote"; items: TextMarkdownItem[] }
-  )
-  & MarkdownSourceLine;
+export type TextMarkdownItem = Exclude<
+  ParsedMarkdownItem,
+  { type: "table" | "image" }
+>;
 
 // =============================================================================
 // FormattedText System
@@ -267,7 +260,10 @@ export type MeasuredMarkdownBlockquote = {
     rcd: RectCoordsDims;
     color: string;
   };
-  items: MeasuredMarkdownItem[];
+  paragraphs: {
+    mFormattedText: MeasuredFormattedText;
+    position: Coordinates;
+  }[];
 };
 
 export type MeasuredMarkdownHorizontalRule = {

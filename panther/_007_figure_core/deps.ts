@@ -18,8 +18,6 @@ export {
   getValidNumberOrUndefined,
   isBlankValue,
   isUnique,
-  listWithAnd,
-  listWithOr,
   MAX_PERIOD_YEAR,
   MIN_PERIOD_YEAR,
   sum,
@@ -53,17 +51,24 @@ export type {
 } from "../_001_geometry/mod.ts";
 export {
   ALL_CHART_VALUE_AXES,
+  arrowheadCoords,
   buildItem,
   compareBlankLast,
   createDimensionMembers,
   FIGURE_TEXT_ITEM_KEY,
+  figureLabelLeaderCoords,
   getDimensionMembers,
+  haloRectStyle,
   itemCoordinate,
   labelBoxRcd,
   lineExtent,
+  lineWithArrowheadsCoords,
   measureWidestWord,
+  plotAreaOf,
   pointExtent,
   REFERENCE_LINE_ITEM_KEY,
+  SCALE_LEGEND_GRADIENT_SLICE_OVERLAP,
+  SCALE_LEGEND_TICK_STROKE_WIDTH,
   sortDimensionMembers,
   SUB_CHART_TEXT_ITEM_KEY,
   textBoxInAlignRcd,
@@ -72,12 +77,14 @@ export {
   Z_INDEX,
 } from "../_001_render_system/mod.ts";
 export type {
+  AreaStyle,
   Arrowhead,
   CascadeArrowInfo,
   ChartAxisPrimitive,
   ChartBarPrimitive,
   ChartCascadeArrowPrimitive,
   ChartConnectorInfo,
+  ChartConnectorPrimitive,
   ChartErrorBarPrimitive,
   ChartGridPrimitive,
   ChartHeaderPrimitive,
@@ -105,6 +112,7 @@ export type {
   MemberSortConfig,
   NestedIdentity,
   PathSegment,
+  PieSlicePrimitive,
   PointStyle,
   PointType,
   Primitive,
@@ -112,10 +120,16 @@ export type {
   RectStyle,
   ReferenceLineInfo,
   RenderContext,
-  Renderer,
+  SankeyLinkPrimitive,
+  SankeyNodePrimitive,
   ScatterPointInfo,
+  ShapePathPrimitive,
+  ShapePrimitive,
   SizeConstraints,
   SurroundsPrimitive,
+  TableBorderPrimitive,
+  TableGridPrimitive,
+  TableHeaderBorderPrimitive,
 } from "../_001_render_system/mod.ts";
 export { CustomFigureStyle } from "../_003_figure_style/mod.ts";
 export type {
@@ -138,14 +152,3 @@ export type {
   ResolvedPointStyle,
   TickLabelFormatterOption,
 } from "../_003_figure_style/mod.ts";
-export {
-  computeFloorScale,
-  memoizeByScale,
-  renderFigurePrimitives,
-  runFitSearch,
-  settleMinWidth,
-} from "../_006_scene/mod.ts";
-export type {
-  MembersAlongAxis,
-  PlaceOverflowCauses,
-} from "../_006_scene/mod.ts";

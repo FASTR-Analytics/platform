@@ -56,14 +56,6 @@ export function addMeasuredMarkdownToSlide(
   mMarkdown: MeasuredMarkdown,
   bounds: RectCoordsDims,
 ): void {
-  addMarkdownItemsToSlide(slide, mMarkdown.markdownItems, bounds.w());
-}
-
-function addMarkdownItemsToSlide(
-  slide: PptxSlide,
-  items: MeasuredMarkdownItem[],
-  width: number,
-): void {
   // Group consecutive text items (paragraph, heading, list-item) into single text boxes
   // Keep blockquotes, code-blocks, and horizontal rules separate (they have special rendering)
   type TextItem = MeasuredMarkdownItem & {
@@ -81,18 +73,26 @@ function addMarkdownItemsToSlide(
       const prevItem = i > 0 ? accumulatedItems[i - 1] : null;
       const isLastItem = i === accumulatedItems.length - 1;
 
-      const runs = item.type === "list-item"
+      // Get runs for this item
+      const itemRuns = item.type === "list-item"
         ? getListItemRuns(item)
         : formattedTextToRuns(item.mFormattedText);
-      const itemRuns = prevItem
-        ? withParagraphOptions(runs, {
-          paraSpaceBefore: pixelsToPoints(
-            item.bounds.y() - (prevItem.bounds.y() + prevItem.bounds.h()),
-          ),
-        })
-        : runs;
 
       if (itemRuns.length > 0) {
+        // If not the first item, add paraSpaceBefore to the first run
+        // This creates space before this paragraph (e.g., margin-top on headings)
+        if (prevItem) {
+          const gap = item.bounds.y() -
+            (prevItem.bounds.y() + prevItem.bounds.h());
+          const gapPts = pixelsToPoints(gap);
+
+          const firstRun = itemRuns[0];
+          firstRun.options = {
+            ...firstRun.options,
+            paraSpaceBefore: gapPts,
+          };
+        }
+
         // If not the last item, add breakLine to the last run to create paragraph break
         if (!isLastItem) {
           const lastRun = itemRuns[itemRuns.length - 1];
@@ -120,7 +120,7 @@ function addMarkdownItemsToSlide(
       slide.addText(textRuns, {
         x: pixelsToInches(firstItem.bounds.x()),
         y: pixelsToInches(firstItem.bounds.y()),
-        w: pixelsToInches(width),
+        w: pixelsToInches(bounds.w()),
         h: pixelsToInches(textBoxHeight),
         align: firstFormattedText.alignH,
         valign: "top",
@@ -131,7 +131,7 @@ function addMarkdownItemsToSlide(
     accumulatedItems = [];
   };
 
-  for (const item of items) {
+  for (const item of mMarkdown.markdownItems) {
     const isTextItem = item.type === "paragraph" ||
       item.type === "heading" ||
       item.type === "list-item";
@@ -164,60 +164,23 @@ function addMarkdownItemsToSlide(
 function getListItemRuns(
   item: MeasuredMarkdownItem & { type: "list-item" },
 ): TextRun[] {
-  return withParagraphOptions(
-    formattedTextToRuns(item.content.mFormattedText),
-    listItemBullet(item),
-  );
-}
+  const runs: TextRun[] = [];
+  const markerText = item.marker.mText.lines.map((l) => l.text).join("");
+  const markerTi = item.marker.mText.ti;
 
-// pptxgenjs writes a paragraph's properties once for every run in it, and a
-// reader takes them from any one of those runs, so a paragraph's options go
-// on all its runs. The text box's alignment keeps pptxgenjs from starting a
-// new paragraph at each run that carries a bullet.
-function withParagraphOptions(
-  runs: TextRun[],
-  options: Record<string, unknown>,
-): TextRun[] {
-  return runs.map((run) => ({
-    ...run,
-    options: { ...run.options, ...options },
-  }));
-}
-
-// PowerPoint draws the marker and hangs the text after it. pptxgenjs sets the
-// text's left margin to the bullet's indent times one more than the level, so
-// each level's text indent is the model's wherever every level steps in by the
-// same indent, as the model's defaults do.
-function listItemBullet(
-  item: MeasuredMarkdownItem & { type: "list-item" },
-): Record<string, unknown> {
-  const indent = pixelsToPoints(
-    item.content.position.x() - item.marker.position.x(),
-  );
-  const marker = item.marker.mText.lines.map((l) => l.text).join("");
-  return {
-    indentLevel: item.level,
-    bullet: item.listType === "numbered"
-      ? {
-        type: "number",
-        style: autoNumberStyle(marker),
-        numberStartAt: item.listIndex ?? 1,
-        indent,
-      }
-      : {
-        characterCode: (marker.codePointAt(0) ?? 0x2022).toString(16)
-          .toUpperCase().padStart(4, "0"),
-        indent,
+  if (markerText) {
+    runs.push({
+      text: markerText + " ",
+      options: {
+        fontFace: mapFontForPptx(markerTi.font.fontFamily),
+        fontSize: pixelsToPoints(markerTi.fontSize),
+        ...pptxColor(markerTi.color),
       },
-  };
-}
+    });
+  }
 
-// PowerPoint numbers a list itself, with a period, a parenthesis or nothing
-// after the number; any other suffix the model gives is drawn as a period.
-function autoNumberStyle(marker: string): string {
-  if (marker.endsWith(")")) return "arabicParenR";
-  if (/^\d+$/.test(marker)) return "arabicPlain";
-  return "arabicPeriod";
+  runs.push(...formattedTextToRuns(item.content.mFormattedText));
+  return runs;
 }
 
 function addBackgroundToSlide(
@@ -251,10 +214,32 @@ function addBlockquoteToSlide(
     },
   });
 
-  const first = item.items.at(0);
-  if (first) {
-    addMarkdownItemsToSlide(slide, item.items, first.bounds.w());
+  // Combine all paragraphs into one text box
+  const allRuns: TextRun[] = [];
+  for (let i = 0; i < item.paragraphs.length; i++) {
+    if (i > 0) {
+      allRuns.push({ text: "\n\n", options: {} });
+    }
+    allRuns.push(...formattedTextToRuns(item.paragraphs[i].mFormattedText));
   }
+
+  if (allRuns.length === 0) return;
+
+  const firstPara = item.paragraphs[0];
+  const lastPara = item.paragraphs[item.paragraphs.length - 1];
+  const textBoxHeight = lastPara.position.y() +
+    lastPara.mFormattedText.dims.h() -
+    firstPara.position.y();
+
+  slide.addText(allRuns, {
+    x: pixelsToInches(firstPara.position.x()),
+    y: pixelsToInches(firstPara.position.y()),
+    w: pixelsToInches(firstPara.mFormattedText.maxWidth),
+    h: pixelsToInches(textBoxHeight),
+    align: firstPara.mFormattedText.alignH,
+    valign: "top",
+    margin: 0,
+  });
 }
 
 function addCodeBlockToSlide(

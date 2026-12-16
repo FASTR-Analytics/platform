@@ -225,30 +225,6 @@ const PRIMITIVE_TYPE_WORDS: Readonly<Record<Primitive["type"], NounForms>> = {
     pt: { a: "uma anotação", de: "de uma anotação" },
     th: { a: "คำอธิบายประกอบ" },
   },
-  "diagram-box": {
-    en: { a: "a box" },
-    fr: { a: "un cadre", de: "d'un cadre" },
-    pt: { a: "uma caixa", de: "de uma caixa" },
-    th: { a: "กล่อง" },
-  },
-  "diagram-connector": {
-    en: { a: "a line" },
-    fr: { a: "un trait", de: "d'un trait" },
-    pt: { a: "uma linha", de: "de uma linha" },
-    th: { a: "เส้น" },
-  },
-  "diagram-region": {
-    en: { a: "a box" },
-    fr: { a: "un cadre", de: "d'un cadre" },
-    pt: { a: "uma caixa", de: "de uma caixa" },
-    th: { a: "กล่อง" },
-  },
-  "diagram-text": {
-    en: { a: "a text" },
-    fr: { a: "un texte", de: "d'un texte" },
-    pt: { a: "um texto", de: "de um texto" },
-    th: { a: "ข้อความ" },
-  },
   "shape-rect": {
     en: { a: "a box" },
     fr: { a: "un cadre", de: "d'un cadre" },

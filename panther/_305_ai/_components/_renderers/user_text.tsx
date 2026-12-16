@@ -20,14 +20,12 @@ export function AIChatUserText(p: {
   // stripped by the persistence migration.
   const displayText = p.item.text;
 
-  // The document look aligns the text by its style, so only the app look,
-  // which takes the alignment around it, is set to the left.
   return (
     <div class="ml-auto max-w-[80%]">
       <div
-        class={`rounded py-4 ${
-          p.markdownStyle == null ? "text-left" : ""
-        } text-sm ${wash} ${markdownClasses(p.markdownStyle)}`}
+        class={`rounded py-4 text-left text-sm ${wash} ${
+          markdownClasses(p.markdownStyle)
+        }`}
         style={deriveMarkdownCssVars(p.markdownStyle)}
         innerHTML={md.render(displayText)}
       />

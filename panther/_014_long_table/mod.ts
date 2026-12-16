@@ -40,7 +40,6 @@ export type {
 } from "./types.ts";
 export {
   caseHint,
-  dimensionRemedy,
   findNonPeriod,
   foldName,
   getColumnType,

@@ -470,7 +470,6 @@ export function generateYValueAxisPrimitive(
   yAxis: Extract<MeasuredYAxis, { type: "value" }>,
   yAxisRcd: RectCoordsDims,
   valueAxis: ChartValueAxis,
-  meetsXAxis: YAxisMeetsXAxis,
   gridStyle: MergedGridStyle,
   itemDataDimensions: ChartItemDataDimensions,
 ): ChartAxisPrimitive {
@@ -536,7 +535,10 @@ export function generateYValueAxisPrimitive(
   }
 
   const axisLine: { coords: Coordinates[]; style: LineStyle } = {
-    coords: yAxisLineCoords(axisX, rcd, meetsXAxis, sg),
+    coords: [
+      new Coordinates([axisX, rcd.y() - sg.gridLineStrokeWidth / 2]),
+      new Coordinates([axisX, rcd.bottomY() + sg.gridLineStrokeWidth / 2]),
+    ],
     style: {
       show: true,
       strokeColor: sg.axisColor,
@@ -708,7 +710,6 @@ export function generateYTextAxisPrimitive(
   subChart: Extract<SubChart, { kind: "category-and-value" }>,
   yAxis: Extract<MeasuredYAxis, { type: "text" }>,
   yAxisRcd: RectCoordsDims,
-  meetsXAxis: YAxisMeetsXAxis,
   gridStyle: MergedGridStyle,
   itemDataDimensions: ChartItemDataDimensions,
 ): ChartAxisPrimitive {
@@ -773,7 +774,10 @@ export function generateYTextAxisPrimitive(
   }
 
   const axisLine: { coords: Coordinates[]; style: LineStyle } = {
-    coords: yAxisLineCoords(axisX, rcd, meetsXAxis, sg),
+    coords: [
+      new Coordinates([axisX, rcd.y() - sg.gridLineStrokeWidth / 2]),
+      new Coordinates([axisX, rcd.bottomY() + sg.gridLineStrokeWidth / 2]),
+    ],
     style: {
       show: true,
       strokeColor: sg.axisColor,
@@ -796,28 +800,6 @@ export function generateYTextAxisPrimitive(
     },
     zIndex: Z_INDEX.AXIS,
   });
-}
-
-// Whether a y axis line meets an x axis line at its top or its bottom end:
-// the x axis line stands against the same sub-chart as it, with no padding
-// between.
-export type YAxisMeetsXAxis = { top: boolean; bottom: boolean };
-
-// A y axis line runs past its sub-chart by half a grid stroke, over the outer
-// grid line's half, or, where it meets an x axis line, on to that line's
-// outer edge, so the corner the two lines make is filled.
-function yAxisLineCoords(
-  axisX: number,
-  rcd: RectCoordsDims,
-  meetsXAxis: YAxisMeetsXAxis,
-  sg: MergedGridStyle,
-): Coordinates[] {
-  const past = (meets: boolean) =>
-    meets ? sg.axisStrokeWidth : sg.gridLineStrokeWidth / 2;
-  return [
-    new Coordinates([axisX, rcd.y() - past(meetsXAxis.top)]),
-    new Coordinates([axisX, rcd.bottomY() + past(meetsXAxis.bottom)]),
-  ];
 }
 
 type TickLabel = NonNullable<ChartAxisPrimitive["ticks"][number]["label"]>;

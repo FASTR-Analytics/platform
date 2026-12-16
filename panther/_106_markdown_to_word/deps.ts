@@ -15,7 +15,7 @@ export type {
   MeasuredFigure,
 } from "../_011_figure_renderer/mod.ts";
 export { getFigureAltText } from "../_012_figure_description/mod.ts";
-export { getQuotedBlockMargins, parseMarkdown } from "../_105_markdown/mod.ts";
+export { parseMarkdown } from "../_105_markdown/mod.ts";
 export type {
   FigureMap,
   ImageMap,
@@ -33,7 +33,6 @@ export {
   HeadingLevel,
   ImageRun,
   LevelFormat,
-  LineRuleType,
   Packer,
   PageNumber,
   PageOrientation,

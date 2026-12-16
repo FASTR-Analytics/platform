@@ -102,8 +102,8 @@ function renderBlockquote(
     blockquoteBorderStyle(item),
   );
 
-  for (const quoted of item.items) {
-    renderItem(rc, quoted);
+  for (const para of item.paragraphs) {
+    renderFormattedText(rc, para.mFormattedText, para.position);
   }
 }
 

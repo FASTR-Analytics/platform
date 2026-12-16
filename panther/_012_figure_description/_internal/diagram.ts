@@ -3,7 +3,12 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import type { DiagramData, DiagramGroup, DiagramInputs } from "../deps.ts";
+import type {
+  DiagramData,
+  DiagramGroup,
+  DiagramInputs,
+  SceneInputs,
+} from "../deps.ts";
 import {
   type DescriptionParts,
   figureTextSentences,
@@ -23,6 +28,22 @@ import {
   type LineStatement,
 } from "./figure_words.ts";
 import { say } from "./language.ts";
+
+export function describeScene(inputs: SceneInputs): DescriptionParts {
+  return [
+    say(KIND, { kind: "scene", mark: undefined }),
+    ...figureTextSentences(inputs),
+    ...legendSentences(inputs),
+  ];
+}
+
+export function sceneAltText(inputs: SceneInputs): DescriptionParts {
+  return [say(ALT_KIND, {
+    kind: "scene",
+    mark: undefined,
+    title: present(inputs.title) ? inputs.title.trim() : undefined,
+  })];
+}
 
 // A folded group is drawn as one box under its label, in place of what it
 // holds.
@@ -89,16 +110,7 @@ function diagramOf(data: DiagramData) {
   return { boxes, lines, shownNodes, openGroups, groups, boxOf };
 }
 
-// A built diagram's elements hold no data a description reads, so it is
-// stated as a drawing, by its texts and its legend alone.
 export function describeDiagram(inputs: DiagramInputs): DescriptionParts {
-  if (inputs.build !== undefined) {
-    return [
-      say(KIND, { kind: "drawing", mark: undefined }),
-      ...figureTextSentences(inputs),
-      ...legendSentences(inputs),
-    ];
-  }
   const { data } = inputs;
   const { boxes, lines, shownNodes, openGroups, groups, boxOf } = diagramOf(
     data,
@@ -171,13 +183,13 @@ function textSentences(
 }
 
 export function diagramAltText(inputs: DiagramInputs): DescriptionParts {
-  const title = present(inputs.title) ? inputs.title.trim() : undefined;
-  if (inputs.build !== undefined) {
-    return [say(ALT_KIND, { kind: "drawing", mark: undefined, title })];
-  }
   const { boxes, lines } = diagramOf(inputs.data);
   return [
-    say(ALT_KIND, { kind: "diagram", mark: undefined, title }),
+    say(ALT_KIND, {
+      kind: "diagram",
+      mark: undefined,
+      title: present(inputs.title) ? inputs.title.trim() : undefined,
+    }),
     say(ALT_BOXES, { boxes: boxes.length, lines: lines.length }),
   ];
 }

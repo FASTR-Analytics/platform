@@ -69,10 +69,6 @@ Alignment defaults (today's exact rendering): cells center, row headers left, co
 
 Shrink-to-fit is on by default (`autofit: false` opts out, and the search then has one rung, scale 1): the fit search finds the largest scale at which the table's minimum comfortable width and ideal height fit the bounds, never below the legibility floor; if it still doesn't fit at the floor it renders there, and its `floorOverflowCauses` state each axis along which the floor does not fit and the room it needs there, which the measured figure names as its `"figure"` causes.
 
-## Known limits
-
-- A table given more height than it needs spreads the surplus evenly into its rows (`shareRowSpace`), its column headers and column group headers keeping their height, as a chart fills the height it is given. A page holds a table, as every figure whose maximum is its ideal height, to `freeform.content.figureMaxStretch` times that height (DOC_SIZING_MODEL.md); a holder or an export that gives it a fixed height gives it the whole of it, so a table of few rows there draws tall rows.
-
 ## Module Dependencies
 
 - `_007_figure_core` — figure framework (autofit, surrounds, primitives rendering)

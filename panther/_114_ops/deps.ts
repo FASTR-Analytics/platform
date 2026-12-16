@@ -3,8 +3,11 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-export { isDeepEqual, stableStringify } from "../_000_utils/mod.ts";
-export type { QueryState } from "../_111_api_contract/mod.ts";
+export { stableStringify } from "../_000_utils/mod.ts";
+export type {
+  APIResponseWithData,
+  QueryState,
+} from "../_111_api_contract/mod.ts";
 export {
   AIToolFailure,
   AIToolOutput,

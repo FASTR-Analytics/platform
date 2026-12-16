@@ -33,14 +33,14 @@ export const FIGURE_TEXT_STYLE_KEYS = [
   "paneHeaders",
   // Pie (indicator-slot headers; read as mergedStyle.pie.text.indicatorHeaders)
   "indicatorHeaders",
-  // Diagram
-  "diagramBoxTitle",
-  "diagramBoxSub",
-  "diagramBoxLine",
-  "diagramBadge",
-  "diagramRegionLabel",
-  "diagramConnectorLabel",
-  "diagramText",
+  // Scene
+  "sceneBoxTitle",
+  "sceneBoxSub",
+  "sceneBoxLine",
+  "sceneBadge",
+  "sceneRegionLabel",
+  "sceneConnectorLabel",
+  "sceneText",
 ] as const;
 
 // Extract the type from the const array

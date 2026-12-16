@@ -517,8 +517,8 @@ export class CustomMarkdownStyle {
       code: { top: number; bottom: number };
     };
     list: {
-      bullet: { textIndents: [number, number, number]; gap: number };
-      numbered: { textIndents: [number, number, number]; gap: number };
+      bullet: { indent: number; gap: number };
+      numbered: { indent: number; gap: number };
     };
     blockquote: {
       paddingTop: number;
@@ -527,7 +527,8 @@ export class CustomMarkdownStyle {
       paddingRight: number;
       paragraphGap: number;
     };
-    code: { paddingH: number; paddingV: number };
+    code: { my: number; paddingH: number; paddingV: number };
+    hr: { my: number };
     table: { cellPaddingH: number; cellPaddingV: number };
   } {
     // Pure em projection of the resolved metrics — the same cascade the px
@@ -551,19 +552,11 @@ export class CustomMarkdownStyle {
       },
       list: {
         bullet: {
-          textIndents: [
-            em.bulletList.level0.textIndentEm,
-            em.bulletList.level1.textIndentEm,
-            em.bulletList.level2.textIndentEm,
-          ],
+          indent: em.bulletList.level0.textIndentEm,
           gap: em.margins.list.gap,
         },
         numbered: {
-          textIndents: [
-            em.numberedList.level0.textIndentEm,
-            em.numberedList.level1.textIndentEm,
-            em.numberedList.level2.textIndentEm,
-          ],
+          indent: em.numberedList.level0.textIndentEm,
           gap: em.margins.list.gap,
         },
       },
@@ -575,8 +568,12 @@ export class CustomMarkdownStyle {
         paragraphGap: em.blockquote.paragraphGap,
       },
       code: {
+        my: em.margins.code.top,
         paddingH: em.code.paddingH,
         paddingV: em.code.paddingV,
+      },
+      hr: {
+        my: em.margins.horizontalRule.top,
       },
       table: {
         cellPaddingH: em.table.cellPaddingH,

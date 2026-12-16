@@ -8,7 +8,6 @@ export type {
   ContainerDecorationOptions,
   ContainerLayoutNode,
   ContainerStyleOptions,
-  DividerDragUpdate,
   IdGenerator,
   ItemLayoutNode,
   ItemSizeMeasurer,
@@ -92,9 +91,6 @@ export {
   updateNodeData,
   updateNodeStyle,
 } from "./operations.ts";
-
-export { getDividerSnaps, getNearestDividerSnap } from "./divider_snaps.ts";
-export type { DividerSnap } from "./divider_snaps.ts";
 
 export {
   computeWeightedScore,

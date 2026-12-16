@@ -28,6 +28,7 @@ export type {
   Primitive,
   PrimitiveItem,
   RenderContext,
+  Renderer,
   SizeConstraints,
 } from "../_001_render_system/mod.ts";
 export { CustomFigureStyle } from "../_003_figure_style/mod.ts";
@@ -44,7 +45,6 @@ export {
   buildDistanceField,
   calculateMinLabelSubChartExtent,
   calculateSubChartOuterInsets,
-  defineFigureRenderer,
   estimateChartHeaderHeight,
   estimateMinSurroundsWidth,
   estimateTierHeaderAndLabelGapWidth,
@@ -73,6 +73,8 @@ export {
   measureChartWithAutofit,
   placeNearestBoxes,
   placeOutsideBoxes,
+  renderFigureBackground,
+  renderFigurePrimitives,
   resolveAutoScaleLegend,
   resolveFlooredContentScale,
   resolveLabelPlacement,
