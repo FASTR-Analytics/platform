@@ -2,7 +2,7 @@
 
 **Next step:** Write out.
 
-Stubbed on 2026-12-16 from a conversation with Tim about reworking the HFA indicators management UI, beside PLAN_HFA_EDITOR. It follows `c55b986db`, which added the standard for a clean set as the copilot reference document `hfa-indicators`. Line numbers are of `c55b986db`.
+Stubbed on 2026-12-16 from a conversation with Tim about reworking the HFA indicators management UI. It follows PLAN_HFA_EDITOR, which removes the old AI verification and rebuilds the editor this plan adds its controls to, and `c55b986db`, which added the standard for a clean set as the copilot reference document `hfa-indicators`. Line numbers are of `c55b986db`.
 
 ## The issue
 
@@ -10,10 +10,9 @@ Tim, 2026-12-16: "i want to completely redesign the AI verification system, as f
 
 ## Known
 
-- The AI verification as it stands is SYSTEM_05 "HFA indicator verification": the rules list (`lib/hfa_verification_rules.ts`), `lib/hfa_verification.ts`, `lib/types/hfa_verification.ts`, the tables `hfa_indicator_verifications` and `hfa_verification_findings` (migration 228) and `hfa_verification_runs` and `hfa_verification_queue` (229), the routes (`lib/api-routes/instance/hfa_verification.ts`, `server/routes/instance/hfa_verification.ts`), the DB layer (`server/db/instance/hfa_verification.ts`), the worker (`server/worker_routines/hfa_verification/`), the client folder `client/src/components/data/hfa/indicators/verification/` (`draft_fix.ts`, `field_findings.tsx`, `hashes.ts`, `rules_modal.tsx`, `run_state.ts`), the `instance_config` key `hfa_verification_rules_off`, and the tests `hfa_verification_test.ts` and `hfa_verification_run_test.ts`.
-- The run calls Anthropic from a server worker with the instance's key, outside the token limits and the usage log (SYSTEM_13 "Principles" 1).
-- A verification's input hash covers the instruction block, so an edit to the HFA guidance or to a rule's text changes every indicator's hash (SYSTEM_05).
-- The manager: the Findings column (`client/src/components/data/hfa/indicators/manager.tsx:1169`), the toolbar's Verify label and run line (around 450-500), the bulk Verify (1292-1299), the run error and not-checked lines (1359-1370), Check unused variables (1271-1277, `unused_variables_modal.tsx`). The table's default sort is the long label, ascending (107).
+- The old verification's run, which PLAN_HFA_EDITOR removes, calls Anthropic from a server worker with the instance's key, outside the token limits and the usage log, through a queue that any user's Verify adds to and whose progress every client sees (SYSTEM_13 "Principles" 1, SYSTEM_05 "The run"). Git keeps it after the removal.
+- The old verification's input hash covers its instruction block, so an edit to the HFA guidance or to a rule's text changes every indicator's hash (SYSTEM_05).
+- The manager: Check unused variables (`client/src/components/data/hfa/indicators/manager.tsx:1271-1277`, `unused_variables_modal.tsx`). The table's default sort is the long label, ascending (107).
 - The copilot's HFA tools are `client/src/components/data/hfa/indicators/ai/` (`tools.ts`, `editor_tools.ts`, `proposal_diff.tsx`), with contracts in `lib/ai_tools/contracts_hfa.ts`. `create_hfa_indicators`, `update_hfa_indicators` and `delete_hfa_indicators` declare `approval.propose` with a modal (SYSTEM_13 "The HFA tools").
 - `requestCopilotPrompt` (`client/src/components/instance/copilot/prompt_bridge.ts:19-25`) starts a copilot turn from another screen and opens the panel.
 - A view's instructions ride every message sent from that view (`panther/_305_ai/_components/_create_ai_chat.ts`, `buildTurnSections`). The HFA guidance, `lib/hfa_indicator_guidance.ts`, rides every message from the `hfa_indicators` and `hfa_indicator_editor` views, and opens the verification's instruction block.
@@ -31,6 +30,7 @@ All 2026-12-16, by Tim:
 - While any indicator is not verified, a banner asks whether to validate the indicators.
 - The AI saves its edits itself, and every AI edit sets needs human verification deterministically.
 - The context document is `client/public/info/hfa-indicators.md`: the single source of truth, exactly what the copilot sees, not injected into every conversation, and decoupled from the copilot process. Done in `c55b986db`.
+- PLAN_HFA_EDITOR removes the whole old AI verification, so this plan only adds the new review.
 - Less complexity wins.
 
 ## Possible approaches
@@ -38,9 +38,9 @@ All 2026-12-16, by Tim:
 - A table `hfa_indicator_ai_edits`, one row per indicator waiting for a person's check: the indicator as it was before the first AI edit since its last check (empty for an indicator the AI created or reviewed without changing), the AI's note on what to check, and its confidence. A later AI edit keeps the first before-version and replaces the note and confidence. The row's existence is needs human verification. Mark as checked deletes it; a plain Save keeps it.
 - Verified as a stored hash of the indicator's content at its last check: its fields, its code and variant code, and the dictionary entries of the variables it names, never the guidance or the standard. Any other path that changes the content (the editor, Excel, a new round's carried code, a dictionary import) then turns it back to needs AI verification on its own.
 - Checking in the editor itself rather than a separate wizard: opened from the banner's Check AI edits or a flagged row, it shows "3 of 48", Previous and Next, and Mark as checked, which saves, deletes the row and opens the next. Next follows the table's current filter and sort, so the default sort puts family members, and their similar edits, side by side. The editor shows the AI's note and a before/after comparison through `HfaProposalDiff`.
-- Copilot tools: `review_hfa_indicators`, one subagent per indicator on the existing worker and queue, which may edit the indicator and returns a confidence and a note, the tool awaiting the run and returning a summary; `extend_hfa_indicators_from_unused_variables`, one subagent over every indicator and unused variable, creating an indicator only where a related indicator gives the pattern; and `create_hfa_indicators` and `update_hfa_indicators` taking a confidence and a note per indicator.
+- Copilot tools: `review_hfa_indicators`, one subagent per indicator on a server worker and queue built as the old verification run's were, which may edit the indicator and returns a confidence and a note, the tool awaiting the run and returning a summary; `extend_hfa_indicators_from_unused_variables`, one subagent over every indicator and unused variable, creating an indicator only where a related indicator gives the pattern; and `create_hfa_indicators` and `update_hfa_indicators` taking a confidence and a note per indicator.
 - The banner's button sends a copilot prompt through `requestCopilotPrompt`.
-- Removed: the rules list and its modal, the rules-off key, dismissals, the editor's findings, Draft a fix, the toolbar and bulk Verify, and the run lines. A new migration drops the old tables, and every indicator starts at needs AI verification.
+- Every indicator starts at needs AI verification.
 - `lib/hfa_indicator_guidance.ts` cut down to the code grammar, leaving every convention to the standard.
 
 ## Not checked
@@ -57,4 +57,3 @@ All 2026-12-16, by Tim:
 - Does an AI review that changes nothing still leave the indicator at needs human verification?
 - Do the subagents' calls count against the token limits and the usage log, unlike the current run?
 - Two confidence levels, or more?
-- Does this plan run before or after PLAN_HFA_EDITOR?

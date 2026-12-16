@@ -1,8 +1,8 @@
-# PLAN_HFA_EDITOR: an HFA indicator code editor with every round in view and a full-height variables pane
+# PLAN_HFA_EDITOR: an HFA indicator code editor with every round in view and a full-height variables pane, and the old AI verification gone
 
 **Next step:** Write out.
 
-Stubbed on 2026-12-16 from a conversation with Tim about reworking the HFA indicators management UI, beside PLAN_HFA_AI_REVIEW, which replaces the AI verification. Line numbers are of `c55b986db`.
+Stubbed on 2026-12-16 from a conversation with Tim about reworking the HFA indicators management UI. PLAN_HFA_AI_REVIEW follows it and adds the copilot review that replaces the AI verification this plan removes. Line numbers are of `c55b986db`.
 
 ## The issue
 
@@ -21,6 +21,9 @@ Then: "can you consider whether it would make sense to have all time points alwa
 - Tour anchors: `data-tour="hfa-editor-header"` (267), `"hfa-editor-code"` (1288), `"hfa-editor-variables"` (1460). The onboarding catalogue has HFA indicator tours (`client/src/onboarding/catalogue.ts`, around 840 and 860).
 - Panther's `FrameThreeColumnResizable` (`panther/_303_components/layout/frames.tsx:499`) takes an optional `leftChild` and `rightChild`, and `rightTabs` with `onRightClose` for a side pane that closes and reopens from a tab on the centre's edge (52-82). No client file uses it today. `ListItem` has `dot` and `badge` (`panther/_303_components/list_selection/list_item_types.ts`).
 - The editor's controls are described in `client/public/info/how-to-data.md`.
+- The AI verification as it stands is SYSTEM_05 "HFA indicator verification": the rules list (`lib/hfa_verification_rules.ts`), `lib/hfa_verification.ts`, `lib/types/hfa_verification.ts`, the tables `hfa_indicator_verifications` and `hfa_verification_findings` (migration 228) and `hfa_verification_runs` and `hfa_verification_queue` (229), the routes (`lib/api-routes/instance/hfa_verification.ts`, `server/routes/instance/hfa_verification.ts`), the DB layer (`server/db/instance/hfa_verification.ts`), the worker (`server/worker_routines/hfa_verification/`), the client folder `client/src/components/data/hfa/indicators/verification/` (`draft_fix.ts`, `field_findings.tsx`, `hashes.ts`, `rules_modal.tsx`, `run_state.ts`), the `instance_config` key `hfa_verification_rules_off`, and the tests `hfa_verification_test.ts` and `hfa_verification_run_test.ts`.
+- The manager's verification controls: the Findings column (`client/src/components/data/hfa/indicators/manager.tsx:1169`), the toolbar's Verify label and run line (around 450-500), the bulk Verify (1292-1299), and the run error and not-checked lines (1359-1370). `how-to-data.md:168` names Verify, Stop and Verification rules.
+- `hfaVerificationVersion` and `hfaVerificationRun` ride `InstanceIndicatorsSummary`, and `markStaleHfaVerificationRuns` runs at boot (`db_startup.ts`) (SYSTEM_05).
 
 ## Settled
 
@@ -28,6 +31,7 @@ All 2026-12-16, by Tim:
 
 - The variables pane runs full height below the heading bar and can be dismissed.
 - The verification warnings leave the editor.
+- This plan removes the whole old AI verification, not only its editor UI: the routes, the tables, the worker, the rules list and the manager's controls. Between this plan and PLAN_HFA_AI_REVIEW the app has no AI verification, and PLAN_HFA_AI_REVIEW only adds the new review.
 - Every round is always in view: one block per round, stacked. No grouping of rounds, and no other layout for many rounds.
 - The editor follows panther's patterns.
 - Less complexity wins.
@@ -49,5 +53,4 @@ All 2026-12-16, by Tim:
 ## Open questions
 
 - Do the properties (labels, category, type, aggregation, variant group) sit in a left column or in a band above the rounds?
-- Which plan removes the editor's verification UI if this plan lands before PLAN_HFA_AI_REVIEW: this one, leaving the manager's Verify controls in place, or that one?
 - Does Copy to other rounds stay?
