@@ -12,6 +12,7 @@ import {
 } from "./_internal/normalize.ts";
 import {
   type ContainerStyleOptions,
+  type DividerDragUpdate,
   type IdGenerator,
   LAYOUT_COLUMNS,
   type LayoutNode,
@@ -119,11 +120,7 @@ export function updateNodeStyle<U>(
 
 export function applyDividerDragUpdate<U>(
   layout: LayoutNode<U>,
-  update: {
-    leftNodeId: string;
-    rightNodeId: string;
-    suggestedSpans: { left: number; right: number };
-  },
+  update: DividerDragUpdate,
 ): LayoutNode<U> {
   let updated = setColumnSpan(
     layout,

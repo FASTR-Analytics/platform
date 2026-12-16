@@ -6,37 +6,34 @@
 import {
   batch,
   createEffect,
-  createMemo,
   createSignal,
   onCleanup,
   onMount,
-  Show,
 } from "solid-js";
+import {
+  createCanvasSurface,
+  type Shown,
+  type SurfacePointer,
+} from "./_internal/canvas_surface.tsx";
+import {
+  buildHitRegions,
+  findHitTarget,
+  getDividerSnaps,
+  getFontsForPage,
+  getNearestDividerSnap,
+  PageRenderer,
+  RectCoordsDims,
+} from "./deps.ts";
 import type {
-  MeasuredColsLayoutNode,
-  MeasuredLayoutNode,
+  CanvasRenderContext,
+  DividerDragUpdate,
+  DividerSnap,
   MeasuredPage,
-  PageContentItem,
   PageHitTarget,
   PageHitTargetColDivider,
   PageHitTargetLayoutItem,
   PageInputs,
-} from "./deps.ts";
-import {
-  buildHitRegions,
-  CanvasRenderContext,
-  createCanvasBrowser,
-  findHitTarget,
-  getDevicePixelRatio,
-  getFontsForPage,
-  getMinimumSpan,
-  getScreenCanvasBacking,
-  loadFontsWithTimeout,
-  PageRenderer,
-  RectCoordsDims,
-  releaseCanvasGPUMemory,
-  trackCanvas,
-  untrackCanvas,
+  Pt,
 } from "./deps.ts";
 import { HolderNotice } from "./_holder_notice.tsx";
 
@@ -50,17 +47,6 @@ export type EditableHoverStyle = {
 export type LayoutItemSwapUpdate = {
   sourceNodeId: string;
   targetNodeId: string;
-};
-
-export type DividerDragUpdate = {
-  colsNodeId: string;
-  leftNodeId: string;
-  rightNodeId: string;
-  suggestedSpans: {
-    left: number;
-    right: number;
-  };
-  totalSpans: number;
 };
 
 type Props = {
@@ -102,12 +88,14 @@ const DEFAULT_DRAG_STYLE: EditableHoverStyle = {
   strokeWidth: 2,
 };
 
+// How far the pointer moves before a press on an item is a drag, and before
+// a divider's release is a drop.
+const DRAG_THRESHOLD_DU = 5;
+
 export function PageHolder(p: Props) {
-  // Auto-detect interactive mode from callbacks. Mount-time contract:
-  // interactive mode is fixed at mount (it decides the overlay canvas,
-  // listeners, and cleanup). Supply handlers unconditionally; remount
-  // (keyed <Show>) to switch modes.
-  const needsInteractive = !!(
+  // Fixed at mount, since it decides the overlay canvas and the pointer's
+  // listeners: a consumer remounts the holder (a keyed Show) to change it.
+  const interactive = !!(
     p.onClick ||
     p.onContextMenu ||
     p.onHover ||
@@ -116,417 +104,237 @@ export function PageHolder(p: Props) {
     p.onMeasured
   );
 
-  let div!: HTMLDivElement;
-  let mainCanvas!: HTMLCanvasElement;
-  let overlayCanvas!: HTMLCanvasElement;
-  let animationFrameId: number | undefined;
-  let mainCanvasTrackingId: string | undefined;
-  let overlayCanvasTrackingId: string | undefined;
-
-  const [err, setErr] = createSignal<string>("");
-  const [overflow, setOverflow] = createSignal<boolean>(false);
-  const [hitRegions, setHitRegions] = createSignal<PageHitTarget[]>([]);
-  const [currentHit, setCurrentHit] = createSignal<PageHitTarget | undefined>(
-    undefined,
-  );
+  const [currentHit, setCurrentHit] = createSignal<PageHitTarget>();
   const [isCanvasHovered, setIsCanvasHovered] = createSignal(false);
-  const [measuredPage, setMeasuredPage] = createSignal<
-    MeasuredPage | undefined
-  >();
-  const [dragState, setDragState] = createSignal<DragState | undefined>();
-  const [fontsLoaded, setFontsLoaded] = createSignal(false);
+  const [dragState, setDragState] = createSignal<DragState>();
+  let pendingItemDrag: PendingItemDrag | undefined;
+  let justFinishedDrag = false;
+  let pressCancelled = false;
 
-  // One reactive source of truth for Stage-2 sizing. The displayed width comes
-  // from readDisplayedW (derived from the div, letterboxed in fitWithin mode);
-  // both the main and overlay effects read this same memo.
-  const [displayedW, setDisplayedW] = createSignal(0);
-  const dims = createMemo(() => {
-    const dw = displayedW();
-    const dpr = getDevicePixelRatio();
-    const frameW = p.pageWidthDu;
-    const frameH = p.pageHeightDu;
-    const { backingWidthPx: backingW, devicePxPerDu } = getScreenCanvasBacking({
-      displayedWidthPx: dw,
-      devicePixelRatio: dpr,
+  const surface = createCanvasSurface<
+    PageInputs,
+    MeasuredPage,
+    PageHitTarget[]
+  >({
+    name: "PageHolder",
+    overlay: interactive,
+    canvasElementId: () => p.canvasElementId,
+    sizingPolicy: () => ({
+      sizing: "zoom",
+      zoomFrameWidthDu: p.pageWidthDu,
       resolution: p.resolution ?? 1,
-      frameWidthDu: frameW,
-    });
-    const backingH = Math.round(frameH * devicePxPerDu);
-    return { dw, frameW, frameH, backingW, backingH, devicePxPerDu };
+      frameAspect: p.pageWidthDu / p.pageHeightDu,
+      containerFit: p.fitWithin ? "letterbox" : "width",
+    }),
+    inputs: () => p.externalError ? undefined : p.pageInputs,
+    repaintOn: () => [p.pageHeightDu],
+    fonts: getFontsForPage,
+    measure: (rc, canvasSizing, inputs) =>
+      measurePageInFrame(
+        rc,
+        { w: canvasSizing.frameWidthDu, h: p.pageHeightDu },
+        inputs,
+      ),
+    render: PageRenderer.render,
+    onShown: interactive ? (measured) => p.onMeasured?.(measured) : undefined,
+    buildHits: buildHitRegions,
+    onPointer: interactive ? handlePointer : undefined,
+    cursor: interactive ? cursor : undefined,
   });
 
-  // Overlay-only: size → setTransform → clear → draw (sync, raw ctx). The main
-  // render path is bespoke and async (P4), so it cannot use this.
-  function paint(
-    canvasEl: HTMLCanvasElement,
-    draw: (
-      ctx: CanvasRenderingContext2D,
-      d: ReturnType<typeof dims>,
-    ) => void,
-  ) {
-    const d = dims();
-    if (d.dw === 0) {
-      return; // R1 guard
-    }
-    if (canvasEl.width !== d.backingW) {
-      canvasEl.width = d.backingW;
-    }
-    if (canvasEl.height !== d.backingH) {
-      canvasEl.height = d.backingH;
-    }
-    const ctx = canvasEl.getContext("2d", { willReadFrequently: false })!;
-    // Absolute transform → idempotent every frame.
-    ctx.setTransform(d.devicePxPerDu, 0, 0, d.devicePxPerDu, 0, 0);
-    ctx.clearRect(0, 0, d.frameW, d.frameH);
-    draw(ctx, d);
-  }
+  const hitAt = (point: Pt) =>
+    findHitTarget(surface.hits() ?? [], point.x, point.y);
+  // A render that throws, or inputs that become undefined, clear the picture
+  // and every target with it, so the target found at the pointer's last move
+  // counts only while a page is shown.
+  const hovered = () =>
+    surface.shown() === undefined ? undefined : currentHit();
 
-  const fontKey = () => {
-    const inputs = p.pageInputs;
-    const fonts = inputs ? getFontsForPage(inputs) : [];
-    return fonts
-      .map((f) => `${f.fontFamily}-${f.weight}-${f.italic}`)
-      .join(",");
-  };
+  if (interactive) {
+    createEffect(() => {
+      const hit = hovered();
+      const regions = surface.hits() ?? [];
+      const canvasHovered = isCanvasHovered();
+      const drag = dragState();
+      surface.paintOverlay((ctx, canvasSizing) => {
+        const style = p.hoverStyle ?? DEFAULT_HOVER_STYLE;
+        const screenPixelSize = canvasSizing.frameWidthDu /
+          canvasSizing.displayedWidthPx;
 
-  let fontLoadVersion = 0;
-
-  createEffect(() => {
-    fontKey(); // Track font changes
-    const inputs = p.pageInputs;
-    const fonts = inputs ? getFontsForPage(inputs) : [];
-
-    const thisVersion = ++fontLoadVersion;
-    setFontsLoaded(false);
-
-    loadFontsWithTimeout(fonts).then(() => {
-      if (thisVersion === fontLoadVersion) {
-        setFontsLoaded(true);
-      }
-    });
-  });
-
-  // Displayed canvas width, derived from the div — the element we observe — not
-  // the canvas's own rect. Under fitWithin the canvas is letterboxed, so its rect
-  // is backing-driven (sizing the backing from it is circular, and in the
-  // height-bound regime the div never re-fires to correct it). The div is always
-  // container-driven, so observing and reading the same box keeps the backing in
-  // lockstep with what's painted. A w-full (non-fitWithin) canvas just fills the
-  // div width.
-  function readDisplayedW(): number {
-    const rect = div.getBoundingClientRect();
-    if (rect.width === 0) {
-      return 0;
-    }
-    if (!p.fitWithin) {
-      return rect.width;
-    }
-    if (rect.height === 0) {
-      return 0;
-    }
-    // Letterbox to the page aspect (pageWidthDu : pageHeightDu).
-    return Math.min(
-      rect.width,
-      (rect.height * p.pageWidthDu) / p.pageHeightDu,
-    );
-  }
-
-  // Aspect/fit props feed the letterbox math; recompute dw when they change,
-  // not just on container resizes.
-  createEffect(() => {
-    const _fw = p.fitWithin;
-    const _w = p.pageWidthDu;
-    const _h = p.pageHeightDu;
-    setDisplayedW(readDisplayedW());
-  });
-
-  onMount(() => {
-    mainCanvasTrackingId = trackCanvas(mainCanvas, "PageHolder-main");
-    if (needsInteractive) {
-      overlayCanvasTrackingId = trackCanvas(
-        overlayCanvas,
-        "PageHolder-overlay",
-      );
-      document.addEventListener("keydown", handleKeyDown);
-    }
-
-    // Observe the div and read the div (same element) — see readDisplayedW.
-    let resizeTimer: ReturnType<typeof setTimeout> | undefined;
-    const ro = new ResizeObserver(() => {
-      if (resizeTimer !== undefined) {
-        clearTimeout(resizeTimer);
-      }
-      resizeTimer = setTimeout(() => setDisplayedW(readDisplayedW()), 10);
-    });
-    ro.observe(div);
-    setDisplayedW(readDisplayedW()); // initial
-
-    onCleanup(() => {
-      ro.disconnect();
-      if (resizeTimer !== undefined) {
-        clearTimeout(resizeTimer);
-      }
-      if (animationFrameId !== undefined) {
-        cancelAnimationFrame(animationFrameId);
-      }
-      if (mainCanvasTrackingId) {
-        untrackCanvas(mainCanvasTrackingId);
-      }
-      if (mainCanvas) {
-        releaseCanvasGPUMemory(mainCanvas);
-      }
-      if (needsInteractive) {
-        if (overlayCanvasTrackingId) {
-          untrackCanvas(overlayCanvasTrackingId);
-        }
-        if (overlayCanvas) {
-          releaseCanvasGPUMemory(overlayCanvas);
-        }
-        setDragState(undefined);
-        document.removeEventListener("keydown", handleKeyDown);
-      }
-    });
-  });
-
-  // Main render: bespoke async; reacts to fonts + inputs + dims (P3/P4).
-  let renderVersion = 0;
-  createEffect(() => {
-    // Read all reactive deps before any conditional (Solid tracking).
-    const loaded = fontsLoaded();
-    const d = dims();
-    const inputs = p.pageInputs;
-    const externalError = p.externalError;
-    if (!loaded || d.dw === 0) {
-      return;
-    }
-    if (animationFrameId !== undefined) {
-      cancelAnimationFrame(animationFrameId);
-    }
-    animationFrameId = requestAnimationFrame(() => {
-      animationFrameId = undefined;
-      if (externalError) {
-        setErr(externalError);
-        return;
-      }
-      if (!inputs) {
-        return;
-      }
-      setErr("");
-      if (mainCanvas.width !== d.backingW) {
-        mainCanvas.width = d.backingW;
-      }
-      if (mainCanvas.height !== d.backingH) {
-        mainCanvas.height = d.backingH;
-      }
-      const ctx = mainCanvas.getContext("2d", { willReadFrequently: false })!;
-      ctx.setTransform(d.devicePxPerDu, 0, 0, d.devicePxPerDu, 0, 0);
-      ctx.clearRect(0, 0, d.frameW, d.frameH);
-      const rc = new CanvasRenderContext(ctx, createCanvasBrowser);
-      const rcd = new RectCoordsDims([0, 0, d.frameW, d.frameH]);
-      const myVersion = ++renderVersion; // stale-async guard (R9)
-      (async () => {
-        try {
-          const mPage = await PageRenderer.measure(rc, rcd, inputs);
-          if (myVersion !== renderVersion) {
-            return; // superseded by a newer render
+        if (canvasHovered && style.showLayoutBoundaries) {
+          const hitLayoutId = hit?.type === "layoutItem"
+            ? hit.node.id
+            : undefined;
+          for (
+            const region of regions.filter((r) => r.type === "layoutItem")
+          ) {
+            renderBoundary(
+              ctx,
+              region,
+              hitLayoutId === region.node.id,
+              screenPixelSize,
+            );
           }
-          batch(() => {
-            setOverflow(mPage.overflow);
-            if (needsInteractive) {
-              setHitRegions(buildHitRegions(mPage));
-              setMeasuredPage(mPage);
+          for (const region of regions.filter(isTextHitTarget)) {
+            renderBoundary(
+              ctx,
+              region,
+              hit?.type === region.type,
+              screenPixelSize,
+            );
+          }
+          for (
+            const region of regions.filter((r) => r.type === "colDivider")
+          ) {
+            if (!isSameDivider(hit, region)) {
+              renderDividerLine(ctx, region, false, screenPixelSize);
             }
-          });
-          if (needsInteractive) {
-            p.onMeasured?.(mPage);
           }
-          await PageRenderer.render(rc, mPage);
-        } catch (e) {
-          console.error("PageHolder render error:", e);
-          setErr(
-            "Bad chart config: " + (e instanceof Error ? e.message : String(e)),
-          );
         }
-      })();
-    });
-  });
 
-  // Overlay: paint() + decorations; reacts to hit/drag + dims.
-  createEffect(() => {
-    if (!needsInteractive) {
-      return;
-    }
-    const hit = currentHit();
-    const regions = hitRegions();
-    const canvasHovered = isCanvasHovered();
-    const drag = dragState();
-    paint(overlayCanvas, (ctx, d) => {
-      const style = p.hoverStyle ?? DEFAULT_HOVER_STYLE;
-      // Use the shared dims width (d.dw), not a fresh overlay-rect read, so the
-      // overlay's DU-per-px matches exactly what main was sized with (P3).
-      const screenPixelSize = d.dw > 0 ? d.frameW / d.dw : 1; // DU per CSS px
-
-      if (canvasHovered && style.showLayoutBoundaries) {
-        // Layout items - dotted rect boundaries
-        const layoutItems = regions.filter((r) => r.type === "layoutItem");
-        const hitLayoutId = hit?.type === "layoutItem"
-          ? hit.node.id
-          : undefined;
-        for (const region of layoutItems) {
-          renderBoundary(
+        if (drag?.type === "divider") {
+          const { line } = drag.target.gap;
+          const snapX = getNearestDividerSnap(
+            drag.snaps,
+            line.x + drag.currentX - drag.startX,
+          )?.x ?? line.x;
+          ctx.strokeStyle = "rgba(0, 112, 243, 0.9)";
+          ctx.lineWidth = 2 * screenPixelSize;
+          ctx.beginPath();
+          ctx.moveTo(snapX, line.y1);
+          ctx.lineTo(snapX, line.y2);
+          ctx.stroke();
+        } else if (drag?.type === "layoutItem") {
+          const dStyle = p.dragStyle ?? DEFAULT_DRAG_STYLE;
+          renderDragSource(ctx, drag.source, dStyle, screenPixelSize);
+          if (drag.dropTarget) {
+            renderDropTarget(ctx, drag.dropTarget, dStyle, screenPixelSize);
+          }
+          renderDragGhost(
             ctx,
-            region,
-            hitLayoutId === region.node.id,
+            drag.source,
+            dStyle,
             screenPixelSize,
+            drag.currentX - drag.startX,
+            drag.currentY - drag.startY,
           );
+        } else if (hit) {
+          renderHover(ctx, hit, style, screenPixelSize);
         }
+      });
 
-        // Text items - dotted rect boundaries
-        const textItems = regions.filter((r) => isTextHitTarget(r));
-        for (const region of textItems) {
-          const isThisHovered = hit?.type === region.type;
-          renderBoundary(ctx, region, isThisHovered, screenPixelSize);
-        }
-
-        // Dividers - thin lines (not rects)
-        const dividers = regions.filter(
-          (r): r is PageHitTargetColDivider => r.type === "colDivider",
-        );
-        for (const region of dividers) {
-          const isThisHovered = hit?.type === "colDivider" &&
-            hit.gap.colsNodeId === region.gap.colsNodeId &&
-            hit.gap.afterColIndex === region.gap.afterColIndex;
-          if (!isThisHovered) {
-            renderDividerLine(ctx, region, false, screenPixelSize);
-          }
-        }
-      }
-
-      if (drag?.type === "divider") {
-        const { gap } = drag.target;
-        const deltaX = drag.currentX - drag.startX;
-        const snappedX = calculateSnappedDividerX(drag, deltaX);
-
-        ctx.strokeStyle = "rgba(0, 112, 243, 0.9)";
-        ctx.lineWidth = 2 * screenPixelSize;
-        ctx.beginPath();
-        ctx.moveTo(snappedX, gap.line.y1);
-        ctx.lineTo(snappedX, gap.line.y2);
-        ctx.stroke();
-      } else if (drag?.type === "layoutItem") {
-        const dStyle = p.dragStyle ?? DEFAULT_DRAG_STYLE;
-        renderDragSource(ctx, drag.source, dStyle, screenPixelSize);
-        if (drag.dropTarget) {
-          renderDropTarget(ctx, drag.dropTarget, dStyle, screenPixelSize);
-        }
-        const deltaX = drag.currentX - drag.startX;
-        const deltaY = drag.currentY - drag.startY;
-        renderDragGhost(
-          ctx,
-          drag.source,
-          dStyle,
-          screenPixelSize,
-          deltaX,
-          deltaY,
-        );
-      } else if (hit) {
-        renderHover(ctx, hit, style, screenPixelSize);
-      }
+      p.onHover?.(drag ? undefined : hit);
     });
 
-    p.onHover?.(drag ? undefined : hit);
-  });
-
-  function handlePointerEnter() {
-    setIsCanvasHovered(true);
+    onMount(() => {
+      document.addEventListener("keydown", handleKeyDown);
+      onCleanup(() => document.removeEventListener("keydown", handleKeyDown));
+    });
   }
 
-  function handlePointerMove(e: PointerEvent) {
-    const coords = getCanvasCoords(e, overlayCanvas);
+  function handlePointer(...[kind, point, event]: SurfacePointer): void {
+    switch (kind) {
+      case "enter":
+        setIsCanvasHovered(true);
+        return;
+      case "move":
+        return handlePointerMove(point);
+      case "leave":
+        return handlePointerLeave();
+      case "down":
+        return handlePointerDown(point, event);
+      case "up":
+        return handlePointerUp(point, event);
+      case "cancel":
+        return handlePointerCancel(event);
+      case "click":
+        return handleClick();
+      case "contextmenu":
+        return handleContextMenu(point, event);
+    }
+  }
+
+  function handlePointerMove(point: Pt | undefined): void {
+    if (point === undefined) {
+      return;
+    }
     const drag = dragState();
 
     if (drag?.type === "divider") {
-      setDragState({ ...drag, currentX: coords.x });
+      setDragState({ ...drag, currentX: point.x });
       return;
     }
 
     if (pendingItemDrag) {
-      const dx = coords.x - pendingItemDrag.startX;
-      const dy = coords.y - pendingItemDrag.startY;
-      if (Math.abs(dx) > 5 || Math.abs(dy) > 5) {
+      const dx = point.x - pendingItemDrag.startX;
+      const dy = point.y - pendingItemDrag.startY;
+      if (
+        Math.abs(dx) > DRAG_THRESHOLD_DU || Math.abs(dy) > DRAG_THRESHOLD_DU
+      ) {
         setDragState({
           type: "layoutItem",
           source: pendingItemDrag.source,
           dropTarget: undefined,
           startX: pendingItemDrag.startX,
           startY: pendingItemDrag.startY,
-          currentX: coords.x,
-          currentY: coords.y,
+          currentX: point.x,
+          currentY: point.y,
         });
         pendingItemDrag = undefined;
       }
       return;
     }
 
+    const hit = hitAt(point);
     if (drag?.type === "layoutItem") {
-      const hit = findHitTarget(hitRegions(), coords.x, coords.y);
-      const dropTarget =
-        hit?.type === "layoutItem" && hit.node.id !== drag.source.node.id
-          ? hit
-          : undefined;
       setDragState({
         ...drag,
-        dropTarget,
-        currentX: coords.x,
-        currentY: coords.y,
+        dropTarget:
+          hit?.type === "layoutItem" && hit.node.id !== drag.source.node.id
+            ? hit
+            : undefined,
+        currentX: point.x,
+        currentY: point.y,
       });
       return;
     }
 
-    const hit = findHitTarget(hitRegions(), coords.x, coords.y);
     setCurrentHit(hit);
   }
 
-  function handlePointerDown(e: PointerEvent) {
-    const hit = currentHit();
+  function handlePointerDown(point: Pt | undefined, e: PointerEvent): void {
+    pressCancelled = false;
+    const hit = hovered();
+    if (hit === undefined || point === undefined) {
+      return;
+    }
 
-    if (hit?.type === "colDivider" && p.onDividerDrag) {
-      const mPage = measuredPage();
-      if (!mPage || mPage.type !== "freeform") return;
-
-      const colsNode = findColsNodeById(mPage.mLayout, hit.gap.colsNodeId);
-      if (!colsNode) return;
-
+    if (hit.type === "colDivider" && p.onDividerDrag) {
       e.preventDefault();
-      overlayCanvas.setPointerCapture(e.pointerId);
-
-      const coords = getCanvasCoords(e, overlayCanvas);
+      surface.setPointerCapture(e.pointerId);
+      const mPage = surface.shown()?.measured;
       setDragState({
         type: "divider",
         target: hit,
-        startX: coords.x,
-        currentX: coords.x,
-        colsNode,
+        startX: point.x,
+        currentX: point.x,
+        snaps: mPage?.type === "freeform"
+          ? getDividerSnaps(mPage.mLayout, hit.gap)
+          : [],
       });
       return;
     }
 
-    if (hit?.type === "layoutItem" && p.onLayoutItemSwap) {
+    if (hit.type === "layoutItem" && p.onLayoutItemSwap) {
       e.preventDefault();
-      overlayCanvas.setPointerCapture(e.pointerId);
-      const coords = getCanvasCoords(e, overlayCanvas);
-      pendingItemDrag = {
-        source: hit,
-        startX: coords.x,
-        startY: coords.y,
-        pointerId: e.pointerId,
-      };
+      surface.setPointerCapture(e.pointerId);
+      pendingItemDrag = { source: hit, startX: point.x, startY: point.y };
     }
   }
 
-  function handlePointerUp(e: PointerEvent) {
+  function handlePointerUp(point: Pt | undefined, e: PointerEvent): void {
     if (pendingItemDrag) {
-      overlayCanvas.releasePointerCapture(e.pointerId);
+      surface.releasePointerCapture(e.pointerId);
       pendingItemDrag = undefined;
       return;
     }
@@ -534,44 +342,43 @@ export function PageHolder(p: Props) {
     const drag = dragState();
     if (!drag) return;
 
-    overlayCanvas.releasePointerCapture(e.pointerId);
+    surface.releasePointerCapture(e.pointerId);
     justFinishedDrag = true;
 
     if (drag.type === "divider") {
-      const coords = getCanvasCoords(e, overlayCanvas);
-      const deltaX = coords.x - drag.startX;
-
-      if (Math.abs(deltaX) > 5) {
-        const update = calculateDividerDragUpdate(drag, deltaX);
+      const deltaX = (point?.x ?? drag.startX) - drag.startX;
+      if (Math.abs(deltaX) > DRAG_THRESHOLD_DU) {
+        const update = getNearestDividerSnap(
+          drag.snaps,
+          drag.target.gap.line.x + deltaX,
+        )?.update;
         if (update) {
           p.onDividerDrag?.(update);
         }
       }
-    } else if (drag.type === "layoutItem") {
-      if (drag.dropTarget) {
-        p.onLayoutItemSwap?.({
-          sourceNodeId: drag.source.node.id,
-          targetNodeId: drag.dropTarget.node.id,
-        });
-      }
+    } else if (drag.dropTarget) {
+      p.onLayoutItemSwap?.({
+        sourceNodeId: drag.source.node.id,
+        targetNodeId: drag.dropTarget.node.id,
+      });
     }
 
     setDragState(undefined);
   }
 
-  function handlePointerCancel(e: PointerEvent) {
+  function handlePointerCancel(e: PointerEvent): void {
     if (pendingItemDrag) {
-      overlayCanvas.releasePointerCapture(e.pointerId);
+      surface.releasePointerCapture(e.pointerId);
       pendingItemDrag = undefined;
       return;
     }
     if (dragState()) {
-      overlayCanvas.releasePointerCapture(e.pointerId);
+      surface.releasePointerCapture(e.pointerId);
       setDragState(undefined);
     }
   }
 
-  function handlePointerLeave() {
+  function handlePointerLeave(): void {
     batch(() => {
       setIsCanvasHovered(false);
       if (!dragState()) {
@@ -580,115 +387,78 @@ export function PageHolder(p: Props) {
     });
   }
 
-  let justFinishedDrag = false;
-  let pendingItemDrag:
-    | {
-      source: PageHitTargetLayoutItem;
-      startX: number;
-      startY: number;
-      pointerId: number;
-    }
-    | undefined;
-
-  function handleClick() {
+  function handleClick(): void {
     if (justFinishedDrag) {
       justFinishedDrag = false;
       return;
     }
-    const hit = currentHit();
+    if (pressCancelled) return;
+    const hit = hovered();
     if (hit) {
       p.onClick?.(hit);
     }
   }
 
-  function handleKeyDown(e: KeyboardEvent) {
+  function handleKeyDown(e: KeyboardEvent): void {
     if (e.key === "Escape" && dragState()) {
+      pressCancelled = true;
       setDragState(undefined);
     }
   }
 
-  function handleContextMenu(e: MouseEvent) {
-    if (!p.onContextMenu) return;
-    const coords = getCanvasCoords(e, overlayCanvas);
-    const hit = findHitTarget(hitRegions(), coords.x, coords.y);
+  function handleContextMenu(point: Pt | undefined, e: MouseEvent): void {
+    if (!p.onContextMenu || point === undefined) return;
+    const hit = hitAt(point);
     if (hit) {
       e.preventDefault();
       p.onContextMenu(e, hit);
     }
   }
 
+  function cursor(): string {
+    const drag = dragState();
+    if (drag) {
+      return drag.type === "divider" ? "col-resize" : "grabbing";
+    }
+    const hit = hovered();
+    if (hit?.type === "colDivider") return "col-resize";
+    if (hit?.type === "layoutItem" && p.onLayoutItemSwap) return "grab";
+    return hit ? "pointer" : "default";
+  }
+
+  const errorText = () => {
+    const message = surface.error();
+    return message === undefined ? undefined : `Bad chart config: ${message}`;
+  };
+
   return (
-    <div
-      ref={div!}
-      class="relative w-full data-[fitWithin=true]:h-full"
-      data-fitWithin={!!p.fitWithin}
-    >
+    <surface.View>
       <HolderNotice
-        error={err()}
-        overflow={overflow() && !p.hideOverflowNotice}
+        error={p.externalError || errorText()}
+        overflow={(surface.shown()?.measured.overflow ?? false) &&
+          !p.hideOverflowNotice}
         simple={p.simpleError}
       />
-
-      <canvas
-        ref={mainCanvas!}
-        classList={{
-          "pointer-events-none absolute left-1/2 top-0 -translate-x-1/2":
-            needsInteractive,
-          "data-[fitWithin=true]:max-h-full": true,
-          "data-[fitWithin=false]:w-full": true,
-          "data-[fitWithin=true]:max-w-full": true,
-        }}
-        data-fitWithin={!!p.fitWithin}
-        id={needsInteractive ? undefined : p.canvasElementId}
-      />
-
-      <Show when={needsInteractive}>
-        <canvas
-          ref={overlayCanvas!}
-          id={p.canvasElementId}
-          class="absolute left-1/2 top-0 -translate-x-1/2 data-[fitWithin=true]:max-h-full data-[fitWithin=false]:w-full data-[fitWithin=true]:max-w-full"
-          data-fitWithin={!!p.fitWithin}
-          style={{
-            cursor: dragState()?.type === "divider"
-              ? "col-resize"
-              : dragState()?.type === "layoutItem"
-              ? "grabbing"
-              : currentHit()?.type === "colDivider"
-              ? "col-resize"
-              : currentHit()?.type === "layoutItem" && p.onLayoutItemSwap
-              ? "grab"
-              : currentHit()
-              ? "pointer"
-              : "default",
-          }}
-          onPointerEnter={handlePointerEnter}
-          onPointerMove={handlePointerMove}
-          onPointerLeave={handlePointerLeave}
-          onPointerDown={handlePointerDown}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerCancel}
-          onClick={handleClick}
-          onContextMenu={handleContextMenu}
-        />
-      </Show>
-    </div>
+    </surface.View>
   );
+}
 
-  // Maps a pointer event to DU coordinates in the page frame (always zoom:
-  // frameW × frameH). Reads the canvas rect, so it is correct under letterboxing.
-  function getCanvasCoords(
-    e: { clientX: number; clientY: number },
-    canvasEl: HTMLCanvasElement,
-  ): { x: number; y: number } {
-    const rect = canvasEl.getBoundingClientRect();
-    const d = dims();
-    return {
-      x: rect.width > 0 ? ((e.clientX - rect.left) / rect.width) * d.frameW : 0,
-      y: rect.height > 0
-        ? ((e.clientY - rect.top) / rect.height) * d.frameH
-        : 0,
-    };
-  }
+function measurePageInFrame(
+  rc: CanvasRenderContext,
+  frame: { w: number; h: number },
+  inputs: PageInputs,
+): Shown<MeasuredPage> {
+  const bounds = new RectCoordsDims([0, 0, frame.w, frame.h]);
+  return { measured: PageRenderer.measure(rc, bounds, inputs), frame };
+}
+
+function isSameDivider(
+  hit: PageHitTarget | undefined,
+  divider: PageHitTargetColDivider,
+): boolean {
+  return hit?.type === "colDivider" &&
+    hit.gap.colsNodeId === divider.gap.colsNodeId &&
+    hit.gap.afterColIndex === divider.gap.afterColIndex;
 }
 
 function renderBoundary(
@@ -837,83 +607,11 @@ function renderDividerLine(
   ctx.stroke();
 }
 
-function calculateSnappedDividerX(
-  drag: DividerDragState,
-  deltaX: number,
-): number {
-  const { target, colsNode } = drag;
-  const allSnapPositions = target.gap.snapPositions;
-
-  if (!allSnapPositions || allSnapPositions.length === 0) {
-    return target.gap.line.x;
-  }
-
-  const leftNode = colsNode.children[target.gap.afterColIndex];
-  const rightNode = colsNode.children[target.gap.afterColIndex + 1];
-  if (!leftNode || !rightNode) return target.gap.line.x;
-
-  // Calculate minimum spans based on nested content
-  const leftMinSpan = getMinimumSpan(leftNode);
-  const rightMinSpan = getMinimumSpan(rightNode);
-
-  // Filter to valid positions with minimum span constraints
-  const combinedSpan = target.gap.leftSpan + target.gap.rightSpan;
-  const startCol = target.gap.leftStartColumn;
-  const endCol = startCol + combinedSpan;
-
-  const validPositions: number[] = [];
-  for (let i = 0; i < allSnapPositions.length; i++) {
-    // snapPositions[i] is the divider between column i and column i+1
-    // Snapping to it gives a left boundary at column (i+1)
-    const dividerBoundary = i + 1;
-    // Only include if within this divider's column range
-    if (dividerBoundary > startCol && dividerBoundary < endCol) {
-      const potentialLeftSpan = dividerBoundary - startCol;
-      const potentialRightSpan = endCol - dividerBoundary;
-      if (
-        potentialLeftSpan >= leftMinSpan &&
-        potentialRightSpan >= rightMinSpan
-      ) {
-        validPositions.push(allSnapPositions[i]);
-      }
-    }
-  }
-
-  if (validPositions.length === 0) {
-    return target.gap.line.x;
-  }
-
-  // Find nearest valid snap position
-  const mouseX = target.gap.line.x + deltaX;
-  let nearestPos = validPositions[0];
-  let nearestDist = Math.abs(mouseX - nearestPos);
-
-  for (const pos of validPositions) {
-    const dist = Math.abs(mouseX - pos);
-    if (dist < nearestDist) {
-      nearestDist = dist;
-      nearestPos = pos;
-    }
-  }
-
-  return nearestPos;
-}
-
-function findColsNodeById<T>(
-  node: MeasuredLayoutNode<T>,
-  id: string,
-): MeasuredColsLayoutNode<T> | undefined {
-  if (node.type === "cols" && node.id === id) {
-    return node;
-  }
-  if (node.type === "rows" || node.type === "cols") {
-    for (const child of node.children) {
-      const found = findColsNodeById(child, id);
-      if (found) return found;
-    }
-  }
-  return undefined;
-}
+type PendingItemDrag = {
+  source: PageHitTargetLayoutItem;
+  startX: number;
+  startY: number;
+};
 
 type DragState =
   | {
@@ -921,7 +619,7 @@ type DragState =
     target: PageHitTargetColDivider;
     startX: number;
     currentX: number;
-    colsNode: MeasuredColsLayoutNode<PageContentItem>;
+    snaps: DividerSnap[];
   }
   | {
     type: "layoutItem";
@@ -932,88 +630,3 @@ type DragState =
     currentX: number;
     currentY: number;
   };
-
-type DividerDragState = Extract<DragState, { type: "divider" }>;
-
-function calculateDividerDragUpdate(
-  drag: DividerDragState,
-  deltaX: number,
-): DividerDragUpdate | undefined {
-  const { target, colsNode } = drag;
-  const { afterColIndex } = target.gap;
-  const allSnapPositions = target.gap.snapPositions;
-
-  const leftNode = colsNode.children[afterColIndex];
-  const rightNode = colsNode.children[afterColIndex + 1];
-  if (!leftNode || !rightNode) return undefined;
-
-  if (!allSnapPositions || allSnapPositions.length === 0) return undefined;
-
-  // Calculate minimum spans based on nested content
-  const leftMinSpan = getMinimumSpan(leftNode);
-  const rightMinSpan = getMinimumSpan(rightNode);
-
-  // Filter snap positions to valid range AND minimum span constraints
-  const combinedSpan = target.gap.leftSpan + target.gap.rightSpan;
-  const startCol = target.gap.leftStartColumn;
-  const endCol = startCol + combinedSpan;
-
-  const validSnapIndices: number[] = [];
-  for (let i = 0; i < allSnapPositions.length; i++) {
-    // snapPositions[i] is the divider between column i and column i+1
-    // Snapping to it gives a left boundary at column (i+1)
-    const dividerBoundary = i + 1;
-    // Only include if within this divider's column range
-    if (dividerBoundary > startCol && dividerBoundary < endCol) {
-      const potentialLeftSpan = dividerBoundary - startCol;
-      const potentialRightSpan = endCol - dividerBoundary;
-      // Only allow if both nodes meet their minimum span requirements
-      if (
-        potentialLeftSpan >= leftMinSpan &&
-        potentialRightSpan >= rightMinSpan
-      ) {
-        validSnapIndices.push(i);
-      }
-    }
-  }
-
-  if (validSnapIndices.length === 0) return undefined;
-
-  // Find which valid snap position the mouse is closest to
-  const mouseX = target.gap.line.x + deltaX;
-  let nearestIndex = validSnapIndices[0];
-  let nearestDist = Math.abs(mouseX - allSnapPositions[nearestIndex]);
-
-  for (const i of validSnapIndices) {
-    const dist = Math.abs(mouseX - allSnapPositions[i]);
-    if (dist < nearestDist) {
-      nearestDist = dist;
-      nearestIndex = i;
-    }
-  }
-
-  // Calculate new spans based on which divider was snapped to
-  // snapPositions[nearestIndex] is the divider between column nearestIndex and nearestIndex+1
-  const dividerBoundary = nearestIndex + 1;
-  const newLeftSpan = dividerBoundary - target.gap.leftStartColumn;
-  const newRightSpan = combinedSpan - newLeftSpan;
-
-  if (
-    newLeftSpan === target.gap.leftSpan ||
-    newLeftSpan < 1 ||
-    newRightSpan < 1
-  ) {
-    return undefined;
-  }
-
-  return {
-    colsNodeId: colsNode.id,
-    leftNodeId: leftNode.id,
-    rightNodeId: rightNode.id,
-    suggestedSpans: {
-      left: newLeftSpan,
-      right: newRightSpan,
-    },
-    totalSpans: combinedSpan,
-  };
-}

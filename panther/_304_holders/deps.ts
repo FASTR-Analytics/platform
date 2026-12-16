@@ -6,30 +6,31 @@
 export { getFrameWidthDu, getScreenCanvasBacking } from "../_000_sizing/mod.ts";
 export type { SizingMode } from "../_000_sizing/mod.ts";
 export { runWithDarkKeyColors } from "../_001_color/mod.ts";
-export { loadFontsWithTimeout } from "../_001_font/mod.ts";
+export { getFontInfoId, loadFontsWithTimeout } from "../_001_font/mod.ts";
+export type { FontInfo } from "../_001_font/mod.ts";
 export { RectCoordsDims } from "../_001_geometry/mod.ts";
+export type { Pt } from "../_001_geometry/mod.ts";
 export {
   lerp,
   phaseProgress,
   resolveTransition,
   transitionTotalMs,
 } from "../_001_motion/mod.ts";
-export type { Transition } from "../_001_motion/mod.ts";
-export { shapeAt } from "../_001_render_system/mod.ts";
-export type { Primitive } from "../_001_render_system/mod.ts";
+export type { PhaseProgress, Transition } from "../_001_motion/mod.ts";
+export type { PrimitiveItem } from "../_001_render_system/mod.ts";
 export { CanvasRenderContext } from "../_002_canvas/mod.ts";
 export { CustomFigureStyle } from "../_003_figure_style/mod.ts";
-export type { FigureInputsBase } from "../_007_figure_core/mod.ts";
-export { getMinimumSpan } from "../_008_layouter/mod.ts";
-export type {
-  MeasuredColsLayoutNode,
-  MeasuredLayoutNode,
-} from "../_008_layouter/mod.ts";
+export { findElementAt, lowerScene } from "../_006_scene/mod.ts";
+export type { SceneElement } from "../_006_scene/mod.ts";
 export {
-  isMeasuredSceneFigure,
-  renderSceneTransitionFrame,
-} from "../_010_scene/mod.ts";
-export type { MeasuredSceneFigure } from "../_010_scene/mod.ts";
+  getDividerSnaps,
+  getNearestDividerSnap,
+} from "../_008_layouter/mod.ts";
+export type { DividerDragUpdate, DividerSnap } from "../_008_layouter/mod.ts";
+export {
+  isMeasuredDiagram,
+  renderDiagramTransitionFrame,
+} from "../_010_diagram/mod.ts";
 export {
   FigureRenderer,
   measureFigureInFrame,
@@ -48,7 +49,6 @@ export {
 } from "../_121_page/mod.ts";
 export type {
   MeasuredPage,
-  PageContentItem,
   PageHitTarget,
   PageHitTargetColDivider,
   PageHitTargetLayoutItem,

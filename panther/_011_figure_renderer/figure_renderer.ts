@@ -20,7 +20,6 @@ import {
   type MeasuredMap,
   type MeasuredPie,
   type MeasuredScatter,
-  type MeasuredScene,
   type MeasuredTable,
   type MeasuredTimeseries,
   type PieInputs,
@@ -28,10 +27,9 @@ import {
   type RectCoordsDims,
   type RenderContext,
   type Renderer,
+  renderFigure,
   type ScatterInputs,
   ScatterRenderer,
-  type SceneInputs,
-  SceneRenderer,
   type SizeConstraints,
   type TableInputs,
   TableRenderer,
@@ -55,7 +53,6 @@ export type FigureInputs =
   | MapInputs
   | PieInputs
   | ScatterInputs
-  | SceneInputs
   | DiagramInputs;
 
 type MeasuredByRenderer =
@@ -66,13 +63,12 @@ type MeasuredByRenderer =
   | MeasuredMap
   | MeasuredPie
   | MeasuredScatter
-  | MeasuredScene
   | MeasuredDiagram;
 
 // A figure overflows where it needs more room than its rect gives, as a
 // layout and a page do, and names each cause: its floor where that does not
 // fit, a pie's or a map's where one does not fit its slot or sub-chart, a
-// scene's custom elements', and a part of a primitive drawn past its rect.
+// diagram's custom elements', and a part of a primitive drawn past its rect.
 export type MeasuredFigure = MeasuredByRenderer & {
   overflow: boolean;
   overflowCauses: FigureOverflowCause[];
@@ -92,7 +88,7 @@ export const FigureRenderer: Renderer<FigureInputs, MeasuredFigure> = {
       return false;
     }
     // The cast makes the switch exhaustiveness-checked: a new FigureInputs
-    // member fails typecheck here (and in getFigureRenderer) until its
+    // member fails typecheck here (and in pickRenderer) until its
     // tag is handled. Unknown runtime strings fall to default and return false.
     const figureType = inputs.figureType as FigureType;
     switch (figureType) {
@@ -103,7 +99,6 @@ export const FigureRenderer: Renderer<FigureInputs, MeasuredFigure> = {
       case "map":
       case "pie":
       case "scatter":
-      case "scene":
       case "diagram":
         return true;
       default: {
@@ -121,17 +116,14 @@ export const FigureRenderer: Renderer<FigureInputs, MeasuredFigure> = {
     return measureFigure(rc, bounds, inputs);
   },
 
-  render(rc: RenderContext, measured: MeasuredFigure): void {
-    renderFigure(rc, measured);
-  },
+  render: renderFigure,
 
   measureAndRender(
     rc: RenderContext,
     bounds: RectCoordsDims,
     inputs: FigureInputs,
   ): void {
-    const measured = measureFigure(rc, bounds, inputs);
-    renderFigure(rc, measured);
+    renderFigure(rc, measureFigure(rc, bounds, inputs));
   },
 
   getIdealHeight(
@@ -143,10 +135,6 @@ export const FigureRenderer: Renderer<FigureInputs, MeasuredFigure> = {
     return renderer.getIdealHeight(rc, width, inputs);
   },
 };
-
-// ================================================================================
-// MEASURE AND RENDER FUNCTIONS
-// ================================================================================
 
 function measureFigure(
   rc: RenderContext,
@@ -166,7 +154,7 @@ function measureFigure(
   const overflowCauses = figureOverflowCauses({
     floor: measured.floorOverflowCauses,
     places: placeOverflowCauses(measured),
-    ...customElementCauses(measured),
+    elements: customElementCauses(measured),
     primitives: measured.primitives,
     annotations,
     bounds: measured.bounds,
@@ -193,18 +181,10 @@ function placeOverflowCauses(
 
 function customElementCauses(
   measured: MeasuredByRenderer,
-): Pick<FigureCauseSources, "elements" | "customOverflowPrimitiveKeys"> {
+): FigureCauseSources["elements"] {
   return "customOverflowCauses" in measured
-    ? {
-      elements: measured.customOverflowCauses,
-      customOverflowPrimitiveKeys: measured.customOverflowPrimitiveKeys,
-    }
-    : { elements: [], customOverflowPrimitiveKeys: new Set() };
-}
-
-function renderFigure(rc: RenderContext, measured: MeasuredFigure): void {
-  const renderer = getFigureRenderer(measured.inputs);
-  renderer.render(rc, measured);
+    ? measured.customOverflowCauses
+    : [];
 }
 
 // ================================================================================
@@ -219,8 +199,8 @@ function getFigureRenderer(
   // renderer, but TS cannot carry that pairing through a union of
   // Renderer<T, M> objects (method-parameter contravariance). Widen the
   // matched renderer to the union-typed Renderer once, here — callers then
-  // need no casts, and only ever pass the inputs/measured the renderer was
-  // selected for.
+  // need no casts, and only ever pass the inputs the renderer was selected
+  // for.
   return renderer as unknown as Renderer<FigureInputs, MeasuredByRenderer>;
 }
 
@@ -240,8 +220,6 @@ function pickRenderer(inputs: FigureInputs) {
       return PieRenderer;
     case "scatter":
       return ScatterRenderer;
-    case "scene":
-      return SceneRenderer;
     case "diagram":
       return DiagramRenderer;
     default: {

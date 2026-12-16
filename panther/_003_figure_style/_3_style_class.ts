@@ -19,6 +19,7 @@ import type {
   MergedChartOVStyle,
   MergedChartStyleBase,
   MergedContentStyle,
+  MergedDiagramStyle,
   MergedGridStyle,
   MergedIdealHeightStyle,
   MergedLegendStyle,
@@ -28,7 +29,6 @@ import type {
   MergedSankeyStyle,
   MergedScaleLegendStyle,
   MergedScatterStyle,
-  MergedSceneStyle,
   MergedTableStyle,
   MergedTimeseriesStyle,
   MergedXPeriodAxisStyle,
@@ -1392,422 +1392,419 @@ export class CustomFigureStyle {
     };
   }
 
-  getMergedSceneStyle(): MergedSceneStyle {
+  getMergedDiagramStyle(): MergedDiagramStyle {
     const c = this._c;
     const g = this._g;
     const d = this._d;
     const sf = this._sf;
     const baseText = this._baseText;
     return {
-      alreadyScaledValue: sf,
       text: {
         boxTitle: getTextInfo(
-          c.text?.sceneBoxTitle,
-          g.text?.sceneBoxTitle,
+          c.text?.diagramBoxTitle,
+          g.text?.diagramBoxTitle,
           baseText,
-          d.scene.text.boxTitle,
+          d.diagram.text.boxTitle,
         ),
         boxSub: getTextInfo(
-          c.text?.sceneBoxSub,
-          g.text?.sceneBoxSub,
+          c.text?.diagramBoxSub,
+          g.text?.diagramBoxSub,
           baseText,
-          d.scene.text.boxSub,
+          d.diagram.text.boxSub,
         ),
         boxLine: getTextInfo(
-          c.text?.sceneBoxLine,
-          g.text?.sceneBoxLine,
+          c.text?.diagramBoxLine,
+          g.text?.diagramBoxLine,
           baseText,
-          d.scene.text.boxLine,
+          d.diagram.text.boxLine,
         ),
         badge: getTextInfo(
-          c.text?.sceneBadge,
-          g.text?.sceneBadge,
+          c.text?.diagramBadge,
+          g.text?.diagramBadge,
           baseText,
-          d.scene.text.badge,
+          d.diagram.text.badge,
         ),
         regionLabel: getTextInfo(
-          c.text?.sceneRegionLabel,
-          g.text?.sceneRegionLabel,
+          c.text?.diagramRegionLabel,
+          g.text?.diagramRegionLabel,
           baseText,
-          d.scene.text.regionLabel,
+          d.diagram.text.regionLabel,
         ),
         connectorLabel: getTextInfo(
-          c.text?.sceneConnectorLabel,
-          g.text?.sceneConnectorLabel,
+          c.text?.diagramConnectorLabel,
+          g.text?.diagramConnectorLabel,
           baseText,
-          d.scene.text.connectorLabel,
+          d.diagram.text.connectorLabel,
         ),
         text: getTextInfo(
-          c.text?.sceneText,
-          g.text?.sceneText,
+          c.text?.diagramText,
+          g.text?.diagramText,
           baseText,
-          d.scene.text.text,
+          d.diagram.text.text,
         ),
       },
       boxes: {
         fillColor: getColor(
           m(
-            c.scene?.boxes?.fillColor,
-            g.scene?.boxes?.fillColor,
-            d.scene.boxes.fillColor,
+            c.diagram?.boxes?.fillColor,
+            g.diagram?.boxes?.fillColor,
+            d.diagram.boxes.fillColor,
           ),
         ),
         strokeColor: getColor(
           m(
-            c.scene?.boxes?.strokeColor,
-            g.scene?.boxes?.strokeColor,
-            d.scene.boxes.strokeColor,
+            c.diagram?.boxes?.strokeColor,
+            g.diagram?.boxes?.strokeColor,
+            d.diagram.boxes.strokeColor,
           ),
         ),
         strokeWidth: ms(
           sf,
-          c.scene?.boxes?.strokeWidth,
-          g.scene?.boxes?.strokeWidth,
-          d.scene.boxes.strokeWidth,
+          c.diagram?.boxes?.strokeWidth,
+          g.diagram?.boxes?.strokeWidth,
+          d.diagram.boxes.strokeWidth,
         ),
         rectRadius: ms(
           sf,
-          c.scene?.boxes?.rectRadius,
-          g.scene?.boxes?.rectRadius,
-          d.scene.boxes.rectRadius,
+          c.diagram?.boxes?.rectRadius,
+          g.diagram?.boxes?.rectRadius,
+          d.diagram.boxes.rectRadius,
         ),
         padding: msPadding(
           sf,
-          c.scene?.boxes?.padding,
-          g.scene?.boxes?.padding,
-          d.scene.boxes.padding,
+          c.diagram?.boxes?.padding,
+          g.diagram?.boxes?.padding,
+          d.diagram.boxes.padding,
         ),
         textGap: ms(
           sf,
-          c.scene?.boxes?.textGap,
-          g.scene?.boxes?.textGap,
-          d.scene.boxes.textGap,
+          c.diagram?.boxes?.textGap,
+          g.diagram?.boxes?.textGap,
+          d.diagram.boxes.textGap,
         ),
         gap: ms(
           sf,
-          c.scene?.boxes?.gap,
-          g.scene?.boxes?.gap,
-          d.scene.boxes.gap,
+          c.diagram?.boxes?.gap,
+          g.diagram?.boxes?.gap,
+          d.diagram.boxes.gap,
         ),
         alignH: m(
-          c.scene?.boxes?.alignH,
-          g.scene?.boxes?.alignH,
-          d.scene.boxes.alignH,
+          c.diagram?.boxes?.alignH,
+          g.diagram?.boxes?.alignH,
+          d.diagram.boxes.alignH,
         ),
       },
       badges: {
         fillColor: getColor(
           m(
-            c.scene?.badges?.fillColor,
-            g.scene?.badges?.fillColor,
-            d.scene.badges.fillColor,
+            c.diagram?.badges?.fillColor,
+            g.diagram?.badges?.fillColor,
+            d.diagram.badges.fillColor,
           ),
         ),
         strokeColor: getColor(
           m(
-            c.scene?.badges?.strokeColor,
-            g.scene?.badges?.strokeColor,
-            d.scene.badges.strokeColor,
+            c.diagram?.badges?.strokeColor,
+            g.diagram?.badges?.strokeColor,
+            d.diagram.badges.strokeColor,
           ),
         ),
         strokeWidth: ms(
           sf,
-          c.scene?.badges?.strokeWidth,
-          g.scene?.badges?.strokeWidth,
-          d.scene.badges.strokeWidth,
+          c.diagram?.badges?.strokeWidth,
+          g.diagram?.badges?.strokeWidth,
+          d.diagram.badges.strokeWidth,
         ),
         padding: msPadding(
           sf,
-          c.scene?.badges?.padding,
-          g.scene?.badges?.padding,
-          d.scene.badges.padding,
+          c.diagram?.badges?.padding,
+          g.diagram?.badges?.padding,
+          d.diagram.badges.padding,
         ),
         gap: ms(
           sf,
-          c.scene?.badges?.gap,
-          g.scene?.badges?.gap,
-          d.scene.badges.gap,
+          c.diagram?.badges?.gap,
+          g.diagram?.badges?.gap,
+          d.diagram.badges.gap,
         ),
       },
       connectors: {
         strokeColor: getColor(
           m(
-            c.scene?.connectors?.strokeColor,
-            g.scene?.connectors?.strokeColor,
-            d.scene.connectors.strokeColor,
+            c.diagram?.connectors?.strokeColor,
+            g.diagram?.connectors?.strokeColor,
+            d.diagram.connectors.strokeColor,
           ),
         ),
         strokeWidth: ms(
           sf,
-          c.scene?.connectors?.strokeWidth,
-          g.scene?.connectors?.strokeWidth,
-          d.scene.connectors.strokeWidth,
+          c.diagram?.connectors?.strokeWidth,
+          g.diagram?.connectors?.strokeWidth,
+          d.diagram.connectors.strokeWidth,
         ),
         lineDash: m(
-          c.scene?.connectors?.lineDash,
-          g.scene?.connectors?.lineDash,
-          d.scene.connectors.lineDash,
+          c.diagram?.connectors?.lineDash,
+          g.diagram?.connectors?.lineDash,
+          d.diagram.connectors.lineDash,
         ),
         headSize: ms(
           sf,
-          c.scene?.connectors?.headSize,
-          g.scene?.connectors?.headSize,
-          d.scene.connectors.headSize,
+          c.diagram?.connectors?.headSize,
+          g.diagram?.connectors?.headSize,
+          d.diagram.connectors.headSize,
         ),
         gap: ms(
           sf,
-          c.scene?.connectors?.gap,
-          g.scene?.connectors?.gap,
-          d.scene.connectors.gap,
+          c.diagram?.connectors?.gap,
+          g.diagram?.connectors?.gap,
+          d.diagram.connectors.gap,
         ),
         cornerRadius: ms(
           sf,
-          c.scene?.connectors?.cornerRadius,
-          g.scene?.connectors?.cornerRadius,
-          d.scene.connectors.cornerRadius,
+          c.diagram?.connectors?.cornerRadius,
+          g.diagram?.connectors?.cornerRadius,
+          d.diagram.connectors.cornerRadius,
         ),
         labelFillColor: getColor(
           m(
-            c.scene?.connectors?.labelFillColor,
-            g.scene?.connectors?.labelFillColor,
-            d.scene.connectors.labelFillColor,
+            c.diagram?.connectors?.labelFillColor,
+            g.diagram?.connectors?.labelFillColor,
+            d.diagram.connectors.labelFillColor,
           ),
         ),
         labelPadding: msPadding(
           sf,
-          c.scene?.connectors?.labelPadding,
-          g.scene?.connectors?.labelPadding,
-          d.scene.connectors.labelPadding,
+          c.diagram?.connectors?.labelPadding,
+          g.diagram?.connectors?.labelPadding,
+          d.diagram.connectors.labelPadding,
         ),
       },
       regions: {
         labelInset: ms(
           sf,
-          c.scene?.regions?.labelInset,
-          g.scene?.regions?.labelInset,
-          d.scene.regions.labelInset,
+          c.diagram?.regions?.labelInset,
+          g.diagram?.regions?.labelInset,
+          d.diagram.regions.labelInset,
         ),
         rect: {
           fillColor: getColor(
             m(
-              c.scene?.regions?.rect?.fillColor,
-              g.scene?.regions?.rect?.fillColor,
-              d.scene.regions.rect.fillColor,
+              c.diagram?.regions?.rect?.fillColor,
+              g.diagram?.regions?.rect?.fillColor,
+              d.diagram.regions.rect.fillColor,
             ),
           ),
           strokeColor: getColor(
             m(
-              c.scene?.regions?.rect?.strokeColor,
-              g.scene?.regions?.rect?.strokeColor,
-              d.scene.regions.rect.strokeColor,
+              c.diagram?.regions?.rect?.strokeColor,
+              g.diagram?.regions?.rect?.strokeColor,
+              d.diagram.regions.rect.strokeColor,
             ),
           ),
           strokeWidth: ms(
             sf,
-            c.scene?.regions?.rect?.strokeWidth,
-            g.scene?.regions?.rect?.strokeWidth,
-            d.scene.regions.rect.strokeWidth,
+            c.diagram?.regions?.rect?.strokeWidth,
+            g.diagram?.regions?.rect?.strokeWidth,
+            d.diagram.regions.rect.strokeWidth,
           ),
           rectRadius: ms(
             sf,
-            c.scene?.regions?.rect?.rectRadius,
-            g.scene?.regions?.rect?.rectRadius,
-            d.scene.regions.rect.rectRadius,
+            c.diagram?.regions?.rect?.rectRadius,
+            g.diagram?.regions?.rect?.rectRadius,
+            d.diagram.regions.rect.rectRadius,
           ),
         },
         panel: {
           fillColor: getColor(
             m(
-              c.scene?.regions?.panel?.fillColor,
-              g.scene?.regions?.panel?.fillColor,
-              d.scene.regions.panel.fillColor,
+              c.diagram?.regions?.panel?.fillColor,
+              g.diagram?.regions?.panel?.fillColor,
+              d.diagram.regions.panel.fillColor,
             ),
           ),
           strokeColor: getColor(
             m(
-              c.scene?.regions?.panel?.strokeColor,
-              g.scene?.regions?.panel?.strokeColor,
-              d.scene.regions.panel.strokeColor,
+              c.diagram?.regions?.panel?.strokeColor,
+              g.diagram?.regions?.panel?.strokeColor,
+              d.diagram.regions.panel.strokeColor,
             ),
           ),
           strokeWidth: ms(
             sf,
-            c.scene?.regions?.panel?.strokeWidth,
-            g.scene?.regions?.panel?.strokeWidth,
-            d.scene.regions.panel.strokeWidth,
+            c.diagram?.regions?.panel?.strokeWidth,
+            g.diagram?.regions?.panel?.strokeWidth,
+            d.diagram.regions.panel.strokeWidth,
           ),
           rectRadius: ms(
             sf,
-            c.scene?.regions?.panel?.rectRadius,
-            g.scene?.regions?.panel?.rectRadius,
-            d.scene.regions.panel.rectRadius,
+            c.diagram?.regions?.panel?.rectRadius,
+            g.diagram?.regions?.panel?.rectRadius,
+            d.diagram.regions.panel.rectRadius,
           ),
         },
         band: {
           fillColor: getColor(
             m(
-              c.scene?.regions?.band?.fillColor,
-              g.scene?.regions?.band?.fillColor,
-              d.scene.regions.band.fillColor,
+              c.diagram?.regions?.band?.fillColor,
+              g.diagram?.regions?.band?.fillColor,
+              d.diagram.regions.band.fillColor,
             ),
           ),
           strokeColor: getColor(
             m(
-              c.scene?.regions?.band?.strokeColor,
-              g.scene?.regions?.band?.strokeColor,
-              d.scene.regions.band.strokeColor,
+              c.diagram?.regions?.band?.strokeColor,
+              g.diagram?.regions?.band?.strokeColor,
+              d.diagram.regions.band.strokeColor,
             ),
           ),
           strokeWidth: ms(
             sf,
-            c.scene?.regions?.band?.strokeWidth,
-            g.scene?.regions?.band?.strokeWidth,
-            d.scene.regions.band.strokeWidth,
+            c.diagram?.regions?.band?.strokeWidth,
+            g.diagram?.regions?.band?.strokeWidth,
+            d.diagram.regions.band.strokeWidth,
           ),
           rectRadius: ms(
             sf,
-            c.scene?.regions?.band?.rectRadius,
-            g.scene?.regions?.band?.rectRadius,
-            d.scene.regions.band.rectRadius,
+            c.diagram?.regions?.band?.rectRadius,
+            g.diagram?.regions?.band?.rectRadius,
+            d.diagram.regions.band.rectRadius,
           ),
         },
         bracket: {
           strokeColor: getColor(
             m(
-              c.scene?.regions?.bracket?.strokeColor,
-              g.scene?.regions?.bracket?.strokeColor,
-              d.scene.regions.bracket.strokeColor,
+              c.diagram?.regions?.bracket?.strokeColor,
+              g.diagram?.regions?.bracket?.strokeColor,
+              d.diagram.regions.bracket.strokeColor,
             ),
           ),
           strokeWidth: ms(
             sf,
-            c.scene?.regions?.bracket?.strokeWidth,
-            g.scene?.regions?.bracket?.strokeWidth,
-            d.scene.regions.bracket.strokeWidth,
+            c.diagram?.regions?.bracket?.strokeWidth,
+            g.diagram?.regions?.bracket?.strokeWidth,
+            d.diagram.regions.bracket.strokeWidth,
           ),
           depth: ms(
             sf,
-            c.scene?.regions?.bracket?.depth,
-            g.scene?.regions?.bracket?.depth,
-            d.scene.regions.bracket.depth,
+            c.diagram?.regions?.bracket?.depth,
+            g.diagram?.regions?.bracket?.depth,
+            d.diagram.regions.bracket.depth,
           ),
         },
         ring: {
           fillColor: getColor(
             m(
-              c.scene?.regions?.ring?.fillColor,
-              g.scene?.regions?.ring?.fillColor,
-              d.scene.regions.ring.fillColor,
+              c.diagram?.regions?.ring?.fillColor,
+              g.diagram?.regions?.ring?.fillColor,
+              d.diagram.regions.ring.fillColor,
             ),
           ),
           strokeColor: getColor(
             m(
-              c.scene?.regions?.ring?.strokeColor,
-              g.scene?.regions?.ring?.strokeColor,
-              d.scene.regions.ring.strokeColor,
+              c.diagram?.regions?.ring?.strokeColor,
+              g.diagram?.regions?.ring?.strokeColor,
+              d.diagram.regions.ring.strokeColor,
             ),
           ),
           strokeWidth: ms(
             sf,
-            c.scene?.regions?.ring?.strokeWidth,
-            g.scene?.regions?.ring?.strokeWidth,
-            d.scene.regions.ring.strokeWidth,
+            c.diagram?.regions?.ring?.strokeWidth,
+            g.diagram?.regions?.ring?.strokeWidth,
+            d.diagram.regions.ring.strokeWidth,
           ),
           rectRadius: ms(
             sf,
-            c.scene?.regions?.ring?.rectRadius,
-            g.scene?.regions?.ring?.rectRadius,
-            d.scene.regions.ring.rectRadius,
+            c.diagram?.regions?.ring?.rectRadius,
+            g.diagram?.regions?.ring?.rectRadius,
+            d.diagram.regions.ring.rectRadius,
           ),
         },
       },
-      diagram: {
-        maxNodeTextWidth: ms(
-          sf,
-          c.diagram?.maxNodeTextWidth,
-          g.diagram?.maxNodeTextWidth,
-          d.diagram.maxNodeTextWidth,
-        ),
-        groupPad: ms(
-          sf,
-          c.diagram?.groupPad,
-          g.diagram?.groupPad,
-          d.diagram.groupPad,
-        ),
-        nodeInfo: (info) => {
-          const raw = m(
-            c.diagram?.nodeInfo,
-            g.diagram?.nodeInfo,
-            d.diagram.nodeInfo,
-          )(info);
-          return {
-            fillColor: raw.fillColor === undefined
-              ? undefined
-              : getColor(raw.fillColor),
-            strokeColor: raw.strokeColor === undefined
-              ? undefined
-              : getColor(raw.strokeColor),
-            strokeWidth: raw.strokeWidth === undefined
-              ? undefined
-              : raw.strokeWidth * sf,
-            rectRadius: raw.rectRadius === undefined
-              ? undefined
-              : raw.rectRadius * sf,
-            textColor: raw.textColor === undefined
-              ? undefined
-              : getColor(raw.textColor),
-            opacity: raw.opacity,
-          };
-        },
-        badgeInfo: (info) => {
-          const raw = m(
-            c.diagram?.badgeInfo,
-            g.diagram?.badgeInfo,
-            d.diagram.badgeInfo,
-          )(info);
-          return {
-            fillColor: raw.fillColor === undefined
-              ? undefined
-              : getColor(raw.fillColor),
-            strokeColor: raw.strokeColor === undefined
-              ? undefined
-              : getColor(raw.strokeColor),
-            textColor: raw.textColor === undefined
-              ? undefined
-              : getColor(raw.textColor),
-            opacity: raw.opacity,
-          };
-        },
-        edgeInfo: (info) => {
-          const raw = m(
-            c.diagram?.edgeInfo,
-            g.diagram?.edgeInfo,
-            d.diagram.edgeInfo,
-          )(info);
-          return {
-            thickness: raw.thickness === undefined
-              ? undefined
-              : raw.thickness * sf,
-            strokeColor: raw.strokeColor === undefined
-              ? undefined
-              : getColor(raw.strokeColor),
-            lineDash: raw.lineDash,
-            opacity: raw.opacity,
-          };
-        },
-        textInfo: (info) => {
-          const raw = m(
-            c.diagram?.textInfo,
-            g.diagram?.textInfo,
-            d.diagram.textInfo,
-          )(info);
-          return {
-            textColor: raw.textColor === undefined
-              ? undefined
-              : getColor(raw.textColor),
-            opacity: raw.opacity,
-          };
-        },
+      maxNodeTextWidth: ms(
+        sf,
+        c.diagram?.maxNodeTextWidth,
+        g.diagram?.maxNodeTextWidth,
+        d.diagram.maxNodeTextWidth,
+      ),
+      groupPad: ms(
+        sf,
+        c.diagram?.groupPad,
+        g.diagram?.groupPad,
+        d.diagram.groupPad,
+      ),
+      nodeInfo: (info) => {
+        const raw = m(
+          c.diagram?.nodeInfo,
+          g.diagram?.nodeInfo,
+          d.diagram.nodeInfo,
+        )(info);
+        return {
+          fillColor: raw.fillColor === undefined
+            ? undefined
+            : getColor(raw.fillColor),
+          strokeColor: raw.strokeColor === undefined
+            ? undefined
+            : getColor(raw.strokeColor),
+          strokeWidth: raw.strokeWidth === undefined
+            ? undefined
+            : raw.strokeWidth * sf,
+          rectRadius: raw.rectRadius === undefined
+            ? undefined
+            : raw.rectRadius * sf,
+          textColor: raw.textColor === undefined
+            ? undefined
+            : getColor(raw.textColor),
+          opacity: raw.opacity,
+        };
+      },
+      badgeInfo: (info) => {
+        const raw = m(
+          c.diagram?.badgeInfo,
+          g.diagram?.badgeInfo,
+          d.diagram.badgeInfo,
+        )(info);
+        return {
+          fillColor: raw.fillColor === undefined
+            ? undefined
+            : getColor(raw.fillColor),
+          strokeColor: raw.strokeColor === undefined
+            ? undefined
+            : getColor(raw.strokeColor),
+          textColor: raw.textColor === undefined
+            ? undefined
+            : getColor(raw.textColor),
+          opacity: raw.opacity,
+        };
+      },
+      edgeInfo: (info) => {
+        const raw = m(
+          c.diagram?.edgeInfo,
+          g.diagram?.edgeInfo,
+          d.diagram.edgeInfo,
+        )(info);
+        return {
+          thickness: raw.thickness === undefined
+            ? undefined
+            : raw.thickness * sf,
+          strokeColor: raw.strokeColor === undefined
+            ? undefined
+            : getColor(raw.strokeColor),
+          lineDash: raw.lineDash,
+          opacity: raw.opacity,
+        };
+      },
+      textInfo: (info) => {
+        const raw = m(
+          c.diagram?.textInfo,
+          g.diagram?.textInfo,
+          d.diagram.textInfo,
+        )(info);
+        return {
+          textColor: raw.textColor === undefined
+            ? undefined
+            : getColor(raw.textColor),
+          opacity: raw.opacity,
+        };
       },
     };
   }
@@ -1865,20 +1862,20 @@ export class CustomFigureStyle {
   }
 
   getFontsToRegister(): FontInfo[] {
-    const sceneText = this._d.scene.text;
+    const diagramText = this._d.diagram.text;
     return getFontsToRegister(
       FIGURE_TEXT_STYLE_KEYS,
       this._c.text,
       this._g.text,
       getBaseText().font,
       {
-        sceneBoxTitle: sceneText.boxTitle.font,
-        sceneBoxSub: sceneText.boxSub.font,
-        sceneBoxLine: sceneText.boxLine.font,
-        sceneBadge: sceneText.badge.font,
-        sceneRegionLabel: sceneText.regionLabel.font,
-        sceneConnectorLabel: sceneText.connectorLabel.font,
-        sceneText: sceneText.text.font,
+        diagramBoxTitle: diagramText.boxTitle.font,
+        diagramBoxSub: diagramText.boxSub.font,
+        diagramBoxLine: diagramText.boxLine.font,
+        diagramBadge: diagramText.badge.font,
+        diagramRegionLabel: diagramText.regionLabel.font,
+        diagramConnectorLabel: diagramText.connectorLabel.font,
+        diagramText: diagramText.text.font,
       },
     );
   }

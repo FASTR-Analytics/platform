@@ -9,9 +9,14 @@ import {
   type FigureOverflowCause,
   isOverflow,
   type Measured,
+  type MembersAlongAxis,
+  memoizeByScale,
   type MergedChartStyleBase,
+  type PlaceOverflowCauses,
   RectCoordsDims,
   type RenderContext,
+  runFitSearch,
+  settleMinWidth,
   type SizeConstraints,
 } from "./deps.ts";
 import type { FigureInputsBase } from "./types.ts";
@@ -31,13 +36,8 @@ import {
   createContentStyleMemo,
 } from "./_content/content_style_memo.ts";
 import {
-  type MembersAlongAxis,
-  memoizeByScale,
-  type PlaceOverflowCauses,
   resolveFigureAutofitOptions,
   resolveFigureFloorScale,
-  runFitSearch,
-  settleMinWidth,
 } from "./autofit.ts";
 import {
   measureSurrounds,

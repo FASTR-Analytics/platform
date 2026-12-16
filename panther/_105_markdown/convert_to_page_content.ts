@@ -216,10 +216,13 @@ export function docElementToMarkdown(element: ParsedMarkdownItem): string {
       return `${indent}${prefix}${text}`;
     }
 
-    case "blockquote": {
-      const text = inlineContentToString(element.content);
-      return text.split("\n").map((line) => `> ${line}`).join("\n");
-    }
+    case "blockquote":
+      return element.items
+        .map(docElementToMarkdown)
+        .join("\n\n")
+        .split("\n")
+        .map((line) => line === "" ? ">" : `> ${line}`)
+        .join("\n");
 
     case "horizontal-rule":
       return "---";
@@ -231,7 +234,43 @@ export function docElementToMarkdown(element: ParsedMarkdownItem): string {
       return `![${element.alt}](${element.src})`;
 
     case "table":
-      return "";
+      return tableToMarkdown(element);
+  }
+}
+
+function tableToMarkdown(
+  element: ParsedMarkdownItem & { type: "table" },
+): string {
+  const header = element.header?.[0] ?? [];
+  const rows = element.rows ?? [];
+  const nCols = Math.max(header.length, ...rows.map((row) => row.length));
+  const columns = Array.from({ length: nCols }, (_, i) => i);
+  const line = (cells: string[]) => `| ${cells.join(" | ")} |`;
+  const row = (cells: MarkdownInline[][]) =>
+    line(columns.map((i) => tableCellToMarkdown(cells[i] ?? [])));
+  return [
+    row(header),
+    line(columns.map((i) => alignmentRule(element.align?.[i]))),
+    ...rows.map(row),
+  ].join("\n");
+}
+
+// A cell is one line, so its breaks are written as the `<br>` the parser reads
+// as a break; its pipes are escaped with the rest of its punctuation.
+function tableCellToMarkdown(content: MarkdownInline[]): string {
+  return inlineContentToString(content).replaceAll("\n", "<br>");
+}
+
+function alignmentRule(align: AlignH | undefined): string {
+  switch (align) {
+    case "left":
+      return ":---";
+    case "center":
+      return ":---:";
+    case "right":
+      return "---:";
+    case undefined:
+      return "---";
   }
 }
 
@@ -248,31 +287,10 @@ type EmphasisRun = { markers: EmphasisMarker[]; body: string };
 // changes inside a word, so the string is parsed back, and a wrap per run of
 // one emphasis is the fallback.
 function inlineContentToString(content: MarkdownInline[]): string {
-  return paragraphsOf(content).map(paragraphToString).join("\n\n");
-}
-
-function paragraphToString(content: MarkdownInline[]): string {
   const nested = nestedEmphasisString(content);
   return sameEmphasis(parseMarkdown(nested).items, content)
     ? nested
     : perRunEmphasisString(content);
-}
-
-// The parser joins a blockquote's paragraphs with two breaks, and emphasis
-// cannot cross a paragraph, so each one is written and parsed back alone.
-function paragraphsOf(content: MarkdownInline[]): MarkdownInline[][] {
-  const paragraphs: MarkdownInline[][] = [];
-  let current: MarkdownInline[] = [];
-  for (let i = 0; i < content.length; i++) {
-    if (content[i].type === "break" && content[i + 1]?.type === "break") {
-      paragraphs.push(current);
-      current = [];
-      i++;
-    } else {
-      current.push(content[i]);
-    }
-  }
-  return [...paragraphs, current];
 }
 
 function nestedEmphasisString(content: MarkdownInline[]): string {

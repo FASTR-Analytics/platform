@@ -9,6 +9,7 @@ import {
   type ChartComponentSizes,
   type ChartProbeSizing,
   CustomFigureStyle,
+  defineFigureRenderer,
   estimateChartHeaderHeight,
   estimateMinSurroundsWidth,
   estimateTierHeaderAndLabelGapWidth,
@@ -18,7 +19,6 @@ import {
   measureChartWithAutofit,
   RectCoordsDims,
   type RenderContext,
-  type Renderer,
   resolveDefaultLegend,
   type SizeConstraints,
 } from "./deps.ts";
@@ -34,62 +34,12 @@ import {
   showsIndicatorHeaders,
 } from "./_internal/indicator_slots.ts";
 import { measurePie } from "./_internal/measure_pie.ts";
-import { renderPie } from "./_internal/render_pie.ts";
 
-export const PieRenderer: Renderer<PieInputs, MeasuredPie> = {
-  isType(inputs: unknown): inputs is PieInputs {
-    return typeof inputs === "object" && inputs !== null &&
-      "figureType" in inputs && inputs.figureType === "pie";
-  },
-
-  measure(
-    rc: RenderContext,
-    bounds: RectCoordsDims,
-    inputs: PieInputs,
-  ): MeasuredPie {
-    const data = getPieDataTransformed(inputs.data);
-    return measureChartWithAutofit(
-      rc,
-      bounds,
-      inputs,
-      (scale) => getPieComponentSizes(rc, inputs, data, scale),
-      (rc2, b, inp, paneGrid, fitScale) =>
-        measurePie(rc2, b, inp, data, paneGrid, fitScale),
-      buildPieProbeSizing(rc, inputs, data),
-    );
-  },
-
-  render(rc: RenderContext, measured: MeasuredPie): void {
-    renderPie(rc, measured);
-  },
-
-  measureAndRender(
-    rc: RenderContext,
-    bounds: RectCoordsDims,
-    inputs: PieInputs,
-  ): void {
-    this.render(rc, this.measure(rc, bounds, inputs));
-  },
-
-  // maxH is FINITE (= idealH), unlike map's Infinity. A finite maxH means "I
-  // resist stretching"; Infinity means "I fill freely, leave me uncapped".
-  // Every pixel of height past the silhouette aspect is whitespace, so
-  // uncapped is actively wrong in a column layout.
-  getIdealHeight(
-    rc: RenderContext,
-    width: number,
-    inputs: PieInputs,
-  ): SizeConstraints {
-    const data = getPieDataTransformed(inputs.data);
-    return getChartSizeConstraintsByMeasure(
-      rc,
-      width,
-      inputs,
-      (scale) => getPieComponentSizes(rc, inputs, data, scale),
-      buildPieProbeSizing(rc, inputs, data),
-    );
-  },
-};
+export const PieRenderer = defineFigureRenderer({
+  figureType: "pie",
+  measure,
+  getIdealHeight,
+});
 
 export function getPieComponentSizes(
   rc: RenderContext,
@@ -213,6 +163,42 @@ export function getPieComponentSizes(
     resolvedLegendLabels,
     legendSeries,
   };
+}
+
+function measure(
+  rc: RenderContext,
+  bounds: RectCoordsDims,
+  inputs: PieInputs,
+): MeasuredPie {
+  const data = getPieDataTransformed(inputs.data);
+  return measureChartWithAutofit(
+    rc,
+    bounds,
+    inputs,
+    (scale) => getPieComponentSizes(rc, inputs, data, scale),
+    (rc2, b, inp, paneGrid, fitScale) =>
+      measurePie(rc2, b, inp, data, paneGrid, fitScale),
+    buildPieProbeSizing(rc, inputs, data),
+  );
+}
+
+// maxH is FINITE (= idealH), unlike map's Infinity. A finite maxH means "I
+// resist stretching"; Infinity means "I fill freely, leave me uncapped".
+// Every pixel of height past the silhouette aspect is whitespace, so
+// uncapped is actively wrong in a column layout.
+function getIdealHeight(
+  rc: RenderContext,
+  width: number,
+  inputs: PieInputs,
+): SizeConstraints {
+  const data = getPieDataTransformed(inputs.data);
+  return getChartSizeConstraintsByMeasure(
+    rc,
+    width,
+    inputs,
+    (scale) => getPieComponentSizes(rc, inputs, data, scale),
+    buildPieProbeSizing(rc, inputs, data),
+  );
 }
 
 // Probes run layout-only: they consume the returned geometry, never the

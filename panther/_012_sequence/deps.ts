@@ -11,9 +11,9 @@ export {
 export type { Transition } from "../_001_motion/mod.ts";
 export type { RenderContext } from "../_001_render_system/mod.ts";
 export {
-  isMeasuredSceneFigure,
-  renderSceneTransitionFrame,
-} from "../_010_scene/mod.ts";
+  isMeasuredDiagram,
+  renderDiagramTransitionFrame,
+} from "../_010_diagram/mod.ts";
 export { FigureRenderer } from "../_011_figure_renderer/mod.ts";
 export type {
   FigureInputs,

@@ -28,6 +28,7 @@ export type {
 
 export { MarkdownRenderer } from "./markdown_renderer.ts";
 export { createMarkdownIt, parseMarkdown } from "./parser.ts";
+export { getQuotedBlockMargins } from "./blockquote_margins.ts";
 
 export {
   contentGroupToPageContentItem,

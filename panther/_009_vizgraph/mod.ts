@@ -23,7 +23,6 @@ export type {
   LayoutWarningCode,
   NodeGeom,
   OrderEntry,
-  PathSpec,
   Port,
 } from "./types_geometry.ts";
 
@@ -39,15 +38,6 @@ export { layout } from "./layout.ts";
 export { collapseFolded } from "./transform/collapse.ts";
 export { computePlacementMetrics } from "./placement/metrics.ts";
 export type { PlacementMetrics } from "./placement/metrics.ts";
-export { tween } from "./path/normalize.ts";
-export { pullBackEnd } from "./path/pull_back.ts";
-export {
-  pathRenderCommands,
-  pathRenderCommandsClosedRing,
-  toSvgPath,
-  toSvgPathClosedRing,
-} from "./path/svg.ts";
-export type { PathCommand } from "./path/svg.ts";
 export { validate } from "./validate.ts";
 export type {
   ValidationIssue,

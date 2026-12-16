@@ -76,7 +76,6 @@ export {
   zMapInputs,
   zPieInputs,
   zScatterInputs,
-  zSceneInputs,
   zTableInputs,
   zTimeseriesInputs,
 } from "./figure_inputs.ts";

@@ -54,7 +54,7 @@ export type DiagramBadgeInfoFunc = (
 
 // Per-connector style callback, resolved before layout: the returned
 // thickness is the engine's occupancy as well as the drawn stroke.
-// Precedence: the connector's own data > this callback > the scene style.
+// Precedence: the connector's own data > this callback > the diagram style.
 export type DiagramEdgeInfo = {
   id: string;
   from: string;

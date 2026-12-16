@@ -16,8 +16,10 @@ export type {
   ShapeRectPrimitive,
   SizeConstraints,
 } from "../_001_render_system/mod.ts";
+export type { CustomDraw } from "../_006_scene/mod.ts";
 export {
   generateAnnotationPrimitives,
+  renderFigure,
   resolveFigureAutofitOptions,
 } from "../_007_figure_core/mod.ts";
 export type { DataConfigIssue } from "../_007_figure_core/mod.ts";
@@ -33,6 +35,8 @@ export {
   isChartOVDataJson,
 } from "../_010_chartov/mod.ts";
 export type { ChartOVInputs, MeasuredChartOV } from "../_010_chartov/mod.ts";
+export { DiagramRenderer } from "../_010_diagram/mod.ts";
+export type { DiagramInputs, MeasuredDiagram } from "../_010_diagram/mod.ts";
 export { getMapDataConfigIssues, MapRenderer } from "../_010_maps/mod.ts";
 export type { MapInputs, MeasuredMap } from "../_010_maps/mod.ts";
 export {
@@ -47,14 +51,6 @@ export {
   ScatterRenderer,
 } from "../_010_scatter/mod.ts";
 export type { MeasuredScatter, ScatterInputs } from "../_010_scatter/mod.ts";
-export { DiagramRenderer, SceneRenderer } from "../_010_scene/mod.ts";
-export type {
-  CustomDraw,
-  DiagramInputs,
-  MeasuredDiagram,
-  MeasuredScene,
-  SceneInputs,
-} from "../_010_scene/mod.ts";
 export {
   getTableDataConfigIssues,
   isTableDataJson,

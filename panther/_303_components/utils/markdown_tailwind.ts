@@ -12,12 +12,24 @@ import type { JSX } from "solid-js";
 // Uses CSS custom properties for dynamic values. Not exported: markdownClasses
 // below is the single entry point, so the app/document fragment can never be
 // forgotten or mismatched.
+//
+// The root is block flow, as only block flow collapses margins. Its --md-base
+// is its own font size as a length (registered in _fixed.css), and every
+// block's size is taken against it rather than its parent's, so sizes do not
+// compound in a quote or a nested list. A quote is a flex column spacing its
+// blocks by its own gap, since a gap set as a child's margin would be read in
+// the child's font size; :nth-child(n) outranks the element rules that would
+// give a child a margin. A list is padded by its level's text indent less its
+// parent list's (--md-list-x, handed down as --md-parent-x), as the model
+// measures every level's indent from the outermost list's edge.
 const MARKDOWN_BASE_STYLES = `
-  grid
-  grid-cols-[minmax(1rem,1fr)_min(var(--md-content-width,100%),calc(100%-2rem))_minmax(1rem,1fr)]
-  [&>*]:col-start-2
-  [&>breakout]:col-span-full [&>breakout]:block [&>breakout]:px-4
-  [&>*:first-child]:mt-0
+  [--md-base:1em]
+  px-[1rem]
+  [&>*]:max-w-[var(--md-content-width,100%)]
+  [&>*]:ml-[max(0px,calc((100%-var(--md-content-width,100%))/2))]
+  [&>img]:block [&>table]:w-full
+  [&>breakout]:block [&>breakout]:-mx-[1rem] [&>breakout]:max-w-none [&>breakout]:px-4
+  [&>*:first-child]:mt-0 [&>*:last-child]:mb-0
 
   [&_h1]:[font-family:var(--md-h1-family)] [&_h1]:[font-weight:var(--md-h1-weight)]
   [&_h1]:[font-style:var(--md-h1-style)]
@@ -53,14 +65,13 @@ const MARKDOWN_BASE_STYLES = `
   [&_p]:[font-style:var(--md-p-style)]
   [&_p]:text-[color:var(--md-p-color)] [&_p]:leading-[var(--md-p-lh)]
   [&_p]:mt-[var(--md-p-mt)] [&_p]:mb-[var(--md-p-mb)]
-  [&>p:last-child]:mb-0
 
   [&_ul]:[font-family:var(--md-list-family)] [&_ul]:[font-weight:var(--md-list-weight)]
   [&_ul]:[font-style:var(--md-list-style)]
   [&_ul]:list-disc [&_ul]:text-[length:var(--md-list-size)] [&_ul]:text-[color:var(--md-list-color)]
   [&_ul]:leading-[var(--md-list-lh)]
   [&_ul]:mt-[var(--md-list-mt)] [&_ul]:mb-[var(--md-list-mb)]
-  [&_ul]:pl-[var(--md-bullet-indent)]
+  [&_li>ul]:mt-[var(--md-bullet-gap)] [&_li>ul]:mb-0
   [&_ul_li]:mt-[var(--md-bullet-gap)]
   [&_ul>li:first-child]:mt-0
 
@@ -69,9 +80,20 @@ const MARKDOWN_BASE_STYLES = `
   [&_ol]:list-decimal [&_ol]:text-[length:var(--md-list-size)] [&_ol]:text-[color:var(--md-list-color)]
   [&_ol]:leading-[var(--md-list-lh)]
   [&_ol]:mt-[var(--md-list-mt)] [&_ol]:mb-[var(--md-list-mb)]
-  [&_ol]:pl-[var(--md-numbered-indent)]
+  [&_li>ol]:mt-[var(--md-numbered-gap)] [&_li>ol]:mb-0
   [&_ol_li]:mt-[var(--md-numbered-gap)]
   [&_ol>li:first-child]:mt-0
+
+  [&_ul]:[--md-list-x:var(--md-bullet-indent)]
+  [&_li>ul]:[--md-list-x:var(--md-bullet-indent-1)]
+  [&_li>*>li>ul]:[--md-list-x:var(--md-bullet-indent-2)]
+  [&_ol]:[--md-list-x:var(--md-numbered-indent)]
+  [&_li>ol]:[--md-list-x:var(--md-numbered-indent-1)]
+  [&_li>*>li>ol]:[--md-list-x:var(--md-numbered-indent-2)]
+  [&_li]:[--md-parent-x:var(--md-list-x)]
+  [&_ul]:pl-[var(--md-list-x)] [&_ol]:pl-[var(--md-list-x)]
+  [&_li>ul]:pl-[calc(var(--md-list-x)-var(--md-parent-x))]
+  [&_li>ol]:pl-[calc(var(--md-list-x)-var(--md-parent-x))]
 
   [&_a]:text-[color:var(--md-link-color)] [&_a]:underline [&_a]:hover:opacity-80
 
@@ -82,10 +104,11 @@ const MARKDOWN_BASE_STYLES = `
 
   [&_pre]:[font-family:var(--md-code-family)] [&_pre]:[font-weight:var(--md-code-weight)]
   [&_pre]:[font-style:var(--md-code-style)]
-  [&_pre]:leading-[var(--md-code-lh)]
-  [&_pre]:px-[var(--md-code-px)] [&_pre]:py-[var(--md-code-py)] [&_pre]:my-[var(--md-code-my)]
+  [&_pre]:text-[length:var(--md-code-block-size)] [&_pre]:leading-[var(--md-code-lh)]
+  [&_pre]:px-[var(--md-code-px)] [&_pre]:py-[var(--md-code-py)]
+  [&_pre]:mt-[var(--md-code-mt)] [&_pre]:mb-[var(--md-code-mb)]
   [&_pre]:overflow-x-auto
-  [&_pre_code]:text-[length:var(--md-code-size)] [&_pre_code]:text-[color:var(--md-code-color)]
+  [&_pre_code]:text-[length:1em] [&_pre_code]:text-[color:var(--md-code-color)]
 
   [&_blockquote]:[font-family:var(--md-bq-family)] [&_blockquote]:[font-weight:var(--md-bq-weight)]
   [&_blockquote]:[font-style:var(--md-bq-style)]
@@ -95,9 +118,12 @@ const MARKDOWN_BASE_STYLES = `
   [&_blockquote]:border-[color:var(--md-bq-border-color)]
   [&_blockquote]:pt-[var(--md-bq-pt)] [&_blockquote]:pb-[var(--md-bq-pb)]
   [&_blockquote]:pl-[var(--md-bq-pl)] [&_blockquote]:pr-[var(--md-bq-pr)]
-  [&_blockquote]:my-[var(--md-bq-my)]
-  [&_blockquote>:first-child]:mt-0 [&_blockquote>:last-child]:mb-0
-  [&_blockquote>:not(:first-child)]:mt-[var(--md-bq-gap)]
+  [&_blockquote]:mt-[var(--md-bq-mt)] [&_blockquote]:mb-[var(--md-bq-mb)]
+  [&_blockquote]:flex [&_blockquote]:flex-col [&_blockquote]:gap-[var(--md-bq-gap)]
+  [&_blockquote>p]:[font-family:var(--md-bq-family)] [&_blockquote>p]:[font-weight:var(--md-bq-weight)]
+  [&_blockquote>p]:[font-style:var(--md-bq-style)]
+  [&_blockquote>p]:text-[color:var(--md-bq-color)] [&_blockquote>p]:leading-[var(--md-bq-lh)]
+  [&_blockquote>:nth-child(n)]:my-0
 
   [&_img]:mt-[var(--md-img-mt)] [&_img]:mb-[var(--md-img-mb)]
 
@@ -119,7 +145,8 @@ const MARKDOWN_BASE_STYLES = `
   [&_td]:text-[length:var(--md-table-size)] [&_td]:text-[color:var(--md-table-color)]
   [&_td]:leading-[var(--md-table-lh)]
 
-  [&_hr]:my-[var(--md-hr-my)] [&_hr]:border-t [&_hr]:border-[color:var(--md-hr-color)]
+  [&_hr]:mt-[var(--md-hr-mt)] [&_hr]:mb-[var(--md-hr-mb)]
+  [&_hr]:border-t [&_hr]:border-[color:var(--md-hr-color)]
 
   [&_strong]:font-700 [&_em]:italic
 
@@ -151,14 +178,29 @@ const MARKDOWN_DOCUMENT_CODE_STYLES = `
   .replace(/\s+/g, " ")
   .trim();
 
-// The one entry point: pairs the shared base with the fragment for the look
+// Only the document look aligns: the app look takes its alignment from the
+// text around it, as it takes its colour. The document look aligns the text
+// by the model's alignH and a quote by its blockquote alignH, and keeps code
+// blocks and tables at the start edge, which canvas and PDF never align by
+// alignH.
+const MARKDOWN_DOCUMENT_ALIGN_STYLES = `
+  [text-align:var(--md-align)]
+  [&_blockquote]:[text-align:var(--md-bq-align)]
+  [&_pre]:text-start [&_table]:text-start
+`
+  .replace(/\s+/g, " ")
+  .trim();
+
+// The one entry point: pairs the shared base with the fragments for the look
 // the caller chose, on the same undefined-vs-object seam deriveMarkdownCssVars
 // keys on. Callers pass the same style value to both.
 export function markdownClasses(
   style?: CustomMarkdownStyleOptions | null,
 ): string {
   return `${MARKDOWN_BASE_STYLES} ${
-    style == null ? MARKDOWN_APP_CODE_STYLES : MARKDOWN_DOCUMENT_CODE_STYLES
+    style == null
+      ? MARKDOWN_APP_CODE_STYLES
+      : `${MARKDOWN_DOCUMENT_CODE_STYLES} ${MARKDOWN_DOCUMENT_ALIGN_STYLES}`
   }`;
 }
 
@@ -180,8 +222,15 @@ export function deriveMarkdownCssVars(
   const styleInstance = new CustomMarkdownStyle(style);
   const merged = styleInstance.getMergedMarkdownStyle();
   const em = styleInstance.getEmValues();
+  // A block's size is taken against the markdown's base, never its parent's,
+  // so a list in a quote or a nested list does not compound the two sizes.
+  const blockSize = (fontSize: number) =>
+    `calc(var(--md-base) * ${fontSize / merged.text.paragraph.fontSize})`;
 
   const vars: Record<string, string> = {
+    "--md-align": merged.alignH,
+    "--md-bq-align": merged.blockquote.alignH,
+
     "--md-p-family": merged.text.paragraph.font.fontFamily,
     "--md-p-weight": `${merged.text.paragraph.font.weight}`,
     "--md-p-style": merged.text.paragraph.font.italic ? "italic" : "normal",
@@ -193,9 +242,7 @@ export function deriveMarkdownCssVars(
     "--md-h1-family": merged.text.h1.font.fontFamily,
     "--md-h1-weight": `${merged.text.h1.font.weight}`,
     "--md-h1-style": merged.text.h1.font.italic ? "italic" : "normal",
-    "--md-h1-size": `${
-      merged.text.h1.fontSize / merged.text.paragraph.fontSize
-    }em`,
+    "--md-h1-size": blockSize(merged.text.h1.fontSize),
     "--md-h1-lh": `${merged.text.h1.lineHeight}`,
     "--md-h1-color": merged.text.h1.color,
     "--md-h1-mt": `${em.margins.h1.top}em`,
@@ -204,9 +251,7 @@ export function deriveMarkdownCssVars(
     "--md-h2-family": merged.text.h2.font.fontFamily,
     "--md-h2-weight": `${merged.text.h2.font.weight}`,
     "--md-h2-style": merged.text.h2.font.italic ? "italic" : "normal",
-    "--md-h2-size": `${
-      merged.text.h2.fontSize / merged.text.paragraph.fontSize
-    }em`,
+    "--md-h2-size": blockSize(merged.text.h2.fontSize),
     "--md-h2-lh": `${merged.text.h2.lineHeight}`,
     "--md-h2-color": merged.text.h2.color,
     "--md-h2-mt": `${em.margins.h2.top}em`,
@@ -215,9 +260,7 @@ export function deriveMarkdownCssVars(
     "--md-h3-family": merged.text.h3.font.fontFamily,
     "--md-h3-weight": `${merged.text.h3.font.weight}`,
     "--md-h3-style": merged.text.h3.font.italic ? "italic" : "normal",
-    "--md-h3-size": `${
-      merged.text.h3.fontSize / merged.text.paragraph.fontSize
-    }em`,
+    "--md-h3-size": blockSize(merged.text.h3.fontSize),
     "--md-h3-lh": `${merged.text.h3.lineHeight}`,
     "--md-h3-color": merged.text.h3.color,
     "--md-h3-mt": `${em.margins.h3.top}em`,
@@ -226,9 +269,7 @@ export function deriveMarkdownCssVars(
     "--md-h4-family": merged.text.h4.font.fontFamily,
     "--md-h4-weight": `${merged.text.h4.font.weight}`,
     "--md-h4-style": merged.text.h4.font.italic ? "italic" : "normal",
-    "--md-h4-size": `${
-      merged.text.h4.fontSize / merged.text.paragraph.fontSize
-    }em`,
+    "--md-h4-size": blockSize(merged.text.h4.fontSize),
     "--md-h4-lh": `${merged.text.h4.lineHeight}`,
     "--md-h4-color": merged.text.h4.color,
     "--md-h4-mt": `${em.margins.h4.top}em`,
@@ -237,9 +278,7 @@ export function deriveMarkdownCssVars(
     "--md-h5-family": merged.text.h5.font.fontFamily,
     "--md-h5-weight": `${merged.text.h5.font.weight}`,
     "--md-h5-style": merged.text.h5.font.italic ? "italic" : "normal",
-    "--md-h5-size": `${
-      merged.text.h5.fontSize / merged.text.paragraph.fontSize
-    }em`,
+    "--md-h5-size": blockSize(merged.text.h5.fontSize),
     "--md-h5-lh": `${merged.text.h5.lineHeight}`,
     "--md-h5-color": merged.text.h5.color,
     "--md-h5-mt": `${em.margins.h5.top}em`,
@@ -248,9 +287,7 @@ export function deriveMarkdownCssVars(
     "--md-h6-family": merged.text.h6.font.fontFamily,
     "--md-h6-weight": `${merged.text.h6.font.weight}`,
     "--md-h6-style": merged.text.h6.font.italic ? "italic" : "normal",
-    "--md-h6-size": `${
-      merged.text.h6.fontSize / merged.text.paragraph.fontSize
-    }em`,
+    "--md-h6-size": blockSize(merged.text.h6.fontSize),
     "--md-h6-lh": `${merged.text.h6.lineHeight}`,
     "--md-h6-color": merged.text.h6.color,
     "--md-h6-mt": `${em.margins.h6.top}em`,
@@ -260,14 +297,16 @@ export function deriveMarkdownCssVars(
     "--md-list-style": merged.text.list.font.italic ? "italic" : "normal",
     "--md-list-lh": `${merged.text.list.lineHeight}`,
     "--md-list-color": merged.text.list.color,
-    "--md-list-size": `${
-      merged.text.list.fontSize / merged.text.paragraph.fontSize
-    }em`,
+    "--md-list-size": blockSize(merged.text.list.fontSize),
     "--md-list-mt": `${em.margins.list.top}em`,
     "--md-list-mb": `${em.margins.list.bottom}em`,
-    "--md-bullet-indent": `${em.list.bullet.indent}em`,
+    "--md-bullet-indent": `${em.list.bullet.textIndents[0]}em`,
+    "--md-bullet-indent-1": `${em.list.bullet.textIndents[1]}em`,
+    "--md-bullet-indent-2": `${em.list.bullet.textIndents[2]}em`,
     "--md-bullet-gap": `${em.margins.list.gap}em`,
-    "--md-numbered-indent": `${em.list.numbered.indent}em`,
+    "--md-numbered-indent": `${em.list.numbered.textIndents[0]}em`,
+    "--md-numbered-indent-1": `${em.list.numbered.textIndents[1]}em`,
+    "--md-numbered-indent-2": `${em.list.numbered.textIndents[2]}em`,
     "--md-numbered-gap": `${em.margins.list.gap}em`,
 
     "--md-bq-family": merged.text.blockquote.font.fontFamily,
@@ -275,9 +314,7 @@ export function deriveMarkdownCssVars(
     "--md-bq-style": merged.text.blockquote.font.italic ? "italic" : "normal",
     "--md-bq-lh": `${merged.text.blockquote.lineHeight}`,
     "--md-bq-color": merged.text.blockquote.color,
-    "--md-bq-size": `${
-      merged.text.blockquote.fontSize / merged.text.paragraph.fontSize
-    }em`,
+    "--md-bq-size": blockSize(merged.text.blockquote.fontSize),
     "--md-bq-border-width": `${merged.blockquote.leftBorderWidth}px`,
     "--md-bq-border-color": getColor(merged.blockquote.leftBorderColor),
     "--md-bq-pt": `${em.blockquote.paddingTop}em`,
@@ -285,7 +322,8 @@ export function deriveMarkdownCssVars(
     "--md-bq-pl": `${em.blockquote.paddingLeft}em`,
     "--md-bq-pr": `${em.blockquote.paddingRight}em`,
     "--md-bq-gap": `${em.blockquote.paragraphGap}em`,
-    "--md-bq-my": `${em.margins.blockquote.top}em`,
+    "--md-bq-mt": `${em.margins.blockquote.top}em`,
+    "--md-bq-mb": `${em.margins.blockquote.bottom}em`,
 
     // The model's code font may not be @font-face'd by the app; fall back to
     // the app mono stack rather than the browser default face.
@@ -298,12 +336,15 @@ export function deriveMarkdownCssVars(
     "--md-code-size": `${
       merged.text.code.fontSize / merged.text.paragraph.fontSize
     }em`,
-    "--md-code-my": `${em.code.my}em`,
+    "--md-code-block-size": blockSize(merged.text.code.fontSize),
+    "--md-code-mt": `${em.margins.code.top}em`,
+    "--md-code-mb": `${em.margins.code.bottom}em`,
     "--md-code-px": `${em.code.paddingH}em`,
     "--md-code-py": `${em.code.paddingV}em`,
     "--md-code-bg": merged.code.backgroundColor,
 
-    "--md-hr-my": `${em.hr.my}em`,
+    "--md-hr-mt": `${em.margins.horizontalRule.top}em`,
+    "--md-hr-mb": `${em.margins.horizontalRule.bottom}em`,
     "--md-hr-color": getColor(merged.horizontalRule.strokeColor),
 
     "--md-link-color": getColor(merged.link.color),
@@ -319,7 +360,7 @@ export function deriveMarkdownCssVars(
     "--md-table-cell-py": `${em.table.cellPaddingV}em`,
     "--md-table-header-bg": merged.table.headerShadingColor,
     "--md-table-family": merged.text.paragraph.font.fontFamily,
-    "--md-table-size": "1em",
+    "--md-table-size": "var(--md-base)",
     "--md-table-lh": `${merged.text.paragraph.lineHeight}`,
     "--md-table-color": merged.text.paragraph.color,
   };

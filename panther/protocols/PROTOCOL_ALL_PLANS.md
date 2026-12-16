@@ -2,7 +2,7 @@
 
 **Scope:** All
 
-How to write a `PLAN_*.md` that an agent can execute over many steps without supervision, how plans are run, and how each agent behaves. Each app binds it to its own places, ports and floor (§0 below, and the app's CLAUDE.md); each plan adds only the rules peculiar to itself. Small work needs no plan file: a work list and a verification line are enough.
+How to write a `PLAN_*.md`: first as a stub, which records an issue or an idea without the session leaving the work it is in, then written out as a plan that an agent can execute over many steps without supervision. Also how plans are run, and how each agent behaves. Each app binds it to its own places, ports and floor (§0 below, and the app's CLAUDE.md); each plan adds only the rules peculiar to itself. Small work needs no plan file: a work list and a verification line are enough.
 
 ## The idea
 
@@ -10,7 +10,34 @@ A plan is a contract between contexts that share no memory. The whole instructio
 
 Plans are run by an orchestrator: one session that holds the queue and Tim's priorities and works through plan agents, each given one step of one plan in one place ("Running plans"). A session that works one plan alone holds both roles.
 
-## The shape of a plan file
+A plan file is in one of two states, and its **Next step** line says which. A **stub** (`Write out.`) records work to be done as the session that met it knows it: nothing in it is researched, and nothing in it is decided. A **written-out plan** (`Do N`) is the contract. A request for a plan gives a stub, and only Tim's word to write it out gives the contract: the design and the rulings are his, and detail written before its work starts goes stale, which is why a plan that waits has a step 0.
+
+## Stubs
+
+- **When.** Every request for a plan that does not say "write out": "write a plan", "plan this", "note this", "stub this". A plan that a session files on its own, such as a finding for another repo, is a stub too.
+- **From the session's context alone.** A session writing a stub investigates nothing: it reads no code, searches nothing, runs nothing and decides nothing. It writes what is already in its context. What it would have to look up goes under **Not checked**, which is the stub's content and never unfinished work: no rule that a claim be verified, or that a finding carry its edit, reaches a stub.
+- **The shape.** A title line, `# PLAN_NAME: what the work gives`. The **Next step** line, `Write out.` One paragraph: when it was found and during what work, the commit its line numbers are of, and the work it follows, where it follows any. Then these sections, each left out when it has nothing to hold:
+  - **The issue.** What was seen or what is wanted, in Tim's words where he gave them, with the evidence the session holds: the input, the output, the message.
+  - **Known.** What the session read in the code or saw run in the course of its own work, each with its file and line.
+  - **Not checked.** What the session supposes, each written as a supposition.
+  - **Settled.** What Tim has ruled: in the conversation, with its date, or in a standing doc, named.
+  - **Possible approaches.** Suggestions, never rulings. A design carried from elsewhere is one until Tim rules it.
+  - **Open questions.** What the write-out must settle.
+- **Its name.** `PLAN_<NAME>.md` where the repo keeps its plans, without a number: where plans are numbered, the number is a place in the queue, and Tim gives it.
+- **Ends with.** One commit of the stub alone, in the repo where the work lands. The session then goes on with the work it was in.
+- **Not a stub.** A defect a session finds in its own step goes where "Findings not fixed" says. Work that Tim parks goes to `FUTURE_IDEAS_*.md`.
+
+## Writing out
+
+A stub is written out on Tim's word: "Write out PLAN_NAME.md", or an instruction to do a plan that is still a stub. No session writes one out unasked, and no plan agent is started on a stub.
+
+- **A round of its own**, in a fresh context ("Fresh agents"). Its Surface is the plan file: it changes no code.
+- **It reads the code as it then is.** The stub's **Known** is a claim to check, and where the two disagree the code wins. **Not checked** and **Possible approaches** are leads. **Settled** becomes rulings.
+- **Tim decides.** Each open question, and each ruling the design needs, comes to Tim in the chat with a recommendation, and the agent waits for his answer. It rules nothing itself.
+- **The product.** The file in the shape below, with none of the stub's sections left: git keeps the stub. The **Next step** line moves to `Do 0` for a plan that will wait in the queue, and to `Do 1` for a plan that starts at once, whose Surfaces the write-out wrote.
+- **Ends with.** One commit, `PLAN_NAME: written out, why`.
+
+## The shape of a written-out plan
 
 - **Header.** One paragraph, the **Next step** line, the repos touched, what to read first, and `Start when:` naming a fact an agent can check if the plan follows another.
 - **§0 How to work this plan.** The bindings: the plan file's own name, for the one-sentence instruction; the repo of each step; the floor, named as the app's own docs name it (for panther, CLAUDE.md "Commands"); the log's section and the reading order for a step; the last step number; the vocabulary the plan uses, defined once; and any rule peculiar to this plan.
@@ -97,7 +124,7 @@ Every agent's context is kept small, because an agent deep in its context reads 
 
 ### Start
 
-Confirm the place and the branch its brief names, and that the plan's files are clean. In a place of its own, a dirty tree means another agent did not finish, so stop and say so; in a shared checkout, files that are not the plan's are another session's, left as they are. Never create a branch. Confirm that the last commit naming the plan agrees with the **Next step** line: it closed step N-1, or it is a partial of step N whose message says what is not done. Then read, in the order the plan gives, only what the step requires.
+Confirm the place and the branch its brief names, and that the plan's files are clean. In a place of its own, a dirty tree means another agent did not finish, so stop and say so; in a shared checkout, files that are not the plan's are another session's, left as they are. Never create a branch. A **Next step** line of `Write out.` marks a stub, which no plan agent works ("Writing out"): stop and say so. Confirm that the last commit naming the plan agrees with the **Next step** line: it closed step N-1, or it is a partial of step N whose message says what is not done. Then read, in the order the plan gives, only what the step requires.
 
 ### The cadence
 
@@ -134,7 +161,7 @@ A list of departures and nothing else: "built X instead of Y because Z", one ite
 
 ## Findings not fixed
 
-A defect found and not fixed goes, in the commit that finds it, to the plan that owns the fix if one exists, else to `PLAN_DEFECTS.md` in the repo where the fix lands, created if absent, one line each: file, line, defect, edit. An accepted limit goes to the module DOC's Known limits. Never into the plan being worked, nor into FUTURE_IDEAS, which is parked work.
+A defect found and not fixed goes, in the commit that finds it, to the plan that owns the fix if one exists, else to `PLAN_DEFECTS.md` in the repo where the fix lands, created if absent, one line each: file, line, defect, and the edit where the session already has it. A session never leaves its step to design an edit: the session that fixes the line designs it. An accepted limit goes to the module DOC's Known limits. Never into the plan being worked, nor into FUTURE_IDEAS, which is parked work.
 
 ## Plans in several repos
 

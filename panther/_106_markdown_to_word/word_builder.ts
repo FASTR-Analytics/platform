@@ -21,8 +21,10 @@ import {
   CustomMarkdownStyle,
   Document,
   ExternalHyperlink,
+  getQuotedBlockMargins,
   HeadingLevel,
   ImageRun,
+  LineRuleType,
   PageOrientation,
   Paragraph,
   ShadingType,
@@ -55,69 +57,19 @@ export function buildWordDocument(
   const merged = styleClass.getMergedMarkdownStyle();
 
   const wordConfig = mergeWordConfig(options?.wordConfig);
-  const images = options?.images;
 
-  let currentNumberingInstance = 0;
-  let currentBulletInstance = 0;
-  let prevMarginBottom = 0;
+  const context: WordBuildContext = {
+    merged,
+    wordConfig,
+    images: options?.images,
+    listInstances: { numbered: 0, bullet: 0 },
+  };
 
-  const paragraphs: (Paragraph | Table)[] = parsedDoc.items.map(
-    (element, index) => {
-      const prev = parsedDoc.items[index - 1];
-      const isNumberedListItem = element.type === "list-item" &&
-        element.listType === "numbered";
-      const isBulletListItem = element.type === "list-item" &&
-        element.listType === "bullet";
-
-      if (
-        isNumberedListItem &&
-        (index === 0 ||
-          prev?.type !== "list-item" ||
-          prev.listType !== "numbered")
-      ) {
-        currentNumberingInstance++;
-      }
-
-      if (
-        isBulletListItem &&
-        (index === 0 ||
-          prev?.type !== "list-item" ||
-          prev.listType !== "bullet")
-      ) {
-        currentBulletInstance++;
-      }
-
-      const margins = getElementMargins(element, merged);
-      const isFirst = index === 0;
-      const isLast = index === parsedDoc.items.length - 1;
-
-      const collapsedSpacingBefore = isFirst
-        ? 0
-        : Math.max(prevMarginBottom, margins.top);
-
-      const nextElement = parsedDoc.items[index + 1];
-      const spacingAfter = isLast ? 0 : nextElement?.type === "table" ||
-          nextElement?.type === "code-block" ||
-          nextElement?.type === "blockquote"
-        ? getElementMargins(nextElement, merged).top
-        : 0;
-
-      prevMarginBottom = margins.bottom;
-
-      return buildParagraph(
-        element,
-        merged,
-        wordConfig,
-        currentNumberingInstance,
-        currentBulletInstance,
-        collapsedSpacingBefore,
-        spacingAfter,
-        options?.pageBreakRules,
-        index === 0,
-        images,
-      );
-    },
-  );
+  const children = buildBlockRun(parsedDoc.items, context, {
+    margins: (element) => getElementMargins(element, merged),
+    paragraphStyle: undefined,
+    pageBreakRules: options?.pageBreakRules,
+  });
 
   return new Document({
     styles: createStylesFromMerged(merged, wordConfig),
@@ -125,12 +77,79 @@ export function buildWordDocument(
     sections: [
       {
         properties: getPagePropertiesFromWordConfig(wordConfig),
-        children: paragraphs,
+        children,
         footers: {
           default: createFooterFromWordConfig(wordConfig),
         },
       },
     ],
+  });
+}
+
+type WordBuildContext = {
+  merged: MergedMarkdownStyle;
+  wordConfig: WordSpecificConfig;
+  images: ImageMap | undefined;
+  // A list takes the next instance of its kind, so its numbering restarts.
+  listInstances: Record<"numbered" | "bullet", number>;
+};
+
+// How a run of blocks is written: the whole document, or a blockquote's inside.
+type WordBlockRun = {
+  margins: (element: ParsedMarkdownItem) => ElementMargins;
+  paragraphStyle: BaseTextStyle | undefined;
+  pageBreakRules: PageBreakRules | undefined;
+};
+
+function buildBlockRun(
+  items: ParsedMarkdownItem[],
+  context: WordBuildContext,
+  run: WordBlockRun,
+): (Paragraph | Table)[] {
+  let prevMarginBottom = 0;
+  let prevBlock: Paragraph | Table | undefined;
+
+  return items.flatMap((element, index) => {
+    const prev = items[index - 1];
+    if (
+      element.type === "list-item" &&
+      (prev?.type !== "list-item" || prev.listType !== element.listType)
+    ) {
+      context.listInstances[element.listType]++;
+    }
+
+    const margins = run.margins(element);
+    const isFirst = index === 0;
+    const isLast = index === items.length - 1;
+
+    const collapsedSpacingBefore = isFirst
+      ? 0
+      : Math.max(prevMarginBottom, margins.top);
+
+    const nextElement = items[index + 1];
+    const spacingAfter = isLast ? 0 : nextElement?.type === "table" ||
+        nextElement?.type === "code-block" ||
+        nextElement?.type === "blockquote"
+      ? Math.max(margins.bottom, run.margins(nextElement).top)
+      : 0;
+
+    prevMarginBottom = margins.bottom;
+
+    const block = buildParagraph(
+      element,
+      context,
+      run,
+      collapsedSpacingBefore,
+      spacingAfter,
+      isFirst,
+    );
+    // Word joins two tables with nothing between them into one table, and a
+    // table takes no spacing, so a paragraph as tall as the gap parts them.
+    const parted = prevBlock instanceof Table && block instanceof Table
+      ? [spacerParagraph(collapsedSpacingBefore), block]
+      : [block];
+    prevBlock = block;
+    return parted;
   });
 }
 
@@ -191,22 +210,23 @@ function shouldPageBreakBefore(
 
 function buildParagraph(
   element: ParsedMarkdownItem,
-  merged: MergedMarkdownStyle,
-  wordConfig: WordSpecificConfig,
-  numberingInstance: number,
-  bulletInstance: number,
+  context: WordBuildContext,
+  run: WordBlockRun,
   spacingBefore: number,
   spacingAfter: number,
-  pageBreakRules: PageBreakRules | undefined,
   isFirst: boolean,
-  images?: ImageMap,
 ): Paragraph | Table {
+  const { merged, wordConfig, images } = context;
   const children = "content" in element
-    ? buildInlineContent(element.content, merged)
+    ? buildInlineContent(
+      element.content,
+      merged,
+      element.type === "paragraph" ? run.paragraphStyle : undefined,
+    )
     : [];
   const pageBreakBefore = shouldPageBreakBefore(
     element,
-    pageBreakRules,
+    run.pageBreakRules,
     isFirst,
   );
 
@@ -243,8 +263,8 @@ function buildParagraph(
           reference: element.listType === "bullet" ? "bullets" : "numbering",
           level: level,
           instance: element.listType === "numbered"
-            ? numberingInstance
-            : bulletInstance,
+            ? context.listInstances.numbered
+            : context.listInstances.bullet,
         },
         spacing: {
           before: pixelsToTwips(spacingBefore),
@@ -281,53 +301,17 @@ function buildParagraph(
       const paddingBottom = pixelsToTwips(merged.blockquote.paddingBottom);
       const paddingLeft = pixelsToTwips(merged.blockquote.paddingLeft);
       const paddingRight = pixelsToTwips(merged.blockquote.paddingRight);
-      const paragraphGap = pixelsToTwips(merged.blockquote.paragraphGap);
 
-      // Blockquote text style - italic by default
-      const bqBaseStyle: BaseTextStyle = {
-        italics: true,
-      };
-
-      // Split content into paragraphs at double-break boundaries
-      // In the parsed content, double breaks represent paragraph separators
-      const contentGroups: MarkdownInline[][] = [];
-      let currentGroup: MarkdownInline[] = [];
-      let consecutiveBreaks = 0;
-
-      for (const item of element.content) {
-        if (item.type === "break") {
-          consecutiveBreaks++;
-          if (consecutiveBreaks >= 2) {
-            // Double break = paragraph separator
-            if (currentGroup.length > 0) {
-              contentGroups.push(currentGroup);
-              currentGroup = [];
-            }
-            consecutiveBreaks = 0;
-          }
-        } else {
-          // Not a break - add any pending single breaks and the item
-          while (consecutiveBreaks > 0) {
-            currentGroup.push({ type: "break" });
-            consecutiveBreaks--;
-          }
-          currentGroup.push(item);
-        }
-      }
-      if (currentGroup.length > 0) {
-        contentGroups.push(currentGroup);
-      }
-
-      // Create paragraphs with proper spacing
-      const paragraphs: Paragraph[] = contentGroups.map((group, idx) =>
-        new Paragraph({
-          children: buildInlineContent(group, merged, bqBaseStyle),
-          spacing: {
-            before: idx > 0 ? paragraphGap : 0,
-            after: 0,
-          },
-        })
-      );
+      const quoted = buildBlockRun(element.items, context, {
+        margins: (item) => getQuotedBlockMargins(item, merged),
+        paragraphStyle: { italics: true },
+        pageBreakRules: undefined,
+      });
+      // A cell must end in a paragraph, which docx adds at full height after
+      // a table, so a quote that ends in one ends in a paragraph 1px high.
+      const content = quoted.at(-1) instanceof Table
+        ? [...quoted, spacerParagraph(1)]
+        : quoted;
 
       return new Table({
         rows: [
@@ -346,7 +330,7 @@ function buildParagraph(
               }),
               // Content cell
               new TableCell({
-                children: paragraphs,
+                children: content,
                 margins: {
                   top: paddingTop,
                   bottom: paddingBottom,
@@ -676,6 +660,17 @@ function buildInlineContent(
 }
 
 const CODE_FONT = "Consolas";
+
+function spacerParagraph(height: number): Paragraph {
+  return new Paragraph({
+    spacing: {
+      before: 0,
+      after: 0,
+      line: pixelsToTwips(height),
+      lineRule: LineRuleType.EXACT,
+    },
+  });
+}
 
 // docx sectionPageSizeDefaults (A4, twips); landscape swaps width/height
 const DEFAULT_PAGE_WIDTH_TWIPS = 11906;
