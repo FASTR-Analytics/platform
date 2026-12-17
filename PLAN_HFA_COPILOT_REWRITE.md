@@ -185,7 +185,8 @@ Progress lives in the data, not in the conversation. What is left is `get_hfa_in
 
 - `lib/hfa_indicator_code.ts` (`unknownIdText`, lines 534-540, and its caller, line 529)
 - `server/tests/hfa_indicator_code_test.ts`
-- `SYSTEM_05_facilities_indicators.md` (if it states the issue texts)
+- `server/tests/hfa_indicator_status_test.ts` (its capitals case pinned the issue text)
+- `SYSTEM_05_facilities_indicators.md` (line 182: "with no suggestion")
 
 **Deliverable:**
 
@@ -250,3 +251,5 @@ Progress lives in the data, not in the conversation. What is left is `get_hfa_in
 - **Changes to the standard (`client/public/info/hfa-indicators.md`).**
 
 ## §6 Log
+
+- Step 4 was built in parallel with steps 1 and 2, on Tim's word, and committed as 1a5c3ab85 without moving the **Next step** line. Step 3's build commit moves the line to `Do 5`.
