@@ -24,9 +24,9 @@ import { can } from "~/state/instance/permissions";
 // The indicators, the taxonomy, the code and the reviews are read fresh on
 // every call, so a tool acts on current state, its own earlier writes
 // included; the survey dictionary and the dataset display read through the T2
-// caches the manager uses, keyed on the instance's HFA cache hash. A failed read throws `AIToolFailure`, whose
-// message is the whole record: the chat hands it to the model as the tool's
-// error.
+// caches the manager uses, keyed on the instance's HFA cache hash. A failed
+// read throws `AIToolFailure`, whose message is the whole record: the chat
+// hands it to the model as the tool's error.
 
 export async function loadIndicators(): Promise<HfaIndicator[]> {
   const res = await serverActions.getHfaIndicators({});

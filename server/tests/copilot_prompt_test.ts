@@ -28,6 +28,7 @@ import {
   FIGURE_EDITOR_LOOK_LINE,
   getEditingReportInstructions,
   getEditingSlideDeckInstructions,
+  HFA_SET_CLEANUP_LINES,
 } from "lib";
 import { IMAGE_LIMITS } from "@timroberton/panther";
 
@@ -498,6 +499,54 @@ Deno.test("the figure editor brief says when to look at the figure and that an i
     /const FIGURE_EDITOR_TOOLS_LINES =\s*`[^`]*\$\{FIGURE_EDITOR_LOOK_LINE\}`/
       .test(client),
     "the client's figure editor brief no longer carries FIGURE_EDITOR_LOOK_LINE",
+  );
+});
+
+// The HFA manager's instructions are built in the client from these lines,
+// which the test reads from the client's source because the client is not
+// importable here. The code editor shares the guidance but not the cleanup:
+// there the copilot changes only what the user asks.
+Deno.test("the HFA manager's cleanup gives the goal, the done conditions, the writes and the resume, and keeps going", () => {
+  for (
+    const line of [
+      "When the user asks you to verify the indicators or to clean up the set, the goal is a set that meets the standard. You are done when:",
+      "- no indicator needs AI verification;",
+      "- every survey variable that no indicator uses has an indicator, or you have told the user why it has none",
+      `- the set is in order, as the standard's "What a clean indicator set looks like" defines it under "In order".`,
+      "Start from the whole set and the survey: every page of get_hfa_indicators with withCode, and get_hfa_variables for each round, with unusedOnly for the variables no indicator uses.",
+      "- update_hfa_indicators: fix an indicator, or record that it is right as it is.",
+      "- create_hfa_indicators: an indicator for a survey variable that no indicator uses.",
+      "- delete_hfa_indicators: an indicator that no round can support.",
+      "- update_hfa_taxonomy and delete_hfa_taxonomy: the categories, sub-categories, service categories, variant groups and items, when the set needs them changed.",
+      "- reorder_hfa_indicators: the set order.",
+      "Go from one piece of work to the next without waiting for the user.",
+      `Stop only to ask what "How to work" says to ask, and when a delete's dialog asks the user.`,
+      'get_hfa_indicators with verification "needs_ai_verification" lists the indicators still to verify, so a new conversation picks up where an earlier one stopped.',
+    ]
+  ) {
+    assertStringIncludes(HFA_SET_CLEANUP_LINES, line);
+  }
+  const client = Deno.readTextFileSync(
+    new URL(
+      "../../client/src/components/instance/copilot/build_system_prompt.ts",
+      import.meta.url,
+    ),
+  );
+  const body = (fn: string) => {
+    const start = client.indexOf(`export function ${fn}(`);
+    assert(start >= 0, `the client no longer defines ${fn}`);
+    const end = client.indexOf("\n}\n", start);
+    return client.slice(start, end);
+  };
+  assertStringIncludes(
+    body("getHfaIndicatorsInstructions"),
+    "${HFA_SET_CLEANUP_LINES}",
+  );
+  assert(
+    !body("getHfaIndicatorEditorInstructions").includes(
+      "HFA_SET_CLEANUP_LINES",
+    ),
+    "the code editor's instructions carry the whole-set cleanup",
   );
 });
 

@@ -673,6 +673,26 @@ The deck editor shows the deck's slides in a rail with one slide open beside it.
 export const FIGURE_EDITOR_LOOK_LINE =
   `Look at the figure with get_figure_editor_image after changing its chart type, its display slots or its disaggregations: get_figure_editor says what the figure shows, and only the image shows whether it can be read. You see an image for the rest of the turn and not after: say in your reply what it showed, look again with one call to see the figure as it is then, and take at most ${IMAGE_LIMITS.MAX_PER_TURN} images in a turn.`;
 
+// The HFA indicators manager's whole-set cleanup. The manager's instructions
+// are built in the client; this section is here so the prompt test pins it.
+export const HFA_SET_CLEANUP_LINES = `## Cleaning up the set
+
+When the user asks you to verify the indicators or to clean up the set, the goal is a set that meets the standard. You are done when:
+- no indicator needs AI verification;
+- every survey variable that no indicator uses has an indicator, or you have told the user why it has none (the standard's "Making the most of the data" says which to leave unused);
+- the set is in order, as the standard's "What a clean indicator set looks like" defines it under "In order".
+
+Start from the whole set and the survey: every page of get_hfa_indicators with withCode, and get_hfa_variables for each round, with unusedOnly for the variables no indicator uses. From there, choose which indicators and variables to look at together, and in what order, and read them in full with get_hfa_indicator_details and get_hfa_variable_details. Every judgement is yours, made on what you read.
+
+What each write is for:
+- update_hfa_indicators: fix an indicator, or record that it is right as it is.
+- create_hfa_indicators: an indicator for a survey variable that no indicator uses.
+- delete_hfa_indicators: an indicator that no round can support.
+- update_hfa_taxonomy and delete_hfa_taxonomy: the categories, sub-categories, service categories, variant groups and items, when the set needs them changed.
+- reorder_hfa_indicators: the set order.
+
+Go from one piece of work to the next without waiting for the user. Stop only to ask what "How to work" says to ask, and when a delete's dialog asks the user. What is left is in the data, not in this conversation: get_hfa_indicators with verification "needs_ai_verification" lists the indicators still to verify, so a new conversation picks up where an earlier one stopped.`;
+
 // Appended to the editing brief while the report is still untouched. Its
 // text never changes, so it rides the conversation once; the moment the body
 // holds anything the instructions drop it and the model edits directly.

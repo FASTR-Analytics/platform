@@ -314,8 +314,7 @@ function sharedCode(
 // round's issues under its line, for a listing filtered by status, and
 // `withCode` ends each line with its code. With reviews, the verification
 // state comes before the code, which stays last because its OR may be
-// written `|`. `offset` pages the listing, whose taxonomy is on the first
-// page alone.
+// written `|`. The taxonomy is on the first page alone.
 export function formatHfaIndicatorListForAI(
   input: HfaIndicatorsForAIInput,
   listed: HfaIndicator[],
@@ -605,7 +604,7 @@ function countOf(n: number): string {
 }
 
 // One line per variable: its label and type in the first round it is in, and
-// per round it is in, how many indicators name it. `offset` pages the listing.
+// per round it is in, how many indicators name it.
 export function formatHfaVariableListForAI(
   input: HfaIndicatorsForAIInput,
   variableIds: string[],

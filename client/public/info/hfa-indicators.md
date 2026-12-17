@@ -54,6 +54,7 @@ A clean set measures what each label says, makes full use of the survey, and tre
 6. **Clearly labelled.** Labels are plain and specific, and contain no measurement wording.
 7. **Fully categorised.** Every indicator has a category, and a sub-category where its category has them.
 8. **Free of errors.** No indicator's code for a round names a variable that is missing from that round. No indicator depends on itself through other indicators.
+9. **In order.** Each category's indicators are together, and the categories follow the order set in the app's category list. Each sub-category's indicators are together within their category. The indicators of a family are next to each other in the list.
 
 ## Labels
 

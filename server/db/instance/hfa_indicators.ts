@@ -1727,14 +1727,14 @@ export type HfaIndicatorReviewedEntry = HfaIndicatorAiReview & {
   edit?: HfaIndicatorBatchEntry;
 };
 
-// The AI's save, for update_hfa_indicators and each review: every edit, then
-// a needs human verification row for every entry, in one transaction, so
-// every AI write lands there whatever the model asked. An entry without an
-// edit moves nothing of its indicator. Refused before any write by
-// refuseCode and refuseUngroupedVariantCode, for an id no indicator has, and
-// when a stored indicator is no longer its entry's basis, so the AI never
-// writes over, or leaves for a person, a version it did not read. A refusal
-// applies nothing.
+// The AI's save, for update_hfa_indicators: every edit, then a needs human
+// verification row for every entry, in one transaction, so every AI write
+// lands there whatever the model asked. An entry without an edit moves
+// nothing of its indicator. Refused before any write by refuseCode and
+// refuseUngroupedVariantCode, for an id no indicator has, and when a stored
+// indicator is no longer its entry's basis, so the AI's save never writes
+// over, or leaves for a person, a version other than the one its entry names.
+// A refusal applies nothing.
 export async function saveHfaIndicatorsBatch(
   mainDb: Sql,
   given: HfaIndicatorReviewedEntry[],

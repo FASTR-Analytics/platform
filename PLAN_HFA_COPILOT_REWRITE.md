@@ -166,6 +166,7 @@ Progress lives in the data, not in the conversation. What is left is `get_hfa_in
 - `lib/ai_tools/contracts_hfa.ts` (the `update_hfa_taxonomy` and `delete_hfa_taxonomy` contracts)
 - `lib/ai_tools/copilot_catalogue.ts` (views `HFA_MANAGER_VIEWS`, requirement `can_configure_data`)
 - a new `client/src/components/data/hfa/indicators/ai/taxonomy_tools.ts`
+- a new `lib/ai_tools/hfa_taxonomy_writes.ts` (the taxonomy tools' checks and delete effects, so a server test pins them)
 - `client/src/components/data/hfa/indicators/ai/tools.ts` (registers them)
 - `client/src/components/data/hfa/indicators/ai/read_input.ts` (a fresh taxonomy read, if none fits): unchanged, `loadTaxonomy` fits
 - `lib/hfa_indicator_guidance.ts` ("Scope", lines 54-55)
@@ -234,6 +235,7 @@ Progress lives in the data, not in the conversation. What is left is `get_hfa_in
 - `lib/ai_tools/mod.ts` (`AI_HFA_REVIEW_MAX`)
 - `lib/ai_tools/copilot_catalogue.ts` (`COPILOT_CHAT_WIDE_TOOLS`, `COPILOT_CHAT_WIDE_CLIENT_TOOLS`, `COPILOT_TOOL_REQUIREMENTS`, `COPILOT_APPROVAL_EXEMPT` and their comments)
 - `lib/api-routes/instance/hfa_indicators.ts` (the comment on `saveHfaIndicatorsBatch`)
+- `server/db/instance/hfa_indicators.ts` (the comment on `saveHfaIndicatorsBatch`)
 - `lib/ai_tools/tools_reference_docs.ts` (`readAppDoc`, exported only for the review's read of the standard, no longer exported)
 - `lib/ai_tools/format_hfa_indicators_for_ai.ts` (`createHfaIndicatorDetailsFormatter`, which served only the review, folded into `formatHfaIndicatorDetailsForAI`; the two listings' `offset` required, since writing the whole list served only the review)
 - `server/tests/format_hfa_indicators_for_ai_test.ts` (the listings' cases pass offset 0)
@@ -279,3 +281,4 @@ Progress lives in the data, not in the conversation. What is left is `get_hfa_in
 - Step 3: the category, sub-category and variant-item deletes (`server/db/instance/hfa_indicators.ts`) were changed, where the Deliverable says "over the existing routes", so that each moves the `updated_at` of every indicator it changes, in the delete's transaction, as ruling 7 requires (Tim, 2026-12-17). Their foreign keys had changed indicators without moving it. The manager's deletes share the routes.
 - Step 3: `deleteHfaIndicatorCategory` was changed, where the Deliverable says "over the existing routes", because it failed whenever an indicator had a sub-category of the category (`hfa_indicators_sub_category_requires_category`, the category's foreign key clearing the category before the sub-category's cleared the sub-category). It now clears its indicators' category and sub-category itself before the delete, in one transaction, pinned by `server/tests/hfa_taxonomy_test.ts`.
 - Step 5: the goal, the done conditions, what to read first, what each write is for and resuming are in the manager's instructions alone, and the guidance's "How to work" holds what applies to any indicator (when to ask, the nearest variable, how to report), where the Deliverable names both for all of it, because the guidance also rides the code editor, where the copilot changes only what the user asks.
+- Step 5: The 'in order' rule went into the standard, on Tim's word, though §5 puts changes to the standard out of scope, because every convention for a good set is the standard's alone.

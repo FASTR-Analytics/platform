@@ -86,9 +86,9 @@ export const COPILOT_CHAT_WIDE_TOOLS = [
   "get_reference_doc",
 ] as const;
 
-// The chat-wide tools the browser runs over a contract stated here. There are
-// none: ask_user_questions is panther's own and lib builds the reference pair
-// whole.
+// The chat-wide tools the browser runs over a contract stated here:
+// ask_user_questions is panther's own and lib builds the reference pair whole,
+// so neither is one.
 export const COPILOT_CHAT_WIDE_CLIENT_TOOLS = [] as const satisfies readonly (
   typeof COPILOT_CHAT_WIDE_TOOLS
 )[number][];
