@@ -47,6 +47,11 @@ export type HfaIndicator = {
   variantGroupId: string | null;
 };
 
+// An indicator as an indicator write gives it. Its place in the set order
+// belongs to the set: a create appends it, and a reorder or the workbook
+// import moves it.
+export type HfaIndicatorFields = Omit<HfaIndicator, "sortOrder">;
+
 export const HFA_INDICATOR_VERIFICATIONS = [
   "needs_ai_verification",
   "needs_human_verification",

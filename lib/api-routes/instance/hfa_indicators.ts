@@ -95,7 +95,6 @@ export const hfaIndicatorEditSchema = z.object({
   definition: z.string(),
   type: z.enum(["binary", "numeric"]),
   aggregation: z.enum(["sum", "avg"]),
-  sortOrder: z.number(),
   variantGroupId: z.string().nullable(),
 });
 
@@ -357,6 +356,13 @@ export const hfaIndicatorRouteRegistry = {
   }),
   deleteHfaIndicators: route({
     path: "/hfa-indicators/delete",
+    method: "POST",
+    guard: GUARD.permission("can_configure_data"),
+    body: z.object({ indicatorIds: z.array(z.string()) }),
+  }),
+  // The set order; its contract is reorderHfaIndicators.
+  reorderHfaIndicators: route({
+    path: "/hfa-indicators/reorder",
     method: "POST",
     guard: GUARD.permission("can_configure_data"),
     body: z.object({ indicatorIds: z.array(z.string()) }),

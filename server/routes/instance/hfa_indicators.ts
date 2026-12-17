@@ -28,6 +28,7 @@ import {
   getInstanceIndicatorsSummary,
   importHfaIndicatorsWorkbook,
   reorderHfaIndicatorCategories,
+  reorderHfaIndicators,
   reorderHfaIndicatorServiceCategories,
   reorderHfaIndicatorSubCategories,
   reorderHfaIndicatorVariantGroups,
@@ -532,6 +533,21 @@ defineRoute(
   log("deleteHfaIndicators"),
   async (c, { body }) => {
     const res = await deleteHfaIndicators(c.var.mainDb, body.indicatorIds);
+    if (res.success) {
+      notifyInstanceIndicatorsUpdated(
+        await getInstanceIndicatorsSummary(c.var.mainDb),
+      );
+    }
+    return c.json(res);
+  },
+);
+
+defineRoute(
+  routesHfaIndicators,
+  "reorderHfaIndicators",
+  log("reorderHfaIndicators"),
+  async (c, { body }) => {
+    const res = await reorderHfaIndicators(c.var.mainDb, body.indicatorIds);
     if (res.success) {
       notifyInstanceIndicatorsUpdated(
         await getInstanceIndicatorsSummary(c.var.mainDb),

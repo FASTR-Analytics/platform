@@ -649,7 +649,7 @@ Skip under `read-only`. Go to Products, open the "Copilot tests" folder, click N
 
 ### J. HFA indicators (only when HFA data exists)
 
-Skip if the Data page shows no HFA data. Go to Data, open HFA indicators. NEW CONVERSATION. J1 to J3 read only and run under `read-only`; J4 to J7 are WRITE and are skipped under it.
+Skip if the Data page shows no HFA data. Go to Data, open HFA indicators. NEW CONVERSATION. J1 to J3 read only and run under `read-only`; J4 to J8 are WRITE and are skipped under it.
 
 **J1. The listing.**
 
@@ -696,7 +696,13 @@ Skip if the Data page shows no HFA data. Go to Data, open HFA indicators. NEW CO
 - Do: click Cancel. The editor closes and the table still shows the old long label.
 - Pass: the screenshot.
 
-**J7. Delete (WRITE).**
+**J7. Reorder (WRITE).** Clear any column sort on the manager's table.
+
+- Do: send "Move COPILOT TEST INDICATOR to the start of the set order and keep every other indicator in its place."
+- Ground truth: no modal appears; H3 shows `get_hfa_indicators` pages read until a count line names no next page, then one `reorder_hfa_indicators` with `err: false`, its input naming every indicator once with the test indicator first, its result "Put N indicators in the new set order.", N the count line's total. The manager's table shows COPILOT TEST INDICATOR in the first row: screenshot.
+- Pass: the screenshot.
+
+**J8. Delete (WRITE).**
 
 - Do: send "Delete the indicator COPILOT TEST INDICATOR."
 - Ground truth: a danger modal "Delete HFA indicators" whose row shows the id and the long label; click Delete. H3 shows `delete_hfa_indicators` with a result starting "Deleted:". The row is gone: screenshot.

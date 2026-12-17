@@ -25,6 +25,7 @@ import type {
   HfaDictionaryForValidation,
   HfaIndicator,
   HfaIndicatorCode,
+  HfaIndicatorFields,
   HfaIndicatorVariantCode,
 } from "./types/mod.ts";
 
@@ -196,11 +197,11 @@ export function foldHfaCodeSnippets<
 // `updated_at`, because a time point's carry-forward and a category's delete
 // change an indicator without moving that.
 export function hfaIndicatorBasis(
-  indicator: HfaIndicator,
+  indicator: HfaIndicatorFields,
   code: { timePoint: string; code: string; filterCode?: string | undefined }[],
   variantCode: { timePoint: string; itemId: string; code: string }[],
 ): string {
-  const fields: Omit<HfaIndicator, "indicatorId"> = {
+  const fields: Omit<HfaIndicatorFields, "indicatorId"> = {
     categoryId: indicator.categoryId,
     subCategoryId: indicator.subCategoryId,
     serviceCategoryIds: [...indicator.serviceCategoryIds],
@@ -208,7 +209,6 @@ export function hfaIndicatorBasis(
     definition: indicator.definition,
     type: indicator.type,
     aggregation: indicator.aggregation,
-    sortOrder: indicator.sortOrder,
     variantGroupId: indicator.variantGroupId,
   };
   const inOrder = (a: string[], b: string[]) => {

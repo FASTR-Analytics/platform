@@ -225,7 +225,7 @@ Deno.test("the message is the indicator's detail block, with its verification st
   assert(message.includes("AI's note: Right as it is."));
 });
 
-Deno.test("a review runs in the manager's default order: long label, ignoring case, numbers by value", () => {
+Deno.test("a review runs in long-label order: ignoring case, numbers by value", () => {
   assertEquals(
     hfaIndicatorsInLongLabelOrder([
       ind("a", "item 10"),

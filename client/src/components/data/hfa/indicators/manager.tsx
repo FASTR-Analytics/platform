@@ -8,7 +8,6 @@ import {
   hfaIndicatorCodeIdentifiers,
   type HfaIndicatorReview,
   type HfaIndicatorServiceCategory,
-  hfaIndicatorsInLongLabelOrder,
   hfaIndicatorsStatus,
   type HfaIndicatorSubCategory,
   type HfaIndicatorVariantCode,
@@ -101,10 +100,9 @@ export function HfaIndicatorsManager(p: Props) {
 
   // Above the keyed StateHolderWrapper and the tab's Show, which create the
   // Table again on every SSE refetch and tab switch (PROTOCOL_UI_COMPONENTS.md
-  // rule 14).
-  const indicatorsTable = createTableConfig({
-    sort: { key: "definition", direction: "asc" },
-  });
+  // rule 14). Unsorted, the table shows the set order, as getHfaIndicators
+  // returns it.
+  const indicatorsTable = createTableConfig();
 
   const [indicators, setIndicators] = createSignal<StateHolder<HfaIndicator[]>>(
     {
@@ -344,13 +342,12 @@ export function HfaIndicatorsManager(p: Props) {
     },
   );
 
-  // The indicators at needs human verification now, in the table's default
-  // order.
+  // The indicators at needs human verification now, in the set order.
   const humanVerificationIds = (): string[] => {
     const indSt = indicators();
     const byId = reviewById();
     if (indSt.status !== "ready" || byId === undefined) return [];
-    return hfaIndicatorsInLongLabelOrder(indSt.data)
+    return indSt.data
       .filter((ind) =>
         byId.get(ind.indicatorId)?.state === "needs_human_verification"
       )
@@ -443,7 +440,6 @@ export function HfaIndicatorsManager(p: Props) {
   });
 
   async function openCreateIndicator(initialDefinition?: string) {
-    const st = indicators();
     const catSt = categories();
     const subCatSt = subCategories();
     const svcCatSt = serviceCategories();
@@ -454,12 +450,10 @@ export function HfaIndicatorsManager(p: Props) {
     ) {
       return;
     }
-    const sortOrder = st.status === "ready" ? st.data.length : 0;
     await openComponent({
       element: EditHfaIndicator,
       props: {
         initialDefinition,
-        sortOrder,
         categories: catSt.data,
         subCategories: subCatSt.data,
         serviceCategories: svcCatSt.data,
@@ -482,7 +476,6 @@ export function HfaIndicatorsManager(p: Props) {
       element: EditHfaIndicator,
       props: {
         existingIndicator: indicator,
-        sortOrder: indicator.sortOrder,
         categories: catSt.data,
         subCategories: subCatSt.data,
         serviceCategories: svcCatSt.data,

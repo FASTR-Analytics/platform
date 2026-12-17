@@ -13,6 +13,7 @@ import {
   type HfaIndicatorCategory,
   type HfaIndicatorCode,
   type HfaIndicatorConfidence,
+  type HfaIndicatorFields,
   type HfaIndicatorReview,
   type HfaIndicatorReviewBefore,
   hfaIndicatorReviewBeforeSchema,
@@ -856,14 +857,16 @@ export async function getAllHfaIndicatorVariantCode(
 // Indicators
 // ============================================================================
 
+// A person's create, at the end of the set order.
 export async function createHfaIndicator(
   mainDb: Sql,
-  indicator: Omit<HfaIndicator, "indicatorId">,
+  indicator: Omit<HfaIndicatorFields, "indicatorId">,
 ): Promise<APIResponseWithData<{ indicatorId: string }>> {
   return await tryCatchDatabaseAsync(async () => {
     const indicatorId = await mainDb.begin(async (sql) => {
-      // Serialises id assignment: two concurrent creates would otherwise read
-      // the same highest id and the second insert would fail on the key.
+      // Serialises id and place assignment: two concurrent creates would
+      // otherwise read the same highest id and the second insert would fail
+      // on the key, or take the same place.
       await sql`LOCK TABLE hfa_indicators IN EXCLUSIVE MODE`;
       const taken = await sql<{ id: string }[]>`
         SELECT indicator_id AS id FROM hfa_indicators
@@ -875,7 +878,7 @@ export async function createHfaIndicator(
         INSERT INTO hfa_indicators (indicator_id, category_id, sub_category_id, service_category_ids, short_label, definition, type, aggregation, sort_order, variant_group_id, updated_at)
         VALUES (${indicatorId}, ${indicator.categoryId}, ${indicator.subCategoryId}, ${
         JSON.stringify(indicator.serviceCategoryIds)
-      }, ${indicator.shortLabel}, ${indicator.definition}, ${indicator.type}, ${indicator.aggregation}, ${indicator.sortOrder}, ${indicator.variantGroupId}, CURRENT_TIMESTAMP)
+      }, ${indicator.shortLabel}, ${indicator.definition}, ${indicator.type}, ${indicator.aggregation}, (SELECT COALESCE(MAX(sort_order) + 1, 0) FROM hfa_indicators), ${indicator.variantGroupId}, CURRENT_TIMESTAMP)
       `;
       await assertVariantIntegrity(sql);
       return indicatorId;
@@ -886,7 +889,7 @@ export async function createHfaIndicator(
 
 export async function updateHfaIndicator(
   mainDb: Sql,
-  indicator: HfaIndicator,
+  indicator: HfaIndicatorFields,
 ): Promise<APIResponseNoData> {
   return await tryCatchDatabaseAsync(async () => {
     await mainDb.begin(async (sql) => {
@@ -906,7 +909,6 @@ export async function updateHfaIndicator(
             definition = ${indicator.definition},
             type = ${indicator.type},
             aggregation = ${indicator.aggregation},
-            sort_order = ${indicator.sortOrder},
             variant_group_id = ${indicator.variantGroupId},
             updated_at = CURRENT_TIMESTAMP
         WHERE indicator_id = ${indicator.indicatorId}
@@ -932,13 +934,67 @@ export async function deleteHfaIndicators(
   });
 }
 
-// The AI's create. Inserts only the ids not yet stored and returns the ids it
-// created: an id taken between the caller's read and this insert is
-// reported, not re-coded. Each created indicator needs human verification
-// with its review, written in the same transaction.
+// Why `ids` is not every stored indicator once, or undefined when it is.
+function refuseIncompleteOrder(
+  ids: string[],
+  stored: Set<string>,
+): string | undefined {
+  const named = new Set<string>();
+  const twice = new Set<string>();
+  for (const id of ids) (named.has(id) ? twice : named).add(id);
+  const unknown = [...named].filter((id) => !stored.has(id));
+  const missing = [...stored].filter((id) => !named.has(id));
+  const faults = [
+    twice.size > 0 ? `named twice: ${[...twice].join(", ")}` : undefined,
+    unknown.length > 0 ? `unknown: ${unknown.join(", ")}` : undefined,
+    missing.length > 0 ? `missing: ${missing.join(", ")}` : undefined,
+  ].filter((f) => f !== undefined);
+  return faults.length === 0
+    ? undefined
+    : `The order must name every indicator exactly once; ${faults.join("; ")}.`;
+}
+
+// The set order: `indicatorIds` names every indicator once, and each takes
+// its index as its sort order, in one statement. Refused, writing nothing,
+// when the list misses an indicator, names one twice or names an id no
+// indicator has; the table lock holds back a create or a delete between the
+// check and the write. It moves no updated_at, so no indicator's
+// verification state changes.
+export async function reorderHfaIndicators(
+  mainDb: Sql,
+  indicatorIds: string[],
+): Promise<APIResponseNoData> {
+  return await tryCatchDatabaseAsync(async () =>
+    await mainDb.begin(async (sql): Promise<APIResponseNoData> => {
+      await sql`LOCK TABLE hfa_indicators IN EXCLUSIVE MODE`;
+      const stored = await sql<{ indicator_id: string }[]>`
+        SELECT indicator_id FROM hfa_indicators
+      `;
+      const refusal = refuseIncompleteOrder(
+        indicatorIds,
+        new Set(stored.map((r) => r.indicator_id)),
+      );
+      if (refusal) {
+        return { success: false, err: refusal };
+      }
+      await sql`
+        UPDATE hfa_indicators i
+        SET sort_order = o.place - 1
+        FROM unnest(${indicatorIds}::text[]) WITH ORDINALITY AS o(indicator_id, place)
+        WHERE i.indicator_id = o.indicator_id
+      `;
+      return { success: true };
+    })
+  );
+}
+
+// The AI's create. Inserts only the ids not yet stored, at the end of the set
+// order, and returns the ids it created: an id taken between the caller's
+// read and this insert is reported, not re-coded. Each created indicator
+// needs human verification with its review, written in the same transaction.
 export async function batchUploadHfaIndicators(
   mainDb: Sql,
-  indicators: HfaIndicator[],
+  indicators: HfaIndicatorFields[],
   givenCode: HfaIndicatorCode[],
   givenVariantCode: HfaIndicatorVariantCode[],
   reviews: HfaIndicatorAiReview[],
@@ -1359,13 +1415,13 @@ type HfaIndicatorItemCode = {
 // An omitted list keeps the stored rows, but variant code outside the
 // indicator's group is always deleted, since it is no longer its code.
 export type HfaIndicatorBatchEntry = {
-  indicator: HfaIndicator;
+  indicator: HfaIndicatorFields;
   code?: HfaIndicatorMainCode[];
   variantCode?: HfaIndicatorItemCode[];
 };
 
 function refuseUngroupedVariantCode(
-  indicators: HfaIndicator[],
+  indicators: HfaIndicatorFields[],
   variantCode: { indicatorId: string; code: string }[],
 ): string | undefined {
   const ungrouped = new Set(
@@ -1404,7 +1460,6 @@ async function writeHfaIndicatorEntry(
         definition = ${indicator.definition},
         type = ${indicator.type},
         aggregation = ${indicator.aggregation},
-        sort_order = ${indicator.sortOrder},
         variant_group_id = ${indicator.variantGroupId},
         updated_at = CURRENT_TIMESTAMP
     WHERE indicator_id = ${id}
@@ -1482,7 +1537,7 @@ async function writeHfaIndicatorEntries(
 // stops being current and it needs AI verification.
 export async function saveHfaIndicatorFull(
   mainDb: Sql,
-  indicator: HfaIndicator,
+  indicator: HfaIndicatorFields,
   code: HfaIndicatorMainCode[],
   variantCode: HfaIndicatorItemCode[],
   verify: boolean,

@@ -1,6 +1,6 @@
 # PLAN_HFA_COPILOT_REWRITE: the copilot cleans up any HFA indicator set itself
 
-**Next step:** Do 2
+**Next step:** Do 3
 
 The copilot is meant to own an instance's HFA indicator set: to take any set, good or bad, and rewrite it to the standard. Today it can only call `review_hfa_indicators`, which runs one model call per indicator and saves each answer blind. This plan gives the copilot the tools a whole-set rewrite needs, then removes the per-indicator review and rewrites the copilot's instructions around the new way of working. Repo: wb-fastr only. Read first: `CLAUDE.md`, `SYSTEMS.md`, `SYSTEM_05_facilities_indicators.md`, `SYSTEM_13_ai_assistant.md`, `PROTOCOL_APP_AI_TOOLS.md`, `client/public/info/hfa-indicators.md` (the standard). Line numbers are of commit c66229686.
 
@@ -33,7 +33,7 @@ The cause is the design, not the details. A decision needs the evidence, and a p
 The copilot also lacks tools a rewrite needs:
 
 - **It cannot record "right as is".** `update_hfa_indicators` does not save an entry that changes nothing ("An indicator the batch leaves as it was is not saved.", `lib/ai_tools/contracts_hfa.ts:224`), although the save route takes a review without an edit (`review_tool.tsx:320-328`).
-- **Nothing can reorder indicators.** `sort_order` sets the order the run reads indicators in (`server/runs/capture_inputs/hfa.ts:76`), but the only reorder routes are for the taxonomy (`lib/api-routes/instance/hfa_indicators.ts:193-326`). The copilot's creates all get `sortOrder: 0` (`client/src/components/data/hfa/indicators/ai/tools.ts:323`). The manager's table sorts by long label (`client/src/components/data/hfa/indicators/manager.tsx:104-106`).
+- **Nothing can reorder indicators.** `sort_order` sets the order the run reads indicators in (`server/runs/capture_inputs/hfa.ts:76`), but the only reorder routes are for the taxonomy (`lib/api-routes/instance/hfa_indicators.ts:193-326`). The copilot's creates already go at the end: `batchUploadHfaIndicators` writes after the highest stored sort order and ignores the `sortOrder: 0` the tool sends (`client/src/components/data/hfa/indicators/ai/tools.ts:323`). The manager's **Add** sends the number of indicators as its sort order (`manager.tsx:457`), which a delete makes collide. The manager's table sorts by long label (`client/src/components/data/hfa/indicators/manager.tsx:104-106`).
 - **The guidance forbids the copilot to touch the taxonomy.** "You cannot create, rename or reorder categories, sub-categories, service categories, variant groups or items" (`lib/hfa_indicator_guidance.ts:54-55`), although routes exist to create, update, delete and reorder each (`lib/api-routes/instance/hfa_indicators.ts:169-331`).
 
 ## §2 The model
@@ -118,18 +118,25 @@ Progress lives in the data, not in the conversation. What is left is `get_hfa_in
 
 **Surface:**
 
-- `server/db/instance/hfa_indicators.ts` (a new `reorderHfaIndicators`; the create's `sort_order`)
-- `lib/api-routes/instance/hfa_indicators.ts` (a new `reorderHfaIndicators` route, `can_configure_data`)
+- `server/db/instance/hfa_indicators.ts` (a new `reorderHfaIndicators`; the create's `sort_order`; the indicator writes stop writing `sort_order`)
+- `lib/api-routes/instance/hfa_indicators.ts` (a new `reorderHfaIndicators` route, `can_configure_data`; `hfaIndicatorEditSchema` drops `sortOrder`)
 - `server/routes/instance/hfa_indicators.ts` (its handler, with the same cache and notification calls as the other indicator writes)
+- `server/db/instance/instance.ts` (`getHfaIndicatorsVersion` hashes each row's sort order, since a reorder moves no `updated_at`)
+- `lib/types/hfa_types.ts` (`HfaIndicatorFields`, the indicator as a write gives it, without its place in the set)
+- `lib/hfa_indicator_code.ts` (`hfaIndicatorBasis` leaves out the sort order, so a reorder refuses no verify or AI write made against what was seen)
 - `lib/ai_tools/contracts_hfa.ts` (the `reorder_hfa_indicators` contract)
 - `lib/ai_tools/copilot_catalogue.ts` (`COPILOT_TOOL_VIEWS`: `HFA_MANAGER_VIEWS`; `COPILOT_TOOL_REQUIREMENTS`: `can_configure_data`; the lists of client tools that save at once)
-- `client/src/components/data/hfa/indicators/ai/tools.ts` (the `reorder_hfa_indicators` tool; `create_hfa_indicators` appends, line 323)
+- `client/src/components/data/hfa/indicators/ai/tools.ts` (the `reorder_hfa_indicators` tool; `create_hfa_indicators` already appends: the batch route writes after the highest stored sort order)
 - `client/src/components/data/hfa/indicators/manager.tsx` (the table's default sort, lines 104-106; **Add**'s `sortOrder`, line 457; the order **Verify AI edits** follows)
-- `lib/ai_tools/format_hfa_indicators_for_ai.ts` (the list order)
+- `client/src/components/data/hfa/indicators/edit_indicator.tsx` (its `sortOrder` prop, which the create and update routes no longer take)
+- `client/src/components/data/hfa/indicators/code_editor/code_editor.tsx` (the save's indicator, without `sortOrder`)
+- `lib/hfa_indicator_review_call.ts` and `server/tests/hfa_indicator_review_call_test.ts` (`hfaIndicatorsInLongLabelOrder` is no longer the manager's order)
+- `lib/ai_tools/format_hfa_indicators_for_ai.ts` (no change: it lists in the order it is given, which is `getHfaIndicators`' set order)
 - `server/tests/copilot_catalogue_test.ts`
 - `server/tests/permission_matrix_test.ts`
 - a new `server/tests/hfa_indicator_order_test.ts`
-- `client/public/info/how-to-data.md` (line 168: "in the table's default order by long label")
+- `client/public/info/how-to-data.md` (line 168: "in the table's default order by long label"; line 170: "in order by long label")
+- `TESTING_SCRIPT_FOR_AI_COPILOT.md` (a J7 reorder case)
 - `SYSTEM_05_facilities_indicators.md` (manifest and prose)
 - `SYSTEM_13_ai_assistant.md` ("The HFA tools")
 

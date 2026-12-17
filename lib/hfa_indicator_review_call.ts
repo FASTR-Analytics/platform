@@ -102,8 +102,8 @@ export function hfaReviewEditToPatch(
   };
 }
 
-// The order the manager's table lists indicators in by default: by long
-// label, ignoring case, numbers by value.
+// The order the review takes indicators in: by long label, ignoring case,
+// numbers by value.
 export function hfaIndicatorsInLongLabelOrder(
   indicators: HfaIndicator[],
 ): HfaIndicator[] {

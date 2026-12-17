@@ -11,6 +11,7 @@ import {
   type HfaIndicatorCode,
   type HfaIndicatorEditorDraft,
   type HfaIndicatorEditorPatch,
+  type HfaIndicatorFields,
   type HfaIndicatorReviewBefore,
   type HfaIndicatorServiceCategory,
   hfaIndicatorsStatus,
@@ -713,7 +714,7 @@ function EditorInner(p: {
       }
     });
 
-    const indicator: HfaIndicator = {
+    const indicator: HfaIndicatorFields = {
       indicatorId: p.indicator.indicatorId,
       categoryId: state.categoryId,
       subCategoryId: state.subCategoryId,
@@ -722,7 +723,6 @@ function EditorInner(p: {
       definition: state.definition.trim(),
       type: state.type,
       aggregation: state.aggregation,
-      sortOrder: p.indicator.sortOrder,
       variantGroupId: state.variantGroupId,
     };
     const code = unwrap(state.code).map((c) => ({

@@ -105,7 +105,7 @@ const patchSchema = z.strictObject({
 export const HFA_TOOL_CONTRACTS = {
   get_hfa_indicators: {
     description:
-      `List HFA indicators, ${AI_RECORD_PAGE_MAX} a call, one line each: id, long label, type and aggregation, category, sub-category and service categories, variant group, rounds with code, round status, whether the rounds agree, and the verification state (needs AI verification, needs human verification with the AI's confidence, or verified), under the taxonomy (categories, sub-categories, service categories, variant groups and items, each id: label), which the first page alone writes. The count line states how many indicators match the filters, how many exist, which are written and the offset of the next page. The ids it prints are what every other HFA tool takes. Filter rather than page through everything: the default workbook holds hundreds of indicators. Filtering by status also prints each round's issues. withCode ends each line with the main code and filter, printed once when every round holds the same; it says 'differs by round' when they differ, 'none' without code, and leaves out variant code: read those with get_hfa_indicator_details. The search reads labels and ids, not code: namesVariable finds the indicators whose code names given variables.`,
+      `List HFA indicators in the set order, ${AI_RECORD_PAGE_MAX} a call, one line each: id, long label, type and aggregation, category, sub-category and service categories, variant group, rounds with code, round status, whether the rounds agree, and the verification state (needs AI verification, needs human verification with the AI's confidence, or verified), under the taxonomy (categories, sub-categories, service categories, variant groups and items, each id: label), which the first page alone writes. The count line states how many indicators match the filters, how many exist, which are written and the offset of the next page. The ids it prints are what every other HFA tool takes. Filter rather than page through everything: the default workbook holds hundreds of indicators. Filtering by status also prints each round's issues. withCode ends each line with the main code and filter, printed once when every round holds the same; it says 'differs by round' when they differ, 'none' without code, and leaves out variant code: read those with get_hfa_indicator_details. The search reads labels and ids, not code: namesVariable finds the indicators whose code names given variables.`,
     kind: "read",
     inputSchema: z.strictObject({
       search: z.string().optional().describe(
@@ -190,7 +190,7 @@ export const HFA_TOOL_CONTRACTS = {
 
   create_hfa_indicators: {
     description:
-      'Create new HFA indicators, in a batch. For each: the long label (definition), an optional short label, type and aggregation (usually binary and avg, "% of facilities"), optional category, sub-category and service categories, an optional variant group, per-round code and an optional filter code (the code and filterCode fields), for a variant group per-round code for each item, and your confidence and note. The app assigns each id and returns it. Every id is checked against the taxonomy and the rounds, and code with an error (syntax, unknown variable, a filter or variant code without code, a cycle) is refused before anything is saved; a result-type mismatch is a warning. The batch saves at once, and each indicator it creates needs human verification, with your confidence and note, until a person verifies it.',
+      'Create new HFA indicators, in a batch. For each: the long label (definition), an optional short label, type and aggregation (usually binary and avg, "% of facilities"), optional category, sub-category and service categories, an optional variant group, per-round code and an optional filter code (the code and filterCode fields), for a variant group per-round code for each item, and your confidence and note. The app assigns each id, returns it and puts the indicator at the end of the set order. Every id is checked against the taxonomy and the rounds, and code with an error (syntax, unknown variable, a filter or variant code without code, a cycle) is refused before anything is saved; a result-type mismatch is a warning. The batch saves at once, and each indicator it creates needs human verification, with your confidence and note, until a person verifies it.',
     kind: "write",
     inputSchema: z.strictObject({
       indicators: z.array(z.strictObject({
@@ -245,6 +245,17 @@ export const HFA_TOOL_CONTRACTS = {
       "Permanently delete HFA indicators by indicator id (and their indicator code). Use with care.",
     kind: "write",
     inputSchema: z.strictObject({ indicatorIds: z.array(z.string()).min(1) }),
+  },
+
+  reorder_hfa_indicators: {
+    description:
+      "Put the HFA indicators in a new set order: the order get_hfa_indicators lists them in, the manager's table shows them in by default and the analysis reads them in. Give every indicator id exactly once, in the new order; a list that misses an indicator, names one twice or names an unknown id is refused and nothing is saved. It saves at once. A reorder changes no indicator, so no verification state changes. The result states how many indicators it ordered.",
+    kind: "write",
+    inputSchema: z.strictObject({
+      indicatorIds: z.array(z.string()).min(1).describe(
+        "Every indicator id, in the new order.",
+      ),
+    }),
   },
 
   get_hfa_indicator_editor: {

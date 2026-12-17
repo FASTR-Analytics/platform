@@ -389,6 +389,7 @@ const EXPECTED: Record<keyof typeof routeRegistry, Expectation> = {
   renameUserEmailEverywhere: closed("signed_in"),
   renderReportPdf: closed("product:view"),
   reorderHfaIndicatorCategories: closed("can_configure_data"),
+  reorderHfaIndicators: closed("can_configure_data"),
   reorderHfaIndicatorServiceCategories: closed("can_configure_data"),
   reorderHfaIndicatorSubCategories: closed("can_configure_data"),
   reorderHfaIndicatorVariantGroups: closed("can_configure_data"),

@@ -25,7 +25,6 @@ export function EditHfaIndicator(
     {
       existingIndicator?: HfaIndicator;
       initialDefinition?: string;
-      sortOrder: number;
       categories: HfaIndicatorCategory[];
       subCategories: HfaIndicatorSubCategory[];
       serviceCategories: HfaIndicatorServiceCategory[];
@@ -77,7 +76,6 @@ export function EditHfaIndicator(
         definition: definition().trim(),
         type: type(),
         aggregation: aggregation(),
-        sortOrder: p.sortOrder,
         // Variant-group assignment lives in the code editor (where the
         // per-item slots are); this metadata modal preserves it untouched.
         variantGroupId: p.existingIndicator?.variantGroupId ?? null,

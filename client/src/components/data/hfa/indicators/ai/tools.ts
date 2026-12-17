@@ -128,7 +128,8 @@ function countIndicators(n: number): string {
 // The chat's HFA reads and HFA writes, gated by view through `availableIn`
 // (the reads in the manager, the code editor and the Excel import; the writes
 // in the manager alone). Creates, updates and reviews save at once and
-// record a review row for a person to verify; deletes ask in a dialog first.
+// record a review row for a person to verify; a reorder saves at once and
+// changes no indicator; deletes ask in a dialog first.
 // Who may call them refuses at the call through the chat's guard: the reads
 // need `can_view_data` and the writes `can_configure_data`.
 
@@ -320,6 +321,8 @@ export function buildHfaIndicatorTools() {
             definition: ind.definition,
             type: ind.type,
             aggregation: ind.aggregation,
+            // The checks below take a whole indicator. The batch route takes
+            // no sort order: it puts each new indicator at the end of the set.
             sortOrder: 0,
             variantGroupId: ind.variantGroupId ?? null,
           };
@@ -578,6 +581,32 @@ export function buildHfaIndicatorTools() {
         en: "Not proposed: no indicator to delete",
         fr: "Non proposé : aucun indicateur à supprimer",
         pt: "Não proposto: nenhum indicador a eliminar",
+      }),
+    }),
+
+    createAITool({
+      viewRegistry: copilotViews,
+      ...copilotToolContract("reorder_hfa_indicators"),
+      handler: async (input) => {
+        const res = await serverActions.reorderHfaIndicators({
+          indicatorIds: input.indicatorIds,
+        });
+        if (!res.success) {
+          throw new AIToolFailure(
+            `Failed to reorder HFA indicators; nothing was saved: ${res.err}`,
+          );
+        }
+        return `Put ${input.indicatorIds.length} indicators in the new set order.`;
+      },
+      inProgressLabel: t3({
+        en: "Reordering the HFA indicators...",
+        fr: "Réorganisation des indicateurs HFA...",
+        pt: "A reordenar os indicadores HFA...",
+      }),
+      successMessage: t3({
+        en: "Reordered the HFA indicators",
+        fr: "Indicateurs HFA réorganisés",
+        pt: "Indicadores HFA reordenados",
       }),
     }),
 

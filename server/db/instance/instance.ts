@@ -37,11 +37,18 @@ import { getIcehCacheHash } from "./dataset_iceh.ts";
 import { getScopeGrantsByEmail, otherUserFromRow } from "./users.ts";
 import { getTeamIdsByEmail } from "./teams.ts";
 
+// Every indicator row's sort order is hashed because a reorder moves no
+// updated_at, and the run reads the indicators in the set order. Each row's
+// updated_at is hashed, not their MAX, because updated_at is its
+// transaction's start: a write that commits after a later-started one lands
+// below the MAX.
 export async function getHfaIndicatorsVersion(mainDb: Sql): Promise<string> {
   const result = await mainDb<{ version: string | null }[]>`
     SELECT MD5(
-      COALESCE((SELECT MAX(updated_at) FROM hfa_indicators)::text, '') || '|' ||
-      (SELECT COUNT(*) FROM hfa_indicators)::text || '|' ||
+      COALESCE((
+        SELECT string_agg(indicator_id || ':' || sort_order || ':' || updated_at::text, ',' ORDER BY indicator_id)
+        FROM hfa_indicators
+      ), '') || '|' ||
       COALESCE((
         SELECT string_agg(id || ':' || label || ':' || sort_order, ',' ORDER BY id)
         FROM hfa_indicator_categories
