@@ -17,6 +17,12 @@ Lines are of e0a60e66b.
 
 - `lib/rollup.ts:103-113` `isRollupEligibleResultsValue`, `lib/get_fetch_config_from_po.ts:99-103`: the app applies a metric's one function to every value prop, so it adds the interval bounds `ppi_lwr` and `ppi_upr` of the four band metrics (`m11-01-01` to `m11-01-04`) wherever it adds their rows. The module says the bounds "do not add up from a finer level" (`wb-fastr-modules/m011/_band_chart.ts:6-9`), which is why it ships one metric per admin level. Two cases: a roll-up row on `m11-01-02`, `m11-01-03` or `m11-01-04`, and any of the four grouped by quarter or year, or pooled over months. Effect: the band on that row is too wide, so a real deficit or surplus draws as normal. Edit, in `wb-fastr-modules` and here together: a metric names the value props that add (`observed`, `expected`); the roll-up gate and the fetch read it; a roll-up row or a pooled row leaves the others blank.
 
+## Import runs
+
+Lines are of 02dd14d18, found by PLAN_CALLOUT_ACTIONS step 2.
+
+- `client/src/components/data/hmis/imports/dhis2_run_detail.tsx:355-366`, `data/hmis/imports/csv_run_detail.tsx:142-153`, `data/hfa/imports/run_detail.tsx:86-97`, `data/iceh/imports/run_detail.tsx:82-93` (all under `client/src/components/`): the same "Run error" callout (`intent="danger"`, the title's `t3` in three languages, `p.run.error` in a `wrap-break-word` element) is written four times. Edit: a `RunErrorCallout` taking `error: string` in `client/src/components/data/_shared/`, exported from its `mod.ts` (SYSTEM_06's manifest already claims the folder), which the four render inside their `<Show when={p.run.error}>`.
+
 ## Slide AI and overflow
 
 Lines are of 19ec5328a, found by testing the copilot's slides against about twenty overflow cases (2026-11-24). What overflows and how panther reports it is panther's `PLAN_30_OVERFLOW_REPORTING.md`; these are the app's.
