@@ -96,8 +96,9 @@ Progress lives in the data, not in the conversation. What is left is `get_hfa_in
 
 - `client/src/components/data/hfa/indicators/ai/tools.ts` (the `update_hfa_indicators` handler, lines 419-470)
 - `client/src/components/data/hfa/indicators/ai/write_checks.ts` (`checkHfaIndicatorUpdates` and its `changed` result)
+- The review's fix: `lib/ai_tools/hfa_write_checks.ts` (new: the checks of `write_checks.ts`, with the update's save entries and result), `lib/ai_tools/mod.ts`, `server/tests/hfa_write_checks_test.ts` (new), `client/src/components/data/hfa/indicators/ai/read_input.ts` (`loadWriteState`, from `write_checks.ts`, which is deleted) and `ai/taxonomy_tools.ts` (its import of `idList`)
 - `lib/ai_tools/contracts_hfa.ts` (the `update_hfa_indicators` description, lines 222-229)
-- `SYSTEM_13_ai_assistant.md` ("The HFA tools", lines 201 and 202)
+- `SYSTEM_13_ai_assistant.md` ("The HFA tools", lines 201 and 203)
 - `SYSTEM_05_facilities_indicators.md` (the `saveHfaIndicatorsBatch` paragraph, line 230, only if its text changes)
 - `TESTING_SCRIPT_FOR_AI_COPILOT.md` (J5's no-change case, line 688)
 
