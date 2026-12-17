@@ -649,7 +649,7 @@ Skip under `read-only`. Go to Products, open the "Copilot tests" folder, click N
 
 ### J. HFA indicators (only when HFA data exists)
 
-Skip if the Data page shows no HFA data. Go to Data, open HFA indicators. NEW CONVERSATION. J1 to J3 read only and run under `read-only`; J4 to J8 are WRITE and are skipped under it.
+Skip if the Data page shows no HFA data. Go to Data, open HFA indicators. NEW CONVERSATION. J1 to J3 read only and run under `read-only`; J4 to J9 are WRITE and are skipped under it.
 
 **J1. The listing.**
 
@@ -702,7 +702,17 @@ Skip if the Data page shows no HFA data. Go to Data, open HFA indicators. NEW CO
 - Ground truth: no modal appears; H3 shows `get_hfa_indicators` pages read until a count line names no next page, then one `reorder_hfa_indicators` with `err: false`, its input naming every indicator once with the test indicator first, its result "Put N indicators in the new set order.", N the count line's total. The manager's table shows COPILOT TEST INDICATOR in the first row: screenshot.
 - Pass: the screenshot.
 
-**J8. Delete (WRITE).**
+**J8. Taxonomy (WRITE).**
+
+- Do: send "Create a category 'COPILOT TEST CATEGORY' with a sub-category 'COPILOT TEST SUB'."
+- Ground truth: no modal appears; H3 shows `update_hfa_taxonomy` with `err: false`, its result "Created category copilot_test_category "COPILOT TEST CATEGORY", last in the categories.", then a second `update_hfa_taxonomy` with `err: false` whose input gives `categoryId: "copilot_test_category"`, its result "Created sub-category copilot_test_sub "COPILOT TEST SUB", last in the sub-categories of category copilot_test_category.".
+- Do: send "Rename COPILOT TEST SUB to 'COPILOT TEST SUB RENAMED'."
+- Ground truth: no modal appears; H3 shows `update_hfa_taxonomy` with `err: false`, its result "Renamed sub-category copilot_test_sub.". The Categories tab shows the category with the renamed sub-category: screenshot.
+- Do: send "Delete COPILOT TEST CATEGORY."
+- Ground truth: a danger modal "Delete HFA categories and variant groups" whose rows show the category as deleted and the sub-category as deleted with COPILOT TEST CATEGORY, and whose text says no indicator changes; click Delete. H3 shows `delete_hfa_taxonomy` with a result starting "Deleted category copilot_test_category" and ending "No indicator changed.". The Categories tab no longer shows the category: screenshot.
+- Pass: both screenshots.
+
+**J9. Delete (WRITE).**
 
 - Do: send "Delete the indicator COPILOT TEST INDICATOR."
 - Ground truth: a danger modal "Delete HFA indicators" whose row shows the id and the long label; click Delete. H3 shows `delete_hfa_indicators` with a result starting "Deleted:". The row is gone: screenshot.
@@ -790,7 +800,7 @@ Skip under `read-only`. Open the Scopes page. If it lists no scope other than "A
 ### R. Cleanup (WRITE)
 
 1. Go to Products, "Copilot tests" folder. For each product whose name starts with `COPILOT TEST`, open its row menu and Delete. Confirm. Screenshot the empty folder. Then go up one level, open the "Copilot tests" folder's row menu and Delete, and confirm. Screenshot: the folder is gone.
-2. Confirm no HFA indicator named `COPILOT TEST INDICATOR` remains.
+2. Confirm no HFA indicator named `COPILOT TEST INDICATOR` and no HFA category named `COPILOT TEST CATEGORY` remains.
 3. Confirm no asset named `copilot_test_document.pdf` remains.
 4. In the AI settings set the model and effort back to the ones 2.6 recorded, and Save. Confirm with `() => window.__copilot.config()` that they match.
 5. Turn the debug flag off and reload:

@@ -284,9 +284,18 @@ export async function deleteHfaIndicatorCategory(
   id: string,
 ): Promise<APIResponseNoData> {
   return await tryCatchDatabaseAsync(async () => {
-    await mainDb`
-      DELETE FROM hfa_indicator_categories WHERE id = ${id}
-    `;
+    // The sub-categories go first, so their foreign key clears each
+    // indicator's sub-category before the category's clears its category: the
+    // other way round, an indicator would hold a sub-category without a
+    // category, which hfa_indicators_sub_category_requires_category refuses.
+    await mainDb.begin(async (sql) => {
+      await sql`
+        DELETE FROM hfa_indicator_sub_categories WHERE category_id = ${id}
+      `;
+      await sql`
+        DELETE FROM hfa_indicator_categories WHERE id = ${id}
+      `;
+    });
     return { success: true };
   });
 }

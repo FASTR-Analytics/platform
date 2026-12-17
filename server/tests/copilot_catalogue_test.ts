@@ -95,6 +95,8 @@ const GROUPS = {
     "update_hfa_indicators",
     "delete_hfa_indicators",
     "reorder_hfa_indicators",
+    "update_hfa_taxonomy",
+    "delete_hfa_taxonomy",
   ],
   hfa_editor: ["get_hfa_indicator_editor", "update_hfa_indicator_editor"],
   products: ["list_products"],
@@ -272,15 +274,17 @@ Deno.test("the approval exemptions are exactly the direct-apply writes", () => {
   // is its own card; the first five report
   // writes take a diff; the figure editor's and the HFA editor's writes are
   // live; the HFA writes and the HFA review save at once, since each
-  // indicator they write waits for a person to verify it and the reorder
-  // changes none; deleting HFA indicators asks.
+  // indicator they write waits for a person to verify it and the reorder and
+  // the taxonomy's writes change none; deleting HFA indicators or taxonomy
+  // asks.
+  const asks = ["delete_hfa_indicators", "delete_hfa_taxonomy"];
   const expected = [
     ...GROUPS.deck_writes.filter((t) => t !== "delete_slides"),
     "propose_blueprint_outline",
     "update_report_figure",
     "update_figure_editor",
     "update_hfa_indicator_editor",
-    ...GROUPS.hfa_writes.filter((t) => t !== "delete_hfa_indicators"),
+    ...GROUPS.hfa_writes.filter((t) => !asks.includes(t)),
     "review_hfa_indicators",
   ];
   assertEquals(sorted(COPILOT_APPROVAL_EXEMPT), sorted(expected));

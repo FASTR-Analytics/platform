@@ -34,6 +34,17 @@ export type HfaIndicatorVariantItem = {
   sortOrder: number;
 };
 
+// The five lists of the HFA taxonomy. A sub-category belongs to a category
+// and a variant item to a variant group; the other three stand alone.
+export const HFA_TAXONOMY_KINDS = [
+  "category",
+  "sub_category",
+  "service_category",
+  "variant_group",
+  "variant_item",
+] as const;
+export type HfaTaxonomyKind = (typeof HFA_TAXONOMY_KINDS)[number];
+
 export type HfaIndicator = {
   indicatorId: string;
   categoryId: string | null;

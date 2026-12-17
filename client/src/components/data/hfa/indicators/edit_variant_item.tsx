@@ -1,5 +1,6 @@
 import {
   HFA_VARIANT_ITEM_ID_REGEX,
+  hfaIdFromLabel,
   type HfaIndicatorVariantGroup,
   type HfaIndicatorVariantItem,
   t3,
@@ -12,7 +13,6 @@ import {
 } from "panther";
 import { createSignal } from "solid-js";
 import { serverActions } from "~/server_actions";
-import { slugify } from "./slugify";
 
 export function EditHfaIndicatorVariantItem(
   p: AlertComponentProps<
@@ -31,7 +31,7 @@ export function EditHfaIndicatorVariantItem(
   const [id, setId] = createSignal(p.existing?.id ?? "");
   const [idEdited, setIdEdited] = createSignal(false);
 
-  const derivedId = () => (idEdited() ? id() : slugify(label()));
+  const derivedId = () => (idEdited() ? id() : hfaIdFromLabel(label()));
 
   const save = createFormAction(
     async (e: MouseEvent) => {

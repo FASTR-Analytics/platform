@@ -182,6 +182,8 @@ export const COPILOT_TOOL_VIEWS = {
   update_hfa_indicators: HFA_MANAGER_VIEWS,
   delete_hfa_indicators: HFA_MANAGER_VIEWS,
   reorder_hfa_indicators: HFA_MANAGER_VIEWS,
+  update_hfa_taxonomy: HFA_MANAGER_VIEWS,
+  delete_hfa_taxonomy: HFA_MANAGER_VIEWS,
   get_hfa_indicator_editor: HFA_EDITOR_VIEWS,
   update_hfa_indicator_editor: HFA_EDITOR_VIEWS,
   list_products: PRODUCTS_VIEWS,
@@ -308,6 +310,8 @@ export const COPILOT_TOOL_REQUIREMENTS = {
   update_hfa_indicators: "can_configure_data",
   delete_hfa_indicators: "can_configure_data",
   reorder_hfa_indicators: "can_configure_data",
+  update_hfa_taxonomy: "can_configure_data",
+  delete_hfa_taxonomy: "can_configure_data",
   review_hfa_indicators: "can_configure_data",
   get_hfa_indicator_editor: "none",
   update_hfa_indicator_editor: "can_configure_data",
@@ -321,10 +325,11 @@ export const COPILOT_TOOL_REQUIREMENTS = {
 // code editor's unsaved state. The HFA creates, updates and reviews save
 // without asking because each records a review row in the save's
 // transaction, so every indicator they write waits for a person to verify
-// it (deleting indicators asks first); the HFA reorder saves without asking
-// because it changes no indicator. Every other write asks before it
-// applies. propose_blueprint_outline is its own confirmation: its card
-// writes nothing until the person presses Build on it.
+// it (deleting indicators asks first); the HFA reorder and the taxonomy's
+// creates, renames and reorders save without asking because they change no
+// indicator (deleting from the taxonomy asks first). Every other write asks
+// before it applies. propose_blueprint_outline is its own confirmation: its
+// card writes nothing until the person presses Build on it.
 export const COPILOT_APPROVAL_EXEMPT: CopilotClientToolName[] = [
   "create_slide",
   "update_slide",
@@ -340,6 +345,7 @@ export const COPILOT_APPROVAL_EXEMPT: CopilotClientToolName[] = [
   "create_hfa_indicators",
   "update_hfa_indicators",
   "reorder_hfa_indicators",
+  "update_hfa_taxonomy",
   "review_hfa_indicators",
 ];
 

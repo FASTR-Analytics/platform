@@ -1,6 +1,6 @@
 # PLAN_HFA_COPILOT_REWRITE: the copilot cleans up any HFA indicator set itself
 
-**Next step:** Do 3
+**Next step:** Do 5
 
 The copilot is meant to own an instance's HFA indicator set: to take any set, good or bad, and rewrite it to the standard. Today it can only call `review_hfa_indicators`, which runs one model call per indicator and saves each answer blind. This plan gives the copilot the tools a whole-set rewrite needs, then removes the per-indicator review and rewrites the copilot's instructions around the new way of working. Repo: wb-fastr only. Read first: `CLAUDE.md`, `SYSTEMS.md`, `SYSTEM_05_facilities_indicators.md`, `SYSTEM_13_ai_assistant.md`, `PROTOCOL_APP_AI_TOOLS.md`, `client/public/info/hfa-indicators.md` (the standard). Line numbers are of commit c66229686.
 
@@ -166,11 +166,20 @@ Progress lives in the data, not in the conversation. What is left is `get_hfa_in
 - `lib/ai_tools/copilot_catalogue.ts` (views `HFA_MANAGER_VIEWS`, requirement `can_configure_data`)
 - a new `client/src/components/data/hfa/indicators/ai/taxonomy_tools.ts`
 - `client/src/components/data/hfa/indicators/ai/tools.ts` (registers them)
-- `client/src/components/data/hfa/indicators/ai/read_input.ts` (a fresh taxonomy read, if none fits)
+- `client/src/components/data/hfa/indicators/ai/read_input.ts` (a fresh taxonomy read, if none fits): unchanged, `loadTaxonomy` fits
 - `lib/hfa_indicator_guidance.ts` ("Scope", lines 54-55)
 - `server/tests/copilot_catalogue_test.ts`
-- `SYSTEM_13_ai_assistant.md` ("The HFA tools", and the manifest if `ai/` is not already globbed)
-- `SYSTEM_05_facilities_indicators.md` (what each taxonomy delete does to indicators)
+- `SYSTEM_13_ai_assistant.md` ("The HFA tools", and the manifest if `ai/` is not already globbed): S5's manifest globs `ai/`
+- `SYSTEM_05_facilities_indicators.md` (what each taxonomy delete does to indicators, and the manifest for the new test)
+- `lib/ai_tools/mod.ts` (exports the taxonomy inputs' types)
+- `lib/api-routes/instance/hfa_indicators.ts` (exports the taxonomy schemas the contracts derive from)
+- `lib/types/hfa_types.ts` (`HFA_TAXONOMY_KINDS`)
+- `lib/hfa_indicator_code.ts` (`hfaIdFromLabel`, `nextHfaTaxonomyId`)
+- `client/src/components/data/hfa/indicators/edit_category.tsx`, `edit_sub_category.tsx`, `edit_service_category.tsx`, `edit_variant_group.tsx`, `edit_variant_item.tsx` (take `hfaIdFromLabel` from lib) and `slugify.ts` (deleted: its rule moved to lib, so the forms and the copilot's creates share it)
+- `server/db/instance/hfa_indicators.ts` (`deleteHfaIndicatorCategory`)
+- a new `server/tests/hfa_taxonomy_test.ts`
+- `client/public/info/how-to-data.md`
+- `TESTING_SCRIPT_FOR_AI_COPILOT.md` (a J8 taxonomy case; Delete becomes J9)
 
 **Deliverable:**
 
@@ -260,3 +269,6 @@ Progress lives in the data, not in the conversation. What is left is `get_hfa_in
 ## §6 Log
 
 - Step 4 was built in parallel with steps 1 and 2, on Tim's word, and committed as 1a5c3ab85 without moving the **Next step** line. Step 3's build commit moves the line to `Do 5`.
+- Step 3: `update_hfa_taxonomy`'s update is a rename, an id and a label, where the routes also take a new id, parent and sort order, because a new id fails for a category or sub-category any indicator has, moves every tagged indicator to needs AI verification for a service category, and a new parent deletes an item's variant code or leaves indicators with a sub-category outside their category, none of which a write that saves without asking may do. So no taxonomy write but a delete changes an indicator.
+- Step 3: ruling 7's "a taxonomy write that changes an indicator's stored fields takes that indicator to needs AI verification" holds for a service category's delete alone. A category's, sub-category's or variant item's delete changes indicators through foreign keys that move no `updated_at`, so they keep their state, as SYSTEM_05 states; the delete's dialog and result say which indicators change and which need AI verification.
+- Step 3: `deleteHfaIndicatorCategory` was changed, where the Deliverable says "over the existing routes", because it failed whenever an indicator had a sub-category of the category (`hfa_indicators_sub_category_requires_category`, the category's foreign key clearing the category before the sub-category's cleared the sub-category). It now deletes the sub-categories first, in one transaction, pinned by `server/tests/hfa_taxonomy_test.ts`.

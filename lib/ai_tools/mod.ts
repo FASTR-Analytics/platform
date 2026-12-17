@@ -21,6 +21,8 @@ export {
   AI_HFA_REVIEW_MAX,
   type HfaCodeRoundInput,
   type HfaIndicatorUpdateInput,
+  type HfaTaxonomyDelete,
+  type HfaTaxonomyWrite,
   type HfaVariantRowInput,
 } from "./contracts_hfa.ts";
 export * from "./build_system_prompt.ts";

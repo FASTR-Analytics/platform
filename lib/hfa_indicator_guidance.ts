@@ -52,7 +52,7 @@ export function getHfaIndicatorsGuidance(): string {
     "- A round with no variables holds no survey data: its survey is not imported yet, or its data was deleted. A run has no facility in it, so its code yields nothing there, and every variable its code names shows as unknown until its survey is imported. Adding a round copies every indicator's code and variant code from the latest existing round, so a new round starts this way.",
     "",
     "## Scope",
-    "You cannot create, rename or reorder categories, sub-categories, service categories, variant groups or items: assign only what already exists, and say so if asked to create one.",
+    "In the HFA indicators manager you may create, rename, reorder and delete categories, sub-categories, service categories, variant groups and items.",
     "",
     "## How to work",
     "1. Read current state before writing, including the variables the code will name and their options, so you act on what is really there, including edits made earlier in this conversation.",

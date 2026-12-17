@@ -1,11 +1,18 @@
 import { z } from "zod";
 import {
+  hfaIndicatorCategorySchema,
   hfaIndicatorCodeSchema,
   hfaIndicatorEditSchema,
   hfaIndicatorReviewInputSchema,
+  hfaIndicatorSubCategorySchema,
   hfaIndicatorVariantCodeSchema,
+  hfaIndicatorVariantItemSchema,
+  orderedIdsBodySchema,
 } from "../api-routes/instance/hfa_indicators.ts";
-import { HFA_INDICATOR_VERIFICATIONS } from "../types/mod.ts";
+import {
+  HFA_INDICATOR_VERIFICATIONS,
+  HFA_TAXONOMY_KINDS,
+} from "../types/mod.ts";
 import { AI_INLINE_LIST_MAX, AI_RECORD_PAGE_MAX } from "./read_bounds.ts";
 
 // The HFA tools' contracts: see copilot_catalogue.ts.
@@ -101,6 +108,74 @@ const patchSchema = z.strictObject({
     "Variant rows to set, for items of the group the patch leaves; an empty code removes the row.",
   ),
 });
+
+// The taxonomy writes name the routes' fields. A rename gives a label alone,
+// so no id, parent or place in a list changes by it.
+const taxonomyKind = z.enum(HFA_TAXONOMY_KINDS);
+const standaloneKind = taxonomyKind.exclude(["sub_category", "variant_item"]);
+const taxonomyId = hfaIndicatorCategorySchema.shape.id;
+const taxonomyLabel = hfaIndicatorCategorySchema.shape.label.trim().min(1)
+  .describe("The label people see.");
+const categoryId = hfaIndicatorSubCategorySchema.shape.categoryId.describe(
+  "The category the sub-category belongs to.",
+);
+const groupId = hfaIndicatorVariantItemSchema.shape.groupId.describe(
+  "The variant group the item belongs to.",
+);
+const orderedIds = orderedIdsBodySchema.shape.orderedIds.min(1).describe(
+  "Every id of the list exactly once, in the new order.",
+);
+
+const taxonomyWriteSchema = z.union([
+  z.strictObject({
+    op: z.literal("create"),
+    kind: standaloneKind,
+    label: taxonomyLabel,
+  }),
+  z.strictObject({
+    op: z.literal("create"),
+    kind: z.literal("sub_category"),
+    categoryId,
+    label: taxonomyLabel,
+  }),
+  z.strictObject({
+    op: z.literal("create"),
+    kind: z.literal("variant_item"),
+    groupId,
+    label: taxonomyLabel,
+  }),
+  z.strictObject({
+    op: z.literal("rename"),
+    kind: taxonomyKind,
+    id: taxonomyId,
+    label: taxonomyLabel,
+  }),
+  z.strictObject({
+    op: z.literal("reorder"),
+    kind: standaloneKind,
+    orderedIds,
+  }),
+  z.strictObject({
+    op: z.literal("reorder"),
+    kind: z.literal("sub_category"),
+    categoryId,
+    orderedIds,
+  }),
+  z.strictObject({
+    op: z.literal("reorder"),
+    kind: z.literal("variant_item"),
+    groupId,
+    orderedIds,
+  }),
+]);
+
+const taxonomyDeleteSchema = z.strictObject({
+  kind: taxonomyKind,
+  id: taxonomyId,
+});
+
+export type HfaTaxonomyWrite = z.infer<typeof taxonomyWriteSchema>;
+export type HfaTaxonomyDelete = z.infer<typeof taxonomyDeleteSchema>;
 
 export const HFA_TOOL_CONTRACTS = {
   get_hfa_indicators: {
@@ -255,6 +330,24 @@ export const HFA_TOOL_CONTRACTS = {
       indicatorIds: z.array(z.string()).min(1).describe(
         "Every indicator id, in the new order.",
       ),
+    }),
+  },
+
+  update_hfa_taxonomy: {
+    description:
+      "Create, rename and reorder the HFA taxonomy: categories, sub-categories (each in one category), service categories, variant groups and variant items (each in one group), in a batch of operations applied in the order given. create: a label, with a sub-category's categoryId or a variant item's groupId; the app makes the id from the label, returns it, and puts the entry at the end of its list. rename: a new label for an id; the id, the parent and the place in the list stay. reorder: every id of one list exactly once, in the new order: the categories, one category's sub-categories, the service categories, the variant groups, or one group's items. Before anything is saved, the whole batch is checked against the current taxonomy: ids and parents exist, no label repeats another in its list, and each reorder names its whole list; a failed check saves nothing and names every problem. The batch saves at once, one operation after another; if one fails, the result says which were saved. It changes no indicator, so no verification state changes. To put sub-categories or items under a category or group the call creates, call again with the id it returns. To delete, use delete_hfa_taxonomy.",
+    kind: "write",
+    inputSchema: z.strictObject({
+      operations: z.array(taxonomyWriteSchema).min(1),
+    }),
+  },
+
+  delete_hfa_taxonomy: {
+    description:
+      "Permanently delete HFA categories, sub-categories, service categories, variant groups or variant items, after the user agrees in a dialog that lists every indicator the deletes change. A category takes its sub-categories with it, and its indicators lose their category and sub-category. A sub-category is cleared from its indicators. A service category is removed from its indicators' service categories, and those indicators then need AI verification. A variant group takes its items with it, and is refused while any indicator has the group: give those indicators another group or none with update_hfa_indicators first. A variant item takes its indicators' code for that item, in every round. Apart from the service category case, each indicator keeps its verification state. Every id is checked before the dialog opens, and an unknown id refuses the call. The result names each deleted entry and each changed indicator.",
+    kind: "write",
+    inputSchema: z.strictObject({
+      deletes: z.array(taxonomyDeleteSchema).min(1),
     }),
   },
 

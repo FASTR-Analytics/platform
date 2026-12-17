@@ -21,13 +21,13 @@ import {
 } from "../../hfa_indicator_code.ts";
 import { route } from "../route-utils.ts";
 
-const hfaIndicatorCategorySchema = z.object({
+export const hfaIndicatorCategorySchema = z.object({
   id: z.string(),
   label: z.string(),
   sortOrder: z.number(),
 });
 
-const hfaIndicatorSubCategorySchema = z.object({
+export const hfaIndicatorSubCategorySchema = z.object({
   id: z.string(),
   categoryId: z.string(),
   label: z.string(),
@@ -53,7 +53,7 @@ const hfaVariantItemIdSchema = z
     "item id must start with a lowercase letter and contain only lowercase letters, digits, and underscores (max 64 characters)",
   );
 
-const hfaIndicatorVariantItemSchema = z.object({
+export const hfaIndicatorVariantItemSchema = z.object({
   id: hfaVariantItemIdSchema,
   groupId: z.string(),
   label: z.string(),
@@ -161,7 +161,9 @@ const hfaWorkbookImportSchema = z.object({
 });
 
 const idBodySchema = z.object({ id: z.string() });
-const orderedIdsBodySchema = z.object({ orderedIds: z.array(z.string()) });
+export const orderedIdsBodySchema = z.object({
+  orderedIds: z.array(z.string()),
+});
 
 export const hfaIndicatorRouteRegistry = {
   // Categories

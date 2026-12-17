@@ -27,6 +27,7 @@ import type {
   HfaIndicatorCode,
   HfaIndicatorFields,
   HfaIndicatorVariantCode,
+  HfaTaxonomyKind,
 } from "./types/mod.ts";
 
 // Shape rule for an *authored HFA indicator* id (`HfaIndicator.indicatorId`):
@@ -63,6 +64,37 @@ export function nextHfaIndicatorId(takenIds: Iterable<string>): string {
 // categories, sub-categories, service-categories, other items): labels
 // resolve through one flat id→label map, so a collision silently mislabels.
 export const HFA_VARIANT_ITEM_ID_REGEX = /^[a-z][a-z0-9_]{0,63}$/;
+
+// The id a taxonomy form offers for the label a person types.
+export function hfaIdFromLabel(label: string): string {
+  return label
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_")
+    .replace(/[^a-z0-9_]/g, "");
+}
+
+// The app assigns the id of a taxonomy entry the copilot creates: the label's
+// id, led by the kind when it does not start with a letter, then `_2`, `_3`
+// and on until `isFree` takes it. Each id fits the item id grammar, so one
+// rule serves every kind.
+export function nextHfaTaxonomyId(
+  label: string,
+  kind: HfaTaxonomyKind,
+  isFree: (id: string) => boolean,
+): string {
+  const fromLabel = hfaIdFromLabel(label);
+  const stem = /^[a-z]/.test(fromLabel)
+    ? fromLabel
+    : fromLabel === ""
+    ? kind
+    : `${kind}_${fromLabel}`;
+  const base = stem.slice(0, 56);
+  for (let n = 1;; n++) {
+    const id = n === 1 ? base : `${base}_${n}`;
+    if (isFree(id)) return id;
+  }
+}
 
 // The generated per-item wide column for (parent indicator, variant item).
 // Composition is NOT reversible (indicator ids legally contain `__`), so nothing may
