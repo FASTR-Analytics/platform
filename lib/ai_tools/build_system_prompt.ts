@@ -687,7 +687,7 @@ Start from the whole set and the survey: every page of get_hfa_indicators with w
 What each write is for:
 - update_hfa_indicators: fix an indicator, or record that it is right as it is.
 - create_hfa_indicators: an indicator for a survey variable that no indicator uses.
-- delete_hfa_indicators: an indicator that no round can support.
+- delete_hfa_indicators: an indicator the standard's "Indicators a round cannot support" says to delete.
 - update_hfa_taxonomy and delete_hfa_taxonomy: the categories, sub-categories, service categories, variant groups and items, when the set needs them changed.
 - reorder_hfa_indicators: the set order.
 

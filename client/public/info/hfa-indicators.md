@@ -47,13 +47,13 @@ The app adds the measurement wording, such as "% of facilities" or "average acro
 A clean set measures what each label says, makes full use of the survey, and treats similar questions the same way. In detail:
 
 1. **Correct.** Each indicator's code measures exactly what its long label says. A condition such as "among facilities that offer the service" goes in the filter.
-2. **Complete.** Every question that can support a useful measure has an indicator, unless there is a reason to leave it out. See "Making the most of the data".
+2. **Complete.** Every question a round asks that can support a useful measure has an indicator, unless there is a reason to leave it out. See "Making the most of the data". An indicator stays in the set even when no round asks its question. Its code, filter and variant code are then blank in every round.
 3. **Consistent within families.** Indicators built from the same question, or from the same kind of question, share their label wording, code pattern, filter, type, aggregation and category.
 4. **Consistent across rounds.** The code is the same in every round, unless the question itself changed.
 5. **Careful with special codes.** "Don't know", "refused" and "not applicable" answers never count as yes.
 6. **Clearly labelled.** Labels are plain and specific, and contain no measurement wording.
 7. **Fully categorised.** Every indicator has a category, and a sub-category where its category has them.
-8. **Free of errors.** No indicator's code for a round names a variable that is missing from that round. No indicator depends on itself through other indicators.
+8. **Free of errors.** No indicator's code, filter or variant code for a round names a variable that is missing from that round: where the question is missing, all three are blank for that round. No indicator depends on itself through other indicators.
 9. **In order.** Each category's indicators are together, and the categories follow the order set in the app's category list. Each sub-category's indicators are together within their category. The indicators of a family are next to each other in the list.
 
 ## Labels
@@ -141,14 +141,27 @@ Leave a variable unused when it:
 
 A question that decides whether later questions are asked, such as "does the facility have a vehicle", is usually the filter for indicators built from those later questions. It is often a useful indicator in its own right too.
 
+Before adding an indicator for an unused variable, check whether an existing indicator was meant to use it but names it wrongly, for example with a misspelt name. When code names a variable that is not in the round, the app says so and, when a similar name is in the round, asks "Did you mean" that name. If an existing indicator was meant to use the variable, fix its code instead of adding a new indicator.
+
 ## Survey rounds
 
 An indicator uses the same code in every round, unless the question changed between rounds.
 
 - A question has changed when its label, its answer options or its answer codes differ between rounds. Only then should that round's code differ.
 - When a variable's name changed but the question did not, that round's code uses the new name and is otherwise the same.
-- When a question is missing from a round, the indicator has no code for that round. Use a different question only if it asks the same thing.
-- When a new round is added, the app copies every indicator's code from the most recent earlier round. Check those copies against the new round's variables.
+- When a question is missing from a round, leave that round's code, filter and variant code blank. Use a different question only if it asks the same thing. See "Indicators a round cannot support".
+- When a new round is added, the app puts it at the end of the list of rounds and copies each indicator's code, filter and variant code from the last round in that list that has code for the indicator. Check those copies against the new round's variables.
+
+## Indicators a round cannot support
+
+The same indicator set is used for every round. A round cannot support an indicator when it leaves out the question the indicator is built from, for example because the country shortened the survey for that round or never asked that question.
+
+- Never delete an indicator because a round cannot support it. A later round may ask the question.
+- Keep its labels, type, aggregation, category and place in the list. Leave its code, filter and variant code blank for each round that cannot support it.
+- A blank code is not an error. Do not fill it with code that uses a question that asks something different.
+- When a new round asks the question and no other round has code for the indicator, write that round's code by copying the code pattern of the indicator's family.
+- Delete an indicator only when it duplicates another, or when its label describes something no survey question could measure. A person confirms each deletion.
+- When a whole block of questions, such as the leadership or quality of care questions, is missing from a round, ask a person to confirm that all of that round's survey data was imported into the app before leaving any code blank.
 
 ## What needs a closer look by a person
 
@@ -160,7 +173,8 @@ A quick check is enough for a new member of a consistent family that copies the 
 - the code differs between rounds;
 - the indicator is an index, or names other indicators;
 - the answer options are unclear, or the question changed between rounds;
-- the type and aggregation are anything other than yes/no with average.
+- the type and aggregation are anything other than yes/no with average;
+- the code is blank for a round: confirm that the question is missing from that round and is not there under a different variable name.
 
 ## Open questions
 
