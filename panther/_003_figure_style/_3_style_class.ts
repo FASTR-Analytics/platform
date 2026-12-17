@@ -1156,12 +1156,6 @@ export class CustomFigureStyle {
         g.grid?.gridLineStrokeWidth,
         d.grid.gridLineStrokeWidth,
       ),
-      tickStrokeWidth: ms(
-        this._sf,
-        c.grid?.tickStrokeWidth,
-        g.grid?.tickStrokeWidth,
-        d.grid.tickStrokeWidth,
-      ),
       axisColor: getColor(
         m(c.grid?.axisColor, g.grid?.axisColor, d.grid.axisColor),
       ),

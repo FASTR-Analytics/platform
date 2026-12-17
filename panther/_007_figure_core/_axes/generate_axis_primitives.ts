@@ -174,9 +174,8 @@ export function generateXTextAxisPrimitive(
 }
 
 // Where a category axis's tick stands along it and its width where that
-// differs from the tick's: at a slot's centre no wider than the slot; at a
-// slot's edge on the line marking it, but at a flush end on the axis line
-// standing there, no wider than that line.
+// differs from the grid line's: at a slot's centre no wider than the slot; at
+// a flush end on the axis line standing there, as wide as that line.
 type CategoryTick = { at: number; width: { strokeWidth?: number } };
 
 // A category axis's tick at its slot `position`, its centre where its ticks
@@ -193,7 +192,7 @@ function categoryTickAt(
     if (slots.tickPlacement === "center") {
       return {
         at: slotCoord(slots, position + 0.5),
-        width: centeredLineWidth(slots, sg.tickStrokeWidth),
+        width: centeredLineWidth(slots, sg.gridLineStrokeWidth),
       };
     }
     const onAxisLine = position === 0 && flush.start
@@ -210,7 +209,7 @@ function categoryTickAt(
 
 // How far a tick reaches each way along its axis from where it stands.
 function halfWidthOf(tick: CategoryTick, sg: MergedGridStyle): number {
-  return (tick.width.strokeWidth ?? sg.tickStrokeWidth) / 2;
+  return (tick.width.strokeWidth ?? sg.gridLineStrokeWidth) / 2;
 }
 
 export function generateXPeriodAxisPrimitive(
@@ -486,14 +485,13 @@ function onFlushEnd(
     : undefined;
 }
 
-// A tick on an axis line is no wider than that line.
+// A tick is as wide as the line marking its place: a grid line's, or at a
+// flush end the axis line's.
 function flushTickWidth(
   onAxisLine: number | undefined,
   sg: MergedGridStyle,
 ): { strokeWidth?: number } {
-  return onAxisLine === undefined || sg.tickStrokeWidth <= sg.axisStrokeWidth
-    ? {}
-    : { strokeWidth: sg.axisStrokeWidth };
+  return onAxisLine === undefined ? {} : { strokeWidth: sg.axisStrokeWidth };
 }
 
 function axisTickStyle(
@@ -501,7 +499,7 @@ function axisTickStyle(
 ): ChartAxisPrimitive["tickStyle"] {
   return {
     strokeColor: sg.axisColor,
-    strokeWidth: sg.tickStrokeWidth,
+    strokeWidth: sg.gridLineStrokeWidth,
     lineDash: "solid",
   };
 }

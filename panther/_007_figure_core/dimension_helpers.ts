@@ -119,14 +119,13 @@ export function paneAxisSides(
 // right end or top end makes room where it is not flush.
 export function categoryAxisMarking(
   tickPlacement: CategoryTickPlacement,
-  grid: Pick<MergedGridStyle, "gridLineStrokeWidth" | "tickStrokeWidth">,
+  grid: Pick<MergedGridStyle, "gridLineStrokeWidth">,
   sides: AxisSides,
   along: "width" | "height",
 ): CategoryAxisMarking {
   return {
     tickPlacement,
     gridLineStrokeWidth: grid.gridLineStrokeWidth,
-    tickStrokeWidth: grid.tickStrokeWidth,
     flush: along === "width"
       ? { start: sides.left, end: sides.right }
       : { start: sides.top, end: sides.bottom },

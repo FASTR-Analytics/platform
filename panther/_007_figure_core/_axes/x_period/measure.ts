@@ -123,7 +123,7 @@ export function measureXPeriodAxis(
   const boundaryTicksEveryYear = !isYearCentered &&
     labelFitsSpan(
       shortestFormW,
-      widthPerYear - gridStyle.tickStrokeWidth - labelGap,
+      widthPerYear - gridStyle.gridLineStrokeWidth - labelGap,
     );
 
   return {

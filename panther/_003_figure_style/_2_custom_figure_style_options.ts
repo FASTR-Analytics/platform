@@ -318,7 +318,6 @@ export type CustomFigureStyleOptions = {
     showGridLines?: boolean;
     axisStrokeWidth?: number;
     gridLineStrokeWidth?: number;
-    tickStrokeWidth?: number;
     axisColor?: ColorKeyOrString;
     gridLineColor?: ColorKeyOrString;
     backgroundColor?: ColorKeyOrString | "none";

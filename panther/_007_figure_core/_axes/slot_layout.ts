@@ -45,14 +45,13 @@ export type EndsMakingRoom = Record<CategoryAxisEnd, boolean>;
 export type StrokeReserves = { start: number; between: number; end: number };
 
 // What a pane's category axis draws to mark its slots: where its ticks stand,
-// the grid line's and the tick's widths, whether the start of its first tier
+// the grid line's width, whether the start of its first tier
 // or lane and the end of its last are flush, and the end of each tier's or
 // lane's slots that makes room where it is not flush, a vertical chart's right
 // and a horizontal chart's top.
 export type CategoryAxisMarking = {
   tickPlacement: CategoryTickPlacement;
   gridLineStrokeWidth: number;
-  tickStrokeWidth: number;
   flush: FlushEnds;
   roomEnd: CategoryAxisEnd;
 };
@@ -189,16 +188,15 @@ export type PaneCategoryAxisSlots = {
 
 // A pane's tiers or lanes of `counts` slots, each with its stroke reserves,
 // the reaches of its end lines and the ends that make room, before any label
-// is measured. A line at an end that is not flush reaches half the wider of
-// its grid line and its tick from its centre; at a flush end the axis line
+// is measured. A line at an end that is not flush, its grid line and its
+// tick as wide, reaches half that width from its centre; at a flush end the axis line
 // standing there marks the end, and ticks and grid lines at the slots'
 // centres stay within them.
 export function tierOrLaneSlots(
   marking: CategoryAxisMarking,
   counts: number[],
 ): CategoryAxisSlots[] {
-  const halfLine =
-    Math.max(marking.gridLineStrokeWidth, marking.tickStrokeWidth) / 2;
+  const halfLine = marking.gridLineStrokeWidth / 2;
   return counts.map((nSlots, ordinal) => {
     const flush = tierOrLaneFlushEnds(marking.flush, ordinal, counts.length);
     const endLine = (end: CategoryAxisEnd): CategoryAxisReach[] =>

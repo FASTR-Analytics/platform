@@ -543,7 +543,6 @@ const _DS = {
     showGridLines: true,
     axisStrokeWidth: 3,
     gridLineStrokeWidth: 1,
-    tickStrokeWidth: 3,
     axisColor: typed<ColorKeyOrString>({ key: "baseContent" }),
     gridLineColor: typed<ColorKeyOrString>({ key: "base300" }),
     backgroundColor: typed<ColorKeyOrString | "none">("none"),

@@ -324,7 +324,6 @@ export type MergedGridStyle = {
   showGridLines: boolean;
   axisStrokeWidth: number;
   gridLineStrokeWidth: number;
-  tickStrokeWidth: number;
   axisColor: string;
   gridLineColor: string;
   backgroundColor: string | "none";

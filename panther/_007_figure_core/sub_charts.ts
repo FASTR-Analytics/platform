@@ -1157,8 +1157,8 @@ function scatterValues<TData>(
 }
 
 // What an end of a value axis's range keeps inside the sub-chart for what
-// the axis draws there, placed by layout alone: half its grid line, half its
-// tick, and half that end's own tick label along the axis, the widest of the
+// the axis draws there, placed by layout alone: half its grid line, which its
+// tick is as wide as, and half that end's own tick label along the axis, the widest of the
 // axes that map into it. A flush end keeps nothing: the axis line standing
 // there marks it in place of a grid line, and its tick and tick label stand
 // on that line.
@@ -1167,8 +1167,7 @@ function valueAxisLayoutTerm(
   flush: { start: boolean; end: boolean },
   endTickLabels: OverhangClearance[],
 ): OverhangClearance {
-  const halfStroke = Math.max(grid.gridLineStrokeWidth, grid.tickStrokeWidth) /
-    2;
+  const halfStroke = grid.gridLineStrokeWidth / 2;
   const at = (end: "start" | "end") =>
     flush[end]
       ? 0
