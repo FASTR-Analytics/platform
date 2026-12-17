@@ -229,7 +229,7 @@ Deno.test("an unknown variable's issue names none when no variable of the round 
   assertEquals(unknownVariableTexts("serv_08a_1 == 1", []), [plain]);
 });
 
-Deno.test("the nearest variable is the fewest edits away, at most 2, a tie going to the first id in alphabetical order", () => {
+Deno.test("the nearest variable is the fewest edits away, a swap of two adjacent characters one edit, at most 2, a tie going to the first id in alphabetical order", () => {
   assertEquals(
     nearestHfaVariableId("serv_08a_1", ["serv_09b_1"]),
     "serv_09b_1",
@@ -237,6 +237,11 @@ Deno.test("the nearest variable is the fewest edits away, at most 2, a tie going
   assertEquals(nearestHfaVariableId("serv_08a_1", ["serv_09b_2"]), undefined);
   assertEquals(nearestHfaVariableId("hr_sh_02", ["hr_sh_02_a"]), "hr_sh_02_a");
   assertEquals(nearestHfaVariableId("hr_sh_0", ["hr_sh_02_a"]), undefined);
+  assertEquals(nearestHfaVariableId("sh_03", ["sh_01_c"]), undefined);
+  assertEquals(
+    nearestHfaVariableId("hs_01_c", ["hr_08_c", "sh_01_c"]),
+    "sh_01_c",
+  );
   assertEquals(
     nearestHfaVariableId("inf_03b_2", ["inf_03a_1", "inf_03b_1"]),
     "inf_03b_1",

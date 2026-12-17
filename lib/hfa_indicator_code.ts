@@ -631,26 +631,32 @@ export function nearestHfaVariableId(
   return nearest?.id;
 }
 
-// Levenshtein distance, or undefined once it exceeds `max`. A row's minimum
-// never falls in the rows after it, so the first row past `max` ends the
-// search.
+// Optimal string alignment distance: Levenshtein with a swap of two adjacent
+// characters as one edit, since a typo makes it in one slip. Undefined once it
+// exceeds `max`. A row's minimum never falls in the rows after it, so the
+// first row past `max` ends the search.
 function editDistanceWithin(
   a: string,
   b: string,
   max: number,
 ): number | undefined {
   if (Math.abs(a.length - b.length) > max) return undefined;
+  let beforePrevious: number[] = [];
   let previous = Array.from({ length: b.length + 1 }, (_, j) => j);
   for (let i = 1; i <= a.length; i++) {
     const current = [i];
     for (let j = 1; j <= b.length; j++) {
+      const swapped = i > 1 && j > 1 && a[i - 1] === b[j - 2] &&
+        a[i - 2] === b[j - 1];
       current.push(Math.min(
         previous[j] + 1,
         current[j - 1] + 1,
         previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1),
+        swapped ? beforePrevious[j - 2] + 1 : Infinity,
       ));
     }
     if (Math.min(...current) > max) return undefined;
+    beforePrevious = previous;
     previous = current;
   }
   const distance = previous[b.length];
