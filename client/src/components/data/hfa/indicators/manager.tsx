@@ -527,7 +527,7 @@ export function HfaIndicatorsManager(p: Props) {
   });
 
   // A row at needs human verification opens the sequence at that row: the
-  // indicators at needs human verification now, in long-label order. Any
+  // indicators at needs human verification now, in the set order. Any
   // other row opens the editor alone. The editor reopens on each indicator it
   // closes naming, and an indicator deleted in the sequence leaves it.
   async function openCodeEditor(indicator: HfaIndicator) {

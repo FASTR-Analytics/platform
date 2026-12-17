@@ -115,7 +115,7 @@ type EditorHandle = {
 export type HfaIndicatorCodeEditorClose = { open: string };
 
 // The indicators that needed human verification when the sequence opened, in
-// long-label order, and this indicator's place among them.
+// the set order, and this indicator's place among them.
 type HfaIndicatorSequence = { ids: string[]; index: number };
 
 export function HfaIndicatorCodeEditor(

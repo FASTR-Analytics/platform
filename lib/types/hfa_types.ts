@@ -190,24 +190,14 @@ export type HfaTaxonomyForAI = {
 };
 
 // Payload for importing a full HFA indicator workbook (parsed client-side from
-// an .xlsx). Row order in each list defines sort order.
+// an .xlsx). Under Replace all, row order in each list defines sort order.
 export type HfaWorkbookImport = {
   categories: { id: string; label: string }[];
   subCategories: { id: string; categoryId: string; label: string }[];
   serviceCategories: { id: string; label: string }[];
   variantGroups: { id: string; label: string }[];
   variantItems: { id: string; groupId: string; label: string }[];
-  indicators: {
-    indicatorId: string;
-    categoryId: string | null;
-    subCategoryId: string | null;
-    serviceCategoryIds: string[];
-    shortLabel: string;
-    definition: string;
-    type: "binary" | "numeric";
-    aggregation: "sum" | "avg";
-    variantGroupId: string | null;
-  }[];
+  indicators: HfaIndicatorFields[];
   code: HfaIndicatorCode[];
   variantCode: HfaIndicatorVariantCode[];
   replaceAll: boolean;

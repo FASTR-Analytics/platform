@@ -4,7 +4,7 @@ import { EditorView } from "@codemirror/view";
 import {
   composeHfaIndicatorLabel,
   getHfaIndicatorMeasure,
-  type HfaIndicator,
+  type HfaIndicatorFields,
   type HfaIndicatorReviewBefore,
   type HfaTaxonomyInput,
   t3,
@@ -13,7 +13,7 @@ import {
 import { type AlertComponentProps, ModalContainer } from "panther";
 import { onCleanup, onMount } from "solid-js";
 
-type IndicatorFields = Omit<HfaIndicator, "indicatorId" | "sortOrder">;
+type IndicatorFields = Omit<HfaIndicatorFields, "indicatorId">;
 
 type CodeRow = { timePoint: string; code: string; filterCode?: string };
 
