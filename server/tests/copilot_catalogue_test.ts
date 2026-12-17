@@ -22,7 +22,14 @@ import {
 } from "lib";
 
 const GROUPS = {
-  chat_wide: ["ask_user_questions", "get_reference_docs", "get_reference_doc"],
+  // The HFA review reads nothing a view holds, so the user can leave the
+  // manager while it runs and ask for its next batch from anywhere.
+  chat_wide: [
+    "ask_user_questions",
+    "get_reference_docs",
+    "get_reference_doc",
+    "review_hfa_indicators",
+  ],
   package_reads: [
     "get_available_metrics",
     "get_dimension_values",
@@ -87,7 +94,6 @@ const GROUPS = {
     "create_hfa_indicators",
     "update_hfa_indicators",
     "delete_hfa_indicators",
-    "review_hfa_indicators",
   ],
   hfa_editor: ["get_hfa_indicator_editor", "update_hfa_indicator_editor"],
   products: ["list_products"],
@@ -264,8 +270,8 @@ Deno.test("the approval exemptions are exactly the direct-apply writes", () => {
   // Deck writes apply directly, deleting slides asks; the blueprint outline
   // is its own card; the first five report
   // writes take a diff; the figure editor's and the HFA editor's writes are
-  // live; the HFA writes save at once, each indicator waiting for a person
-  // to verify it, and deleting HFA indicators asks.
+  // live; the HFA writes and the HFA review save at once, each indicator
+  // waiting for a person to verify it, and deleting HFA indicators asks.
   const expected = [
     ...GROUPS.deck_writes.filter((t) => t !== "delete_slides"),
     "propose_blueprint_outline",
@@ -273,6 +279,7 @@ Deno.test("the approval exemptions are exactly the direct-apply writes", () => {
     "update_figure_editor",
     "update_hfa_indicator_editor",
     ...GROUPS.hfa_writes.filter((t) => t !== "delete_hfa_indicators"),
+    "review_hfa_indicators",
   ];
   assertEquals(sorted(COPILOT_APPROVAL_EXEMPT), sorted(expected));
 });
@@ -284,6 +291,7 @@ const REQUIREMENTS: Record<string, string> = Object.fromEntries([
   ["get_module_log", "can_view_data"],
   ...GROUPS.hfa_reads.map((t) => [t, "can_view_data"]),
   ...GROUPS.hfa_writes.map((t) => [t, "can_configure_data"]),
+  ["review_hfa_indicators", "can_configure_data"],
   ["update_hfa_indicator_editor", "can_configure_data"],
   ...GROUPS.deck_writes.map((t) => [t, "product_edit"]),
   ["propose_blueprint_outline", "product_edit"],

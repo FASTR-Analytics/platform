@@ -18,6 +18,7 @@ import { type AIToolKind, createAITool } from "@timroberton/panther";
 import type { z } from "zod";
 import {
   COPILOT_APPROVAL_EXEMPT,
+  COPILOT_CHAT_WIDE_CLIENT_TOOLS,
   COPILOT_SHARED_GATED_TOOLS,
   COPILOT_TOOL_CONTRACT_NAMES,
   COPILOT_TOOL_VIEWS,
@@ -42,7 +43,7 @@ type ErasedContract = {
   description: string;
   kind: AIToolKind;
   inputSchema: z.ZodType;
-  availableIn: readonly string[];
+  availableIn?: readonly string[];
 };
 
 function neverRun(): never {
@@ -56,13 +57,14 @@ function reason(e: unknown): string {
 const problems: string[] = [];
 
 const shared = new Set<string>(COPILOT_SHARED_GATED_TOOLS);
-const browserRun = new Set(
-  Object.keys(COPILOT_TOOL_VIEWS).filter((name) => !shared.has(name)),
-);
+const browserRun = new Set<string>([
+  ...Object.keys(COPILOT_TOOL_VIEWS).filter((name) => !shared.has(name)),
+  ...COPILOT_CHAT_WIDE_CLIENT_TOOLS,
+]);
 for (const name of COPILOT_TOOL_CONTRACT_NAMES) {
   if (!browserRun.has(name)) {
     problems.push(
-      `lib/ai_tools: a contract is stated for "${name}", which the catalogue does not gate as a tool the browser runs.`,
+      `lib/ai_tools: a contract is stated for "${name}", which the catalogue does not name as a tool the browser runs.`,
     );
   }
 }

@@ -5,7 +5,7 @@ import {
   createAITool,
 } from "panther";
 import {
-  AI_INLINE_LIST_MAX,
+  AI_HFA_REVIEW_MAX,
   buildHfaReviewMessage,
   buildHfaReviewSystem,
   copilotToolContract,
@@ -103,21 +103,30 @@ type Outcome =
   | { saved: true; confidence: HfaIndicatorConfidence; edited: boolean }
   | { saved: false; reason: string };
 
-// The indicators a call reviews, in long-label order: those it names,
-// whatever their state, or else every indicator that needs AI verification.
-function indicatorsToReview(
+// What a call reviews, in long-label order, and how many indicators that
+// need AI verification it leaves for the next call.
+type ReviewBatch = { indicators: HfaIndicator[]; waiting: number };
+
+// The indicators a call names, whatever their state, or else the first
+// AI_HFA_REVIEW_MAX that need AI verification. A named call takes none from
+// those, so it leaves none waiting.
+function batchToReview(
   indicatorIds: string[] | undefined,
   indicators: HfaIndicator[],
   reviews: HfaIndicatorReview[],
-): HfaIndicator[] {
+): ReviewBatch {
   if (indicatorIds === undefined) {
-    return hfaIndicatorsInLongLabelOrder(
+    const pending = hfaIndicatorsInLongLabelOrder(
       filterHfaIndicatorsByVerification(
         indicators,
         reviews,
         "needs_ai_verification",
       ),
     );
+    return {
+      indicators: pending.slice(0, AI_HFA_REVIEW_MAX),
+      waiting: Math.max(0, pending.length - AI_HFA_REVIEW_MAX),
+    };
   }
   const wanted = new Set(indicatorIds);
   const known = new Set(indicators.map((i) => i.indicatorId));
@@ -129,9 +138,12 @@ function indicatorsToReview(
       }. get_hfa_indicators lists the ids. Nothing was reviewed.`,
     );
   }
-  return hfaIndicatorsInLongLabelOrder(
-    indicators.filter((i) => wanted.has(i.indicatorId)),
-  );
+  return {
+    indicators: hfaIndicatorsInLongLabelOrder(
+      indicators.filter((i) => wanted.has(i.indicatorId)),
+    ),
+    waiting: 0,
+  };
 }
 
 // The answer's edit as update_hfa_indicators' checks merge it (undefined
@@ -210,13 +222,13 @@ function indented(text: string): string {
 }
 
 // What the run left: the reviews saved, the indicators whose answer was not
-// saved with the reason, and, after a throw, the error and how many
-// indicators no answer reached. An indicator the run did not save keeps the
-// state it has, which is not always needs AI verification: a named one can be
-// in any state, and a person's write during the run can move any of them.
+// saved with the reason, after a throw the error and how many indicators no
+// answer reached, and how many indicators it left waiting for the next batch.
+// An indicator the run did not save keeps the state it has, which is not
+// always needs AI verification: a named one can be in any state, and a
+// person's write during the run can move any of them.
 function describeRun(
-  indicators: HfaIndicator[],
-  named: boolean,
+  { indicators, waiting }: ReviewBatch,
   outcomes: Map<string, Outcome>,
   failure: { error: unknown } | undefined,
 ): string {
@@ -237,24 +249,21 @@ function describeRun(
       } of them edited. Each now needs human verification: ${
         count("check_closely")
       } to check closely, ${count("quick_check")} for a quick check.`,
-    ...(left.length === 0 ? [] : left.length > AI_INLINE_LIST_MAX
-      ? [
-        `${left.length} indicators were answered but not saved, so the review left their verification state as it was${
-          named
-            ? "."
-            : `; get_hfa_indicators with verification "needs_ai_verification" lists every indicator that still needs it.`
-        }`,
-      ]
-      : [
-        `${left.length} indicators were answered but not saved, so the review left their verification state as it was:`,
-        ...left.map(({ id, reason }) => `- ${id}: ${indented(reason)}`),
-      ]),
+    ...(left.length === 0 ? [] : [
+      `${left.length} indicators were answered but not saved, so the review left their verification state as it was:`,
+      ...left.map(({ id, reason }) => `- ${id}: ${indented(reason)}`),
+    ]),
     ...(failure === undefined ? [] : [
       `The review stopped on an error, so ${
         indicators.length - outcomes.size
       } indicators were not reviewed and the review left their verification state as it was. The error: ${
         modelCallErrorMessage(failure.error)
       }`,
+    ]),
+    ...(waiting === 0 ? [] : [
+      `${waiting} more ${
+        waiting === 1 ? "indicator needs" : "indicators need"
+      } AI verification. Tell the user, and review the next ${AI_HFA_REVIEW_MAX} only when they ask.`,
     ]),
   ].join("\n");
 }
@@ -277,11 +286,12 @@ export function buildHfaReviewTool() {
           "No time point holds survey variables yet, so there is nothing to check the code against. Nothing was reviewed.",
         );
       }
-      const indicators = indicatorsToReview(
+      const batch = batchToReview(
         input.indicatorIds,
         read.indicators,
         read.reviews,
       );
+      const { indicators } = batch;
       if (indicators.length === 0) {
         return "No indicator needs AI verification, so nothing was reviewed.";
       }
@@ -381,12 +391,7 @@ export function buildHfaReviewTool() {
             "Stopped. The answers saved before the stop stay saved.",
           );
         }
-        const result = describeRun(
-          indicators,
-          input.indicatorIds !== undefined,
-          outcomes,
-          failure,
-        );
+        const result = describeRun(batch, outcomes, failure);
         // Nothing saved: a throw tells the model nothing changed.
         if (
           failure !== undefined && ![...outcomes.values()].some((o) => o.saved)

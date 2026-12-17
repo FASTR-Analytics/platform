@@ -25,9 +25,9 @@ createAITool({
 });
 ```
 
-- **Never write `name`, `description`, `kind`, `inputSchema` or `availableIn` in a client `createAITool` call.** `copilotToolContract` gives all five, the views from `COPILOT_TOOL_VIEWS`.
+- **Never write `name`, `description`, `kind`, `inputSchema` or `availableIn` in a client `createAITool` call.** `copilotToolContract` gives all five, the views from `COPILOT_TOOL_VIEWS`, or no views for a tool in `COPILOT_CHAT_WIDE_CLIENT_TOOLS`, which panther then admits in every view.
 - **Why.** Panther's `createAITool` refuses an invalid tool when it is built: an open input object, a root that is not an object, an empty gate. Client code is first built when the shell mounts in a user's browser, after the deploy, so a refusal there stops the app for every user (2.17.0, 2026-11-24). `lib/` loads under Deno, so `lint:copilot-tools`, chained into `deno task typecheck`, builds every contract and the refusal stops the deploy.
-- **A new tool, in this order:** its name in `COPILOT_TOOL_VIEWS` and `COPILOT_TOOL_REQUIREMENTS` ([copilot_catalogue.ts](lib/ai_tools/copilot_catalogue.ts)), its contract in the family's `contracts_*.ts`, then its call in the client. The catalogue's record satisfies `Record<CopilotClientToolName, …>`, so a gated tool with no contract does not compile, and the lint fails on a contract no client call takes.
+- **A new tool, in this order:** its name in `COPILOT_TOOL_VIEWS` (or, for a tool that reads nothing a view holds and must run wherever the user is, in `COPILOT_CHAT_WIDE_TOOLS` and `COPILOT_CHAT_WIDE_CLIENT_TOOLS`) and in `COPILOT_TOOL_REQUIREMENTS` ([copilot_catalogue.ts](lib/ai_tools/copilot_catalogue.ts)), its contract in the family's `contracts_*.ts`, then its call in the client. The catalogue's record satisfies `Record<CopilotClientToolName, …>`, so a tool the browser runs with no contract does not compile, and the lint fails on a contract no client call takes.
 - **A schema or a constant the handler also needs** (an input type, a cap the handler refuses over) is exported from the contract file and imported by the client from `lib`.
 - **A tool both surfaces expose** (`lib/ai_tools/tools_*.ts`) is written whole in lib, handler included, and the lint builds it through its factory.
 

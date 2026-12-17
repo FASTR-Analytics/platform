@@ -6,12 +6,16 @@ import {
   hfaIndicatorVariantCodeSchema,
 } from "../api-routes/instance/hfa_indicators.ts";
 import { HFA_INDICATOR_VERIFICATIONS } from "../types/mod.ts";
-import { AI_RECORD_PAGE_MAX } from "./read_bounds.ts";
+import { AI_INLINE_LIST_MAX, AI_RECORD_PAGE_MAX } from "./read_bounds.ts";
 
 // The HFA tools' contracts: see copilot_catalogue.ts.
 
 // The most indicators or variables one details read takes.
 export const AI_HFA_DETAILS_MAX = 20;
+
+// The most indicators one review takes, so that its result can list every
+// indicator it leaves unsaved, with the reason.
+export const AI_HFA_REVIEW_MAX = AI_INLINE_LIST_MAX;
 
 // The write tools' inputs derive from the route's schemas: a round of main
 // code, a variant row, the indicator's own fields, and the review each write
@@ -226,12 +230,13 @@ export const HFA_TOOL_CONTRACTS = {
 
   review_hfa_indicators: {
     description:
-      "Review HFA indicators against the standard (reference document hfa-indicators) and the survey: one AI call per indicator, in long-label order, each of which may edit its indicator. Each answer saves at once: the indicator, edited or not, needs human verification, with the review's confidence and note, until a person verifies it. Without indicatorIds it reviews every indicator that needs AI verification; with them, those indicators, whatever their state. An edit passes the checks update_hfa_indicators makes before it is saved. An indicator whose edit fails those checks, whose answer is unusable, or whose save is refused stays at needs AI verification and is listed with the reason. The calls count against the user's AI usage limits. An error from the AI service, the usage limit included, stops the review, and what was saved stays saved. Refused when no time point holds survey variables.",
+      `Review HFA indicators against the standard (reference document hfa-indicators) and the survey: one AI call per indicator, in long-label order, each of which may edit its indicator. Each answer saves at once: the indicator, edited or not, needs human verification, with the review's confidence and note, until a person verifies it. Without indicatorIds it reviews the first ${AI_HFA_REVIEW_MAX} indicators that need AI verification, and the result says how many more need it; with them, those indicators, whatever their state. An edit passes the checks update_hfa_indicators makes before it is saved. An indicator whose edit fails those checks, whose answer is unusable, or whose save is refused stays at needs AI verification and is listed with the reason. The calls count against the user's AI usage limits. An error from the AI service, the usage limit included, stops the review, and what was saved stays saved. Refused when no time point holds survey variables.`,
     kind: "write",
     inputSchema: z.strictObject({
-      indicatorIds: z.array(z.string()).min(1).optional().describe(
-        "The indicators to review, whatever their state. Omit to review every indicator that needs AI verification.",
-      ),
+      indicatorIds: z.array(z.string()).min(1).max(AI_HFA_REVIEW_MAX)
+        .optional().describe(
+          `The indicators to review, whatever their state, at most ${AI_HFA_REVIEW_MAX}. Omit to review the first ${AI_HFA_REVIEW_MAX} that need AI verification.`,
+        ),
     }),
   },
 

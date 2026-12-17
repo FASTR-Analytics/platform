@@ -18,6 +18,7 @@ export {
 } from "./contracts_report.ts";
 export {
   AI_HFA_DETAILS_MAX,
+  AI_HFA_REVIEW_MAX,
   type HfaCodeRoundInput,
   type HfaIndicatorUpdateInput,
   type HfaVariantRowInput,

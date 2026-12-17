@@ -77,14 +77,23 @@ export const COPILOT_PACKAGE_VIEWS = [
 
 export type CopilotPackageViewId = (typeof COPILOT_PACKAGE_VIEWS)[number];
 
-// Admitted in every view and never refused for a move. Web search is
-// Anthropic's server-side tool, enabled through the chat's builtInTools, so
-// it has no name in the set.
+// Admitted in every view and never refused for a move: none reads anything a
+// view holds. The HFA review is one so that the user can leave the manager
+// while it runs and ask for its next batch from wherever they are. Web search
+// is Anthropic's server-side tool, enabled through the chat's builtInTools,
+// so it has no name in the set.
 export const COPILOT_CHAT_WIDE_TOOLS = [
   "ask_user_questions",
   "get_reference_docs",
   "get_reference_doc",
+  "review_hfa_indicators",
 ] as const;
+
+// The chat-wide tools the browser runs over a contract stated here. The
+// others are panther's ask_user_questions and lib's reference pair.
+export const COPILOT_CHAT_WIDE_CLIENT_TOOLS = [
+  "review_hfa_indicators",
+] as const satisfies readonly (typeof COPILOT_CHAT_WIDE_TOOLS)[number][];
 
 const DECK_VIEWS = ["editing_slide_deck"] as const;
 const REPORT_VIEWS = ["editing_report"] as const;
@@ -172,7 +181,6 @@ export const COPILOT_TOOL_VIEWS = {
   create_hfa_indicators: HFA_MANAGER_VIEWS,
   update_hfa_indicators: HFA_MANAGER_VIEWS,
   delete_hfa_indicators: HFA_MANAGER_VIEWS,
-  review_hfa_indicators: HFA_MANAGER_VIEWS,
   get_hfa_indicator_editor: HFA_EDITOR_VIEWS,
   update_hfa_indicator_editor: HFA_EDITOR_VIEWS,
   list_products: PRODUCTS_VIEWS,
@@ -191,10 +199,9 @@ export const COPILOT_SHARED_GATED_TOOLS = [
   "get_metric_data",
 ] as const satisfies readonly CopilotGatedToolName[];
 
-export type CopilotClientToolName = Exclude<
-  CopilotGatedToolName,
-  (typeof COPILOT_SHARED_GATED_TOOLS)[number]
->;
+export type CopilotClientToolName =
+  | Exclude<CopilotGatedToolName, (typeof COPILOT_SHARED_GATED_TOOLS)[number]>
+  | (typeof COPILOT_CHAT_WIDE_CLIENT_TOOLS)[number];
 
 type CopilotToolDefinition = {
   description: string;
@@ -220,10 +227,21 @@ export const COPILOT_TOOL_CONTRACT_NAMES = Object.keys(
   COPILOT_TOOL_DEFINITIONS,
 );
 
+// A gated tool's contract carries its views. A chat-wide tool's carries
+// none, which panther reads as admitted in every view.
+type CopilotToolGate<N extends CopilotClientToolName> = N extends
+  CopilotGatedToolName ? { availableIn: (typeof COPILOT_TOOL_VIEWS)[N] }
+  : { availableIn?: never };
+
+function isGated(name: string): name is CopilotGatedToolName {
+  return Object.hasOwn(COPILOT_TOOL_VIEWS, name);
+}
+
 export function copilotToolContract<N extends CopilotClientToolName>(name: N) {
+  const gate = isGated(name) ? { availableIn: COPILOT_TOOL_VIEWS[name] } : {};
   return {
     name,
-    availableIn: COPILOT_TOOL_VIEWS[name],
+    ...(gate as CopilotToolGate<N>),
     ...COPILOT_TOOL_DEFINITIONS[name],
   };
 }
@@ -304,7 +322,7 @@ export const COPILOT_TOOL_REQUIREMENTS = {
 // it (deleting indicators asks first). Every other write asks before it
 // applies. propose_blueprint_outline is its own confirmation: its card
 // writes nothing until the person presses Build on it.
-export const COPILOT_APPROVAL_EXEMPT: CopilotGatedToolName[] = [
+export const COPILOT_APPROVAL_EXEMPT: CopilotClientToolName[] = [
   "create_slide",
   "update_slide",
   "update_figure",

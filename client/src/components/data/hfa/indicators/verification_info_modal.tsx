@@ -1,4 +1,4 @@
-import { t3 } from "lib";
+import { AI_HFA_REVIEW_MAX, t3 } from "lib";
 import { type AlertComponentProps, ModalContainer } from "panther";
 import { For, type JSX } from "solid-js";
 import {
@@ -55,11 +55,11 @@ function steps(): string[] {
   return [
     t3({
       en:
-        'Click "Ask the AI to verify" in the box above the table. The AI checks every indicator that needs AI verification. It also adds indicators for survey variables that no indicator uses, if it can base them on a similar existing indicator.',
+        `Click "Ask the AI to verify" in the box above the table. The AI checks up to ${AI_HFA_REVIEW_MAX} of the indicators that need AI verification and tells you how many are left. To check the next ${AI_HFA_REVIEW_MAX}, click the button again or ask the AI in the chat to continue. When no indicators are left to check, the AI adds indicators for survey variables that no indicator uses, if it can base them on a similar existing indicator.`,
       fr:
-        "Cliquez sur « Demander à l'IA de vérifier » dans l'encadré au-dessus du tableau. L'IA vérifie chaque indicateur qui nécessite une vérification par l'IA. Elle ajoute aussi des indicateurs pour les variables de l'enquête qu'aucun indicateur n'utilise, si elle peut s'appuyer sur un indicateur semblable existant.",
+        `Cliquez sur « Demander à l'IA de vérifier » dans l'encadré au-dessus du tableau. L'IA vérifie jusqu'à ${AI_HFA_REVIEW_MAX} indicateurs parmi ceux qui nécessitent une vérification par l'IA et vous indique combien il en reste. Pour vérifier les ${AI_HFA_REVIEW_MAX} suivants, cliquez à nouveau sur le bouton ou demandez à l'IA, dans la conversation, de continuer. Quand il n'en reste plus, l'IA ajoute des indicateurs pour les variables de l'enquête qu'aucun indicateur n'utilise, si elle peut s'appuyer sur un indicateur semblable qui existe déjà.`,
       pt:
-        "Clique em «Pedir à IA para verificar» na caixa acima da tabela. A IA verifica cada indicador que requer verificação pela IA. Também adiciona indicadores para as variáveis do inquérito que nenhum indicador usa, se puder basear-se num indicador semelhante já existente.",
+        `Clique em «Pedir à IA para verificar» na caixa acima da tabela. A IA verifica até ${AI_HFA_REVIEW_MAX} dos indicadores que requerem verificação pela IA e diz-lhe quantos faltam. Para verificar os ${AI_HFA_REVIEW_MAX} seguintes, clique novamente no botão ou peça à IA, na conversa, para continuar. Quando não faltar nenhum, a IA adiciona indicadores para as variáveis do inquérito que nenhum indicador usa, se puder basear-se num indicador semelhante já existente.`,
     }),
     t3({
       en:
