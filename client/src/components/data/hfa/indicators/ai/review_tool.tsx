@@ -405,7 +405,7 @@ export function buildHfaReviewTool() {
       pt: "A verificar os indicadores HFA...",
     }),
     successMessage: t3({
-      en: "AI verification of HFA indicators finished",
+      en: "Finished the AI verification of HFA indicators",
       fr: "Vérification des indicateurs HFA par l'IA terminée",
       pt: "Verificação dos indicadores HFA pela IA concluída",
     }),

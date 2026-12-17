@@ -461,7 +461,7 @@ export function buildHfaIndicatorTools() {
         pt: "A atualizar indicadores HFA...",
       }),
       successMessage: t3({
-        en: "HFA indicator update finished",
+        en: "Finished updating HFA indicators",
         fr: "Mise à jour des indicateurs HFA terminée",
         pt: "Atualização dos indicadores HFA concluída",
       }),
