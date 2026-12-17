@@ -10,7 +10,11 @@ import {
   parseHfaIndicatorCode,
 } from "./hfa_indicator_code.ts";
 import type { ExpressionNode } from "./indicator_expression/mod.ts";
-import type { HfaIndicator, HfaIndicatorCode } from "./types/mod.ts";
+import type {
+  HfaIndicator,
+  HfaIndicatorCode,
+  HfaIndicatorFields,
+} from "./types/mod.ts";
 
 export type ExtractedDependencies = {
   // Dataset variable ids. `variableIds` is the union across code + filter
@@ -146,7 +150,7 @@ export function snippetProblems(analysis: SnippetAnalysis): string[] {
 }
 
 export function buildUnionDependencyGraph(
-  indicators: HfaIndicator[],
+  indicators: HfaIndicatorFields[],
   codeByIndicator: Map<string, HfaIndicatorCode[]>,
   analyse: AnalyseSnippet,
 ): {
@@ -298,7 +302,7 @@ export function formatCycles(cycles: string[][]): string {
 // itself is a cycle of one). Unlike `topologicalSort`'s cycle paths, every
 // indicator on a cycle is in exactly one of these.
 export function findHfaDependencyCycles(
-  indicators: HfaIndicator[],
+  indicators: HfaIndicatorFields[],
   codeByIndicator: Map<string, HfaIndicatorCode[]>,
   analyse: AnalyseSnippet,
 ): string[][] {

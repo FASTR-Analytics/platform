@@ -23,7 +23,6 @@ import {
 } from "./hfa_indicator_dependencies.ts";
 import type {
   HfaDictionaryForValidation,
-  HfaIndicator,
   HfaIndicatorCode,
   HfaIndicatorFields,
   HfaIndicatorVariantCode,
@@ -741,7 +740,7 @@ export type HfaIndicatorStatus = {
 // indicators, as the editor needs on every keystroke; cycles are still read
 // off the whole graph.
 export function hfaIndicatorsStatus(input: {
-  indicators: HfaIndicator[];
+  indicators: HfaIndicatorFields[];
   code: HfaIndicatorCode[];
   variantCode: HfaIndicatorVariantCode[];
   variantItems: { id: string; groupId: string }[];
