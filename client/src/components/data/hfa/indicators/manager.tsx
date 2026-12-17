@@ -88,6 +88,8 @@ type Props = {
   close: (v: undefined) => void;
 };
 
+type PendingVerification = { ai: number; human: number };
+
 // The manager sets the chat's `hfa_indicators` view (S13) over the
 // switchboard's `data_page`: its state is the open tab and its instructions
 // the HFA guidance, supplied through the context. The code editor and the
@@ -326,18 +328,20 @@ export function HfaIndicatorsManager(p: Props) {
 
   // How many indicators need each kind of verification, once the indicators
   // and the reviews have loaded and while any does.
-  const pendingVerification = createMemo(() => {
-    const indSt = indicators();
-    const byId = reviewById();
-    if (indSt.status !== "ready" || byId === undefined) return undefined;
-    const states = indSt.data.map((ind) =>
-      hfaIndicatorVerification(byId.get(ind.indicatorId))
-    );
-    const ai = states.filter((s) => s === "needs_ai_verification").length;
-    const human = states.filter((s) => s === "needs_human_verification")
-      .length;
-    return ai + human > 0 ? { ai, human } : undefined;
-  });
+  const pendingVerification = createMemo(
+    (): PendingVerification | undefined => {
+      const indSt = indicators();
+      const byId = reviewById();
+      if (indSt.status !== "ready" || byId === undefined) return undefined;
+      const states = indSt.data.map((ind) =>
+        hfaIndicatorVerification(byId.get(ind.indicatorId))
+      );
+      const ai = states.filter((s) => s === "needs_ai_verification").length;
+      const human = states.filter((s) => s === "needs_human_verification")
+        .length;
+      return ai + human > 0 ? { ai, human } : undefined;
+    },
+  );
 
   // The indicators at needs human verification now, in the table's default
   // order.
@@ -909,7 +913,7 @@ export function HfaIndicatorsManager(p: Props) {
   };
 
   const verificationBannerText = (
-    pending: { ai: number; human: number },
+    pending: PendingVerification,
   ): string =>
     [
       pending.ai > 0
@@ -968,7 +972,7 @@ export function HfaIndicatorsManager(p: Props) {
   }
 
   const verificationBannerActions = (
-    pending: { ai: number; human: number },
+    pending: PendingVerification,
   ): CalloutAction[] => {
     const askAi: CalloutAction = {
       label: t3({

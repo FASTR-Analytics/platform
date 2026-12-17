@@ -51,14 +51,12 @@ export function RefreshDhis2LabelsModal(p: Props) {
           }],
         })}
     >
-      <div class="ui-spy text-sm">
-        <Show
-          when={result()}
-          fallback={<Explanation elementCount={p.elementCount} />}
-        >
-          {(r) => <Result result={r()} indicators={p.indicators} />}
-        </Show>
-      </div>
+      <Show
+        when={result()}
+        fallback={<Explanation elementCount={p.elementCount} />}
+      >
+        {(r) => <Result result={r()} indicators={p.indicators} />}
+      </Show>
     </ModalContainer>
   );
 }

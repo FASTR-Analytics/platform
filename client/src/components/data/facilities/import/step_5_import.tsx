@@ -332,27 +332,23 @@ export function Step5Import(p: Props) {
                 : undefined}
               keyed
             >
-              {(orphans) => (
-                <Callout intent="danger">
-                  {t3({
-                    en: `${
-                      toNum0(
-                        orphans.reduce((sum, o) => sum + o.orphanedCount, 0),
-                      )
-                    } HMIS map boundaries no longer match an admin area — repair them in the map boundaries editor.`,
-                    fr: `${
-                      toNum0(
-                        orphans.reduce((sum, o) => sum + o.orphanedCount, 0),
-                      )
-                    } limites de carte SNIS ne correspondent plus à aucune unité administrative — corrigez-les dans l'éditeur de limites de carte.`,
-                    pt: `${
-                      toNum0(
-                        orphans.reduce((sum, o) => sum + o.orphanedCount, 0),
-                      )
-                    } limites de mapa HMIS já não correspondem a nenhuma zona administrativa — corrija-as no editor de limites de mapa.`,
-                  })}
-                </Callout>
-              )}
+              {(orphans) => {
+                const count = toNum0(
+                  orphans.reduce((sum, o) => sum + o.orphanedCount, 0),
+                );
+                return (
+                  <Callout intent="danger">
+                    {t3({
+                      en:
+                        `${count} HMIS map boundaries no longer match an admin area — repair them in the map boundaries editor.`,
+                      fr:
+                        `${count} limites de carte SNIS ne correspondent plus à aucune unité administrative — corrigez-les dans l'éditeur de limites de carte.`,
+                      pt:
+                        `${count} limites de mapa HMIS já não correspondem a nenhuma zona administrativa — corrija-as no editor de limites de mapa.`,
+                    })}
+                  </Callout>
+                );
+              }}
             </Show>
             <Show
               when={summary.duplicateAdminAreaNames &&
@@ -566,56 +562,53 @@ export function Step5Import(p: Props) {
           </div>
 
           <StateHolderFormError state={executeImport.state()} />
-          <div class="ui-gap-sm flex">
-            <Switch>
-              <Match when={p.step3Result.totalRowsStaged > 0}>
-                <Callout
-                  intent={adminMissingForInsert() ? "danger" : "primary"}
-                  class="w-full"
-                  actions={[{
-                    label: t3({
-                      en: "Finalize and integrate",
-                      fr: "Finaliser et intégrer",
-                      pt: "Finalizar e integrar",
-                    }),
-                    iconName: "save",
-                    onClick: executeImport.click,
-                    state: executeImport.state(),
-                    disabled: !strategyType() || adminMissingForInsert(),
-                  }]}
-                >
-                  {adminMissingForInsert()
-                    ? t3({
-                      en:
-                        "This mode adds facilities, which needs administrative areas. Go back and map the admin area columns, or choose “Update existing facilities only”.",
-                      fr:
-                        "Ce mode ajoute des établissements, ce qui nécessite des unités administratives. Revenez en arrière et associez les colonnes d'unités administratives, ou choisissez « Mettre à jour uniquement les établissements existants ».",
-                      pt:
-                        "Este modo adiciona estabelecimentos, o que exige zonas administrativas. Volte atrás e associe as colunas de zonas administrativas, ou escolha «Atualizar apenas os estabelecimentos existentes».",
-                    })
-                    : t3({
-                      en: "Review the summary above, then finalize the import.",
-                      fr:
-                        "Vérifiez le résumé ci-dessus, puis finalisez l'importation.",
-                      pt:
-                        "Reveja o resumo acima e, em seguida, finalize a importação.",
-                    })}
-                </Callout>
-              </Match>
-              <Match when={true}>
-                <Callout intent="danger">
-                  {t3({
+          <Switch>
+            <Match when={p.step3Result.totalRowsStaged > 0}>
+              <Callout
+                intent={adminMissingForInsert() ? "danger" : "primary"}
+                actions={[{
+                  label: t3({
+                    en: "Finalize and integrate",
+                    fr: "Finaliser et intégrer",
+                    pt: "Finalizar e integrar",
+                  }),
+                  iconName: "save",
+                  onClick: executeImport.click,
+                  state: executeImport.state(),
+                  disabled: !strategyType() || adminMissingForInsert(),
+                }]}
+              >
+                {adminMissingForInsert()
+                  ? t3({
                     en:
-                      "There are no rows to import. Either go back and edit this upload config, or delete the upload attempt.",
+                      "This mode adds facilities, which needs administrative areas. Go back and map the admin area columns, or choose “Update existing facilities only”.",
                     fr:
-                      "Il n'y a aucune ligne à importer. Revenez en arrière pour modifier la configuration ou supprimez la tentative de téléversement.",
+                      "Ce mode ajoute des établissements, ce qui nécessite des unités administratives. Revenez en arrière et associez les colonnes d'unités administratives, ou choisissez « Mettre à jour uniquement les établissements existants ».",
                     pt:
-                      "Não há linhas para importar. Volte atrás para editar a configuração ou elimine a tentativa de importação.",
+                      "Este modo adiciona estabelecimentos, o que exige zonas administrativas. Volte atrás e associe as colunas de zonas administrativas, ou escolha «Atualizar apenas os estabelecimentos existentes».",
+                  })
+                  : t3({
+                    en: "Review the summary above, then finalize the import.",
+                    fr:
+                      "Vérifiez le résumé ci-dessus, puis finalisez l'importation.",
+                    pt:
+                      "Reveja o resumo acima e, em seguida, finalize a importação.",
                   })}
-                </Callout>
-              </Match>
-            </Switch>
-          </div>
+              </Callout>
+            </Match>
+            <Match when={true}>
+              <Callout intent="danger">
+                {t3({
+                  en:
+                    "There are no rows to import. Either go back and edit this upload config, or delete the upload attempt.",
+                  fr:
+                    "Il n'y a aucune ligne à importer. Revenez en arrière pour modifier la configuration ou supprimez la tentative de téléversement.",
+                  pt:
+                    "Não há linhas para importar. Volte atrás para editar a configuração ou elimine a tentativa de importação.",
+                })}
+              </Callout>
+            </Match>
+          </Switch>
         </div>
       </Match>
     </Switch>
