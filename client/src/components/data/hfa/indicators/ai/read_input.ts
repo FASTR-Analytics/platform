@@ -10,6 +10,7 @@ import {
   type HfaIndicatorVariantCode,
   type HfaTaxonomyInput,
   type HfaVariableRow,
+  type WriteState,
 } from "lib";
 import { serverActions } from "~/server_actions";
 import { instanceState } from "~/state/instance/t1_store";
@@ -19,11 +20,11 @@ import {
 } from "~/state/instance/t2_datasets";
 import { can } from "~/state/instance/permissions";
 
-// The HFA state the copilot's HFA tools read. The indicators, the taxonomy,
-// the code and the reviews are read fresh on every call, so a tool acts on
-// current state, its own earlier writes included; the survey dictionary and
-// the dataset display read through the T2 caches the manager uses, keyed on the
-// instance's HFA cache hash. A failed read throws `AIToolFailure`, whose
+// The HFA state the copilot's HFA tools read and check their writes against.
+// The indicators, the taxonomy, the code and the reviews are read fresh on
+// every call, so a tool acts on current state, its own earlier writes
+// included; the survey dictionary and the dataset display read through the T2
+// caches the manager uses, keyed on the instance's HFA cache hash. A failed read throws `AIToolFailure`, whose
 // message is the whole record: the chat hands it to the model as the tool's
 // error.
 
@@ -112,6 +113,18 @@ export async function loadDisplayRows(): Promise<HfaVariableRow[] | undefined> {
     );
   }
   return res.data.rows;
+}
+
+export async function loadWriteState(): Promise<WriteState> {
+  const [indicators, taxonomy, code, variantCode, dictionary] = await Promise
+    .all([
+      loadIndicators(),
+      loadTaxonomy(),
+      loadAllCode(),
+      loadAllVariantCode(),
+      loadDictionary(),
+    ]);
+  return { indicators, taxonomy, code, variantCode, dictionary };
 }
 
 export async function loadReadInput(

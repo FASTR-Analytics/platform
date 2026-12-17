@@ -10,6 +10,7 @@ import {
   type HfaTaxonomyInput,
   type HfaTaxonomyKind,
   type HfaTaxonomyWrite,
+  idList,
   isReservedHfaId,
   nextHfaTaxonomyId,
   t3,
@@ -22,7 +23,6 @@ import {
   loadIndicators,
   loadTaxonomy,
 } from "./read_input.ts";
-import { idList } from "./write_checks.ts";
 
 // The copilot's taxonomy writes, over the routes the manager's tabs use, one
 // route call per entry. Each checks the whole batch against a fresh read

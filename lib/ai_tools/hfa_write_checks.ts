@@ -1,59 +1,46 @@
-import { AIToolFailure } from "panther";
+import type { z } from "zod";
+import { AIToolFailure } from "@timroberton/panther";
+import type { hfaIndicatorReviewInputSchema } from "../api-routes/instance/hfa_indicators.ts";
 import {
   composeHfaVariantColumnName,
   describeHfaFieldIssue,
   foldHfaCodeSnippets,
-  type HfaCodeRoundInput,
-  type HfaDictionaryForValidation,
   type HfaFieldIssue,
-  type HfaIndicator,
   hfaIndicatorBasis,
-  type HfaIndicatorCode,
   hfaIndicatorsStatus,
   type HfaIndicatorStatus,
-  type HfaIndicatorUpdateInput,
-  type HfaIndicatorVariantCode,
-  type HfaTaxonomyInput,
-  type HfaVariantRowInput,
   isHfaCodeError,
   isReservedHfaId,
-} from "lib";
-import {
-  loadAllCode,
-  loadAllVariantCode,
-  loadDictionary,
-  loadIndicators,
-  loadTaxonomy,
-} from "./read_input.ts";
+} from "../hfa_indicator_code.ts";
+import type {
+  HfaDictionaryForValidation,
+  HfaIndicatorCode,
+  HfaIndicatorFields,
+  HfaIndicatorVariantCode,
+} from "../types/mod.ts";
+import type {
+  HfaCodeRoundInput,
+  HfaIndicatorUpdateInput,
+  HfaVariantRowInput,
+} from "./contracts_hfa.ts";
+import type { HfaTaxonomyInput } from "./format_hfa_indicators_for_ai.ts";
 
 // What the copilot's HFA writes check before they save: create_hfa_indicators
 // its new indicators and update_hfa_indicators its updates. Every check throws
-// AIToolFailure, so a throw means nothing was saved.
+// AIToolFailure, so a throw means nothing was saved. The update's save entries
+// and its result are built here too, from what its checks return.
 
-type WriteState = {
-  indicators: HfaIndicator[];
+export type WriteState = {
+  indicators: HfaIndicatorFields[];
   taxonomy: HfaTaxonomyInput;
   code: HfaIndicatorCode[];
   variantCode: HfaIndicatorVariantCode[];
   dictionary: HfaDictionaryForValidation;
 };
 
-// The state a write judges against, read fresh.
-export async function loadWriteState(): Promise<WriteState> {
-  const [indicators, taxonomy, code, variantCode, dictionary] = await Promise
-    .all([
-      loadIndicators(),
-      loadTaxonomy(),
-      loadAllCode(),
-      loadAllVariantCode(),
-      loadDictionary(),
-    ]);
-  return { indicators, taxonomy, code, variantCode, dictionary };
-}
-
 // The basis a save of the indicator names: the indicator as `state`, which
 // the write was checked against, holds it.
-export function basisIn(state: WriteState, indicatorId: string): string {
+function basisIn(state: WriteState, indicatorId: string): string {
   const indicator = state.indicators.find((i) => i.indicatorId === indicatorId);
   if (indicator === undefined) {
     throw new AIToolFailure(
@@ -71,11 +58,53 @@ export function idList(ids: Iterable<string>): string {
   return [...ids].join(", ") || "(none)";
 }
 
+function groupItems(ind: HfaIndicatorFields, state: WriteState) {
+  return state.taxonomy.variantItems.filter((i) =>
+    i.groupId === ind.variantGroupId
+  );
+}
+
+// Every round the rows name must be a round of the dataset, and every item
+// they name must exist and be in the indicator's variant group.
+function refuseUnknownRows(
+  ind: HfaIndicatorFields,
+  code: { timePoint: string }[],
+  variantCode: { timePoint: string; itemId: string }[],
+  state: WriteState,
+): void {
+  const where = `Indicator ${ind.indicatorId}`;
+  const rounds = new Set(state.dictionary.timePoints.map((tp) => tp.timePoint));
+  for (const r of [...code, ...variantCode]) {
+    if (!rounds.has(r.timePoint)) {
+      throw new AIToolFailure(
+        `${where}: time point "${r.timePoint}" is not a round of the dataset. Rounds: ${
+          idList(rounds)
+        }.`,
+      );
+    }
+  }
+  const items = groupItems(ind, state);
+  for (const v of variantCode) {
+    if (!state.taxonomy.variantItems.some((i) => i.id === v.itemId)) {
+      throw new AIToolFailure(
+        `${where}: variant item "${v.itemId}" does not exist.`,
+      );
+    }
+    if (!items.some((i) => i.id === v.itemId)) {
+      throw new AIToolFailure(
+        `${where}: variant item "${v.itemId}" is not in the indicator's variant group "${
+          ind.variantGroupId ?? "(none)"
+        }". Its items: ${idList(items.map((i) => i.id))}.`,
+      );
+    }
+  }
+}
+
 // What create refuses for a new indicator, and update for a merged one: every
 // id the indicator or its code names must exist and fit, and its composed
 // variant columns must be free.
 export function refuseUnfitIndicator(
-  ind: HfaIndicator,
+  ind: HfaIndicatorFields,
   code: HfaCodeRoundInput[],
   variantCode: HfaVariantRowInput[],
   state: WriteState,
@@ -118,7 +147,6 @@ export function refuseUnfitIndicator(
       }. Valid: ${idList(t.serviceCategories.map((c) => c.id))}.`,
     );
   }
-  const items = t.variantItems.filter((i) => i.groupId === ind.variantGroupId);
   if (
     ind.variantGroupId !== null &&
     !t.variantGroups.some((g) => g.id === ind.variantGroupId)
@@ -129,37 +157,14 @@ export function refuseUnfitIndicator(
       }.`,
     );
   }
-  const rounds = new Set(state.dictionary.timePoints.map((tp) => tp.timePoint));
-  for (const r of [...code, ...variantCode]) {
-    if (!rounds.has(r.timePoint)) {
-      throw new AIToolFailure(
-        `${where}: time point "${r.timePoint}" is not a round of the dataset. Rounds: ${
-          idList(rounds)
-        }.`,
-      );
-    }
-  }
-  for (const v of variantCode) {
-    if (!t.variantItems.some((i) => i.id === v.itemId)) {
-      throw new AIToolFailure(
-        `${where}: variant item "${v.itemId}" does not exist.`,
-      );
-    }
-    if (!items.some((i) => i.id === v.itemId)) {
-      throw new AIToolFailure(
-        `${where}: variant item "${v.itemId}" is not in the indicator's variant group "${
-          ind.variantGroupId ?? "(none)"
-        }". Its items: ${idList(items.map((i) => i.id))}.`,
-      );
-    }
-  }
+  refuseUnknownRows(ind, code, variantCode, state);
   const indicatorIds = new Set(state.indicators.map((i) => i.indicatorId));
   const variableIds = new Set(
     state.dictionary.timePoints.flatMap((tp) =>
       tp.variables.map((v) => v.variableId)
     ),
   );
-  for (const item of items) {
+  for (const item of groupItems(ind, state)) {
     const column = composeHfaVariantColumnName(id, item.id);
     if (
       isReservedHfaId(column) || indicatorIds.has(column) ||
@@ -192,7 +197,7 @@ function fieldKey(
 // The status of `ids` over a state with their code in place.
 export function statusOver(
   state: WriteState,
-  indicators: HfaIndicator[],
+  indicators: HfaIndicatorFields[],
   code: HfaIndicatorCode[],
   variantCode: HfaIndicatorVariantCode[],
   ids: Iterable<string>,
@@ -218,7 +223,7 @@ const SCALAR_FIELDS = [
   "variantGroupId",
 ] as const satisfies readonly (
   & keyof HfaIndicatorUpdateInput
-  & keyof HfaIndicator
+  & keyof HfaIndicatorFields
 )[];
 
 function scalarText(value: string | string[] | null): string {
@@ -271,7 +276,7 @@ export function refuseDuplicateRows(
 // is no change and the report shows the stored text.
 function mergeUpdate<T extends HfaIndicatorUpdateInput>(
   given: T,
-  before: HfaIndicator,
+  before: HfaIndicatorFields,
   state: WriteState,
 ) {
   const u: HfaIndicatorUpdateInput = {
@@ -292,7 +297,7 @@ function mergeUpdate<T extends HfaIndicatorUpdateInput>(
     .filter((c) => c.indicatorId === id)
     .map((c) => ({ timePoint: c.timePoint, itemId: c.itemId, code: c.code }));
 
-  const after: HfaIndicator = { ...before };
+  const after: HfaIndicatorFields = { ...before };
   for (const key of SCALAR_FIELDS) {
     const value = u[key];
     if (value !== undefined) Object.assign(after, { [key]: value });
@@ -428,21 +433,24 @@ type HfaUpdateMerge<T extends HfaIndicatorUpdateInput> = ReturnType<
   typeof mergeUpdate<T>
 >;
 
-// Every entry merged onto `state` in the order given, `changed` those that
-// change their indicator; an entry that names no field changes nothing. The
-// changed entries must name ids that fit and write no field the status core
-// finds an error in. Every other issue of an entry's indicator is reported:
-// one in a field a changed entry writes as a warning, the rest, an unchanged
-// entry's included, as left in place.
-export function checkHfaIndicatorUpdates<T extends HfaIndicatorUpdateInput>(
-  updates: T[],
-  state: WriteState,
-): {
+type HfaUpdateCheck<T extends HfaIndicatorUpdateInput> = {
   merged: HfaUpdateMerge<T>[];
   changed: HfaUpdateMerge<T>[];
   warnings: string[];
   leftInPlace: string[];
-} {
+};
+
+// Every entry merged onto `state` in the order given, `changed` those that
+// change their indicator; an entry that names no field changes nothing. The
+// changed entries must name ids that fit, every entry's rows must name rounds
+// and items that exist, a row it clears included, and no changed entry may
+// write a field the status core finds an error in. Every other issue of an
+// entry's indicator is reported: one in a field a changed entry writes as a
+// warning, the rest, an unchanged entry's included, as left in place.
+export function checkHfaIndicatorUpdates<T extends HfaIndicatorUpdateInput>(
+  updates: T[],
+  state: WriteState,
+): HfaUpdateCheck<T> {
   const byId = new Map(state.indicators.map((i) => [i.indicatorId, i]));
   const seen = new Set<string>();
   const merged = updates.map((u) => {
@@ -469,6 +477,15 @@ export function checkHfaIndicatorUpdates<T extends HfaIndicatorUpdateInput>(
   const after = { ...state, indicators: indicatorsAfter };
   for (const m of changed) {
     refuseUnfitIndicator(m.after, m.code, m.variantCode, after);
+  }
+  // A row that clears merges to nothing, so only the rows as given name it.
+  for (const m of merged) {
+    refuseUnknownRows(
+      m.after,
+      m.given.code ?? [],
+      m.given.variantCode ?? [],
+      after,
+    );
   }
   const status = statusOver(
     after,
@@ -515,4 +532,43 @@ export function checkHfaIndicatorUpdates<T extends HfaIndicatorUpdateInput>(
     );
   }
   return { merged, changed, warnings, leftInPlace };
+}
+
+// The entries of the update's one saveHfaIndicatorsBatch call: an edit only
+// for the indicators the call changes, so an indicator recorded right as is
+// keeps its `updated_at`.
+export function hfaUpdateSaveEntries<
+  T extends
+    & HfaIndicatorUpdateInput
+    & z.infer<typeof hfaIndicatorReviewInputSchema>,
+>(check: HfaUpdateCheck<T>, state: WriteState) {
+  return check.merged.map((m) => ({
+    indicatorId: m.after.indicatorId,
+    confidence: m.given.confidence,
+    note: m.given.note,
+    basis: basisIn(state, m.after.indicatorId),
+    edit: m.changed ? m.edit : undefined,
+  }));
+}
+
+export function formatHfaUpdateResult<T extends HfaIndicatorUpdateInput>(
+  check: HfaUpdateCheck<T>,
+): string {
+  const ids = (merges: HfaUpdateMerge<T>[]) =>
+    idList(merges.map((m) => m.after.indicatorId));
+  return [
+    ...check.merged.flatMap((m) => [
+      `${m.after.indicatorId}: ${
+        m.changed ? "edited" : "recorded right as is"
+      }`,
+      ...m.report.map((line) => `  ${line}`),
+    ]),
+    `Edited: ${ids(check.changed)}. Recorded right as is: ${
+      ids(check.merged.filter((m) => !m.changed))
+    }. Each needs human verification, with your confidence and note.`,
+    ...(check.warnings.length > 0 ? ["Warnings:", ...check.warnings] : []),
+    ...(check.leftInPlace.length > 0
+      ? ["Issues left in place:", ...check.leftInPlace]
+      : []),
+  ].join("\n");
 }

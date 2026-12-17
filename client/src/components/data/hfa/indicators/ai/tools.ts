@@ -8,23 +8,32 @@ import {
 } from "panther";
 import {
   AI_HFA_DETAILS_MAX,
+  checkHfaIndicatorUpdates,
   composeHfaIndicatorLabel,
   copilotToolContract,
   filterHfaIndicatorsByVerification,
   foldHfaCodeSnippets,
   formatHfaIndicatorDetailsForAI,
   formatHfaIndicatorListForAI,
+  formatHfaUpdateResult,
   formatHfaVariableDetailsForAI,
   formatHfaVariableListForAI,
   HFA_STRUCTURAL_VARIABLE_IDS,
   type HfaDictionaryForValidation,
   type HfaIndicator,
   hfaIndicatorCodeIdentifiers,
+  type HfaIndicatorFields,
   type HfaIndicatorStatus,
   type HfaTaxonomyInput,
+  hfaUpdateSaveEntries,
   hfaVariableUsage,
+  idList,
   isHfaCodeError,
+  issueLine,
   nextHfaIndicatorId,
+  refuseDuplicateRows,
+  refuseUnfitIndicator,
+  statusOver,
   t3,
 } from "lib";
 import { serverActions } from "~/server_actions";
@@ -34,18 +43,9 @@ import {
   loadAllVariantCode,
   loadIndicators,
   loadReadInput,
+  loadWriteState,
 } from "./read_input.ts";
 import { buildHfaTaxonomyTools } from "./taxonomy_tools.ts";
-import {
-  basisIn,
-  checkHfaIndicatorUpdates,
-  idList,
-  issueLine,
-  loadWriteState,
-  refuseDuplicateRows,
-  refuseUnfitIndicator,
-  statusOver,
-} from "./write_checks.ts";
 
 function refuseOverCap(ids: string[], what: string): void {
   if (ids.length > AI_HFA_DETAILS_MAX) {
@@ -313,7 +313,7 @@ export function buildHfaIndicatorTools() {
         const created = input.indicators.map((ind) => {
           const indicatorId = nextHfaIndicatorId(taken);
           taken.add(indicatorId);
-          const indicator: HfaIndicator = {
+          const indicator: HfaIndicatorFields = {
             indicatorId,
             categoryId: ind.categoryId ?? null,
             subCategoryId: ind.subCategoryId ?? null,
@@ -322,9 +322,6 @@ export function buildHfaIndicatorTools() {
             definition: ind.definition,
             type: ind.type,
             aggregation: ind.aggregation,
-            // The checks below take a whole indicator. The batch route takes
-            // no sort order: it puts each new indicator at the end of the set.
-            sortOrder: 0,
             variantGroupId: ind.variantGroupId ?? null,
           };
           return {
@@ -427,39 +424,14 @@ export function buildHfaIndicatorTools() {
         const state = await loadWriteState();
         const check = checkHfaIndicatorUpdates(input.updates, state);
         const res = await serverActions.saveHfaIndicatorsBatch({
-          indicators: check.merged.map((m) => ({
-            indicatorId: m.after.indicatorId,
-            confidence: m.given.confidence,
-            note: m.given.note,
-            basis: basisIn(state, m.after.indicatorId),
-            edit: m.changed ? m.edit : undefined,
-          })),
+          indicators: hfaUpdateSaveEntries(check, state),
         });
         if (!res.success) {
           throw new AIToolFailure(
             `Failed to update HFA indicators; nothing was saved: ${res.err}`,
           );
         }
-        const rightAsIs = check.merged.filter((m) => !m.changed);
-        return [
-          ...check.merged.flatMap((m) => [
-            `${m.after.indicatorId}: ${
-              m.changed ? "edited" : "recorded right as is"
-            }`,
-            ...m.report.map((line) => `  ${line}`),
-          ]),
-          `Edited: ${
-            idList(check.changed.map((m) => m.after.indicatorId))
-          }. Recorded right as is: ${
-            idList(rightAsIs.map((m) => m.after.indicatorId))
-          }. Each needs human verification, with your confidence and note.`,
-          ...(check.warnings.length > 0
-            ? ["Warnings:", ...check.warnings]
-            : []),
-          ...(check.leftInPlace.length > 0
-            ? ["Issues left in place:", ...check.leftInPlace]
-            : []),
-        ].join("\n");
+        return formatHfaUpdateResult(check);
       },
       inProgressLabel: t3({
         en: "Updating HFA indicators...",
