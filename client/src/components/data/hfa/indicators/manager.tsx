@@ -60,6 +60,7 @@ import {
   HfaIndicatorCodeEditor,
   type HfaIndicatorCodeEditorClose,
   type IndicatorVerification,
+  VerificationBadge,
   verificationLabel,
   verificationRank,
 } from "./code_editor/mod.ts";
@@ -1195,7 +1196,10 @@ export function HfaIndicatorsManager(p: Props) {
       },
       filterable: true,
       filterValue: verificationText,
-      render: (ind) => verificationText(ind) || "…",
+      render: (ind) => {
+        const v = verificationOf(ind.indicatorId);
+        return v === undefined ? "…" : <VerificationBadge verification={v} />;
+      },
     },
   ];
 

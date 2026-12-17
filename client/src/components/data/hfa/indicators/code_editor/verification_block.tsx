@@ -1,9 +1,10 @@
 import {
+  type HfaIndicatorConfidence,
   type HfaIndicatorReview,
   type HfaIndicatorReviewBefore,
   t3,
 } from "lib";
-import { Callout, type CalloutAction, type Intent } from "panther";
+import { Badge, Callout, type CalloutAction, type Intent } from "panther";
 import { Show } from "solid-js";
 
 // An indicator's verification state, with its current review row when it has
@@ -12,7 +13,17 @@ export type IndicatorVerification =
   | { state: "needs_ai_verification" }
   | HfaIndicatorReview;
 
-export function verificationLabel(v: IndicatorVerification): string {
+// What a person sees of a verification: its state and, for one waiting on a
+// person, how closely the AI asked them to check.
+export type VerificationStage =
+  | { state: "needs_ai_verification" }
+  | {
+    state: "needs_human_verification";
+    confidence: HfaIndicatorConfidence;
+  }
+  | { state: "verified" };
+
+export function verificationLabel(v: VerificationStage): string {
   switch (v.state) {
     case "needs_ai_verification":
       return t3({
@@ -38,7 +49,7 @@ export function verificationLabel(v: IndicatorVerification): string {
 }
 
 // The table's order: what needs the most work first.
-export function verificationRank(v: IndicatorVerification): number {
+export function verificationRank(v: VerificationStage): number {
   switch (v.state) {
     case "needs_ai_verification":
       return 0;
@@ -49,7 +60,7 @@ export function verificationRank(v: IndicatorVerification): number {
   }
 }
 
-function verificationIntent(v: IndicatorVerification): Intent {
+function verificationIntent(v: VerificationStage): Intent {
   switch (v.state) {
     case "needs_ai_verification":
       return "neutral";
@@ -58,6 +69,14 @@ function verificationIntent(v: IndicatorVerification): Intent {
     case "verified":
       return "success";
   }
+}
+
+export function VerificationBadge(p: { verification: VerificationStage }) {
+  return (
+    <Badge intent={verificationIntent(p.verification)}>
+      {verificationLabel(p.verification)}
+    </Badge>
+  );
 }
 
 // The top of the editor's left column: the indicator's state, and for an
