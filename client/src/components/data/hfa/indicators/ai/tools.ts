@@ -422,16 +422,13 @@ export function buildHfaIndicatorTools() {
       handler: async (input) => {
         const state = await loadWriteState();
         const check = checkHfaIndicatorUpdates(input.updates, state);
-        if (check.changed.length === 0) {
-          return "No change: every given field already has the value given. Nothing was saved.";
-        }
         const res = await serverActions.saveHfaIndicatorsBatch({
-          indicators: check.changed.map((m) => ({
+          indicators: check.merged.map((m) => ({
             indicatorId: m.after.indicatorId,
             confidence: m.given.confidence,
             note: m.given.note,
             basis: basisIn(state, m.after.indicatorId),
-            edit: m.edit,
+            edit: m.changed ? m.edit : undefined,
           })),
         });
         if (!res.success) {
@@ -439,13 +436,18 @@ export function buildHfaIndicatorTools() {
             `Failed to update HFA indicators; nothing was saved: ${res.err}`,
           );
         }
+        const rightAsIs = check.merged.filter((m) => !m.changed);
         return [
           ...check.merged.flatMap((m) => [
-            `${m.after.indicatorId}:`,
+            `${m.after.indicatorId}: ${
+              m.changed ? "edited" : "recorded right as is"
+            }`,
             ...m.report.map((line) => `  ${line}`),
           ]),
-          `Saved: ${
+          `Edited: ${
             idList(check.changed.map((m) => m.after.indicatorId))
+          }. Recorded right as is: ${
+            idList(rightAsIs.map((m) => m.after.indicatorId))
           }. Each needs human verification, with your confidence and note.`,
           ...(check.warnings.length > 0
             ? ["Warnings:", ...check.warnings]

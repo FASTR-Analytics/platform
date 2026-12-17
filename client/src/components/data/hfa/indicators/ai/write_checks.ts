@@ -435,9 +435,11 @@ export type HfaUpdateMerge<T extends HfaIndicatorUpdateInput> = ReturnType<
 >;
 
 // Every entry merged onto `state` in the order given, `changed` those that
-// change their indicator. The changed entries must name ids that fit and
-// write no field the status core finds an error in; issues in fields they
-// leave alone, and every result-type warning, are reported.
+// change their indicator; an entry that names no field changes nothing. The
+// changed entries must name ids that fit and write no field the status core
+// finds an error in. Every other issue of an entry's indicator is reported:
+// one in a field a changed entry writes as a warning, the rest, an unchanged
+// entry's included, as left in place.
 export function checkHfaIndicatorUpdates<T extends HfaIndicatorUpdateInput>(
   updates: T[],
   state: WriteState,
@@ -462,20 +464,13 @@ export function checkHfaIndicatorUpdates<T extends HfaIndicatorUpdateInput>(
       );
     }
     seen.add(u.indicatorId);
-    if (!namesAnHfaField(u)) {
-      throw new AIToolFailure(
-        `The entry for "${u.indicatorId}" names no field to change.`,
-      );
-    }
     return mergeUpdate(u, before, state);
   });
   const changed = merged.filter((m) => m.changed);
-  if (changed.length === 0) {
-    return { merged, changed, warnings: [], leftInPlace: [] };
-  }
   const changedIds = new Set(changed.map((m) => m.after.indicatorId));
+  const mergedById = new Map(merged.map((m) => [m.after.indicatorId, m]));
   const indicatorsAfter = state.indicators.map((i) =>
-    merged.find((m) => m.after.indicatorId === i.indicatorId)?.after ?? i
+    mergedById.get(i.indicatorId)?.after ?? i
   );
   const after = { ...state, indicators: indicatorsAfter };
   for (const m of changed) {
@@ -496,7 +491,7 @@ export function checkHfaIndicatorUpdates<T extends HfaIndicatorUpdateInput>(
         m.variantCode.map((r) => ({ ...r, indicatorId: m.after.indicatorId }))
       ),
     ],
-    changedIds,
+    mergedById.keys(),
   );
   const written = new Map(changed.map((m) => [
     m.after.indicatorId,

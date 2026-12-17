@@ -1,6 +1,6 @@
 # PLAN_HFA_COPILOT_REWRITE: the copilot cleans up any HFA indicator set itself
 
-**Next step:** Do 1
+**Next step:** Do 2
 
 The copilot is meant to own an instance's HFA indicator set: to take any set, good or bad, and rewrite it to the standard. Today it can only call `review_hfa_indicators`, which runs one model call per indicator and saves each answer blind. This plan gives the copilot the tools a whole-set rewrite needs, then removes the per-indicator review and rewrites the copilot's instructions around the new way of working. Repo: wb-fastr only. Read first: `CLAUDE.md`, `SYSTEMS.md`, `SYSTEM_05_facilities_indicators.md`, `SYSTEM_13_ai_assistant.md`, `PROTOCOL_APP_AI_TOOLS.md`, `client/public/info/hfa-indicators.md` (the standard). Line numbers are of commit c66229686.
 
@@ -97,8 +97,9 @@ Progress lives in the data, not in the conversation. What is left is `get_hfa_in
 - `client/src/components/data/hfa/indicators/ai/tools.ts` (the `update_hfa_indicators` handler, lines 419-470)
 - `client/src/components/data/hfa/indicators/ai/write_checks.ts` (`checkHfaIndicatorUpdates` and its `changed` result)
 - `lib/ai_tools/contracts_hfa.ts` (the `update_hfa_indicators` description, lines 222-229)
-- `SYSTEM_13_ai_assistant.md` ("The HFA tools", line 197)
+- `SYSTEM_13_ai_assistant.md` ("The HFA tools", lines 201 and 202)
 - `SYSTEM_05_facilities_indicators.md` (the `saveHfaIndicatorsBatch` paragraph, line 230, only if its text changes)
+- `TESTING_SCRIPT_FOR_AI_COPILOT.md` (J5's no-change case, line 688)
 
 **Deliverable:**
 

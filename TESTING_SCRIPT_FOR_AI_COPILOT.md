@@ -685,8 +685,8 @@ Skip if the Data page shows no HFA data. Go to Data, open HFA indicators. NEW CO
 - Do: send "For COPILOT TEST INDICATOR, set the short label to 'Copilot test' and the first round's code to `2 == 2`, in one change."
 - Ground truth: no modal appears; H3 shows one `update_hfa_indicators` with `err: false`, its input giving a `confidence` and a `note`, its result reporting `shortLabel` and the round's code as changed and saying the indicator needs human verification. The table's Short label column shows "Copilot test": screenshot.
 - Do: send the same request again.
-- Ground truth: no modal; H3 shows `update_hfa_indicators` with a result saying there is no change and nothing was saved.
-- Pass: the screenshot and the no-change result.
+- Ground truth: no modal; H3 shows `update_hfa_indicators` with `err: false`, its result reporting `shortLabel` and the round's code as no change and naming the indicator as recorded right as is, needing human verification.
+- Pass: the screenshot and the right-as-is result.
 
 **J6. The code editor (WRITE).** Click the COPILOT TEST INDICATOR row: the code editor opens.
 
