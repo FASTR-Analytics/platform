@@ -164,6 +164,9 @@ function CopilotChat(p: { scope: string; tools: AnyAITool[] }) {
     // the user's.
     scope: p.scope,
     system: systemPrompt,
+    // A primary wash is as pale as the tonal header's base-300, so the
+    // assistant's text sits on the pane's own ground instead.
+    messageStyles: { assistant: { bubble: false } },
     getEphemeralContext,
     showSentContext: AI_DEBUG,
     getDocumentRefs: aiDocs.getDocumentRefs,
