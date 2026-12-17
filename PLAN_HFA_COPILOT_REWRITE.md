@@ -1,58 +1,243 @@
 # PLAN_HFA_COPILOT_REWRITE: the copilot cleans up any HFA indicator set itself, one family at a time
 
-**Next step:** Write out.
+**Next step:** Do 1
 
-Found on 2026-12-17, after the HFA AI review (161f612f2 and before) was deployed and an instance's copilot was asked to verify its 481 HFA indicators; its report came back to Tim. Line numbers are of commit 161f612f2. Needs panther's PLAN_AI_CHAT_CONTEXT_EDITING for a whole-set rewrite to fit one chat.
+The copilot is meant to own an instance's HFA indicator set: to take any set, good or bad, and rewrite it to the standard. Today it can only call `review_hfa_indicators`, which runs one model call per indicator and saves each answer blind. This plan gives the copilot the tools a whole-set rewrite needs, then removes the per-indicator review and rewrites the copilot's instructions around the new way of working. Repo: wb-fastr only. Read first: `CLAUDE.md`, `SYSTEMS.md`, `SYSTEM_05_facilities_indicators.md`, `SYSTEM_13_ai_assistant.md`, `PROTOCOL_APP_AI_TOOLS.md`, `client/public/info/hfa-indicators.md` (the standard). Line numbers are of commit c66229686.
 
-## The issue
+## §0 How to work this plan
 
-Tim, 2026-12-17: "the copilot is meant to be in charge of indicator verification, but right now, all it can do is blindly call individual indicator 'verifiers'". "The idea is that it can take any arbitrary good or bad set of indicators, and completely rewrite it, per the guidelines", "including deleting impossible-to-create indicators, and making more indicators to make the most of the available variables". "The main copilot should be more active in thinking about what indicators exist, where the gaps are." "It should be able to update, edit, delete indicators, and reorder/sort indicators."
+- **The instruction:** "Do the next step of PLAN_HFA_COPILOT_REWRITE.md."
+- **Repo of every step:** wb-fastr, branch `main`, the shared checkout. Bindings, floor, tests and conditional gates are those of `PROTOCOL_APP_PLANS.md`.
+- **A step reads, in order:** `CLAUDE.md`, `SYSTEMS.md`, `SYSTEM_05_facilities_indicators.md`, `SYSTEM_13_ai_assistant.md`, `PROTOCOL_APP_AI_TOOLS.md` (steps 1, 2, 3 and 5), §2 and §3 of this plan, the step's own section in §4, and §6.
+- **Log:** §6.
+- **Last step:** 5.
+- **Vocabulary:**
+  - **The set:** all of an instance's HFA indicators.
+  - **The set order:** the order of the indicators' `sort_order`.
+  - **A family:** as the standard's "Families of related indicators" defines it: separate indicators built the same way from one question or a block of similar questions.
+  - **The taxonomy:** categories, sub-categories, service categories, variant groups and variant items.
+  - **A review without an edit:** a save through `saveHfaIndicatorsBatch` of an entry with a confidence and a note and no `edit`. It puts the indicator at needs human verification and does not move its `updated_at`.
+- **Rule peculiar to this plan:** every user-facing label a step adds or changes is written in English, French and Portuguese with `t3()`, and the step updates `client/public/info/how-to-data.md` to match in the same commit.
 
-The copilot's report, from an instance with one round (R1, 231 variables):
+## §1 The problem
 
-- The review returned only "Reviewed and saved 50 of 50 indicators, 37 of them edited. Each now needs human verification: 43 to check closely, 7 for a quick check." It did not say which were edited or what changed.
-- The review cleared a round's code when the code named a variable R1 lacks, leaving indicators with code in 0 of 1 rounds. Whole families are absent from R1 (`serv_08a_*`, `inf_03a_*`, `hr_sh_02_*`): the set was written for a longer questionnaire, or the import is partial, and the review chose for the copilot.
-- A cancelled run left the copilot not knowing what was saved; it re-listed to find 10 saved.
-- `ind363` has code `aup_05aa_m==1` where the family uses `sup_05aa_m`; the copilot found it only by listing with `withCode`.
+An instance's copilot was asked to verify its 481 HFA indicators. Its report:
 
-## Known
+- **The result was a count.** "Reviewed and saved 50 of 50 indicators, 37 of them edited." It did not say which indicators were edited or what changed. `describeRun`, `client/src/components/data/hfa/indicators/ai/review_tool.tsx:230-269`.
+- **The review saves blind.** Each answer is saved as it arrives, edit included: `review_tool.tsx:309-340`. The copilot sees none of it.
+- **The review cleared code on its own judgement.** The instance has one round (R1, 231 variables), and whole families the set uses are missing from it (`serv_08a_*`, `inf_03a_*`, `hr_sh_02_*`). The reviewer is told "Never name a variable the round lacks." (`lib/hfa_indicator_review_call.ts:135`). The standard says "When a question is missing from a round, the indicator has no code for that round." So the reviewer cleared R1's code and left the indicators with no code. Whether the R1 import is incomplete is a fact about the whole set, which no per-indicator call can judge.
+- **A stop leaves the copilot blind.** "Stopped. The answers saved before the stop stay saved.", with no list: `review_tool.tsx:389-393`.
+- **A typo went unflagged.** `ind363` has `aup_05aa_m == 1` where its family uses `sup_05aa_m`. The issue says only "Variable 'aup_05aa_m' not found in this time point": `lib/hfa_indicator_code.ts:534-540`.
 
-- `review_hfa_indicators` makes one model call per indicator in the browser and saves each answer as it arrives, edited or not, at needs human verification: `client/src/components/data/hfa/indicators/ai/review_tool.tsx:309-340`. Its result is the count line of `describeRun`, `review_tool.tsx:230-269`.
-- A stop throws "Stopped. The answers saved before the stop stay saved.", with no list: `review_tool.tsx:389-393`.
-- A call without ids takes the first 100 needing AI verification (`AI_HFA_REVIEW_MAX = AI_INLINE_LIST_MAX`): `lib/ai_tools/contracts_hfa.ts:18`, `review_tool.tsx:113-147`. This is 161f612f2, after the 2.22.0 deploy commit 0376c4279.
-- The reviewer is told "Leave the code of a round with no survey variables as it is." and "Never name a variable the round lacks.": `lib/hfa_indicator_review_call.ts:134-135`. The standard says "When a question is missing from a round, the indicator has no code for that round.": `client/public/info/hfa-indicators.md`, "Survey rounds". The clearing follows from these.
-- Each reviewer call gets the whole set with code and every survey variable as system text (`setBlock`), and the indicator's details as the message: `lib/hfa_indicator_review_call.ts:151-196`.
-- `hfa_indicator_reviews.before_edit` keeps the indicator as it was before the AI's first edit since it was last at needs AI verification or verified, or `created`: `lib/types/_hfa_indicator_review_before.ts`, written in `beforeSnapshots`, `server/db/instance/hfa_indicators.ts:1697-1740`. A verified row holds none (`server/db/migrations/instance/234_hfa_indicator_reviews.sql`), and the row cascades on delete. People see it in the changes modal ("Left: before the AI's edits."), `client/src/components/data/hfa/indicators/code_editor/changes_modal.tsx:50-92`. No copilot tool prints it: the AI formatter prints only the AI's note, `lib/ai_tools/format_hfa_indicators_for_ai.ts:462`.
-- `update_hfa_indicators` does not save an entry that changes nothing ("An indicator the batch leaves as it was is not saved."), `lib/ai_tools/contracts_hfa.ts:224`. The save route takes a review with no edit: the review sends `edit: checked.merge?.edit`, `review_tool.tsx:320-328`.
-- An update's checks refuse errors only in the fields the entry writes (`writtenFields`), so leaving erroring code alone is allowed: `client/src/components/data/hfa/indicators/ai/write_checks.ts:270-300`.
-- Indicators have `sort_order`, set to the count at create (`client/src/components/data/hfa/indicators/manager.tsx:457`) and kept on edit. The run reads indicators `ORDER BY sort_order, indicator_id`: `server/runs/capture_inputs/hfa.ts:76`. The only reorder routes are for categories and sub-categories: `lib/api-routes/instance/hfa_indicators.ts:193,227`. The manager's table sorts by long label: `manager.tsx:104-106`.
-- The unknown-variable issue reads "Variable '<id>' not found in this time point", with no near match: `lib/hfa_indicator_code.ts:534-540`.
-- The guidance forbids the copilot to create, rename or reorder categories, sub-categories, service categories, variant groups or items: `lib/hfa_indicator_guidance.ts`, "Scope".
-- `get_hfa_indicators` lists 100 a call, with `withCode`, `status`, `verification` and `namesVariable` filters; `get_hfa_variables` has `timePoint` and `unusedOnly`; `get_hfa_indicator_details` and `get_hfa_variable_details` take 20 a call: `lib/ai_tools/contracts_hfa.ts:106-189`.
+The cause is the design, not the details. A decision needs the evidence, and a per-indicator call keeps the evidence out of the copilot's context. The copilot must either trust it, which makes the reviewer the decision-maker, or re-read everything, which makes the reviewer pointless.
 
-## Settled
+The copilot also lacks tools a rewrite needs:
 
-All 2026-12-17, in the conversation:
+- **It cannot record "right as is".** `update_hfa_indicators` does not save an entry that changes nothing ("An indicator the batch leaves as it was is not saved.", `lib/ai_tools/contracts_hfa.ts:224`), although the save route takes a review without an edit (`review_tool.tsx:320-328`).
+- **Nothing can reorder indicators.** `sort_order` sets the order the run reads indicators in (`server/runs/capture_inputs/hfa.ts:76`), but the only reorder routes are for the taxonomy (`lib/api-routes/instance/hfa_indicators.ts:193-326`). The copilot's creates all get `sortOrder: 0` (`client/src/components/data/hfa/indicators/ai/tools.ts:323`). The manager's table sorts by long label (`client/src/components/data/hfa/indicators/manager.tsx:104-106`).
+- **The guidance forbids the copilot to touch the taxonomy.** "You cannot create, rename or reorder categories, sub-categories, service categories, variant groups or items" (`lib/hfa_indicator_guidance.ts:54-55`), although routes exist to create, update, delete and reorder each (`lib/api-routes/instance/hfa_indicators.ts:169-331`).
 
-- No subagent. The copilot does the work itself: a decision needs the evidence, and a subagent keeps the evidence out of the copilot's context. Per-indicator reviewers, units, rulings, hold and apply were all rejected.
-- The copilot reads the whole set with code and the survey variables first, then works one family at a time: reads the family's indicators and variables in full, then creates, updates and deletes what the standard calls for, each with a confidence and a note, which puts it at needs human verification. It asks the user in the chat only what the survey cannot answer, such as whether a round's import is complete. It orders the set at the end.
-- Context: old tool results are cleared by the API's context editing (panther's PLAN_AI_CHAT_CONTEXT_EDITING). Progress lives in the data: what is left is `verification: "needs_ai_verification"`, so a new chat picks up where the last stopped.
-- Changes:
-  - Delete `review_hfa_indicators`, its per-indicator calls, and the "Ask the AI to verify" button's prompt that uses it.
-  - `update_hfa_indicators` accepts an entry with only a confidence and a note, so the copilot can record "right as is".
-  - Add `reorder_hfa_indicators`.
-  - The unknown-variable issue names the nearest variable in the round.
-  - The guidance's "How to work" describes the family-by-family rewrite.
-- Set-level snapshots: not now. Tim: "i don't know about snapshots. that would seem to me to introduce a lot of code work, and we are still prototyping in some respects".
+## §2 The model
 
-## Not checked
+The copilot does the work itself. A rewrite runs like this:
 
-- Which of `lib/hfa_indicator_review_call.ts`, `hfaReviewOutputSchema`, `buildHfaReviewTool`, the review's progress UI, `COPILOT_CHAT_WIDE_CLIENT_TOOLS` and `server/tests/hfa_indicator_review_call_test.ts` go with the review tool, and what in SYSTEM_05, SYSTEM_13, PROTOCOL_APP_AI_TOOLS.md, `how-to-data.md` and the verification info modal names it.
-- Whether a read that groups indicators by family, or one that lists indicators naming variables a round lacks, is needed beyond `get_hfa_indicators` with `withCode` and `status: "error"`.
-- How the "Ask the AI to verify" button and the manager's instructions should word the rewrite.
-- How reordering should be shown to people, given the manager's table sorts by long label.
+1. **Read the whole set and the survey.** `get_hfa_indicators` with `withCode`, every page, and `get_hfa_variables` for each round, with `unusedOnly` for the gaps.
+2. **Ask only what the survey cannot answer.** For example, when whole families are missing from a round, the copilot asks whether that round's import is complete. It asks before it touches code that names them.
+3. **Work one family at a time.**
+   - Read the family's indicators and their variables in full: `get_hfa_indicator_details` and `get_hfa_variable_details`.
+   - Fix what the standard calls for with `update_hfa_indicators`.
+   - Record each member that is right as it is, through the same tool, as a review without an edit.
+   - Create indicators for the family's unused variables with `create_hfa_indicators`.
+   - Delete indicators that no round can support with `delete_hfa_indicators`, which asks the user first.
 
-## Open questions
+   Every create and update carries a confidence and a note, and puts the indicator at needs human verification.
+4. **Handle what has no family**, in the same way: lone indicators, and blocks of unused variables.
+5. **Fix the taxonomy where the standard needs it.** `update_hfa_taxonomy` creates, renames and reorders. `delete_hfa_taxonomy` deletes and asks the user first.
+6. **Put the set in order** with `reorder_hfa_indicators`, which takes every indicator id in the new order.
+7. **Report what changed, in a line or two after each family.** Keep going until no indicator needs AI verification.
 
-- Taxonomy writes: a rewrite of any set may need the copilot to create, rename, reorder and delete categories, sub-categories, service categories and variant groups, which the guidance forbids today.
-- What `reorder_hfa_indicators` takes: the full id order, or moves.
+Progress lives in the data, not in the conversation. What is left is `get_hfa_indicators` with `verification: "needs_ai_verification"`, so a new chat picks up where the last one stopped. A person verifies each indicator the copilot wrote, as today.
+
+`review_hfa_indicators`, its per-indicator model calls and everything that serves only them are gone. Each unknown-variable issue names the nearest variable in its round, so a typo shows itself.
+
+## §3 Rulings
+
+1. **No subagent.** The copilot does every judgement and every write itself. No per-indicator reviewer, no work units, no stored rulings, no hold-and-apply step.
+2. **`update_hfa_indicators` records "right as is".** An entry that changes no field saves a review without an edit, with its confidence and note. One call can mix edits and reviews without an edit. The result lists each indicator as edited or recorded right as is.
+3. **`reorder_hfa_indicators` takes every indicator id, in the new order.** It is refused unless it names each indicator exactly once. It writes `sort_order` 0 to n-1 in one transaction.
+4. **A reorder is not a change to an indicator.** It does not move any indicator's `updated_at`, so no verification state changes. It moves the HFA indicators version that the run and the caches read, exactly as any other indicator write does, because the run reads indicators in the set order.
+5. **New indicators go at the end of the set**, whether made by `create_hfa_indicators` or the manager's **Add**.
+6. **The set order is what people see.** The manager's table sorts by the set order by default. **Verify AI edits** opens the first indicator that needs human verification in the set order. `get_hfa_indicators` lists in the set order.
+7. **The copilot gets taxonomy writes, as two tools over the existing routes:**
+   - `update_hfa_taxonomy`: a batch of creates, updates and reorders for categories, sub-categories, service categories, variant groups and variant items. It saves at once.
+   - `delete_hfa_taxonomy`: a batch of deletes, with `approval.propose` and `presentation: "modal"`, as `delete_hfa_indicators` has.
+
+   Both are checked against fresh state before anything is saved. A failure partway through says what was saved. A taxonomy write that changes an indicator's stored fields takes that indicator to needs AI verification, as any write other than the AI's indicator writes does. The delete's proposal and its result name every indicator it changes. The guidance's "Scope" ban is lifted.
+8. **The unknown-variable issue names the nearest variable.** When the round has variables, the issue names the variable id in that round with the smallest edit distance to the unknown id, if that distance is 2 or less; a tie goes to the first id in alphabetical order. In English it reads "Variable 'aup_05aa_m' not found in this time point. Did you mean 'sup_05aa_m'?", with French and Portuguese to match. A round with no variables names none.
+9. **`review_hfa_indicators` is removed.** That covers its contract, its client tool, its model-call module, its test, `AI_HFA_REVIEW_MAX`, and every doc line that describes it. A function in `lib/hfa_indicator_review_call.ts` that another module still uses moves to a module of its own; the rest is deleted. `COPILOT_CHAT_WIDE_CLIENT_TOOLS` stays as a mechanism, empty.
+10. **The copilot works through the families without waiting** between them. It stops to ask only what the survey cannot answer, and before deletes, whose modal asks for it. The manager's instructions and the guidance's "How to work" say so.
+11. **"Ask the AI to verify" keeps its label and its condition.** Its prompt asks the copilot to clean up the set to the standard, as §2 describes. The "How verification works" modal and the how-to guide describe the new way of working.
+12. **No set-level snapshots.** Undo of an AI edit stays as today: `before_edit` and the changes modal.
+13. **Nothing ships before the plan's review passes.**
+
+## §4 Steps
+
+### Step 1: `update_hfa_indicators` records "right as is"
+
+**Surface:**
+
+- `client/src/components/data/hfa/indicators/ai/tools.ts` (the `update_hfa_indicators` handler, lines 419-470)
+- `client/src/components/data/hfa/indicators/ai/write_checks.ts` (`checkHfaIndicatorUpdates` and its `changed` result)
+- `lib/ai_tools/contracts_hfa.ts` (the `update_hfa_indicators` description, lines 222-229)
+- `SYSTEM_13_ai_assistant.md` ("The HFA tools", line 197)
+- `SYSTEM_05_facilities_indicators.md` (the `saveHfaIndicatorsBatch` paragraph, line 230, only if its text changes)
+
+**Deliverable:**
+
+- An entry that names no field to change, or whose fields all equal what is stored, saves as a review without an edit: the indicator moves to needs human verification with the entry's confidence and note, and its `updated_at` does not move.
+- Entries that change something save as today. One call that mixes both makes one `saveHfaIndicatorsBatch` call.
+- The result names each indicator as edited or recorded right as is.
+- The tool's description says all of this. The "No change ... Nothing was saved." path is gone.
+
+**Not in this step:** the instructions and guidance that tell the copilot to use it (step 5).
+
+**Gates:** the floor.
+
+**Ends with:** one commit.
+
+### Step 2: The set order
+
+**Surface:**
+
+- `server/db/instance/hfa_indicators.ts` (a new `reorderHfaIndicators`; the create's `sort_order`)
+- `lib/api-routes/instance/hfa_indicators.ts` (a new `reorderHfaIndicators` route, `can_configure_data`)
+- `server/routes/instance/hfa_indicators.ts` (its handler, with the same cache and notification calls as the other indicator writes)
+- `lib/ai_tools/contracts_hfa.ts` (the `reorder_hfa_indicators` contract)
+- `lib/ai_tools/copilot_catalogue.ts` (`COPILOT_TOOL_VIEWS`: `HFA_MANAGER_VIEWS`; `COPILOT_TOOL_REQUIREMENTS`: `can_configure_data`; the lists of client tools that save at once)
+- `client/src/components/data/hfa/indicators/ai/tools.ts` (the `reorder_hfa_indicators` tool; `create_hfa_indicators` appends, line 323)
+- `client/src/components/data/hfa/indicators/manager.tsx` (the table's default sort, lines 104-106; **Add**'s `sortOrder`, line 457; the order **Verify AI edits** follows)
+- `lib/ai_tools/format_hfa_indicators_for_ai.ts` (the list order)
+- `server/tests/copilot_catalogue_test.ts`
+- `server/tests/permission_matrix_test.ts`
+- a new `server/tests/hfa_indicator_order_test.ts`
+- `client/public/info/how-to-data.md` (line 168: "in the table's default order by long label")
+- `SYSTEM_05_facilities_indicators.md` (manifest and prose)
+- `SYSTEM_13_ai_assistant.md` ("The HFA tools")
+
+**Deliverable:**
+
+- `POST /hfa-indicators/reorder` takes `{ indicatorIds: string[] }`. It refuses a list that does not name every indicator exactly once, and writes `sort_order` 0 to n-1 in one transaction (rulings 3 and 4).
+- `reorder_hfa_indicators` takes the full list and saves at once. Its result states how many indicators it ordered.
+- New indicators go at the end (ruling 5).
+- The manager's table, **Verify AI edits** and `get_hfa_indicators` follow the set order (ruling 6).
+- `hfa_indicator_order_test.ts` pins:
+  - the refusals (an id missing, an id twice, an unknown id);
+  - the written order;
+  - that `updated_at` and verification rows are unchanged;
+  - that the HFA indicators version moves.
+
+**Not in this step:** a drag-to-reorder control for people.
+
+**Gates:** the floor; `deno task test:files server/tests/hfa_indicator_order_test.ts server/tests/copilot_catalogue_test.ts server/tests/permission_matrix_test.ts`.
+
+**Ends with:** one commit.
+
+### Step 3: Taxonomy writes for the copilot
+
+**Surface:**
+
+- `lib/ai_tools/contracts_hfa.ts` (the `update_hfa_taxonomy` and `delete_hfa_taxonomy` contracts)
+- `lib/ai_tools/copilot_catalogue.ts` (views `HFA_MANAGER_VIEWS`, requirement `can_configure_data`)
+- a new `client/src/components/data/hfa/indicators/ai/taxonomy_tools.ts`
+- `client/src/components/data/hfa/indicators/ai/tools.ts` (registers them)
+- `client/src/components/data/hfa/indicators/ai/read_input.ts` (a fresh taxonomy read, if none fits)
+- `lib/hfa_indicator_guidance.ts` ("Scope", lines 54-55)
+- `server/tests/copilot_catalogue_test.ts`
+- `SYSTEM_13_ai_assistant.md` ("The HFA tools", and the manifest if `ai/` is not already globbed)
+- `SYSTEM_05_facilities_indicators.md` (what each taxonomy delete does to indicators)
+
+**Deliverable:**
+
+- The two tools of ruling 7, over the existing routes at `lib/api-routes/instance/hfa_indicators.ts:169-331`.
+- Each operation names its kind (`category`, `sub_category`, `service_category`, `variant_group`, `variant_item`) and its fields as the route takes them. A create returns the new id. A reorder names every id of its list exactly once.
+- The whole batch is checked against fresh state first: ids exist, parents exist, labels are not empty, reorders are complete. Nothing is saved if a check fails. A route failure partway through says what was saved and what was not.
+- The delete's modal and result name every indicator each delete changes, read from the routes' behaviour as SYSTEM_05 states it.
+- The guidance's "Scope" says the copilot may create, rename, reorder and delete the taxonomy.
+
+**Not in this step:** the instructions on when to use them (step 5).
+
+**Gates:** the floor; `deno task test:files server/tests/copilot_catalogue_test.ts`.
+
+**Ends with:** one commit.
+
+### Step 4: The nearest variable in the unknown-variable issue
+
+**Surface:**
+
+- `lib/hfa_indicator_code.ts` (`unknownIdText`, lines 534-540, and its caller, line 529)
+- `server/tests/hfa_indicator_code_test.ts`
+- `SYSTEM_05_facilities_indicators.md` (if it states the issue texts)
+
+**Deliverable:**
+
+- Ruling 8, as a pure function in `lib/`, used wherever the issue is built.
+- Tests pin:
+  - `aup_05aa_m` against a round holding `sup_05aa_m` names `sup_05aa_m`;
+  - a distance of 3 names none;
+  - a tie names the first id in alphabetical order;
+  - a round with no variables names none.
+
+**Not in this step:** any other issue text.
+
+**Gates:** the floor; `deno task test:files server/tests/hfa_indicator_code_test.ts`.
+
+**Ends with:** one commit.
+
+### Step 5: The rewrite workflow, and the per-indicator review removed
+
+**Surface:**
+
+- deleted: `client/src/components/data/hfa/indicators/ai/review_tool.tsx`
+- `client/src/components/data/hfa/indicators/ai/tools.ts` (lines 38 and 582)
+- `client/src/components/data/hfa/indicators/ai/write_checks.ts` (the comment at line 31)
+- deleted: `lib/hfa_indicator_review_call.ts`, and a new module for any function another module still uses
+- `lib/mod.ts` (line 17)
+- `lib/ai_tools/contracts_hfa.ts` (`AI_HFA_REVIEW_MAX`, lines 16-18; the review contract, lines 231-241)
+- `lib/ai_tools/mod.ts` (line 21)
+- `lib/ai_tools/copilot_catalogue.ts` (lines 80-95, 309, 339)
+- `lib/api-routes/instance/hfa_indicators.ts` (the comment at line 444)
+- deleted: `server/tests/hfa_indicator_review_call_test.ts`
+- `server/tests/copilot_catalogue_test.ts` (lines 25-31 and 273-294)
+- `server/tests/copilot_prompt_test.ts` (if it pins the manager's instructions)
+- `lint_copilot_tools.ts` (if it names the review)
+- `client/src/components/instance/copilot/build_system_prompt.ts` (`getHfaIndicatorsInstructions`, lines 263-277)
+- `lib/hfa_indicator_guidance.ts` ("How to work")
+- `client/src/components/data/hfa/indicators/manager.tsx` (`askAiToVerify`, lines 952-964)
+- `client/src/components/data/hfa/indicators/verification_info_modal.tsx` (line 1, lines 58-62)
+- `client/public/info/how-to-data.md` (line 168)
+- `SYSTEM_05_facilities_indicators.md` (manifest lines 27 and 70; prose lines 230, 240, 251 and 332)
+- `SYSTEM_13_ai_assistant.md` (lines 155, 193, 197 and 203)
+- `PROTOCOL_APP_AI_TOOLS.md` (lines 28 and 30, where they name the review)
+
+**Deliverable:**
+
+- Ruling 9.
+- The manager's instructions and the guidance's "How to work" describe the rewrite of §2 and ruling 10. They name what to read first, when to ask, the family-by-family loop, recording right as is, creating for unused variables, deleting what no round can support, the taxonomy, the set order, and resuming from `needs_ai_verification`.
+- The button's prompt, the modal and the how-to guide follow ruling 11, in all three languages.
+- SYSTEM_05's open item about a review saved after a survey import (line 332) is rewritten for the update tool, or removed if the code shows it no longer applies.
+
+**Not in this step:** panther's context editing (§5).
+
+**Gates:** the floor; `deno task test:files server/tests/copilot_catalogue_test.ts`, plus `server/tests/copilot_prompt_test.ts` if edited.
+
+**Ends with:** one commit.
+
+## §5 Out of scope
+
+- **Clearing old tool results from the chat:** panther's `PLAN_AI_CHAT_CONTEXT_EDITING`. Until it lands, a whole-set rewrite depends on the 1M-token window and on resuming in a new chat.
+- **Set-level snapshots or a version history of indicators.**
+- **The copilot report's other requests:** a dry run, run ids, resumable chunks, `changedSince` and `changedByRun` filters, a separate tool to clear code, and coverage and family read tools. The copilot reads the set itself, and `status: "error"` plus the nearest-variable issue cover the typo case.
+- **A drag-to-reorder control for people.**
+- **Changes to the standard (`client/public/info/hfa-indicators.md`).**
+
+## §6 Log
