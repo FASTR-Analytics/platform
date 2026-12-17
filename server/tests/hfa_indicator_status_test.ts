@@ -1,5 +1,6 @@
 // Pins the status core: the issue kinds per field, the round status they
-// give, consistency, and cycles read off the generator's dependency graph.
+// give, the nearest variable each round's unknown-variable issue names,
+// consistency, and cycles read off the generator's dependency graph.
 //
 //   deno test -A server/tests/hfa_indicator_status_test.ts
 
@@ -117,6 +118,22 @@ Deno.test("a syntax error and an unknown variable are errors on their field", ()
   });
 });
 
+Deno.test("each round's unknown-variable issue names that round's nearest variable", () => {
+  const r = status([indicator("a"), indicator("b")], [
+    code("a", "R1", "q22 == 1"),
+    code("a", "R2", "q22 == 1"),
+    code("b", "R1", "q1 == 1", "q22 == 1"),
+  ]);
+  const texts = (id: string, timePoint: string) =>
+    r.get(id)!.rounds.find((round) => round.timePoint === timePoint)!.issues
+      .map((i) => i.text.en);
+  const meant = (nearest: string) =>
+    `Variable 'q22' not found in this time point. Did you mean '${nearest}'?`;
+  assertEquals(texts("a", "R1"), [meant("q2")]);
+  assertEquals(texts("a", "R2"), [meant("q1")]);
+  assertEquals(texts("b", "R1"), [meant("q2")]);
+});
+
 Deno.test("main code may name another indicator but not its own id", () => {
   const r = status([indicator("a"), indicator("b")], [
     code("a", "R1", "b == 1"),
@@ -229,7 +246,7 @@ Deno.test("consistency compares the folded, trimmed main and filter code of non-
   assertEquals(r.get("a")!.consistent, false);
 });
 
-Deno.test("a name in capitals names its lowercase id, and an unknown name's text names no other id", () => {
+Deno.test("a name in capitals names its lowercase id, which a capitalised variable id does not match", () => {
   const v = validateHfaIndicatorCode(
     "Q1 == 1 AND [B] == 1 AND Q2 == 1",
     new Set(["q1", "Q2"]),
@@ -237,8 +254,9 @@ Deno.test("a name in capitals names its lowercase id, and an unknown name's text
   );
   assertEquals(v.referencedIds, ["q1", "b"]);
   assertEquals(v.issues.map((i) => i.text), [{
-    en: "Variable 'q2' not found in this time point",
-    fr: "Variable « q2 » introuvable dans ce point temporel",
-    pt: "Variável 'q2' não encontrada neste ponto temporal",
+    en: "Variable 'q2' not found in this time point. Did you mean 'Q2'?",
+    fr:
+      "Variable « q2 » introuvable dans ce point temporel. Vouliez-vous dire « Q2 » ?",
+    pt: "Variável 'q2' não encontrada neste ponto temporal. Quis dizer 'Q2'?",
   }]);
 });

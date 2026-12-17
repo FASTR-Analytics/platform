@@ -1,8 +1,9 @@
 // Pins HFA indicator code as the expression language, its names lowercased,
 // minus what HFA cannot use (calls, names the generator cannot bind, text
 // outside a comparison), the rows a write refuses, the result type read off
-// the root, the indicator id shape, the reserved ids, and the generator's
-// dependency analysis over the parsed code.
+// the root, the indicator id shape, the reserved ids, the generator's
+// dependency analysis over the parsed code, and the nearest variable an
+// unknown variable's issue names.
 //
 //   deno test -A server/tests/hfa_indicator_code_test.ts
 
@@ -16,9 +17,11 @@ import {
   type HfaIndicatorCode,
   hfaIndicatorCodeIdentifiers,
   isReservedHfaId,
+  nearestHfaVariableId,
   parseHfaIndicatorCode,
   snippetProblems,
   unparseableHfaCode,
+  validateHfaIndicatorCode,
 } from "lib";
 
 function error(source: string) {
@@ -193,4 +196,58 @@ Deno.test("the analyser splits variables by code and filter, and reports problem
   ]);
   const same = snippet("a == 1");
   assertEquals(analyse(same) === analyse(same), true);
+});
+
+function unknownVariableTexts(code: string, variableIds: string[]) {
+  return validateHfaIndicatorCode(code, new Set(variableIds), new Set())
+    .issues.map((i) => i.text);
+}
+
+Deno.test("an unknown variable's issue names the round's nearest variable", () => {
+  assertEquals(
+    unknownVariableTexts("aup_05aa_m == 1", ["sup_05aa_m", "sup_06ab_m"]),
+    [{
+      en:
+        "Variable 'aup_05aa_m' not found in this time point. Did you mean 'sup_05aa_m'?",
+      fr:
+        "Variable « aup_05aa_m » introuvable dans ce point temporel. Vouliez-vous dire « sup_05aa_m » ?",
+      pt:
+        "Variável 'aup_05aa_m' não encontrada neste ponto temporal. Quis dizer 'sup_05aa_m'?",
+    }],
+  );
+});
+
+Deno.test("an unknown variable's issue names none when no variable of the round is within 2 edits, or the round has none", () => {
+  const plain = {
+    en: "Variable 'serv_08a_1' not found in this time point",
+    fr: "Variable « serv_08a_1 » introuvable dans ce point temporel",
+    pt: "Variável 'serv_08a_1' não encontrada neste ponto temporal",
+  };
+  assertEquals(unknownVariableTexts("serv_08a_1 == 1", ["serv_09b_2"]), [
+    plain,
+  ]);
+  assertEquals(unknownVariableTexts("serv_08a_1 == 1", []), [plain]);
+});
+
+Deno.test("the nearest variable is the fewest edits away, at most 2, a tie going to the first id in alphabetical order", () => {
+  assertEquals(
+    nearestHfaVariableId("serv_08a_1", ["serv_09b_1"]),
+    "serv_09b_1",
+  );
+  assertEquals(nearestHfaVariableId("serv_08a_1", ["serv_09b_2"]), undefined);
+  assertEquals(nearestHfaVariableId("hr_sh_02", ["hr_sh_02_a"]), "hr_sh_02_a");
+  assertEquals(nearestHfaVariableId("hr_sh_0", ["hr_sh_02_a"]), undefined);
+  assertEquals(
+    nearestHfaVariableId("inf_03b_2", ["inf_03a_1", "inf_03b_1"]),
+    "inf_03b_1",
+  );
+  assertEquals(
+    nearestHfaVariableId("sup_05aa_x", [
+      "sup_05aa_n",
+      "sup_05ab_x",
+      "sup_05aa_f",
+    ]),
+    "sup_05aa_f",
+  );
+  assertEquals(nearestHfaVariableId("q1", []), undefined);
 });

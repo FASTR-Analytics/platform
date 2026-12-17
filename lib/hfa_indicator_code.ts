@@ -478,7 +478,7 @@ export function validateHfaIndicatorCode(
 ): { issues: HfaCodeIssue[]; referencedIds: string[] } {
   return validateAgainst(
     code,
-    availableVariableIds,
+    hfaRoundVariables(availableVariableIds),
     otherIndicatorIds,
     undefined,
     parseHfaIndicatorCode,
@@ -504,7 +504,7 @@ export function createHfaCodeParseCache(): (source: string) => HfaCodeParse {
 // building a copy of the id set per indicator.
 function validateAgainst(
   code: string,
-  variableIds: ReadonlySet<string>,
+  variables: HfaRoundVariables,
   indicatorIds: ReadonlySet<string>,
   excludedId: string | undefined,
   parse: (source: string) => HfaCodeParse,
@@ -518,7 +518,7 @@ function validateAgainst(
     };
   }
   const isKnown = (id: string) =>
-    variableIds.has(id) || (id !== excludedId && indicatorIds.has(id));
+    variables.ids.has(id) || (id !== excludedId && indicatorIds.has(id));
   const issues: HfaCodeIssue[] = [];
   const referencedIds: string[] = [];
   for (const id of parsed.identifiers) {
@@ -526,17 +526,103 @@ function validateAgainst(
       referencedIds.push(id);
       continue;
     }
-    issues.push({ kind: "unknown_variable", text: unknownIdText(id) });
+    issues.push({
+      kind: "unknown_variable",
+      text: unknownIdText(id, variables.nearest(id)),
+    });
   }
   return { issues, referencedIds };
 }
 
-function unknownIdText(id: string): TranslatableString {
-  return {
+function unknownIdText(
+  id: string,
+  nearest: string | undefined,
+): TranslatableString {
+  const notFound = {
     en: `Variable '${id}' not found in this time point`,
     fr: `Variable « ${id} » introuvable dans ce point temporel`,
     pt: `Variável '${id}' não encontrada neste ponto temporal`,
   };
+  if (nearest === undefined) return notFound;
+  return {
+    en: `${notFound.en}. Did you mean '${nearest}'?`,
+    fr: `${notFound.fr}. Vouliez-vous dire « ${nearest} » ?`,
+    pt: `${notFound.pt}. Quis dizer '${nearest}'?`,
+  };
+}
+
+// A round's variable ids, each unknown id's nearest variable looked up once:
+// a family the round lacks is named by many indicators of the set.
+type HfaRoundVariables = {
+  ids: ReadonlySet<string>;
+  nearest: (id: string) => string | undefined;
+};
+
+function hfaRoundVariables(ids: ReadonlySet<string>): HfaRoundVariables {
+  const nearestById = new Map<string, string | undefined>();
+  return {
+    ids,
+    nearest: (id) => {
+      if (!nearestById.has(id)) {
+        nearestById.set(id, nearestHfaVariableId(id, ids));
+      }
+      return nearestById.get(id);
+    },
+  };
+}
+
+const NEAREST_VARIABLE_MAX_DISTANCE = 2;
+
+// The variable a typo most likely meant: the id with the smallest edit
+// distance to `id`, if that is at most 2. A tie goes to the first id in
+// code-unit order rather than a locale's, so the server and every browser
+// name the same one.
+export function nearestHfaVariableId(
+  id: string,
+  variableIds: Iterable<string>,
+): string | undefined {
+  let nearest: { id: string; distance: number } | undefined;
+  for (const candidate of variableIds) {
+    const distance = editDistanceWithin(
+      id,
+      candidate,
+      nearest?.distance ?? NEAREST_VARIABLE_MAX_DISTANCE,
+    );
+    if (distance === undefined) continue;
+    if (
+      nearest === undefined || distance < nearest.distance ||
+      (distance === nearest.distance && candidate < nearest.id)
+    ) {
+      nearest = { id: candidate, distance };
+    }
+  }
+  return nearest?.id;
+}
+
+// Levenshtein distance, or undefined once it exceeds `max`. A row's minimum
+// never falls in the rows after it, so the first row past `max` ends the
+// search.
+function editDistanceWithin(
+  a: string,
+  b: string,
+  max: number,
+): number | undefined {
+  if (Math.abs(a.length - b.length) > max) return undefined;
+  let previous = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const current = [i];
+    for (let j = 1; j <= b.length; j++) {
+      current.push(Math.min(
+        previous[j] + 1,
+        current[j - 1] + 1,
+        previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1),
+      ));
+    }
+    if (Math.min(...current) > max) return undefined;
+    previous = current;
+  }
+  const distance = previous[b.length];
+  return distance <= max ? distance : undefined;
 }
 
 // Whether the code's result fits the indicator's `type`. Code that does not
@@ -630,12 +716,12 @@ export function hfaIndicatorsStatus(input: {
   const codeByIndicator = groupBy(input.code, (c) => c.indicatorId);
   const variantByIndicator = groupBy(input.variantCode, (c) => c.indicatorId);
   const groupByItem = new Map(input.variantItems.map((i) => [i.id, i.groupId]));
-  const variablesByRound = new Map(
-    input.dictionary.timePoints.map((tp) => [
-      tp.timePoint,
+  const dictionaryRounds = input.dictionary.timePoints.map((tp) => ({
+    timePoint: tp.timePoint,
+    variables: hfaRoundVariables(
       new Set(tp.variables.map((v) => v.variableId)),
-    ]),
-  );
+    ),
+  }));
   const cycleByIndicator = new Map<string, TranslatableString>();
   for (
     const cycle of findHfaDependencyCycles(
@@ -658,9 +744,10 @@ export function hfaIndicatorsStatus(input: {
       groupByItem.get(c.itemId) === ind.variantGroupId
     );
     const cycle = cycleByIndicator.get(id);
-    const rounds = input.dictionary.timePoints.map((tp): HfaRoundStatus => {
-      const variables = variablesByRound.get(tp.timePoint) ?? new Set();
-      const main = code.find((c) => c.timePoint === tp.timePoint);
+    const rounds = dictionaryRounds.map((
+      { timePoint, variables },
+    ): HfaRoundStatus => {
+      const main = code.find((c) => c.timePoint === timePoint);
       const mainCode = main?.code ?? "";
       const filterCode = main?.filterCode ?? "";
       const hasCode = mainCode.trim() !== "";
@@ -700,7 +787,7 @@ export function hfaIndicatorsStatus(input: {
         add("code", [{ kind: "result_type", text: resultType }]);
       }
       for (const v of variantCode) {
-        if (v.timePoint !== tp.timePoint || !v.code.trim()) continue;
+        if (v.timePoint !== timePoint || !v.code.trim()) continue;
         add(
           "variantCode",
           validateAgainst(v.code, variables, allIds, undefined, parse).issues,
@@ -714,7 +801,7 @@ export function hfaIndicatorsStatus(input: {
         }
       }
       return {
-        timePoint: tp.timePoint,
+        timePoint,
         status: issues.some((i) => isHfaCodeError(i.kind))
           ? "error"
           : issues.length > 0
