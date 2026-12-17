@@ -282,6 +282,8 @@ export function getHfaIndicatorEditorInstructions(guidance: string): string {
 
 The user has one HFA indicator open in its code editor. You work on the editor's unsaved state: a change you make shows in the editor at once and stays unsaved until the user saves it (Save) or discards it (Cancel). Change only what the user asked for. The batched writes of the manager are not available here.
 
+A plain Save puts the indicator at needs AI verification, whatever state it was in. Mark as verified saves any unsaved change and puts the indicator at verified: only the user does that, after checking it.
+
 ${HFA_STANDARD_LINE}
 
 ${guidance}

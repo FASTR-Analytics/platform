@@ -8,8 +8,10 @@ import {
   t3,
 } from "lib";
 import { Input, MultiSelect, RadioGroup, Select, TextArea } from "panther";
+import type { JSX } from "solid-js";
 
 export function PropertiesColumn(p: {
+  verification: JSX.Element;
   draft: Omit<HfaIndicatorEditorDraft, "code" | "variantCode">;
   categories: HfaIndicatorCategory[];
   subCategories: HfaIndicatorSubCategory[];
@@ -20,6 +22,7 @@ export function PropertiesColumn(p: {
 }) {
   return (
     <div class="ui-pad ui-spy">
+      {p.verification}
       <Input
         label={t3({
           en: "Short label",

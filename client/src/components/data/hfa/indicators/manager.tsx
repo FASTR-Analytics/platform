@@ -6,12 +6,15 @@ import {
   type HfaIndicatorCategory,
   type HfaIndicatorCode,
   hfaIndicatorCodeIdentifiers,
+  type HfaIndicatorReview,
   type HfaIndicatorServiceCategory,
+  hfaIndicatorsInLongLabelOrder,
   hfaIndicatorsStatus,
   type HfaIndicatorSubCategory,
   type HfaIndicatorVariantCode,
   type HfaIndicatorVariantGroup,
   type HfaIndicatorVariantItem,
+  hfaIndicatorVerification,
   t3,
   TC,
 } from "lib";
@@ -19,6 +22,7 @@ import {
   ActionMenuButton,
   type BulkAction,
   Button,
+  Callout,
   createDeleteAction,
   createTableConfig,
   FrameLeft,
@@ -51,7 +55,13 @@ import { instanceState } from "~/state/instance/t1_store";
 import { getHfaDictionaryFromCacheOrFetch } from "~/state/instance/t2_datasets";
 import { getHfaIndicatorsFromCacheOrFetch } from "~/state/instance/t2_indicators";
 import { EditHfaIndicator } from "./edit_indicator";
-import { HfaIndicatorCodeEditor } from "./code_editor/mod.ts";
+import {
+  HfaIndicatorCodeEditor,
+  type HfaIndicatorCodeEditorClose,
+  type IndicatorVerification,
+  verificationLabel,
+  verificationRank,
+} from "./code_editor/mod.ts";
 import {
   HfaIndicatorsXlsxUploadForm,
   type HfaWorkbookSource,
@@ -67,6 +77,7 @@ import {
 import {
   copilotViewController,
   holdCopilotView,
+  requestCopilotPrompt,
 } from "~/components/instance/copilot/mod.ts";
 import { can } from "~/state/instance/permissions";
 import { pendingSubPageOpen, setPendingSubPageOpen } from "~/state/t4_ui";
@@ -133,6 +144,11 @@ export function HfaIndicatorsManager(p: Props) {
   });
   const [allVariantCode, setAllVariantCode] = createSignal<
     StateHolder<HfaIndicatorVariantCode[]>
+  >({
+    status: "loading",
+  });
+  const [reviews, setReviews] = createSignal<
+    StateHolder<HfaIndicatorReview[]>
   >({
     status: "loading",
   });
@@ -276,6 +292,63 @@ export function HfaIndicatorsManager(p: Props) {
     if (runId !== allVariantCodeRunId) return;
     setAllVariantCode(getQueryStateFromApiResponse(res));
   });
+
+  // A write to an indicator ends its row's currency without moving the
+  // reviews' own stamp, so the read keys on both.
+  let reviewsRunId = 0;
+  createEffect(async () => {
+    const version = instanceState.hfaIndicatorsVersion;
+    const reviewsVersion = instanceState.hfaIndicatorReviewsVersion;
+    if (!version || !reviewsVersion) return;
+    const runId = ++reviewsRunId;
+    const res = await serverActions.getHfaIndicatorReviews({});
+    if (runId !== reviewsRunId) return;
+    setReviews(getQueryStateFromApiResponse(res));
+  });
+
+  const reviewById = createMemo(() => {
+    const st = reviews();
+    return st.status === "ready"
+      ? new Map(st.data.map((r) => [r.indicatorId, r]))
+      : undefined;
+  });
+
+  // Undefined until the reviews have loaded.
+  const verificationOf = (
+    indicatorId: string,
+  ): IndicatorVerification | undefined => {
+    const byId = reviewById();
+    if (byId === undefined) return undefined;
+    return byId.get(indicatorId) ?? { state: "needs_ai_verification" };
+  };
+
+  // How many indicators need each kind of verification, once the indicators
+  // and the reviews have loaded and while any does.
+  const pendingVerification = createMemo(() => {
+    const indSt = indicators();
+    const byId = reviewById();
+    if (indSt.status !== "ready" || byId === undefined) return undefined;
+    const states = indSt.data.map((ind) =>
+      hfaIndicatorVerification(byId.get(ind.indicatorId))
+    );
+    const ai = states.filter((s) => s === "needs_ai_verification").length;
+    const human = states.filter((s) => s === "needs_human_verification")
+      .length;
+    return ai + human > 0 ? { ai, human } : undefined;
+  });
+
+  // The indicators at needs human verification now, in the table's default
+  // order.
+  const humanVerificationIds = (): string[] => {
+    const indSt = indicators();
+    const byId = reviewById();
+    if (indSt.status !== "ready" || byId === undefined) return [];
+    return hfaIndicatorsInLongLabelOrder(indSt.data)
+      .filter((ind) =>
+        byId.get(ind.indicatorId)?.state === "needs_human_verification"
+      )
+      .map((ind) => ind.indicatorId);
+  };
 
   const hfaDataAvailable = () => !!instanceState.hfaCacheHash;
 
@@ -450,19 +523,36 @@ export function HfaIndicatorsManager(p: Props) {
       setPendingSubPageOpen(null);
       return;
     }
-    untrack(() => void handleOpenCodeEditor(first, indSt.data));
+    untrack(() => void openCodeEditor(first));
   });
 
-  async function handleOpenCodeEditor(
-    indicator: HfaIndicator,
-    allIndicators: HfaIndicator[],
-  ) {
-    // The code editor needs the survey dictionary; with no HFA data imported,
-    // fall back to the metadata-only modal so labels/categories stay editable.
+  // A row at needs human verification opens the sequence at that row: the
+  // indicators at needs human verification now, in long-label order. Any
+  // other row opens the editor alone. The editor reopens on each indicator it
+  // closes naming.
+  async function openCodeEditor(indicator: HfaIndicator) {
+    // The code editor keys its code by time point; with no HFA time point
+    // defined, fall back to the metadata-only modal so labels/categories stay
+    // editable.
     if (!hfaDataAvailable()) {
       await handleOpenMetadataEditor(indicator);
       return;
     }
+    const ids = humanVerificationIds();
+    const sequence = ids.includes(indicator.indicatorId) ? ids : undefined;
+    let next: string | undefined = indicator.indicatorId;
+    while (next !== undefined) {
+      next = (await openCodeEditorOn(next, sequence))?.open;
+    }
+  }
+
+  // Everything the editor is given is read at the moment it opens, so each
+  // indicator of a sequence opens over the latest reads.
+  async function openCodeEditorOn(
+    indicatorId: string,
+    sequence: string[] | undefined,
+  ): Promise<HfaIndicatorCodeEditorClose | undefined> {
+    const indSt = indicators();
     const dictState = dictionary();
     const catSt = categories();
     const subCatSt = subCategories();
@@ -472,6 +562,7 @@ export function HfaIndicatorsManager(p: Props) {
     const codeSt = allCode();
     const variantCodeSt = allVariantCode();
     if (
+      indSt.status !== "ready" ||
       dictState.status !== "ready" ||
       catSt.status !== "ready" ||
       subCatSt.status !== "ready" ||
@@ -481,15 +572,21 @@ export function HfaIndicatorsManager(p: Props) {
       codeSt.status !== "ready" ||
       variantCodeSt.status !== "ready"
     ) {
-      return;
+      return undefined;
     }
-    const dict = dictState.data;
-    await openEditor({
+    const indicator = indSt.data.find((i) => i.indicatorId === indicatorId);
+    if (indicator === undefined) return undefined;
+    const index = sequence?.indexOf(indicatorId) ?? -1;
+    return await openEditor({
       element: HfaIndicatorCodeEditor,
       props: {
         indicator,
-        dictionary: dict,
-        indicators: allIndicators,
+        review: () => verificationOf(indicatorId),
+        sequence: sequence === undefined || index < 0
+          ? undefined
+          : { ids: sequence, index },
+        dictionary: dictState.data,
+        indicators: indSt.data,
         allCode: codeSt.data,
         allVariantCode: variantCodeSt.data,
         categories: catSt.data,
@@ -796,6 +893,70 @@ export function HfaIndicatorsManager(p: Props) {
     ];
   };
 
+  const verificationText = (ind: HfaIndicator): string => {
+    const v = verificationOf(ind.indicatorId);
+    return v === undefined ? "" : verificationLabel(v);
+  };
+
+  const verificationBannerText = (
+    pending: { ai: number; human: number },
+  ): string =>
+    [
+      pending.ai > 0
+        ? plural(pending.ai, {
+          one: t3({
+            en: "1 indicator needs AI verification.",
+            fr: "1 indicateur nécessite une vérification par l'IA.",
+            pt: "1 indicador requer verificação pela IA.",
+          }),
+          other: t3({
+            en: `${pending.ai} indicators need AI verification.`,
+            fr:
+              `${pending.ai} indicateurs nécessitent une vérification par l'IA.`,
+            pt: `${pending.ai} indicadores requerem verificação pela IA.`,
+          }),
+        })
+        : undefined,
+      pending.human > 0
+        ? plural(pending.human, {
+          one: t3({
+            en: "1 indicator needs human verification.",
+            fr: "1 indicateur nécessite une vérification humaine.",
+            pt: "1 indicador requer verificação humana.",
+          }),
+          other: t3({
+            en: `${pending.human} indicators need human verification.`,
+            fr:
+              `${pending.human} indicateurs nécessitent une vérification humaine.`,
+            pt: `${pending.human} indicadores requerem verificação humana.`,
+          }),
+        })
+        : undefined,
+    ].filter((s) => s !== undefined).join(" ");
+
+  function askAiToVerify() {
+    requestCopilotPrompt(
+      t3({
+        en:
+          "Verify the HFA indicators that need AI verification. Then add indicators for the survey variables that no indicator uses, where a related indicator shows the pattern.",
+        fr:
+          "Vérifie les indicateurs HFA qui nécessitent une vérification par l'IA. Ajoute ensuite des indicateurs pour les variables de l'enquête qu'aucun indicateur n'utilise, là où un indicateur apparenté montre le modèle à suivre.",
+        pt:
+          "Verifica os indicadores HFA que requerem verificação pela IA. Depois, adiciona indicadores para as variáveis do inquérito que nenhum indicador usa, onde um indicador relacionado mostra o padrão a seguir.",
+      }),
+      { newConversation: true },
+    );
+  }
+
+  function verifyAiEdits() {
+    const indSt = indicators();
+    const firstId = humanVerificationIds().at(0);
+    const first = indSt.status === "ready"
+      ? indSt.data.find((i) => i.indicatorId === firstId)
+      : undefined;
+    if (first !== undefined) void openCodeEditor(first);
+  }
+
   const consistentText = (ind: HfaIndicator): string => {
     const stats = statsByIndicatorId().get(ind.indicatorId);
     if (!stats || stats.withCode === 0) return "";
@@ -978,6 +1139,22 @@ export function HfaIndicatorsManager(p: Props) {
           : <span>{text}</span>;
       },
     },
+    {
+      key: "verification",
+      header: t3({
+        en: "Verification",
+        fr: "Vérification",
+        pt: "Verificação",
+      }),
+      sortable: true,
+      sortValue: (ind) => {
+        const v = verificationOf(ind.indicatorId);
+        return v === undefined ? undefined : verificationRank(v);
+      },
+      filterable: true,
+      filterValue: verificationText,
+      render: (ind) => verificationText(ind) || "…",
+    },
   ];
 
   const otherActions = (): MenuItem[] => [
@@ -1047,11 +1224,57 @@ export function HfaIndicatorsManager(p: Props) {
           <Show when={tab() === "indicators"}>
             <StateHolderWrapper state={indicators()}>
               {(keyedIndicators) => (
-                <div class="flex h-full flex-col">
+                <div class="ui-spy flex h-full flex-col">
                   <Show when={!hfaDataAvailable()}>
-                    <div class="bg-warning-subtle text-warning-subtle-content mb-4 flex-none rounded px-3 py-2 text-sm">
+                    <div class="bg-warning-subtle text-warning-subtle-content flex-none rounded px-3 py-2 text-sm">
                       {noHfaDataMsg()}
                     </div>
+                  </Show>
+                  <Show
+                    when={can("can_configure_data")
+                      ? pendingVerification()
+                      : undefined}
+                  >
+                    {(pending) => (
+                      <Callout intent="warning" pad="sm" class="flex-none">
+                        <div class="ui-gap-sm flex items-center">
+                          <div class="flex-1">
+                            {verificationBannerText(pending())}
+                          </div>
+                          <Show when={pending().ai > 0 && hfaDataAvailable()}>
+                            <Button
+                              size="sm"
+                              intent="warning"
+                              iconName="sparkles"
+                              onClick={askAiToVerify}
+                            >
+                              {t3({
+                                en: "Ask the AI to verify",
+                                fr: "Demander à l'IA de vérifier",
+                                pt: "Pedir à IA para verificar",
+                              })}
+                            </Button>
+                          </Show>
+                          <Show when={pending().human > 0}>
+                            <div title={noHfaDataTitle()}>
+                              <Button
+                                size="sm"
+                                intent="warning"
+                                iconName="check"
+                                onClick={verifyAiEdits}
+                                disabled={!hfaDataAvailable()}
+                              >
+                                {t3({
+                                  en: "Verify AI edits",
+                                  fr: "Vérifier les modifications de l'IA",
+                                  pt: "Verificar as alterações da IA",
+                                })}
+                              </Button>
+                            </div>
+                          </Show>
+                        </div>
+                      </Callout>
+                    )}
                   </Show>
                   <div
                     class="h-0 w-full flex-1"
@@ -1063,7 +1286,7 @@ export function HfaIndicatorsManager(p: Props) {
                       keyField="indicatorId"
                       config={indicatorsTable}
                       onRowClick={can("can_configure_data")
-                        ? (ind) => handleOpenCodeEditor(ind, keyedIndicators)
+                        ? openCodeEditor
                         : undefined}
                       noRowsMessage={t3({
                         en: "No HFA indicators configured",

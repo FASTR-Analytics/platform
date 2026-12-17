@@ -293,7 +293,7 @@ The guidance states the indicator model, the grammar, how m010 evaluates code, t
 **Surface.**
 
 - Added: `client/src/components/data/hfa/indicators/code_editor/verification_block.tsx`, `client/src/components/data/hfa/indicators/code_editor/changes_modal.tsx`.
-- Edited, code: `lib/api-routes/instance/hfa_indicators.ts`, `server/db/instance/hfa_indicators.ts`, `server/routes/instance/hfa_indicators.ts`, `server/tests/hfa_indicator_reviews_test.ts`, `server/tests/permission_matrix_test.ts`, `client/src/components/data/hfa/indicators/manager.tsx`, `client/src/components/data/hfa/indicators/code_editor/code_editor.tsx`, `client/src/components/data/hfa/indicators/code_editor/properties_column.tsx`, `client/src/components/data/hfa/indicators/code_editor/mod.ts`, `client/src/components/instance/copilot/build_system_prompt.ts`, `client/src/onboarding/tours.ts`.
+- Edited, code: `lib/api-routes/instance/hfa_indicators.ts`, `server/db/instance/hfa_indicators.ts`, `server/routes/instance/hfa_indicators.ts`, `server/tests/hfa_indicator_reviews_test.ts`, `server/tests/permission_matrix_test.ts`, `server/tests/hfa_code_fold_write_test.ts` (it calls the editor's save, which now takes `verify`), `client/src/components/data/hfa/indicators/manager.tsx`, `client/src/components/data/hfa/indicators/code_editor/code_editor.tsx`, `client/src/components/data/hfa/indicators/code_editor/properties_column.tsx`, `client/src/components/data/hfa/indicators/code_editor/mod.ts`, `client/src/components/instance/copilot/build_system_prompt.ts`, `client/src/onboarding/tours.ts`.
 - Edited, docs: `client/public/info/how-to-data.md`, `SYSTEM_05_facilities_indicators.md`.
 
 **Deliverable.**
@@ -351,3 +351,8 @@ The guidance states the indicator model, the grammar, how m010 evaluates code, t
 - Step 3: built `get_hfa_indicators`' line with the verification state before the code instead of at the line's end, because the code stays last: its OR may be written `|`, the listing's separator.
 - Step 3: built the create's and the update's results as today's plus one sentence saying each indicator saved needs human verification, because a write's result states what the write left.
 - Step 3: built `review_hfa_indicators` to throw its result text instead of returning it when an error stopped the run before any answer was saved, because a write tool's throw is what tells the model nothing changed.
+- Step 4: built the banner's second sentence as "48 indicators need human verification." instead of "48 need human verification.", because it stands alone when no indicator needs AI verification.
+- Step 4: built Verify AI edits disabled while no time point exists instead of always enabled, because the code editor needs a time point and the manager falls back to the metadata form without one.
+- Step 4: built the changes view's Close as `ModalContainer`'s `onClose`, whose label is panther's own t3 Close, instead of a label of the app's, because panther owns a modal's one dismiss button. The view also has a subtitle saying which side is which, and lays out the variant group and items by label instead of by id, because the merge view has no column headings and a person reads it.
+- Step 4: also rewrote the `hfa-indicators-intro` tour's toolbar step, which said the AI shows what it would change before anything is saved, because since step 3 its creates and updates save at once.
+- Step 4: also gave the manager's metadata-form fallback the comment SYSTEM_05's open item stated, and deleted that open item, because this step rewrote the function the comment sits in.

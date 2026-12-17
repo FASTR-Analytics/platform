@@ -10,6 +10,7 @@ import {
   type HfaIndicatorCode,
   type HfaIndicatorEditorDraft,
   type HfaIndicatorEditorPatch,
+  type HfaIndicatorReviewBefore,
   type HfaIndicatorServiceCategory,
   hfaIndicatorsStatus,
   type HfaIndicatorSubCategory,
@@ -29,6 +30,7 @@ import {
   FrameThreeColumnResizable,
   FrameTop,
   HeadingBar,
+  openComponent,
   openConfirm,
   StateHolderWrapper,
 } from "panther";
@@ -53,6 +55,7 @@ import {
   copilotViewController,
   holdCopilotView,
 } from "~/components/instance/copilot/mod.ts";
+import { HfaIndicatorChangesModal } from "./changes_modal.tsx";
 import { PropertiesColumn } from "./properties_column.tsx";
 import {
   type CodeField,
@@ -60,6 +63,10 @@ import {
   RoundCard,
 } from "./round_card.tsx";
 import { VariablesPane } from "./variables_pane.tsx";
+import {
+  type IndicatorVerification,
+  VerificationBlock,
+} from "./verification_block.tsx";
 
 type TempCodeEntry = {
   timePoint: string;
@@ -97,13 +104,23 @@ function codeFieldKey(field: CodeField): string {
 // What the loaded editor hands its frame: the save, which needs the draft the
 // frame does not hold.
 type EditorHandle = {
-  save: () => Promise<APIResponseNoData>;
+  save: (verify: boolean) => Promise<APIResponseNoData>;
 };
+
+// The editor closes with the indicator its opener opens next: the sequence's
+// Previous, Next and Mark as verified name one.
+export type HfaIndicatorCodeEditorClose = { open: string };
+
+// The indicators that needed human verification when the sequence opened, in
+// long-label order, and this indicator's place among them.
+type HfaIndicatorSequence = { ids: string[]; index: number };
 
 export function HfaIndicatorCodeEditor(
   p: EditorComponentProps<
     {
       indicator: HfaIndicator;
+      review: () => IndicatorVerification | undefined;
+      sequence: HfaIndicatorSequence | undefined;
       dictionary: HfaDictionaryForValidation;
       indicators: HfaIndicator[];
       allCode: HfaIndicatorCode[];
@@ -115,7 +132,7 @@ export function HfaIndicatorCodeEditor(
       variantItems: HfaIndicatorVariantItem[];
       deleteIndicator: (onDeleted: () => void) => Promise<void>;
     },
-    undefined
+    HfaIndicatorCodeEditorClose
   >,
 ) {
   // The editor holds the manager's view; EditorInner sets
@@ -147,17 +164,39 @@ export function HfaIndicatorCodeEditor(
   const [needsSaving, setNeedsSaving] = createSignal(false);
   const [handle, setHandle] = createSignal<EditorHandle>();
 
-  const runSave = () =>
-    handle()?.save() ??
+  const runSave = (verify: boolean) =>
+    handle()?.save(verify) ??
       Promise.resolve({ success: true } as APIResponseNoData);
 
-  const save = createButtonAction(runSave, () => {
+  const save = createButtonAction(() => runSave(false), () => {
     setNeedsSaving(false);
   });
 
-  const saveAndClose = createButtonAction(runSave, () => {
+  const saveAndClose = createButtonAction(() => runSave(false), () => {
     p.close(undefined);
   });
+
+  const neighbour = (
+    offset: -1 | 1,
+  ): HfaIndicatorCodeEditorClose | undefined => {
+    if (p.sequence === undefined) return undefined;
+    const { ids, index } = p.sequence;
+    const id: string | undefined = ids[index + offset];
+    return id === undefined ? undefined : { open: id };
+  };
+
+  // With unsaved changes it saves the draft and verifies the indicator in one
+  // write, under Save's refusals; without, it verifies the indicator as
+  // stored. In the sequence it then opens the next indicator.
+  const markVerified = createButtonAction(
+    () =>
+      needsSaving() ? runSave(true) : serverActions.verifyHfaIndicator({
+        indicatorId: p.indicator.indicatorId,
+      }),
+    () => {
+      p.close(neighbour(1));
+    },
+  );
 
   return (
     <FrameTop
@@ -206,16 +245,61 @@ export function HfaIndicatorCodeEditor(
           subheading={p.indicator.shortLabel.trim()
             ? p.indicator.definition
             : undefined}
+          centerChildren={p.sequence === undefined
+            ? undefined
+            : (
+              <div class="ui-gap-sm flex items-center">
+                <Button
+                  outline
+                  onBackground="base-300"
+                  iconName="chevronLeft"
+                  disabled={needsSaving() || neighbour(-1) === undefined}
+                  onClick={() => p.close(neighbour(-1))}
+                >
+                  {t3({ en: "Previous", fr: "Précédent", pt: "Anterior" })}
+                </Button>
+                <span class="whitespace-nowrap">
+                  {t3({
+                    en: `${p.sequence.index + 1} of ${p.sequence.ids.length}`,
+                    fr: `${p.sequence.index + 1} sur ${p.sequence.ids.length}`,
+                    pt: `${p.sequence.index + 1} de ${p.sequence.ids.length}`,
+                  })}
+                </span>
+                <Button
+                  outline
+                  onBackground="base-300"
+                  iconName="chevronRight"
+                  iconPosition="right"
+                  disabled={needsSaving() || neighbour(1) === undefined}
+                  onClick={() => p.close(neighbour(1))}
+                >
+                  {t3({ en: "Next", fr: "Suivant", pt: "Seguinte" })}
+                </Button>
+              </div>
+            )}
         >
-          <Button
-            intent="danger"
-            outline
-            onBackground="base-300"
-            iconName="trash"
-            onClick={() => p.deleteIndicator(() => p.close(undefined))}
-          >
-            {t3(TC.delete)}
-          </Button>
+          <div class="ui-gap-sm flex items-center">
+            <Button
+              iconName="check"
+              onClick={markVerified.click}
+              state={markVerified.state()}
+            >
+              {t3({
+                en: "Mark as verified",
+                fr: "Marquer comme vérifié",
+                pt: "Marcar como verificado",
+              })}
+            </Button>
+            <Button
+              intent="danger"
+              outline
+              onBackground="base-300"
+              iconName="trash"
+              onClick={() => p.deleteIndicator(() => p.close(undefined))}
+            >
+              {t3(TC.delete)}
+            </Button>
+          </div>
         </HeadingBar>
       }
     >
@@ -228,6 +312,7 @@ export function HfaIndicatorCodeEditor(
             {(variantCodeSnippets) => (
               <EditorInner
                 indicator={p.indicator}
+                review={p.review}
                 dictionary={p.dictionary}
                 indicators={p.indicators}
                 allCode={p.allCode}
@@ -252,6 +337,7 @@ export function HfaIndicatorCodeEditor(
 
 function EditorInner(p: {
   indicator: HfaIndicator;
+  review: () => IndicatorVerification | undefined;
   dictionary: HfaDictionaryForValidation;
   indicators: HfaIndicator[];
   allCode: HfaIndicatorCode[];
@@ -580,7 +666,7 @@ function EditorInner(p: {
   // folds the draft's code in place before it sends it, so the editor shows
   // the code as stored. Nothing folds as the user types, since rewriting the
   // field would move the caret, and the status already reads the folded parse.
-  async function saveDraft(): Promise<APIResponseNoData> {
+  async function saveDraft(verify: boolean): Promise<APIResponseNoData> {
     const refused = draftStatus().rounds.flatMap((r) =>
       r.issues
         .filter((i) =>
@@ -625,6 +711,26 @@ function EditorInner(p: {
         filterCode: c.filterCode.trim() || undefined,
       })),
       variantCode,
+      verify,
+    });
+  }
+
+  // The right side is the indicator as this editor loaded it, before any edit
+  // in it.
+  function showChanges(before: HfaIndicatorReviewBefore) {
+    void openComponent({
+      element: HfaIndicatorChangesModal,
+      props: {
+        indicatorId: p.indicator.indicatorId,
+        before,
+        current: {
+          fields: p.indicator,
+          code: p.initialCodeSnippets,
+          variantCode: p.initialVariantCodeSnippets,
+        },
+        timePoints: p.dictionary.timePoints.map((tp) => tp.timePoint),
+        taxonomy: taxonomy(),
+      },
     });
   }
 
@@ -710,6 +816,16 @@ function EditorInner(p: {
     <FrameThreeColumnResizable
       leftChild={
         <PropertiesColumn
+          verification={
+            <Show when={p.review()}>
+              {(verification) => (
+                <VerificationBlock
+                  verification={verification()}
+                  onShowChanges={showChanges}
+                />
+              )}
+            </Show>
+          }
           draft={state}
           categories={p.categories}
           subCategories={p.subCategories}

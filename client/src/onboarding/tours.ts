@@ -2345,19 +2345,19 @@ export function buildHfaIndicatorsTour(): TourDefinition {
           can("can_configure_data")
             ? t3({
               en:
-                "Each row is one indicator, with its labels, its type and the time points it has code for. The Status column shows whether its code works on every time point. Click a row to write or change its code.",
+                "Each row is one indicator, with its labels, its type and the time points it has code for. The Status column shows whether its code works on every time point. The Verification column shows whether the AI has checked it and then a person. Click a row to write or change its code.",
               fr:
-                "Chaque ligne est un indicateur, avec ses libellés, son type et les points temporels pour lesquels il a du code. La colonne Statut indique si son code fonctionne sur chaque point temporel. Cliquez sur une ligne pour écrire ou modifier son code.",
+                "Chaque ligne est un indicateur, avec ses libellés, son type et les points temporels pour lesquels il a du code. La colonne Statut indique si son code fonctionne sur chaque point temporel. La colonne Vérification indique si l'IA l'a vérifié, puis une personne. Cliquez sur une ligne pour écrire ou modifier son code.",
               pt:
-                "Cada linha é um indicador, com os seus rótulos, o seu tipo e os pontos temporais para os quais tem código. A coluna Estado mostra se o código funciona em todos os pontos temporais. Clique numa linha para escrever ou alterar o código.",
+                "Cada linha é um indicador, com os seus rótulos, o seu tipo e os pontos temporais para os quais tem código. A coluna Estado mostra se o código funciona em todos os pontos temporais. A coluna Verificação mostra se a IA o verificou e depois uma pessoa. Clique numa linha para escrever ou alterar o código.",
             })
             : t3({
               en:
-                "Each row is one indicator, with its labels, its type and the time points it has code for. The Status column shows whether its code works on every time point. Download saves the indicators as an Excel file.",
+                "Each row is one indicator, with its labels, its type and the time points it has code for. The Status column shows whether its code works on every time point. The Verification column shows whether the AI has checked it and then a person. Download saves the indicators as an Excel file.",
               fr:
-                "Chaque ligne est un indicateur, avec ses libellés, son type et les points temporels pour lesquels il a du code. La colonne Statut indique si son code fonctionne sur chaque point temporel. Télécharger enregistre les indicateurs dans un fichier Excel.",
+                "Chaque ligne est un indicateur, avec ses libellés, son type et les points temporels pour lesquels il a du code. La colonne Statut indique si son code fonctionne sur chaque point temporel. La colonne Vérification indique si l'IA l'a vérifié, puis une personne. Télécharger enregistre les indicateurs dans un fichier Excel.",
               pt:
-                "Cada linha é um indicador, com os seus rótulos, o seu tipo e os pontos temporais para os quais tem código. A coluna Estado mostra se o código funciona em todos os pontos temporais. Transferir guarda os indicadores num ficheiro Excel.",
+                "Cada linha é um indicador, com os seus rótulos, o seu tipo e os pontos temporais para os quais tem código. A coluna Estado mostra se o código funciona em todos os pontos temporais. A coluna Verificação mostra se a IA o verificou e depois uma pessoa. Transferir guarda os indicadores num ficheiro Excel.",
             }),
         placement: "top",
         ...SKIP_IF_MISSING_AFTER_LOAD,
@@ -2372,11 +2372,11 @@ export function buildHfaIndicatorsTour(): TourDefinition {
         }),
         body: t3({
           en:
-            "Add makes a new indicator, and Import default indicators brings in the standard set. Download saves the indicators as an Excel file. The menu at the end imports indicators from an Excel file and finds survey variables no indicator uses. The AI assistant can also draft indicators here; it shows you what it would add or change before anything is saved.",
+            "Add makes a new indicator, and Import default indicators brings in the standard set. Download saves the indicators as an Excel file. The menu at the end imports indicators from an Excel file and finds survey variables no indicator uses. The AI assistant can also add and change indicators here; each indicator it saves needs human verification.",
           fr:
-            "Ajouter crée un nouvel indicateur, et Importer les indicateurs par défaut ajoute l'ensemble standard. Télécharger enregistre les indicateurs dans un fichier Excel. Le menu au bout importe des indicateurs depuis un fichier Excel et trouve les variables de l'enquête qu'aucun indicateur n'utilise. L'assistant IA peut aussi rédiger des indicateurs ici ; il vous montre ce qu'il ajouterait ou modifierait avant tout enregistrement.",
+            "Ajouter crée un nouvel indicateur, et Importer les indicateurs par défaut ajoute l'ensemble standard. Télécharger enregistre les indicateurs dans un fichier Excel. Le menu au bout importe des indicateurs depuis un fichier Excel et trouve les variables de l'enquête qu'aucun indicateur n'utilise. L'assistant IA peut aussi ajouter et modifier des indicateurs ici ; chaque indicateur qu'il enregistre nécessite une vérification humaine.",
           pt:
-            "Adicionar cria um novo indicador, e Importar indicadores predefinidos traz o conjunto padrão. Transferir guarda os indicadores num ficheiro Excel. O menu no fim importa indicadores de um ficheiro Excel e encontra variáveis do inquérito que nenhum indicador usa. O assistente de IA também pode redigir indicadores aqui; mostra-lhe o que adicionaria ou alteraria antes de guardar seja o que for.",
+            "Adicionar cria um novo indicador, e Importar indicadores predefinidos traz o conjunto padrão. Transferir guarda os indicadores num ficheiro Excel. O menu no fim importa indicadores de um ficheiro Excel e encontra variáveis do inquérito que nenhum indicador usa. O assistente de IA também pode adicionar e alterar indicadores aqui; cada indicador que guarda requer verificação humana.",
         }),
         placement: "bottom",
         when: () => can("can_configure_data"),
@@ -2442,11 +2442,11 @@ export function buildHfaIndicatorEditorTour(): TourDefinition {
         }),
         body: t3({
           en:
-            "Once you have changed something, three buttons appear here: Save, Save and close, and Cancel. Delete removes the indicator.",
+            "Once you have changed something, three buttons appear here: Save, Save and close, and Cancel. Saving puts the indicator back at Needs AI verification. Mark as verified saves any change and puts the indicator at Verified. Delete removes the indicator.",
           fr:
-            "Dès que vous avez modifié quelque chose, trois boutons apparaissent ici : « Sauvegarder », « Sauvegarder et quitter » et « Annuler ». Supprimer retire l'indicateur.",
+            "Dès que vous avez modifié quelque chose, trois boutons apparaissent ici : « Sauvegarder », « Sauvegarder et quitter » et « Annuler ». Sauvegarder remet l'indicateur à « Vérification par l'IA requise ». « Marquer comme vérifié » sauvegarde toute modification et met l'indicateur à « Vérifié ». Supprimer retire l'indicateur.",
           pt:
-            "Assim que altera algo, aparecem aqui três botões: «Guardar», «Guardar e fechar» e «Cancelar». Eliminar remove o indicador.",
+            "Assim que altera algo, aparecem aqui três botões: «Guardar», «Guardar e fechar» e «Cancelar». Guardar volta a pôr o indicador em «Requer verificação pela IA». «Marcar como verificado» guarda qualquer alteração e põe o indicador em «Verificado». Eliminar remove o indicador.",
         }),
         placement: "bottom",
       },

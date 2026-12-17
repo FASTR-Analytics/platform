@@ -1,7 +1,7 @@
 // The HFA indicator reviews table, its read, its stamp, the reset at survey
-// import, the boot sweep of its stored before snapshots, and the rows the
-// AI's writes record, on a throwaway database built from _main_database.sql
-// on the dev postgres, dropped afterwards.
+// import, the boot sweep of its stored before snapshots, the rows the AI's
+// writes record and a person's verification, on a throwaway database built
+// from _main_database.sql on the dev postgres, dropped afterwards.
 //
 //   deno task test:files server/tests/hfa_indicator_reviews_test.ts
 
@@ -26,6 +26,7 @@ import {
   saveHfaIndicatorFull,
   saveHfaIndicatorsBatch,
   updateHfaIndicator,
+  verifyHfaIndicator,
 } from "../db/instance/hfa_indicators.ts";
 import { getHfaIndicatorReviewsVersion } from "../db/instance/instance.ts";
 import { migrateHfaIndicatorReviews } from "../db/migrations/data_transforms/hfa_indicator_reviews.ts";
@@ -472,6 +473,7 @@ Deno.test("the AI's writes put each indicator they write at needs human verifica
           { ...indicator("ind002"), definition: "Facilities with mains power" },
           [{ timePoint: "R1", code: "pow_02 == 1" }],
           [],
+          false,
         );
         assertEquals(saved.success, true);
         assertEquals((await reviews(db)).map((r) => r.indicatorId), [
@@ -565,6 +567,122 @@ Deno.test("the AI's writes put each indicator they write at needs human verifica
           note: "Added for the generator question.",
           before: { kind: "created" },
         }]);
+      },
+    );
+  });
+});
+
+async function storedRow(db: Sql, indicatorId: string) {
+  const [row] = await db<
+    {
+      state: string;
+      confidence: string | null;
+      note: string | null;
+      before_edit: string | null;
+    }[]
+  >`
+    SELECT state, confidence, note, before_edit FROM hfa_indicator_reviews
+    WHERE indicator_id = ${indicatorId}
+  `;
+  return row;
+}
+
+const VERIFIED_ROW = {
+  state: "verified",
+  confidence: null,
+  note: null,
+  before_edit: null,
+};
+
+Deno.test("a person's verification puts the indicator at verified", async (t) => {
+  await withSchemaDb(DB_PREFIX, async (db) => {
+    await db`
+      INSERT INTO hfa_time_points (label, period_id, sort_order)
+      VALUES ('R1', '202401', 0)
+    `;
+    await db`
+      INSERT INTO hfa_indicators (indicator_id, type, aggregation, definition)
+      VALUES ('ind001', 'binary', 'avg', 'Facilities with water'),
+        ('ind002', 'binary', 'avg', 'Facilities with power')
+    `;
+    await db`
+      INSERT INTO hfa_indicator_code (indicator_id, time_point, code)
+      VALUES ('ind001', 'R1', 'wat_01 == 1'), ('ind002', 'R1', 'pow_01 == 1')
+    `;
+
+    await t.step(
+      "a verify replaces a needs human verification row with a current verified row with no note or before snapshot, and moves no updated_at",
+      async () => {
+        await writeReview(db, "ind001", {
+          state: "needs_human_verification",
+          confidence: "check_closely",
+          note: "Changed the code.",
+          before: EDITED,
+        });
+        const stamp = await updatedAt(db, "ind001");
+        const res = await verifyHfaIndicator(db, "ind001");
+        assertEquals(res.success, true);
+        assertEquals(await updatedAt(db, "ind001"), stamp);
+        assertEquals(await reviews(db), [
+          { indicatorId: "ind001", state: "verified" },
+        ]);
+        assertEquals(await storedRow(db, "ind001"), VERIFIED_ROW);
+      },
+    );
+
+    await t.step(
+      "a verify refuses an id no indicator has and writes nothing",
+      async () => {
+        const res = await verifyHfaIndicator(db, "nope");
+        assert(!res.success && res.err.includes("nope"));
+        assertEquals(await storedIds(db), ["ind001"]);
+      },
+    );
+
+    await t.step(
+      "a save with verify writes the indicator, then a current verified row at its new updated_at",
+      async () => {
+        await writeReview(db, "ind002", {
+          state: "needs_human_verification",
+          confidence: "quick_check",
+          note: "Right as it is.",
+        });
+        const stamp = await updatedAt(db, "ind002");
+        const saved = await saveHfaIndicatorFull(
+          db,
+          { ...indicator("ind002"), definition: "Facilities with mains power" },
+          [{ timePoint: "R1", code: "pow_02 == 1" }],
+          [],
+          true,
+        );
+        assertEquals(saved.success, true);
+        assertNotEquals(await updatedAt(db, "ind002"), stamp);
+        assertEquals(
+          await definitionOf(db, "ind002"),
+          "Facilities with mains power",
+        );
+        assertEquals(await reviews(db), [
+          { indicatorId: "ind001", state: "verified" },
+          { indicatorId: "ind002", state: "verified" },
+        ]);
+        assertEquals(await storedRow(db, "ind002"), VERIFIED_ROW);
+      },
+    );
+
+    await t.step(
+      "a save without verify leaves the indicator with no current row",
+      async () => {
+        const saved = await saveHfaIndicatorFull(
+          db,
+          { ...indicator("ind002"), definition: "Facilities with any power" },
+          [{ timePoint: "R1", code: "pow_03 == 1" }],
+          [],
+          false,
+        );
+        assertEquals(saved.success, true);
+        assertEquals(await reviews(db), [
+          { indicatorId: "ind001", state: "verified" },
+        ]);
       },
     );
   });

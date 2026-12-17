@@ -1474,14 +1474,16 @@ async function writeHfaIndicatorEntries(
 }
 
 // The editor's save: the whole indicator, its main and variant code, refused
-// before any write by refuseCode and refuseUngroupedVariantCode. It writes
-// no review row, so the indicator's row stops being current and it needs AI
-// verification.
+// before any write by refuseCode and refuseUngroupedVariantCode. With
+// verify, a verified row at the indicator's new updated_at is written in the
+// same transaction; without it, no row is written, so the indicator's row
+// stops being current and it needs AI verification.
 export async function saveHfaIndicatorFull(
   mainDb: Sql,
   indicator: HfaIndicator,
   code: HfaIndicatorMainCode[],
   variantCode: HfaIndicatorItemCode[],
+  verify: boolean,
 ): Promise<APIResponseNoData> {
   return await tryCatchDatabaseAsync(async () => {
     const { entries, refusal } = foldHfaIndicatorEntries([
@@ -1490,9 +1492,52 @@ export async function saveHfaIndicatorFull(
     if (refusal) {
       return { success: false, err: refusal };
     }
-    await mainDb.begin((sql) => writeHfaIndicatorEntries(sql, entries));
+    await mainDb.begin(async (sql) => {
+      await writeHfaIndicatorEntries(sql, entries);
+      if (verify) {
+        await writeVerifiedRow(sql, indicator.indicatorId);
+      }
+    });
     return { success: true };
   });
+}
+
+// A person's verification of the indicator as stored. Refused for an id no
+// indicator has.
+export async function verifyHfaIndicator(
+  mainDb: Sql,
+  indicatorId: string,
+): Promise<APIResponseNoData> {
+  return await tryCatchDatabaseAsync(async () => {
+    if (!(await writeVerifiedRow(mainDb, indicatorId))) {
+      return { success: false, err: `Unknown indicator: ${indicatorId}` };
+    }
+    return { success: true };
+  });
+}
+
+// A verified row at the indicator's updated_at, replacing any row it had,
+// with its stamp copied in SQL (writeHumanVerificationRows says why). False
+// when no indicator has the id.
+async function writeVerifiedRow(
+  sql: Sql,
+  indicatorId: string,
+): Promise<boolean> {
+  const written = await sql<{ indicator_id: string }[]>`
+    INSERT INTO hfa_indicator_reviews
+      (indicator_id, state, confidence, note, before_edit, indicator_updated_at)
+    SELECT indicator_id, 'verified', NULL, NULL, NULL, updated_at
+    FROM hfa_indicators WHERE indicator_id = ${indicatorId}
+    ON CONFLICT (indicator_id) DO UPDATE SET
+      state = EXCLUDED.state,
+      confidence = EXCLUDED.confidence,
+      note = EXCLUDED.note,
+      before_edit = EXCLUDED.before_edit,
+      indicator_updated_at = EXCLUDED.indicator_updated_at,
+      updated_at = CURRENT_TIMESTAMP
+    RETURNING indicator_id
+  `;
+  return written.length > 0;
 }
 
 // The review an AI write records for an indicator.
@@ -1702,9 +1747,9 @@ export async function getAllHfaIndicatorCode(
 // Reviews
 // ============================================================================
 
-// No write to an indicator touches its review row, so the join is what drops
-// a row whose indicator has been written since, leaving that indicator at
-// needs AI verification.
+// A write to an indicator that writes no review row of its own leaves the
+// old row in place, so the join is what drops a row whose indicator has been
+// written since, leaving that indicator at needs AI verification.
 export async function getHfaIndicatorReviews(
   mainDb: Sql,
 ): Promise<APIResponseWithData<HfaIndicatorReview[]>> {

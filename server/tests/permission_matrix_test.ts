@@ -487,6 +487,7 @@ const EXPECTED: Record<keyof typeof routeRegistry, Expectation> = {
   updateTeam: closed("can_configure_users"),
   updateUserPermissions: closed("can_configure_users"),
   updateVisualization: closed("product:edit"),
+  verifyHfaIndicator: closed("can_configure_data"),
 };
 
 // The endpoints off the registry, and the static tiers, with the class each

@@ -40,6 +40,7 @@ import {
   updateHfaIndicatorSubCategory,
   updateHfaIndicatorVariantGroup,
   updateHfaIndicatorVariantItem,
+  verifyHfaIndicator,
 } from "../../db/mod.ts";
 import { log } from "../../middleware/logging.ts";
 import { notifyInstanceIndicatorsUpdated } from "../../task_management/notify_instance_updated.ts";
@@ -614,7 +615,23 @@ defineRoute(
       body.indicator,
       body.code,
       body.variantCode,
+      body.verify,
     );
+    if (res.success) {
+      notifyInstanceIndicatorsUpdated(
+        await getInstanceIndicatorsSummary(c.var.mainDb),
+      );
+    }
+    return c.json(res);
+  },
+);
+
+defineRoute(
+  routesHfaIndicators,
+  "verifyHfaIndicator",
+  log("verifyHfaIndicator"),
+  async (c, { body }) => {
+    const res = await verifyHfaIndicator(c.var.mainDb, body.indicatorId);
     if (res.success) {
       notifyInstanceIndicatorsUpdated(
         await getInstanceIndicatorsSummary(c.var.mainDb),
