@@ -30,6 +30,7 @@ import {
 import type { AxisSides } from "../dimension_helpers.ts";
 import type { SubChart } from "../sub_charts.ts";
 import type { OverhangClearance } from "../types.ts";
+import { gridRcd } from "./grid_lines.ts";
 import type { MeasuredXAxis } from "./measure_x_axis.ts";
 import type { MeasuredYAxis } from "./measure_y_axis.ts";
 import {
@@ -645,7 +646,12 @@ export function generateYValueAxisPrimitive(
     item: buildItem(identity.coordinates),
     meta: { axisType: "y-value", valueAxis, ...identity.meta },
     ticks,
-    axisLine: yAxisLine(axisX, rcd, axisSides, sg),
+    axisLine: yAxisLine(
+      axisX,
+      gridRcd(subChart, { y: clearance }, sg.gridLineStrokeWidth),
+      axisSides,
+      sg,
+    ),
     tickStyle: axisTickStyle(sg),
     axisLabel,
     zIndex: Z_INDEX.AXIS,
@@ -757,7 +763,12 @@ export function generateXValueAxisPrimitive(
     item: buildItem(identity.coordinates),
     meta: { axisType: "x-value", valueAxis, ...identity.meta },
     ticks,
-    axisLine: xAxisLine(axisY, rcd, axisSides, sg),
+    axisLine: xAxisLine(
+      axisY,
+      gridRcd(subChart, { x: clearance }, sg.gridLineStrokeWidth),
+      axisSides,
+      sg,
+    ),
     tickStyle: axisTickStyle(sg),
     axisLabel,
     zIndex: Z_INDEX.AXIS,
@@ -842,9 +853,10 @@ export function generateYTextAxisPrimitive(
   });
 }
 
-// An axis line stops at its sub-chart's edge, but at a flush end the axis
-// line standing there marks the end in place of a grid line, so it runs on to
-// that line's outer edge, whether or not the two meet.
+// An axis line runs across its rect, a value axis's grid rect and a category
+// axis's sub-chart, so a value axis line ends with the grid. At a flush end
+// the axis line standing there marks the end in place of a grid line, so it
+// runs on to that line's outer edge, whether or not the two meet.
 function xAxisLine(
   axisY: number,
   rcd: RectCoordsDims,

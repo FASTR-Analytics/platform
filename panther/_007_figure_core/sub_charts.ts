@@ -27,6 +27,7 @@ import {
   dataLabelOffCategoryEnd,
   dataLabelOffStart,
   referenceLineLabelOffStart,
+  type ResolvedReferenceLine,
   type ScatterSubChartContent,
   type SubChartContent,
 } from "./_content/content_generation_types.ts";
@@ -37,6 +38,7 @@ import {
 import {
   type ReferenceLineContext,
   resolveReferenceLines,
+  scatterReferenceLineRcds,
 } from "./_content/generate_reference_line_primitives.ts";
 import { scatterValueAxisMappings } from "./_content/generate_scatter_primitives.ts";
 import {
@@ -603,6 +605,7 @@ export function buildSubCharts<TData>(
           valueAxis: "first",
           referenceLines: firstAxis.config.referenceLines,
           mapping: mapping(subChart.valueRange),
+          lineRcd: subChart.rcd,
         }),
         ...(secondAxis === undefined || subChart.secondValueRange === undefined
           ? []
@@ -610,6 +613,7 @@ export function buildSubCharts<TData>(
             valueAxis: "second",
             referenceLines: secondAxis.config.referenceLines,
             mapping: mapping(subChart.secondValueRange),
+            lineRcd: subChart.rcd,
           })),
       ],
     };
@@ -827,11 +831,11 @@ function onCategoryAxisEnds(
 // clearance is shared by every sub-chart of its lane or its tier and solved
 // over all their parts, then clamped by its axis block's fraction of the
 // extent.
-function solveValueClearances<T>(
+function solveValueClearances<T extends G, G>(
   subCharts: T[],
-  groupOf: (subChart: T) => number,
+  groupOf: (subChart: G) => number,
   problemOf: (inGroup: T[]) => ValueClearanceProblem,
-): { clearanceOf: (subChart: T) => OverhangClearance; minExtent: number } {
+): { clearanceOf: (subChart: G) => OverhangClearance; minExtent: number } {
   const problems = new Map(
     [...Map.groupBy(subCharts, groupOf)].map((
       [group, inGroup],
@@ -980,50 +984,63 @@ function buildValueAndValueSubCharts<TData>(
         inTier.flatMap((subChart) => scatterReaches(subChart, "y")),
       ),
   );
-  const withContent = withPoints.map((subChart) => {
-    const mappings = scatterValueAxisMappings({
-      ...subChart,
-      xValueClearance: xBeforeReferenceLines.clearanceOf(subChart),
-      yValueClearance: yBeforeReferenceLines.clearanceOf(subChart),
-    });
-    const content: ScatterSubChartContent = {
-      ...subChart.content,
-      resolvedReferenceLines: [
-        ...resolveReferenceLines(rc, referenceLineContext(subChart), {
-          valueAxis: "x",
-          referenceLines: axes.x.config.referenceLines,
-          mapping: mappings.x,
-        }),
-        ...resolveReferenceLines(rc, referenceLineContext(subChart), {
-          valueAxis: "y",
-          referenceLines: axes.y.config.referenceLines,
-          mapping: mappings.y,
-        }),
-      ],
-    };
-    return { ...subChart, content };
-  });
-  const linesOn = (
-    subChart: (typeof withContent)[number],
+  const resolveLinesOn = (
+    subChart: (typeof withPoints)[number],
     valueAxis: "x" | "y",
-  ) =>
-    referenceLineReaches(
-      subChart.content.resolvedReferenceLines.filter((line) =>
-        line.valueAxis === valueAxis
-      ),
-    );
+    clearances: { x: OverhangClearance; y: OverhangClearance },
+  ): ResolvedReferenceLine[] => {
+    const placed = {
+      ...subChart,
+      xValueClearance: clearances.x,
+      yValueClearance: clearances.y,
+    };
+    return resolveReferenceLines(rc, referenceLineContext(subChart), {
+      valueAxis,
+      referenceLines: axes[valueAxis].config.referenceLines,
+      mapping: scatterValueAxisMappings(placed)[valueAxis],
+      lineRcd: scatterReferenceLineRcds(
+        placed,
+        mergedStyle.grid.gridLineStrokeWidth,
+      )[valueAxis],
+    });
+  };
+
+  // A horizontal line's label wraps at its line's length, which the x
+  // clearance cuts, so the y axis's lines are resolved once it settles. A
+  // vertical line's label wraps and takes its side across its line alone, so
+  // the x axis's lines wait on no y clearance.
+  const withXLines = withPoints.map((subChart) => ({
+    ...subChart,
+    xLines: resolveLinesOn(subChart, "x", {
+      x: xBeforeReferenceLines.clearanceOf(subChart),
+      y: yBeforeReferenceLines.clearanceOf(subChart),
+    }),
+  }));
   const x = solveValueClearances(
-    withContent,
+    withXLines,
     laneOf,
     (inLane) =>
       xProblem(
         inLane,
         inLane.flatMap((subChart) => [
           ...scatterReaches(subChart, "x"),
-          ...linesOn(subChart, "x"),
+          ...referenceLineReaches(subChart.xLines),
         ]),
       ),
   );
+  const withContent = withXLines.map(({ xLines, ...subChart }) => {
+    const content: ScatterSubChartContent = {
+      ...subChart.content,
+      resolvedReferenceLines: [
+        ...xLines,
+        ...resolveLinesOn(subChart, "y", {
+          x: x.clearanceOf(subChart),
+          y: yBeforeReferenceLines.clearanceOf(subChart),
+        }),
+      ],
+    };
+    return { ...subChart, content };
+  });
   const y = solveValueClearances(
     withContent,
     tierOf,
@@ -1032,7 +1049,11 @@ function buildValueAndValueSubCharts<TData>(
         inTier,
         inTier.flatMap((subChart) => [
           ...scatterReaches(subChart, "y"),
-          ...linesOn(subChart, "y"),
+          ...referenceLineReaches(
+            subChart.content.resolvedReferenceLines.filter((line) =>
+              line.valueAxis === "y"
+            ),
+          ),
         ]),
       ),
   );

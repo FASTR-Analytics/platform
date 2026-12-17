@@ -611,7 +611,7 @@ function renderGridPrimitive(
   primitive: ChartGridPrimitive,
 ): void {
   if (!primitive.style.show) return;
-  const r = primitive.subChartRcd;
+  const r = primitive.rcd;
 
   if (primitive.style.backgroundColor !== "none") {
     rc.rRect(r, {

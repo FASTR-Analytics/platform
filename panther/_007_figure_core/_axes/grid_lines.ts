@@ -3,9 +3,9 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import type { ChartGridPrimitive } from "../deps.ts";
+import type { ChartGridPrimitive, RectCoordsDims } from "../deps.ts";
 import type { SubChart } from "../sub_charts.ts";
-import type { ValueRange } from "../types.ts";
+import type { OverhangClearance, ValueRange } from "../types.ts";
 import type { MeasuredXAxis } from "./measure_x_axis.ts";
 import type { MeasuredYAxis } from "./measure_y_axis.ts";
 import {
@@ -17,6 +17,32 @@ import {
 import { calculateVerticalGridLinesForLaneXPeriod } from "./x_period/grid_lines.ts";
 import { calculateVerticalGridLinesForLaneXValue } from "./x_value/grid_lines.ts";
 import { calculateHorizontalGridLinesForTier as calculateHorizontalGridLinesForTierYValue } from "./y_value/grid_lines.ts";
+
+// The grid is bounded as a plot area is. Along each value axis it ends at the
+// outer edge of the end grid line marking each end of the range, half a grid
+// line past it, but at a flush end at the range's end, the inner edge of the
+// axis line that marks it there. Along a category axis it is the sub-chart's
+// whole extent.
+export function gridRcd(
+  { rcd, axisSides }: Pick<SubChart, "rcd" | "axisSides">,
+  valueClearances: { x?: OverhangClearance; y?: OverhangClearance },
+  gridLineStrokeWidth: number,
+): RectCoordsDims {
+  const cut = (
+    clearance: OverhangClearance | undefined,
+    end: keyof OverhangClearance,
+    flush: boolean,
+  ) =>
+    clearance === undefined || flush
+      ? 0
+      : clearance[end] - gridLineStrokeWidth / 2;
+  return rcd.getPadded({
+    top: cut(valueClearances.y, "end", axisSides.top),
+    right: cut(valueClearances.x, "end", axisSides.right),
+    bottom: cut(valueClearances.y, "start", axisSides.bottom),
+    left: cut(valueClearances.x, "start", axisSides.left),
+  });
+}
 
 export function calculateValueAndValueGridLines(
   subChart: Extract<SubChart, { kind: "value-and-value" }>,

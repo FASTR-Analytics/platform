@@ -22,6 +22,7 @@ import {
   withPaintedHitBounds,
   Z_INDEX,
 } from "../deps.ts";
+import { gridRcd } from "../_axes/grid_lines.ts";
 import { isInOrNearValueRange } from "../_axes/near_value.ts";
 import type { ChartItemDataDimensions } from "../chart_items.ts";
 import { buildLabelHalo } from "../label_halo.ts";
@@ -30,6 +31,7 @@ import {
   subChartItemCoordinates,
   type SubChartMembers,
 } from "../sub_chart_members.ts";
+import type { SubChart } from "../sub_charts.ts";
 import type { ReferenceLine, ReferenceLineLabelPosition } from "../types.ts";
 import {
   valueAxisCoord,
@@ -68,10 +70,13 @@ export type ReferenceLineContext = {
 // names whose value lies in the axis's drawn range or near an end of it,
 // since a line past it would be cut away at its plot area, and its label with
 // it, while a line whose value the ticks left near their end is drawn at
-// that end. Each label is
-// measured and given its side of its line where the line stands at
-// `mapping`, the clearance the sub-chart's other parts leave, and the
-// clearance then holds it on that side, with the line's stroke.
+// that end. Each line runs across `lineRcd`, its sub-chart cut along the line
+// as its grid rect is: on a scatter by the other value axis's clearance
+// (`scatterReferenceLineRcds`), and on a category-and-value chart, whose
+// lines run along its category axis, not at all. Each label is measured and
+// given its side of its line where the line stands at `mapping`, the
+// clearance the sub-chart's other parts leave, and the clearance then holds
+// it on that side, with the line's stroke.
 export function resolveReferenceLines(
   rc: RenderContext,
   ctx: ReferenceLineContext,
@@ -79,6 +84,7 @@ export function resolveReferenceLines(
     valueAxis: ReferenceLineValueAxis;
     referenceLines: ReferenceLine[];
     mapping: ValueAxisMapping;
+    lineRcd: RectCoordsDims;
   },
 ): ResolvedReferenceLine[] {
   const { valueMin, valueMax } = axis.mapping.valueRange;
@@ -144,12 +150,27 @@ export function resolveReferenceLines(
             labelPosition,
             style,
             ctx.dataLabelsTextStyle,
-            axis.mapping,
+            axis,
           )
           : undefined,
       }];
     },
   );
+}
+
+// A scatter's line on either axis runs along the other across the grid rect,
+// which that other axis's clearance cuts along the line.
+export function scatterReferenceLineRcds(
+  subChart: Pick<
+    Extract<SubChart, { kind: "value-and-value" }>,
+    "rcd" | "axisSides" | "xValueClearance" | "yValueClearance"
+  >,
+  gridLineStrokeWidth: number,
+): { x: RectCoordsDims; y: RectCoordsDims } {
+  return {
+    x: gridRcd(subChart, { y: subChart.yValueClearance }, gridLineStrokeWidth),
+    y: gridRcd(subChart, { x: subChart.xValueClearance }, gridLineStrokeWidth),
+  };
 }
 
 export function generateReferenceLinePrimitives(
@@ -164,19 +185,20 @@ export function generateReferenceLinePrimitives(
   axis: {
     lines: ResolvedReferenceLine[];
     mapping: ValueAxisMapping;
+    lineRcd: RectCoordsDims;
   },
 ): ChartReferenceLinePrimitive[] {
   return axis.lines.map((line) => {
-    const at = lineAt(line.info.value, line.style, axis.mapping);
-    const { rcd, coord, isHorizontalLine } = at;
+    const at = lineAt(line.info.value, line.style, axis);
+    const { lineRcd, coord, isHorizontalLine } = at;
     const coords: [Coordinates, Coordinates] = isHorizontalLine
       ? [
-        new Coordinates([rcd.x(), coord]),
-        new Coordinates([rcd.rightX(), coord]),
+        new Coordinates([lineRcd.x(), coord]),
+        new Coordinates([lineRcd.rightX(), coord]),
       ]
       : [
-        new Coordinates([coord, rcd.y()]),
-        new Coordinates([coord, rcd.bottomY()]),
+        new Coordinates([coord, lineRcd.y()]),
+        new Coordinates([coord, lineRcd.bottomY()]),
       ];
     return withPaintedHitBounds({
       type: "chart-reference-line",
@@ -220,7 +242,7 @@ const LABEL_CORNERS: Record<
 };
 
 type LineAt = {
-  rcd: RectCoordsDims;
+  lineRcd: RectCoordsDims;
   coord: number;
   halfStroke: number;
   isHorizontalLine: boolean;
@@ -229,22 +251,23 @@ type LineAt = {
 function lineAt(
   value: number,
   style: ResolvedReferenceLine["style"],
-  mapping: ValueAxisMapping,
+  { mapping, lineRcd }: { mapping: ValueAxisMapping; lineRcd: RectCoordsDims },
 ): LineAt {
   return {
-    rcd: mapping.subChartRcd,
+    lineRcd,
     coord: valueAxisCoord(value, mapping),
     halfStroke: style.strokeWidth / 2,
     isHorizontalLine: mapping.orientation === "vertical",
   };
 }
 
-// The label's text wraps, less its halo, at the widest room it can take:
-// the sub-chart's width less twice its offset beside a horizontal line, the
-// wider of the two rooms either side of a vertical line. It stands on its own
-// side of its line unless its box would cross the sub-chart's edge there and
-// fits on the other. On the start side it carries its reach on the end side,
-// where it stands instead where it would stand past the start.
+// The label's text wraps, less its halo, at the widest room it can take: its
+// line's length less twice its offset beside a horizontal line, the wider of
+// the two rooms either side of a vertical line within the sub-chart. It
+// stands on its own side of its line unless its box would cross the
+// sub-chart's edge there and fits on the other. On the start side it carries
+// its reach on the end side, where it stands instead where it would stand
+// past the start.
 function measureReferenceLineLabel(
   rc: RenderContext,
   text: string,
@@ -252,16 +275,16 @@ function measureReferenceLineLabel(
   labelPosition: ReferenceLineLabelPosition,
   style: ResolvedReferenceLine["style"],
   dataLabelsTextStyle: TextInfoUnkeyed,
-  mapping: ValueAxisMapping,
+  axis: { mapping: ValueAxisMapping; lineRcd: RectCoordsDims },
 ): ResolvedReferenceLineLabel {
-  const at = lineAt(value, style, mapping);
-  const { rcd, coord, halfStroke, isHorizontalLine } = at;
+  const at = lineAt(value, style, axis);
+  const { lineRcd, coord, halfStroke, isHorizontalLine } = at;
   const { offset } = style.label;
   const halo = buildLabelHalo(style.label);
   const outset = haloOutset(halo);
-  const roomWidth = isHorizontalLine ? rcd.w() - 2 * offset : Math.max(
-    coord - halfStroke - offset - (rcd.x() + offset),
-    rcd.rightX() - offset - (coord + halfStroke + offset),
+  const roomWidth = isHorizontalLine ? lineRcd.w() - 2 * offset : Math.max(
+    coord - halfStroke - offset - (lineRcd.x() + offset),
+    lineRcd.rightX() - offset - (coord + halfStroke + offset),
   );
   const mText = rc.mText(
     text,
@@ -289,8 +312,8 @@ function measureReferenceLineLabel(
   const fits = (side: ValueAxisSide) => {
     const box = boxOn(side);
     return isHorizontalLine
-      ? box.y() >= rcd.y() && box.bottomY() <= rcd.bottomY()
-      : box.x() >= rcd.x() && box.rightX() <= rcd.rightX();
+      ? box.y() >= lineRcd.y() && box.bottomY() <= lineRcd.bottomY()
+      : box.x() >= lineRcd.x() && box.rightX() <= lineRcd.rightX();
   };
   const side = fits(asked) || !fits(other) ? asked : other;
   const reachOn = (onSide: ValueAxisSide) => ({
@@ -298,9 +321,9 @@ function measureReferenceLineLabel(
     ...valueAxisReachOfBox(
       boxOn(onSide),
       isHorizontalLine
-        ? new Coordinates([rcd.x(), coord])
-        : new Coordinates([coord, rcd.y()]),
-      mapping.orientation,
+        ? new Coordinates([lineRcd.x(), coord])
+        : new Coordinates([coord, lineRcd.y()]),
+      axis.mapping.orientation,
     ),
   });
   return {
@@ -313,13 +336,13 @@ function measureReferenceLineLabel(
 }
 
 // The label's box stands its offset clear of the line's stroke and its offset
-// inside the sub-chart's edge at its end, its text aligned toward that end.
+// inside the line's end, its text aligned toward that end.
 function placeReferenceLineLabel(
   label: { mText: MeasuredText; halo?: LabelHalo },
   labelStyle: DataLabelStyle,
   labelPosition: ReferenceLineLabelPosition,
   side: ValueAxisSide,
-  { rcd, coord, halfStroke, isHorizontalLine }: LineAt,
+  { lineRcd, coord, halfStroke, isHorizontalLine }: LineAt,
 ): DataLabel {
   const { offset } = labelStyle;
   const outset = haloOutset(label.halo);
@@ -339,8 +362,8 @@ function placeReferenceLineLabel(
   if (isHorizontalLine) {
     return placed(
       corner.horizontal === "left"
-        ? rcd.x() + offset + outset.left
-        : rcd.rightX() - offset - outset.right,
+        ? lineRcd.x() + offset + outset.left
+        : lineRcd.rightX() - offset - outset.right,
       side === "end"
         ? coord - halfStroke - offset - outset.bottom
         : coord + halfStroke + offset + outset.top,
@@ -353,8 +376,8 @@ function placeReferenceLineLabel(
       ? coord - halfStroke - offset - outset.right
       : coord + halfStroke + offset + outset.left,
     corner.vertical === "top"
-      ? rcd.y() + offset + outset.top
-      : rcd.bottomY() - offset - outset.bottom,
+      ? lineRcd.y() + offset + outset.top
+      : lineRcd.bottomY() - offset - outset.bottom,
     side === "start" ? "right" : "left",
     corner.vertical,
   );

@@ -246,7 +246,7 @@ export function getPrimitiveParts(
       if (!p.style.show) {
         return [];
       }
-      const r = p.subChartRcd;
+      const r = p.rcd;
       return painted([
         [
           "body",
@@ -539,7 +539,7 @@ function ownRcd(p: UnboundedPrimitive): RectCoordsDims | undefined {
   if ("alignRcd" in p) {
     return p.alignRcd;
   }
-  return p.type === "chart-grid" ? p.subChartRcd : undefined;
+  return undefined;
 }
 
 // A mark is never hit where it is not drawn: its hitBounds are cut at its plot

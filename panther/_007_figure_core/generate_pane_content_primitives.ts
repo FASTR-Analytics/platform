@@ -7,6 +7,7 @@ import {
   calculateValueAndValueGridLines,
   calculateXAxisGridLines,
   calculateYAxisGridLines,
+  gridRcd,
 } from "./_axes/grid_lines.ts";
 import {
   generateXPeriodAxisPrimitive,
@@ -24,7 +25,10 @@ import type {
   ResolvedReferenceLine,
 } from "./_content/content_generation_types.ts";
 import { generateContentPrimitives } from "./_content/generate_content_primitives.ts";
-import { generateReferenceLinePrimitives } from "./_content/generate_reference_line_primitives.ts";
+import {
+  generateReferenceLinePrimitives,
+  scatterReferenceLineRcds,
+} from "./_content/generate_reference_line_primitives.ts";
 import {
   generateScatterPrimitives,
   scatterValueAxisMappings,
@@ -48,6 +52,7 @@ import {
   type SubChartMembers,
 } from "./sub_chart_members.ts";
 import type { MeasuredAxes, MeasurePaneConfig } from "./measure_types.ts";
+import type { OverhangClearance } from "./types.ts";
 import { chartValuesAndUncertainty, type SubChart } from "./sub_charts.ts";
 
 export function generatePaneContentPrimitives<TData>(
@@ -78,6 +83,7 @@ export function generatePaneContentPrimitives<TData>(
 
   const gridPrimitive = (
     subChart: SubChart,
+    valueClearances: { x?: OverhangClearance; y?: OverhangClearance },
     horizontalLines: ChartGridPrimitive["horizontalLines"],
     verticalLines: ChartGridPrimitive["verticalLines"],
   ): ChartGridPrimitive =>
@@ -94,6 +100,7 @@ export function generatePaneContentPrimitives<TData>(
         i_lane: subChart.i_lane,
         ...membersOf(subChart),
       },
+      rcd: gridRcd(subChart, valueClearances, gridLineStrokeWidth),
       subChartRcd: subChart.rcd,
       horizontalLines,
       verticalLines,
@@ -108,7 +115,9 @@ export function generatePaneContentPrimitives<TData>(
   const referenceLinePrimitives = (
     subChart: SubChart,
     lines: ResolvedReferenceLine[],
-    mappingOf: (valueAxis: ReferenceLineValueAxis) => ValueAxisMapping,
+    axisOf: (
+      valueAxis: ReferenceLineValueAxis,
+    ) => { mapping: ValueAxisMapping; lineRcd: RectCoordsDims },
   ) =>
     [...Map.groupBy(lines, (line) => line.valueAxis)].flatMap((
       [valueAxis, onAxis],
@@ -120,7 +129,7 @@ export function generatePaneContentPrimitives<TData>(
         members: membersOf(subChart),
         plotAreaRcd: subChart.plotAreaRcd,
         itemDataDimensions,
-      }, { lines: onAxis, mapping: mappingOf(valueAxis) })
+      }, { lines: onAxis, ...axisOf(valueAxis) })
     );
 
   for (const subChart of subCharts) {
@@ -130,7 +139,12 @@ export function generatePaneContentPrimitives<TData>(
       const { horizontalLines, verticalLines } =
         calculateValueAndValueGridLines(subChart, axes.x, axes.y);
       allPrimitives.push(
-        gridPrimitive(subChart, horizontalLines, verticalLines),
+        gridPrimitive(
+          subChart,
+          { x: subChart.xValueClearance, y: subChart.yValueClearance },
+          horizontalLines,
+          verticalLines,
+        ),
       );
       const yAxisKey = `${i_pane}-${subChart.i_tier}`;
       if (!generatedYAxes.has(yAxisKey)) {
@@ -173,11 +187,15 @@ export function generatePaneContentPrimitives<TData>(
         ),
       );
       const mappings = scatterValueAxisMappings(subChart);
+      const lineRcds = scatterReferenceLineRcds(subChart, gridLineStrokeWidth);
       allPrimitives.push(
         ...referenceLinePrimitives(
           subChart,
           subChart.content.resolvedReferenceLines,
-          (valueAxis) => valueAxis === "x" ? mappings.x : mappings.y,
+          (valueAxis) =>
+            valueAxis === "x"
+              ? { mapping: mappings.x, lineRcd: lineRcds.x }
+              : { mapping: mappings.y, lineRcd: lineRcds.y },
         ),
       );
       continue;
@@ -186,7 +204,7 @@ export function generatePaneContentPrimitives<TData>(
       subChart.kind !== "category-and-value" ||
       axes.kind !== "category-and-value"
     ) {
-      allPrimitives.push(gridPrimitive(subChart, [], []));
+      allPrimitives.push(gridPrimitive(subChart, {}, [], []));
       continue;
     }
     const { i_tier, i_lane } = subChart;
@@ -194,6 +212,9 @@ export function generatePaneContentPrimitives<TData>(
     allPrimitives.push(
       gridPrimitive(
         subChart,
+        axes.orientation === "vertical"
+          ? { y: subChart.valueClearance }
+          : { x: subChart.valueClearance },
         calculateYAxisGridLines(subChart, axes.y, gridLineStrokeWidth),
         calculateXAxisGridLines(subChart, axes.x, gridLineStrokeWidth),
       ),
@@ -335,13 +356,16 @@ export function generatePaneContentPrimitives<TData>(
         subChart,
         subChart.content.resolvedReferenceLines,
         (valueAxis) => ({
-          subChartRcd: subChart.rcd,
-          valueRange: valueRangeOfAxis(
-            subChart,
-            valueAxis === "second" ? "second" : "first",
-          ),
-          valueClearance: subChart.valueClearance,
-          orientation: axes.orientation,
+          mapping: {
+            subChartRcd: subChart.rcd,
+            valueRange: valueRangeOfAxis(
+              subChart,
+              valueAxis === "second" ? "second" : "first",
+            ),
+            valueClearance: subChart.valueClearance,
+            orientation: axes.orientation,
+          },
+          lineRcd: subChart.rcd,
         }),
       ),
     );
