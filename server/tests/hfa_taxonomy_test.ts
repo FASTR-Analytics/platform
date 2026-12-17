@@ -18,6 +18,10 @@ Deno.test("a created taxonomy entry's id comes from its label", () => {
     "human_resources",
   );
   assertEquals(
+    nextHfaTaxonomyId("Santé maternelle", "category", free([])),
+    "sante_maternelle",
+  );
+  assertEquals(
     nextHfaTaxonomyId(
       "Human resources",
       "category",

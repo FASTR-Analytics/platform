@@ -105,8 +105,11 @@ const patchSchema = z.strictObject({
   ),
 });
 
-// The taxonomy writes name the routes' fields. A rename gives a label alone,
-// so no id, parent or place in a list changes by it.
+// A rename gives a label alone, because a new id or parent changes indicators
+// without asking: a variant group's or item's id cascades into them, a service
+// category's is rewritten into their tags, an item's new group deletes its
+// variant code and a sub-category's new category leaves its indicators outside
+// it; and a new id fails for a category or sub-category an indicator has.
 const taxonomyKind = z.enum(HFA_TAXONOMY_KINDS);
 const standaloneKind = taxonomyKind.exclude(["sub_category", "variant_item"]);
 const taxonomyId = hfaIndicatorCategorySchema.shape.id;

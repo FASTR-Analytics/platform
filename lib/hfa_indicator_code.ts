@@ -64,19 +64,17 @@ export function nextHfaIndicatorId(takenIds: Iterable<string>): string {
 // resolve through one flat id→label map, so a collision silently mislabels.
 export const HFA_VARIANT_ITEM_ID_REGEX = /^[a-z][a-z0-9_]{0,63}$/;
 
-// The id a taxonomy form offers for the label a person types.
 export function hfaIdFromLabel(label: string): string {
   return label
     .trim()
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
     .toLowerCase()
     .replace(/[\s-]+/g, "_")
     .replace(/[^a-z0-9_]/g, "");
 }
 
-// The app assigns the id of a taxonomy entry the copilot creates: the label's
-// id, led by the kind when it does not start with a letter, then `_2`, `_3`
-// and on until `isFree` takes it. Each id fits the item id grammar, so one
-// rule serves every kind.
+// Each id fits the item id grammar, so one rule serves every kind.
 export function nextHfaTaxonomyId(
   label: string,
   kind: HfaTaxonomyKind,
