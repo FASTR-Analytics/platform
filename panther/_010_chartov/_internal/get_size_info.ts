@@ -7,7 +7,7 @@ import {
   buildCategoryAndValueLegendSeries,
   calculateMinSubChartHeight,
   calculateSubChartOuterInsets,
-  categoryAxisExtent,
+  categoryAxisMarking,
   type ChartComponentSizes,
   estimateChartHeaderHeight,
   estimateMinSurroundsWidth,
@@ -18,9 +18,12 @@ import {
   maxNVisible,
   maxProportionalPaneCategoryAxisExtent,
   measureWidestWord,
+  paneAxisSides,
+  paneCategoryAxisExtent,
   type RenderContext,
   resolveChartStyleAndData,
   resolveDefaultLegend,
+  tierHeadersStandAbove,
 } from "../deps.ts";
 import { getChartOVDataTransformed } from "../get_chartov_data.ts";
 import type { ChartOVDataTransformed, ChartOVInputs } from "../types.ts";
@@ -88,30 +91,48 @@ export function getChartOVComponentSizes(
     data.visibleIndicatorsByPane,
     nIndicators,
   );
-  const gridLineStrokeWidth = ms.grid.gridLineStrokeWidth;
   // Unbalanced lane membership: reserve width for the fullest pane.
   const nLanes = maxNVisible(
     data.visibleLanesByPane,
     getDimensionMembers(data.lane).length,
   );
-  // Proportional tier-or-lane layout: the width floor is the fullest pane's TOTAL
-  // (slotExtent-model: Σ over its tiers or lanes of visible counts × column width +
-  // strokes), expressed per-lane so the uniform decomposition (× nLanes)
-  // recovers the pane total. Otherwise the shipped per-tier-or-lane × tier-or-lane count
-  // model.
-  const minSubChartWidth = data.visibleIndicatorsByPaneLane
-    ? maxProportionalPaneCategoryAxisExtent(
-      data.visibleIndicatorsByPaneLane,
-      minSlotExtent,
-      ms.xTextAxis.tickPosition === "center",
-      gridLineStrokeWidth,
-    ) / Math.max(1, nLanes)
-    : categoryAxisExtent(
-      nSlots,
-      minSlotExtent,
-      ms.xTextAxis.tickPosition === "center",
-      gridLineStrokeWidth,
-    );
+  const axes = {
+    kind: "category-and-value",
+    orientation: "vertical",
+    secondY: data.secondValueAxis,
+  } as const;
+  const axisSides = paneAxisSides(
+    ms,
+    axes,
+    tierHeadersStandAbove(ms, data.tier, data.lane),
+  );
+  const categoryAxis = {
+    tickPlacement: ms.xTextAxis.tickPosition,
+    along: "width",
+  } as const;
+  const marking = categoryAxisMarking(
+    categoryAxis.tickPlacement,
+    ms.grid,
+    axisSides,
+    categoryAxis.along,
+  );
+  // The width floor is the fullest pane's TOTAL, its lanes' slots at the
+  // column width, their stroke reserves and what the axis draws at their
+  // ends, expressed per lane so the uniform decomposition (× nLanes) recovers
+  // the pane total: under proportional lanes, each lane its own visible
+  // count, else every lane the fullest pane's.
+  const minSubChartWidth =
+    (data.visibleIndicatorsByPaneLane
+      ? maxProportionalPaneCategoryAxisExtent(
+        data.visibleIndicatorsByPaneLane,
+        minSlotExtent,
+        marking,
+      )
+      : paneCategoryAxisExtent(
+        marking,
+        Array(nLanes).fill(nSlots),
+        minSlotExtent,
+      )) / Math.max(1, nLanes);
 
   const resolvedLegendLabels = resolveDefaultLegend(
     inputs.legend,
@@ -153,18 +174,13 @@ export function getChartOVComponentSizes(
       resolvedLegendLabels,
       legendSeries,
     ),
-    subChartOuterInsets: calculateSubChartOuterInsets(ms, {
-      kind: "category-and-value",
-      orientation: "vertical",
-      secondY: data.secondValueAxis,
-    }),
+    subChartOuterInsets: calculateSubChartOuterInsets(ms, axes),
     resolvedLegendLabels,
     legendSeries,
-    // Proportional layout: per-slot width floor + tick mode for the ragged
-    // width decomposition (proportional OV pane widths sum per-pane totals).
+    axisSides,
+    categoryAxis,
+    // Proportional layout: per-slot width floor for the ragged width
+    // decomposition (proportional OV pane widths sum per-pane totals).
     minSlotExtent: data.visibleIndicatorsByPaneLane ? minSlotExtent : undefined,
-    slotTicksCentered: data.visibleIndicatorsByPaneLane
-      ? ms.xTextAxis.tickPosition === "center"
-      : undefined,
   };
 }

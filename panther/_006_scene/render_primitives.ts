@@ -619,17 +619,19 @@ function renderGridPrimitive(
     });
   }
 
+  const lineStyle = (line: { strokeWidth?: number }) => ({
+    strokeColor: primitive.style.strokeColor,
+    strokeWidth: line.strokeWidth ?? primitive.style.strokeWidth,
+    lineDash: "solid" as const,
+  });
+
   primitive.horizontalLines.forEach((line) => {
     rc.rLine(
       [
         [r.x(), line.y],
         [r.rightX(), line.y],
       ],
-      {
-        strokeColor: primitive.style.strokeColor,
-        strokeWidth: primitive.style.strokeWidth,
-        lineDash: "solid",
-      },
+      lineStyle(line),
     );
   });
 
@@ -639,11 +641,7 @@ function renderGridPrimitive(
         [line.x, r.y()],
         [line.x, r.bottomY()],
       ],
-      {
-        strokeColor: primitive.style.strokeColor,
-        strokeWidth: primitive.style.strokeWidth,
-        lineDash: "solid",
-      },
+      lineStyle(line),
     );
   });
 }
@@ -665,7 +663,11 @@ function renderAxisPrimitive(
   for (const tick of primitive.ticks) {
     // Draw tick line (if present)
     if (tick.tickLine) {
-      rc.rLine([tick.tickLine.start, tick.tickLine.end], primitive.tickStyle);
+      rc.rLine([tick.tickLine.start, tick.tickLine.end], {
+        ...primitive.tickStyle,
+        strokeWidth: tick.tickLine.strokeWidth ??
+          primitive.tickStyle.strokeWidth,
+      });
     }
 
     // Draw tick label

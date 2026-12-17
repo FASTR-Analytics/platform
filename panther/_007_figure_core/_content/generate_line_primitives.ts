@@ -16,7 +16,10 @@ import type {
   ContentGenerationContext,
   SubChartContent,
 } from "./content_generation_types.ts";
-import { makeValueEndDataLabel } from "./orientation_helpers.ts";
+import {
+  makeValueEndDataLabel,
+  slideOffCategoryAxisEnd,
+} from "./orientation_helpers.ts";
 
 // The values of each segment a series' line draws through, in slot order: a
 // segment ends at a value the series lacks, unless the line joins across
@@ -78,17 +81,23 @@ export function generateLinePrimitives(
         style: lineStyle,
         pointLabels: segment.flatMap(({ i_value, drawn }, coordIndex) => {
           const label = content.resolvedValues[i_series][i_value]?.label;
-          return label?.owner === "lines"
-            ? [{
-              coordIndex,
-              dataLabel: makeValueEndDataLabel(
+          if (label?.owner !== "lines") {
+            return [];
+          }
+          return [{
+            coordIndex,
+            dataLabel: slideOffCategoryAxisEnd(
+              makeValueEndDataLabel(
                 label,
                 drawn.coords,
                 "end",
                 ctx.orientation,
               ),
-            }]
-            : [];
+              label.movedOffCategoryEnd,
+              ctx.subChart.rcd,
+              ctx.orientation,
+            ),
+          }];
         }),
       });
     });

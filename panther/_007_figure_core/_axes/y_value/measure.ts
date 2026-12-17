@@ -167,7 +167,6 @@ export function measureYValueAxisWidthInfo(
     measureYValueAxisLabel(rc, axisLabel, sy, "first", subChartHeight),
     sy,
     sg,
-    yAxisTickLabelH / 2,
     tierHeaderAndLabelGapWidth,
   );
 }
@@ -207,7 +206,6 @@ export function measureSecondYValueAxisWidthInfo(
     measureYValueAxisLabel(rc, axisLabel, sy, "second", subChartHeight),
     sy,
     sg,
-    measureYAxisTickLabelH(rc, sy) / 2,
     0,
   );
 }
@@ -248,7 +246,6 @@ function completeYValueAxisWidthInfo(
   mAxisLabel: MeasuredText | undefined,
   sy: MergedYValueAxisStyle,
   sg: MergedGridStyle,
-  halfYAxisTickLabelH: number,
   tierHeaderAndLabelGapWidth: number,
 ): YValueAxisWidthInfo {
   const formatterOption = sy.tickLabelFormatter;
@@ -284,7 +281,6 @@ function completeYValueAxisWidthInfo(
     widthIncludingYAxisStrokeWidth,
     yAxisTickValues,
     tierHeaderAndLabelGapWidth,
-    halfYAxisTickLabelH,
     tickLabelFormatter,
     mAxisLabel,
   };

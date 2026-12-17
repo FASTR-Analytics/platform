@@ -48,10 +48,13 @@ export {
   isPointEstimateRow,
   measureChart,
   measureChartWithAutofit,
+  paneAxisSides,
+  periodAxisTickPlacement,
   referenceLinesOn,
   resolveChartStyleAndData,
   resolveDefaultLegend,
   resolveValueAxisSubChartHeight,
+  tierHeadersStandAbove,
   trimReferenceLineLabels,
   trimSubChartTexts,
 } from "../_007_figure_core/mod.ts";

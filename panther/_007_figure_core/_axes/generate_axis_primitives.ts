@@ -9,7 +9,6 @@ import type {
   ChartAxisPrimitive,
   ChartValueAxis,
   ItemCoordinate,
-  LineStyle,
   MergedGridStyle,
   NestedIdentity,
   RectCoordsDims,
@@ -28,11 +27,17 @@ import {
   type ChartItemDataDimensions,
   periodCoordinate,
 } from "../chart_items.ts";
+import type { AxisSides } from "../dimension_helpers.ts";
 import type { SubChart } from "../sub_charts.ts";
 import type { OverhangClearance } from "../types.ts";
 import type { MeasuredXAxis } from "./measure_x_axis.ts";
 import type { MeasuredYAxis } from "./measure_y_axis.ts";
-import { slotCoord } from "./slot_layout.ts";
+import {
+  centeredLineWidth,
+  type FlushEnds,
+  slotCoord,
+  type SlotLayout,
+} from "./slot_layout.ts";
 import { getValueAxisTickPositions } from "./value_axis_tick_positions.ts";
 import {
   getLargePeriodLabel,
@@ -42,6 +47,8 @@ import {
   pickLargeLabelForm,
   shouldLabelYear,
 } from "./x_period/helpers.ts";
+import { measureYearCenteredLabel } from "./x_period/measure.ts";
+import { measureXTextTickLabel } from "./x_text/measure.ts";
 
 // The side of the sub-charts a value axis stands on: its tick labels stand
 // beyond its axis line on that side, aligned toward the line.
@@ -92,7 +99,7 @@ export function generateXTextAxisPrimitive(
   const mx = xAxis.info;
   const sx = xAxis.config.axisStyle;
   const sg = gridStyle;
-  const { rcd, slots } = subChart;
+  const { rcd, slots, axisSides } = subChart;
   const identity = xAxisIdentity(
     itemDataDimensions,
     subChart.i_pane,
@@ -103,23 +110,35 @@ export function generateXTextAxisPrimitive(
   const ticks: ChartAxisPrimitive["ticks"] = [];
 
   const tickY = mx.xAxisRcd.y() + sg.axisStrokeWidth;
+  const centered = slots.tickPlacement === "center";
+  const tickAt = categoryTickAt(
+    slots,
+    { start: axisSides.left, end: axisSides.right },
+    [rcd.x(), rcd.rightX()],
+    sg,
+  );
+  const xTick = (tick: CategoryTick) => ({
+    position: new Coordinates([tick.at, tickY]),
+    tickLine: {
+      start: new Coordinates([tick.at, tickY]),
+      end: new Coordinates([tick.at, tickY + sx.tickLength]),
+      ...tick.width,
+    },
+  });
 
   for (const [ordinal, i_value] of subChart.slotOrder.entries()) {
     const indicatorMember = xAxis.config.indicatorMembers[i_value];
-    const tickX = slotCoord(slots, slots.centered ? ordinal + 0.5 : ordinal);
-
-    const mText = rc.mText(
-      indicatorMember.label,
-      sx.text.xTextAxisTickLabels,
-      sx.verticalTickLabels ? mx.verticalTickLabelMaxHeight : slots.slotExtent,
-      { rotation: sx.verticalTickLabels ? "anticlockwise" : undefined },
-    );
-
     const label: TickLabel = {
-      mText,
+      mText: measureXTextTickLabel(
+        rc,
+        indicatorMember.label,
+        sx,
+        mx.verticalTickLabelMaxHeight,
+        slots.slotExtent,
+      ),
       position: new Coordinates([
         slotCoord(slots, ordinal + 0.5),
-        slots.centered
+        centered
           ? tickY + sx.tickLength + sx.tickLabelGap
           : tickY + sx.tickLabelGap,
       ]),
@@ -127,11 +146,7 @@ export function generateXTextAxisPrimitive(
       alignV: "top",
     };
     ticks.push({
-      position: new Coordinates([tickX, tickY]),
-      tickLine: {
-        start: new Coordinates([tickX, tickY]),
-        end: new Coordinates([tickX, tickY + sx.tickLength]),
-      },
+      ...xTick(tickAt(ordinal)),
       label,
       value: indicatorMember,
       ...tickIdentity(
@@ -142,29 +157,9 @@ export function generateXTextAxisPrimitive(
     });
   }
 
-  if (!slots.centered) {
-    const endX = slotCoord(slots, subChart.nSlots);
-    ticks.push({
-      position: new Coordinates([endX, tickY]),
-      tickLine: {
-        start: new Coordinates([endX, tickY]),
-        end: new Coordinates([endX, tickY + sx.tickLength]),
-      },
-      value: "",
-    });
+  if (!centered) {
+    ticks.push({ ...xTick(tickAt(subChart.nSlots)), value: "" });
   }
-
-  const axisLine: { coords: Coordinates[]; style: LineStyle } = {
-    coords: [
-      new Coordinates([rcd.x(), axisY]),
-      new Coordinates([rcd.rightX(), axisY]),
-    ],
-    style: {
-      strokeColor: sg.axisColor,
-      strokeWidth: sg.axisStrokeWidth,
-      lineDash: "solid",
-    },
-  };
 
   return withPaintedBounds({
     type: "chart-axis",
@@ -172,14 +167,50 @@ export function generateXTextAxisPrimitive(
     item: buildItem(identity.coordinates),
     meta: { axisType: "x-text", ...identity.meta },
     ticks,
-    axisLine,
-    tickStyle: {
-      strokeColor: sg.axisColor,
-      strokeWidth: sg.gridLineStrokeWidth,
-      lineDash: "solid",
-    },
+    axisLine: xAxisLine(axisY, rcd, axisSides, sg),
+    tickStyle: axisTickStyle(sg),
     zIndex: Z_INDEX.AXIS,
   });
+}
+
+// Where a category axis's tick stands along it and its width where that
+// differs from the tick's: at a slot's centre no wider than the slot; at a
+// slot's edge on the line marking it, but at a flush end on the axis line
+// standing there, no wider than that line.
+type CategoryTick = { at: number; width: { strokeWidth?: number } };
+
+// A category axis's tick at its slot `position`, its centre where its ticks
+// stand at the slots' centres and its edge otherwise. `[from, to]` is the
+// sub-chart's extent along the axis, whose ends the flush axis lines stand
+// beyond.
+function categoryTickAt(
+  slots: SlotLayout,
+  flush: FlushEnds,
+  [from, to]: [number, number],
+  sg: MergedGridStyle,
+): (position: number) => CategoryTick {
+  return (position) => {
+    if (slots.tickPlacement === "center") {
+      return {
+        at: slotCoord(slots, position + 0.5),
+        width: centeredLineWidth(slots, sg.tickStrokeWidth),
+      };
+    }
+    const onAxisLine = position === 0 && flush.start
+      ? from - sg.axisStrokeWidth / 2
+      : position === slots.nSlots && flush.end
+      ? to + sg.axisStrokeWidth / 2
+      : undefined;
+    return {
+      at: onAxisLine ?? slotCoord(slots, position),
+      width: flushTickWidth(onAxisLine, sg),
+    };
+  };
+}
+
+// How far a tick reaches each way along its axis from where it stands.
+function halfWidthOf(tick: CategoryTick, sg: MergedGridStyle): number {
+  return (tick.width.strokeWidth ?? sg.tickStrokeWidth) / 2;
 }
 
 export function generateXPeriodAxisPrimitive(
@@ -193,7 +224,7 @@ export function generateXPeriodAxisPrimitive(
   const sx = xAxis.config.axisStyle;
   const sg = gridStyle;
   const { periodType, timeMin, nTimePoints } = xAxis.config;
-  const { rcd, slots } = subChart;
+  const { rcd, slots, axisSides } = subChart;
   const identity = xAxisIdentity(
     itemDataDimensions,
     subChart.i_pane,
@@ -217,15 +248,37 @@ export function generateXPeriodAxisPrimitive(
     };
   };
 
-  // Full-height ticks bound the year-label spans. With boundaryTicksEveryYear
-  // every year start gets one and spans are single years (labelled every Nth);
-  // otherwise only labelled starts get one and each span covers N years.
-  let prevLargeTickX: number | undefined = undefined;
-  let prevLargeTickPeriodId: number | undefined = undefined;
-  let prevLargeTickIValue = 0;
+  const tickAt = categoryTickAt(
+    slots,
+    { start: axisSides.left, end: axisSides.right },
+    [rcd.x(), rcd.rightX()],
+    sg,
+  );
+  const periodTick = (
+    tick: CategoryTick,
+    toY: number,
+    value: number | "",
+  ): ChartAxisPrimitive["ticks"][number] => ({
+    position: new Coordinates([tick.at, tickY]),
+    tickLine: {
+      start: new Coordinates([tick.at, tickY]),
+      end: new Coordinates([tick.at, toY]),
+      ...tick.width,
+    },
+    value,
+  });
+
+  // Full-height ticks bound the year-label spans, each span running from one
+  // tick's edge to the next's. With boundaryTicksEveryYear every year start
+  // gets one and spans are single years (labelled every Nth); otherwise only
+  // labelled starts get one and each span covers N years. The axis's far end
+  // gets one too, where its far-end grid line stands.
+  let prevLargeTick:
+    | { from: number; periodId: number; i_value: number }
+    | undefined = undefined;
   const yearSpans: {
-    leftX: number;
-    rightX: number;
+    from: number;
+    to: number;
     periodId: number;
     nPoints: number;
   }[] = [];
@@ -234,7 +287,6 @@ export function generateXPeriodAxisPrimitive(
   for (let i_value = 0; i_value < nTimePoints; i_value++) {
     const time = timeMin + i_value;
     const periodId = getPeriodIdFromTime(time, periodType);
-    const edgeX = slotCoord(slots, i_value);
     const centerX = slotCoord(slots, i_value + 0.5);
     const isYearStart = mx.periodAxisType !== "year-centered" &&
       (i_value === 0 || isLargePeriod(periodId, periodType, sx.calendar));
@@ -249,55 +301,34 @@ export function generateXPeriodAxisPrimitive(
 
     if (isLargeTick) {
       // Large tick (year boundary) - full height
-      ticks.push({
-        position: new Coordinates([edgeX, tickY]),
-        tickLine: {
-          start: new Coordinates([edgeX, tickY]),
-          end: new Coordinates([edgeX, mx.xAxisRcd.bottomY()]),
-        },
-        value: periodId,
-      });
-
-      if (prevLargeTickX !== undefined && prevLargeTickPeriodId !== undefined) {
+      const tick = tickAt(i_value);
+      ticks.push(periodTick(tick, mx.xAxisRcd.bottomY(), periodId));
+      if (prevLargeTick !== undefined) {
         yearSpans.push({
-          leftX: prevLargeTickX,
-          rightX: edgeX,
-          periodId: prevLargeTickPeriodId,
-          nPoints: i_value - prevLargeTickIValue,
+          from: prevLargeTick.from,
+          to: tick.at - halfWidthOf(tick, sg),
+          periodId: prevLargeTick.periodId,
+          nPoints: i_value - prevLargeTick.i_value,
         });
       }
-      prevLargeTickPeriodId = periodId;
-      prevLargeTickX = edgeX;
-      prevLargeTickIValue = i_value;
-    } else {
-      // Small tick (month/quarter)
-      if (mx.periodAxisSmallTickH !== "none") {
-        if (mx.periodAxisType !== "year-centered") {
-          ticks.push({
-            position: new Coordinates([edgeX, tickY]),
-            tickLine: {
-              start: new Coordinates([edgeX, tickY]),
-              end: new Coordinates([edgeX, tickY + mx.periodAxisSmallTickH]),
-            },
-            value: periodId,
-          });
-        } else {
-          // Year-centered: centered ticks
-          if (i_value % mx.yearSkipInterval === 0) {
-            ticks.push({
-              position: new Coordinates([centerX, tickY]),
-              tickLine: {
-                start: new Coordinates([centerX, tickY]),
-                end: new Coordinates([
-                  centerX,
-                  tickY + mx.periodAxisSmallTickH,
-                ]),
-              },
-              value: periodId,
-            });
-          }
-        }
-      }
+      prevLargeTick = {
+        from: tick.at + halfWidthOf(tick, sg),
+        periodId,
+        i_value,
+      };
+    } else if (
+      mx.periodAxisSmallTickH !== "none" &&
+      (mx.periodAxisType !== "year-centered" ||
+        i_value % mx.yearSkipInterval === 0)
+    ) {
+      // Small tick (month/quarter), or year-centered: centered ticks
+      ticks.push(
+        periodTick(
+          tickAt(i_value),
+          tickY + mx.periodAxisSmallTickH,
+          periodId,
+        ),
+      );
     }
 
     // Small period labels (months/quarters) - render for ALL periods
@@ -326,24 +357,12 @@ export function generateXPeriodAxisPrimitive(
       } else {
         // Year-centered: label every Nth
         if (i_value % mx.yearSkipInterval === 0) {
-          const form = pickLargeLabelForm(
-            mx.labelSpan,
-            mx.labelSpan,
-            mx.labelGap,
-            mx.largeLabelForms,
-          );
-          const yearLabel = getLargePeriodLabel(periodId, form);
-          const mText = rc.mText(
-            yearLabel,
-            sx.text.xPeriodAxisTickLabels,
-            slots.slotExtent * mx.yearSkipInterval,
-          );
           const labelPos = new Coordinates([
             centerX,
             tickY + mx.periodAxisSmallTickH + sx.periodLabelSmallTopPadding,
           ]);
           labelLastTick({
-            mText,
+            mText: measureYearCenteredLabel(rc, mx, sx, periodId),
             position: labelPos,
             alignH: "center",
             alignV: "top",
@@ -353,13 +372,17 @@ export function generateXPeriodAxisPrimitive(
     }
   }
 
-  if (prevLargeTickX !== undefined && prevLargeTickPeriodId !== undefined) {
-    yearSpans.push({
-      leftX: prevLargeTickX,
-      rightX: slotCoord(slots, nTimePoints),
-      periodId: prevLargeTickPeriodId,
-      nPoints: nTimePoints - prevLargeTickIValue,
-    });
+  if (mx.periodAxisType !== "year-centered") {
+    const farEnd = tickAt(nTimePoints);
+    ticks.push(periodTick(farEnd, mx.xAxisRcd.bottomY(), ""));
+    if (prevLargeTick !== undefined) {
+      yearSpans.push({
+        from: prevLargeTick.from,
+        to: farEnd.at - halfWidthOf(farEnd, sg),
+        periodId: prevLargeTick.periodId,
+        nPoints: nTimePoints - prevLargeTick.i_value,
+      });
+    }
   }
 
   // Year labels, one per labelled span, starting labelGap right of the span's
@@ -372,13 +395,11 @@ export function generateXPeriodAxisPrimitive(
   // a sliver of a partial year at either edge, goes unlabelled rather than
   // dragging the form down.
   const shortestFormW = mx.largeLabelForms[mx.largeLabelForms.length - 1].w;
-  const labelInset = sg.gridLineStrokeWidth / 2 + mx.labelGap;
   const labelledYearSpans = yearSpans
     .map((yearSpan) => ({
       ...yearSpan,
-      labelX: yearSpan.leftX + labelInset,
-      roomW: yearSpan.rightX - sg.gridLineStrokeWidth / 2 - yearSpan.leftX -
-        labelInset,
+      labelX: yearSpan.from + mx.labelGap,
+      roomW: yearSpan.to - yearSpan.from - mx.labelGap,
     }))
     .filter((yearSpan) =>
       (!mx.boundaryTicksEveryYear ||
@@ -432,32 +453,84 @@ export function generateXPeriodAxisPrimitive(
     });
   }
 
-  const axisLine: { coords: Coordinates[]; style: LineStyle } = {
-    coords: [
-      new Coordinates([rcd.x(), axisY]),
-      new Coordinates([rcd.rightX(), axisY]),
-    ],
-    style: {
-      strokeColor: sg.axisColor,
-      strokeWidth: sg.axisStrokeWidth,
-      lineDash: "solid",
-    },
-  };
-
   return withPaintedBounds({
     type: "chart-axis",
     key: `x-period-axis-${subChart.i_pane}-${subChart.i_lane}`,
     item: buildItem(identity.coordinates),
     meta: { axisType: "x-period", ...identity.meta },
     ticks,
-    axisLine,
-    tickStyle: {
-      strokeColor: sg.axisColor,
-      strokeWidth: sg.gridLineStrokeWidth,
-      lineDash: "solid",
-    },
+    axisLine: xAxisLine(axisY, rcd, axisSides, sg),
+    tickStyle: axisTickStyle(sg),
     zIndex: Z_INDEX.AXIS,
   });
+}
+
+// Where along a value axis the axis line standing at each flush end of its
+// range is centred, and undefined at an end that is not flush.
+type FlushValueAxisEnds = {
+  start: number | undefined;
+  end: number | undefined;
+};
+
+// A value axis's tick stands at its value, but at a flush end on the axis
+// line standing there, which marks the end in place of a grid line.
+function onFlushEnd(
+  i_tick: number,
+  nTicks: number,
+  flushEnds: FlushValueAxisEnds,
+): number | undefined {
+  return i_tick === 0
+    ? flushEnds.start
+    : i_tick === nTicks - 1
+    ? flushEnds.end
+    : undefined;
+}
+
+// A tick on an axis line is no wider than that line.
+function flushTickWidth(
+  onAxisLine: number | undefined,
+  sg: MergedGridStyle,
+): { strokeWidth?: number } {
+  return onAxisLine === undefined || sg.tickStrokeWidth <= sg.axisStrokeWidth
+    ? {}
+    : { strokeWidth: sg.axisStrokeWidth };
+}
+
+function axisTickStyle(
+  sg: MergedGridStyle,
+): ChartAxisPrimitive["tickStyle"] {
+  return {
+    strokeColor: sg.axisColor,
+    strokeWidth: sg.tickStrokeWidth,
+    lineDash: "solid",
+  };
+}
+
+// A flush end's tick label moves with its tick onto the axis line, beside
+// the corner where the two axes' strips meet; where it would run past that
+// corner's outer edge it slides inward along its axis until its edge stands
+// at the pane's inner edge.
+function slidInside(
+  label: TickLabel,
+  [from, to]: [number, number],
+  along: "x" | "y",
+): TickLabel {
+  const box = labelBoxRcd(
+    label.mText,
+    label.position,
+    label.alignH,
+    label.alignV,
+  );
+  const [boxFrom, boxTo] = along === "x"
+    ? [box.x(), box.rightX()]
+    : [box.y(), box.bottomY()];
+  const slide = Math.max(0, from - boxFrom) - Math.max(0, boxTo - to);
+  return {
+    ...label,
+    position: along === "x"
+      ? new Coordinates([label.position.x() + slide, label.position.y()])
+      : new Coordinates([label.position.x(), label.position.y() + slide]),
+  };
 }
 
 // The first y value axis stands left of the sub-charts and the second right
@@ -465,19 +538,19 @@ export function generateXPeriodAxisPrimitive(
 // toward the sub-charts, its ticks and tick labels outward from it.
 export function generateYValueAxisPrimitive(
   rc: RenderContext,
-  subChart: Pick<SubChart, "rcd" | "i_pane" | "i_tier">,
+  subChart: Pick<SubChart, "rcd" | "axisSides" | "i_pane" | "i_tier">,
   clearance: OverhangClearance,
   yAxis: Extract<MeasuredYAxis, { type: "value" }>,
   yAxisRcd: RectCoordsDims,
   valueAxis: ChartValueAxis,
-  meetsXAxis: YAxisMeetsXAxis,
   gridStyle: MergedGridStyle,
+  paneInnerRcd: RectCoordsDims,
   itemDataDimensions: ChartItemDataDimensions,
 ): ChartAxisPrimitive {
   const my = yAxis.info;
   const sy = yAxis.config.axisStyle;
   const sg = gridStyle;
-  const { rcd } = subChart;
+  const { rcd, axisSides } = subChart;
   const identity = yAxisIdentity(
     itemDataDimensions,
     subChart.i_pane,
@@ -497,13 +570,34 @@ export function generateYValueAxisPrimitive(
     clearance,
     "y",
   );
+  const flushEnds: FlushValueAxisEnds = {
+    start: axisSides.bottom
+      ? rcd.bottomY() + sg.axisStrokeWidth / 2
+      : undefined,
+    end: axisSides.top ? rcd.y() - sg.axisStrokeWidth / 2 : undefined,
+  };
 
   // This goes down (from top to bottom, which is high values to low values)
   for (let i_tick = tickValues.length - 1; i_tick >= 0; i_tick--) {
     const tickValue = tickValues[i_tick];
-    const tickY = tickPositions[i_tick];
+    const onAxisLine = onFlushEnd(i_tick, tickValues.length, flushEnds);
+    const tickY = onAxisLine ?? tickPositions[i_tick];
     const tickLabel = my.tickLabelFormatter(tickValue);
     const mTickLabel = rc.mText(tickLabel, sy.text.yValueAxisTickLabels, 9999);
+    const label: TickLabel = {
+      mText: mTickLabel,
+      position: new Coordinates([
+        axisEdgeX +
+        outward * (sg.axisStrokeWidth + sy.tickLength + sy.tickLabelGap),
+        tickY,
+      ]),
+      ...getValueAxisTickLabelAlignment(
+        i_tick,
+        tickValues.length,
+        sy.tickLabelAlignment,
+        valueAxis === "first" ? "left" : "right",
+      ),
+    };
 
     ticks.push({
       position: new Coordinates([axisX, tickY]),
@@ -516,34 +610,14 @@ export function generateYValueAxisPrimitive(
           axisEdgeX + outward * sg.axisStrokeWidth,
           tickY,
         ]),
+        ...flushTickWidth(onAxisLine, sg),
       },
-      label: {
-        mText: mTickLabel,
-        position: new Coordinates([
-          axisEdgeX +
-          outward * (sg.axisStrokeWidth + sy.tickLength + sy.tickLabelGap),
-          tickY,
-        ]),
-        ...getValueAxisTickLabelAlignment(
-          i_tick,
-          tickValues.length,
-          sy.tickLabelAlignment,
-          valueAxis === "first" ? "left" : "right",
-        ),
-      },
+      label: onAxisLine === undefined
+        ? label
+        : slidInside(label, [paneInnerRcd.y(), paneInnerRcd.bottomY()], "y"),
       value: tickValue,
     });
   }
-
-  const axisLine: { coords: Coordinates[]; style: LineStyle } = {
-    coords: yAxisLineCoords(axisX, rcd, meetsXAxis, sg),
-    style: {
-      show: true,
-      strokeColor: sg.axisColor,
-      strokeWidth: sg.axisStrokeWidth,
-      lineDash: "solid",
-    },
-  };
 
   const mLabel = my.mAxisLabel;
   const axisLabel: ChartAxisPrimitive["axisLabel"] = mLabel === undefined
@@ -573,12 +647,8 @@ export function generateYValueAxisPrimitive(
     item: buildItem(identity.coordinates),
     meta: { axisType: "y-value", valueAxis, ...identity.meta },
     ticks,
-    axisLine,
-    tickStyle: {
-      strokeColor: sg.axisColor,
-      strokeWidth: sg.gridLineStrokeWidth,
-      lineDash: "solid",
-    },
+    axisLine: yAxisLine(axisX, rcd, axisSides, sg),
+    tickStyle: axisTickStyle(sg),
     axisLabel,
     zIndex: Z_INDEX.AXIS,
   });
@@ -589,17 +659,18 @@ export function generateYValueAxisPrimitive(
 // the sub-charts, its ticks and tick labels outward from it.
 export function generateXValueAxisPrimitive(
   rc: RenderContext,
-  subChart: Pick<SubChart, "rcd" | "i_pane" | "i_lane">,
+  subChart: Pick<SubChart, "rcd" | "axisSides" | "i_pane" | "i_lane">,
   clearance: OverhangClearance,
   xAxis: Extract<MeasuredXAxis, { type: "value" }>,
   valueAxis: ChartValueAxis,
   gridStyle: MergedGridStyle,
+  paneInnerRcd: RectCoordsDims,
   itemDataDimensions: ChartItemDataDimensions,
 ): ChartAxisPrimitive {
   const { xAxisRcd, xValueAxisHeightInfo } = xAxis.info;
   const sx = xAxis.config.axisStyle;
   const sg = gridStyle;
-  const { rcd } = subChart;
+  const { rcd, axisSides } = subChart;
   const identity = xAxisIdentity(
     itemDataDimensions,
     subChart.i_pane,
@@ -619,12 +690,31 @@ export function generateXValueAxisPrimitive(
     clearance,
     "x",
   );
+  const flushEnds: FlushValueAxisEnds = {
+    start: axisSides.left ? rcd.x() - sg.axisStrokeWidth / 2 : undefined,
+    end: axisSides.right ? rcd.rightX() + sg.axisStrokeWidth / 2 : undefined,
+  };
 
   for (let i_tick = 0; i_tick < tickValues.length; i_tick++) {
     const tickValue = tickValues[i_tick];
-    const tickX = tickPositions[i_tick];
+    const onAxisLine = onFlushEnd(i_tick, tickValues.length, flushEnds);
+    const tickX = onAxisLine ?? tickPositions[i_tick];
     const tickLabel = xValueAxisHeightInfo.tickLabelFormatter(tickValue);
     const mTickLabel = rc.mText(tickLabel, sx.text.xValueAxisTickLabels, 9999);
+    const label: TickLabel = {
+      mText: mTickLabel,
+      position: new Coordinates([
+        tickX,
+        axisEdgeY + outward * sg.axisStrokeWidth + outward * sx.tickLength +
+        outward * sx.tickLabelGap,
+      ]),
+      ...getValueAxisTickLabelAlignment(
+        i_tick,
+        tickValues.length,
+        sx.tickLabelAlignment,
+        valueAxis === "first" ? "bottom" : "top",
+      ),
+    };
 
     ticks.push({
       position: new Coordinates([tickX, axisY]),
@@ -637,37 +727,14 @@ export function generateXValueAxisPrimitive(
           tickX,
           axisEdgeY + outward * sg.axisStrokeWidth + outward * sx.tickLength,
         ]),
+        ...flushTickWidth(onAxisLine, sg),
       },
-      label: {
-        mText: mTickLabel,
-        position: new Coordinates([
-          tickX,
-          axisEdgeY + outward * sg.axisStrokeWidth + outward * sx.tickLength +
-          outward * sx.tickLabelGap,
-        ]),
-        ...getValueAxisTickLabelAlignment(
-          i_tick,
-          tickValues.length,
-          sx.tickLabelAlignment,
-          valueAxis === "first" ? "bottom" : "top",
-        ),
-      },
+      label: onAxisLine === undefined
+        ? label
+        : slidInside(label, [paneInnerRcd.x(), paneInnerRcd.rightX()], "x"),
       value: tickValue,
     });
   }
-
-  const axisLine: { coords: Coordinates[]; style: LineStyle } = {
-    coords: [
-      new Coordinates([rcd.x() - sg.gridLineStrokeWidth / 2, axisY]),
-      new Coordinates([rcd.rightX() + sg.gridLineStrokeWidth / 2, axisY]),
-    ],
-    style: {
-      show: true,
-      strokeColor: sg.axisColor,
-      strokeWidth: sg.axisStrokeWidth,
-      lineDash: "solid",
-    },
-  };
 
   const mLabel = xValueAxisHeightInfo.mAxisLabel;
   const axisLabel: ChartAxisPrimitive["axisLabel"] = mLabel === undefined
@@ -692,12 +759,8 @@ export function generateXValueAxisPrimitive(
     item: buildItem(identity.coordinates),
     meta: { axisType: "x-value", valueAxis, ...identity.meta },
     ticks,
-    axisLine,
-    tickStyle: {
-      strokeColor: sg.axisColor,
-      strokeWidth: sg.gridLineStrokeWidth,
-      lineDash: "solid",
-    },
+    axisLine: xAxisLine(axisY, rcd, axisSides, sg),
+    tickStyle: axisTickStyle(sg),
     axisLabel,
     zIndex: Z_INDEX.AXIS,
   });
@@ -708,13 +771,12 @@ export function generateYTextAxisPrimitive(
   subChart: Extract<SubChart, { kind: "category-and-value" }>,
   yAxis: Extract<MeasuredYAxis, { type: "text" }>,
   yAxisRcd: RectCoordsDims,
-  meetsXAxis: YAxisMeetsXAxis,
   gridStyle: MergedGridStyle,
   itemDataDimensions: ChartItemDataDimensions,
 ): ChartAxisPrimitive {
   const sy = yAxis.config.axisStyle;
   const sg = gridStyle;
-  const { rcd, slots } = subChart;
+  const { rcd, slots, axisSides } = subChart;
   const identity = yAxisIdentity(
     itemDataDimensions,
     subChart.i_pane,
@@ -724,19 +786,29 @@ export function generateYTextAxisPrimitive(
   const ticks: ChartAxisPrimitive["ticks"] = [];
 
   const tickX = yAxisRcd.rightX() - sg.axisStrokeWidth;
+  const tickAt = categoryTickAt(
+    slots,
+    { start: axisSides.top, end: axisSides.bottom },
+    [rcd.y(), rcd.bottomY()],
+    sg,
+  );
+  const yTick = (tick: CategoryTick) => ({
+    position: new Coordinates([axisX, tick.at]),
+    tickLine: {
+      start: new Coordinates([tickX - sy.tickLength, tick.at]),
+      end: new Coordinates([tickX, tick.at]),
+      ...tick.width,
+    },
+  });
 
   for (const [ordinal, i_value] of subChart.slotOrder.entries()) {
     const indicatorMember = yAxis.config.indicatorMembers[i_value];
-    const tickY = slotCoord(slots, slots.centered ? ordinal + 0.5 : ordinal);
-
-    const mText = rc.mText(
-      indicatorMember.label,
-      sy.text.yTextAxisTickLabels,
-      yAxis.info.maxTickLabelW,
-    );
-
     const label: TickLabel = {
-      mText,
+      mText: rc.mText(
+        indicatorMember.label,
+        sy.text.yTextAxisTickLabels,
+        yAxis.info.maxTickLabelW,
+      ),
       position: new Coordinates([
         tickX - sy.tickLength - sy.tickLabelGap,
         slotCoord(slots, ordinal + 0.5),
@@ -745,11 +817,7 @@ export function generateYTextAxisPrimitive(
       alignV: "middle",
     };
     ticks.push({
-      position: new Coordinates([axisX, tickY]),
-      tickLine: {
-        start: new Coordinates([tickX - sy.tickLength, tickY]),
-        end: new Coordinates([tickX, tickY]),
-      },
+      ...yTick(tickAt(ordinal)),
       label,
       value: indicatorMember,
       ...tickIdentity(
@@ -760,27 +828,9 @@ export function generateYTextAxisPrimitive(
     });
   }
 
-  if (!slots.centered) {
-    const endY = slotCoord(slots, subChart.nSlots);
-    ticks.push({
-      position: new Coordinates([axisX, endY]),
-      tickLine: {
-        start: new Coordinates([tickX - sy.tickLength, endY]),
-        end: new Coordinates([tickX, endY]),
-      },
-      value: "",
-    });
+  if (slots.tickPlacement !== "center") {
+    ticks.push({ ...yTick(tickAt(subChart.nSlots)), value: "" });
   }
-
-  const axisLine: { coords: Coordinates[]; style: LineStyle } = {
-    coords: yAxisLineCoords(axisX, rcd, meetsXAxis, sg),
-    style: {
-      show: true,
-      strokeColor: sg.axisColor,
-      strokeWidth: sg.axisStrokeWidth,
-      lineDash: "solid",
-    },
-  };
 
   return withPaintedBounds({
     type: "chart-axis",
@@ -788,36 +838,53 @@ export function generateYTextAxisPrimitive(
     item: buildItem(identity.coordinates),
     meta: { axisType: "y-text", ...identity.meta },
     ticks,
-    axisLine,
-    tickStyle: {
-      strokeColor: sg.axisColor,
-      strokeWidth: sg.gridLineStrokeWidth,
-      lineDash: "solid",
-    },
+    axisLine: yAxisLine(axisX, rcd, axisSides, sg),
+    tickStyle: axisTickStyle(sg),
     zIndex: Z_INDEX.AXIS,
   });
 }
 
-// Whether a y axis line meets an x axis line at its top or its bottom end:
-// the x axis line stands against the same sub-chart as it, with no padding
-// between.
-export type YAxisMeetsXAxis = { top: boolean; bottom: boolean };
+// An axis line stops at its sub-chart's edge, but at a flush end the axis
+// line standing there marks the end in place of a grid line, so it runs on to
+// that line's outer edge, whether or not the two meet.
+function xAxisLine(
+  axisY: number,
+  rcd: RectCoordsDims,
+  axisSides: AxisSides,
+  sg: MergedGridStyle,
+): ChartAxisPrimitive["axisLine"] {
+  const a = sg.axisStrokeWidth;
+  return axisLineOf([
+    new Coordinates([rcd.x() - (axisSides.left ? a : 0), axisY]),
+    new Coordinates([rcd.rightX() + (axisSides.right ? a : 0), axisY]),
+  ], sg);
+}
 
-// A y axis line runs past its sub-chart by half a grid stroke, over the outer
-// grid line's half, or, where it meets an x axis line, on to that line's
-// outer edge, so the corner the two lines make is filled.
-function yAxisLineCoords(
+function yAxisLine(
   axisX: number,
   rcd: RectCoordsDims,
-  meetsXAxis: YAxisMeetsXAxis,
+  axisSides: AxisSides,
   sg: MergedGridStyle,
-): Coordinates[] {
-  const past = (meets: boolean) =>
-    meets ? sg.axisStrokeWidth : sg.gridLineStrokeWidth / 2;
-  return [
-    new Coordinates([axisX, rcd.y() - past(meetsXAxis.top)]),
-    new Coordinates([axisX, rcd.bottomY() + past(meetsXAxis.bottom)]),
-  ];
+): ChartAxisPrimitive["axisLine"] {
+  const a = sg.axisStrokeWidth;
+  return axisLineOf([
+    new Coordinates([axisX, rcd.y() - (axisSides.top ? a : 0)]),
+    new Coordinates([axisX, rcd.bottomY() + (axisSides.bottom ? a : 0)]),
+  ], sg);
+}
+
+function axisLineOf(
+  coords: Coordinates[],
+  sg: MergedGridStyle,
+): ChartAxisPrimitive["axisLine"] {
+  return {
+    coords,
+    style: {
+      strokeColor: sg.axisColor,
+      strokeWidth: sg.axisStrokeWidth,
+      lineDash: "solid",
+    },
+  };
 }
 
 type TickLabel = NonNullable<ChartAxisPrimitive["ticks"][number]["label"]>;

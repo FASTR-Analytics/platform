@@ -61,7 +61,6 @@ export type ReferenceLineContext = {
   members: SubChartMembers;
   style: MergedContentStyle["referenceLines"];
   dataLabelsTextStyle: TextInfoUnkeyed;
-  gridLineStrokeWidth: number;
   contentStyleMemo: ContentStyleMemo;
 };
 
@@ -127,7 +126,7 @@ export function resolveReferenceLines(
       }
       const labelPosition = line.labelPosition ?? "top-right";
       const text = line.label ?? "";
-      const reach = strokeReach(style.strokeWidth, ctx.gridLineStrokeWidth);
+      const reach = strokeReach(style.strokeWidth);
       return [{
         valueAxis: axis.valueAxis,
         i_line,
@@ -245,7 +244,7 @@ function lineAt(
 // wider of the two rooms either side of a vertical line. It stands on its own
 // side of its line unless its box would cross the sub-chart's edge there and
 // fits on the other. On the start side it carries its reach on the end side,
-// where it stands instead past a start that rests on the zero line.
+// where it stands instead where it would stand past the start.
 function measureReferenceLineLabel(
   rc: RenderContext,
   text: string,
@@ -308,7 +307,7 @@ function measureReferenceLineLabel(
     mText,
     halo,
     side,
-    endSide: side === "start" ? reachOn("end") : undefined,
+    offStart: side === "start" ? reachOn("end") : undefined,
     ...reachOn(side),
   };
 }

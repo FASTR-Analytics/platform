@@ -375,12 +375,17 @@ export type ChartAxisPrimitive =
       laneMember?: DimensionMember;
     };
     // Pure data - fully serializable. A tick whose label names one indicator
-    // or one period carries that member's identity.
+    // or one period carries that member's identity. A tick line's
+    // `strokeWidth` is its own where it is not `tickStyle`'s.
     ticks: Array<
       & NestedIdentity
       & {
         position: Coordinates;
-        tickLine?: { start: Coordinates; end: Coordinates };
+        tickLine?: {
+          start: Coordinates;
+          end: Coordinates;
+          strokeWidth?: number;
+        };
         label?: {
           mText: MeasuredText;
           position: Coordinates;
@@ -413,10 +418,12 @@ export type ChartGridPrimitive =
       tierMember?: DimensionMember;
       laneMember?: DimensionMember;
     };
-    // The grid's lines span its sub-chart, and its background fills it.
+    // The grid's lines span its sub-chart, and its background fills it. A
+    // line carries its own strokeWidth where it is narrower than the style's,
+    // as a line at a slot narrower than the stroke is.
     subChartRcd: RectCoordsDims;
-    horizontalLines: { y: number; tickValue?: number }[];
-    verticalLines: { x: number; tickValue?: number }[];
+    horizontalLines: { y: number; tickValue?: number; strokeWidth?: number }[];
+    verticalLines: { x: number; tickValue?: number; strokeWidth?: number }[];
     style: {
       show: boolean;
       strokeColor: string;

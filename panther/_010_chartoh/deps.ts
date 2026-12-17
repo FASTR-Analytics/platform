@@ -19,7 +19,8 @@ export {
   buildSecondValueAxisConfig,
   calculateMinSubChartWidth,
   calculateSubChartOuterInsets,
-  categoryAxisExtent,
+  categoryAxisMarking,
+  categoryAxisMarkingOf,
   categoryAxisSubChartExtentAt,
   countProportionalSlots,
   defineFigureRenderer,
@@ -34,10 +35,13 @@ export {
   measureChart,
   measureChartWithAutofit,
   measureXValueAxisHeight,
+  paneAxisSides,
+  paneCategoryAxisExtent,
   referenceLinesOn,
   resolveChartStyleAndData,
   resolveDefaultLegend,
   sampleSeriesInfos,
+  tierHeadersStandAbove,
   transformChartOVOrOHJson,
 } from "../_007_figure_core/mod.ts";
 export type {

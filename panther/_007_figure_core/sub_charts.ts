@@ -12,15 +12,21 @@ import {
   type MeasuredXAxis,
 } from "./_axes/measure_x_axis.ts";
 import {
-  type CategoryAxisSlots,
-  computeSlotExtent,
+  type CategoryAxisEnd,
+  type CategoryAxisReach,
+  type CategoryTickPlacement,
+  type EndsMakingRoom,
+  type PaneCategoryAxisSlots,
+  periodAxisTickPlacement,
+  slotCoord,
   type SlotLayout,
 } from "./_axes/slot_layout.ts";
 import type { ValueAxisMapping } from "./_content/calculate_mapped_coordinates.ts";
 import {
   type AnchoredValueAxisReach,
-  dataLabelOnEndSide,
-  referenceLineLabelOnEndSide,
+  dataLabelOffCategoryEnd,
+  dataLabelOffStart,
+  referenceLineLabelOffStart,
   type ScatterSubChartContent,
   type SubChartContent,
 } from "./_content/content_generation_types.ts";
@@ -44,6 +50,8 @@ import {
   valueReaches,
 } from "./_content/measure_value_clearance.ts";
 import {
+  catExtentOfRect,
+  growAtCategoryAxisEnds,
   growOnValueAxisStartSide,
   type Orientation,
   valueAxisExtentOfRect,
@@ -55,7 +63,13 @@ import {
   getSecondValueAxisSeriesMemberIds,
   getValueAxisOfSeries,
 } from "./_axes/axis_configs.ts";
-import type { ChartValueAxis, RenderContext } from "./deps.ts";
+import type {
+  ChartValueAxis,
+  MeasuredText,
+  MergedGridStyle,
+  RenderContext,
+  TextInfoUnkeyed,
+} from "./deps.ts";
 import {
   assertNotUndefined,
   getDimensionMembers,
@@ -63,7 +77,11 @@ import {
 } from "./deps.ts";
 import type { ChartItemDataDimensions } from "./chart_items.ts";
 import type { ChartValues } from "./common_data_transform.ts";
-import type { SubChartOuterInsets } from "./dimension_helpers.ts";
+import {
+  type AxisSides,
+  subChartAxisSides,
+  type SubChartOuterInsets,
+} from "./dimension_helpers.ts";
 import type {
   MeasuredAxes,
   MeasurePaneConfig,
@@ -76,6 +94,8 @@ import {
   type ValueRange,
 } from "./types.ts";
 
+// `axisSides`: the sides of its rect an axis line stands against, from its
+// tier and lane ordinals among those its pane shows (`subChartAxisSides`).
 export type SubChart =
   | {
     kind: "category-and-value";
@@ -86,6 +106,7 @@ export type SubChart =
     laneOrdinal: number;
     rcd: RectCoordsDims;
     plotAreaRcd: RectCoordsDims;
+    axisSides: AxisSides;
     nValues: number;
     nSlots: number;
     slotOrder: number[];
@@ -106,6 +127,7 @@ export type SubChart =
     laneOrdinal: number;
     rcd: RectCoordsDims;
     plotAreaRcd: RectCoordsDims;
+    axisSides: AxisSides;
     xValueRange: ValueRange;
     yValueRange: ValueRange;
     xValueClearance: OverhangClearance;
@@ -121,6 +143,7 @@ export type SubChart =
     laneOrdinal: number;
     rcd: RectCoordsDims;
     plotAreaRcd: RectCoordsDims;
+    axisSides: AxisSides;
   };
 
 type ChartValuesAndUncertainty = {
@@ -151,7 +174,7 @@ export type PaneSubCharts = {
 // its content is resolved before its rect and its slots are known.
 export type UnplacedSubChart = Omit<
   Extract<SubChart, { kind: "category-and-value" }>,
-  "rcd" | "plotAreaRcd" | "slots" | "valueClearance" | "content"
+  "rcd" | "plotAreaRcd" | "axisSides" | "slots" | "valueClearance" | "content"
 >;
 
 export type UnplacedSubChartWithContent = UnplacedSubChart & {
@@ -194,6 +217,13 @@ type SubChartPlace = {
   laneOrdinal: number;
 };
 
+// A sub-chart placed in its pane, before its plot area, which what it draws
+// decides on a chart with axes.
+type SubChartGeometry = Omit<
+  Extract<SubChart, { kind: "none" }>,
+  "plotAreaRcd"
+>;
+
 // The tiers and the lanes a pane shows: of a pane's tiers or lanes laid out
 // by their own slot counts, those it shows a slot of.
 function tierAndLaneIndices<TData>(
@@ -232,23 +262,25 @@ function subChartPlaces<TData>(
   );
 }
 
-// Whether a category axis's ticks stand at its slots' centres: a text axis's
-// by its tick position, a period axis's on a year axis whose ticks are not
-// forced to the slots' edges.
-export function categoryAxisTicksCentered(
+// Where a category axis's ticks stand.
+export function categoryTickPlacement(
   axes: Extract<ChartAxesConfig, { kind: "category-and-value" }>,
-): boolean {
-  return axes.orientation === "horizontal"
-    ? axes.y.axisStyle.tickPosition === "center"
-    : axes.x.type === "text"
-    ? axes.x.axisStyle.tickPosition === "center"
-    : axes.x.periodType === "year" && !axes.x.axisStyle.forceSideTicksWhenYear;
+): CategoryTickPlacement {
+  if (axes.orientation === "horizontal") {
+    return axes.y.axisStyle.tickPosition;
+  }
+  return axes.x.type === "text"
+    ? axes.x.axisStyle.tickPosition
+    : periodAxisTickPlacement(
+      axes.x.periodType,
+      axes.x.axisStyle.forceSideTicksWhenYear,
+    );
 }
 
 // Each sub-chart's content, resolved before its category axis is measured,
-// since its labels decide the category clearance, which decides the slot
-// extent the axis is measured at. `slotExtent` is the one the clearance
-// leaves, at which a vertical bar's label wraps.
+// since its labels and marks decide the category clearance, which decides
+// the slot extent the axis is measured at. `slotExtent` is the one the
+// clearance leaves, at which a vertical bar's label wraps.
 export function resolvePaneContent<TData>(
   rc: RenderContext,
   config: MeasurePaneConfig<TData>,
@@ -314,7 +346,6 @@ export function resolvePaneContent<TData>(
         itemDataDimensions,
         contentStyle: mergedStyle.content,
         dataLabelsTextStyle: mergedStyle.text.dataLabels,
-        gridLineStrokeWidth: mergedStyle.grid.gridLineStrokeWidth,
         contentStyleMemo: config.chart.contentStyleMemo ??
           createContentStyleMemo(),
       }),
@@ -322,42 +353,43 @@ export function resolvePaneContent<TData>(
   });
 }
 
-// The reaches along the category axis of every data label and cascade arrow
-// label a pane's sub-charts draw, by the tier or lane whose slots they stand
-// in: a lane's on a vertical chart, whose category axis runs along its lanes,
-// and a tier's on a horizontal one.
-export function categoryAxisSlotsOf(
+// The reaches along the category axis of every data label, cascade arrow
+// label and mark a pane's sub-charts draw, by the ordinal of the tier or lane
+// whose slots they stand in: a lane's on a vertical chart, whose category
+// axis runs along its lanes, and a tier's on a horizontal one.
+export function categoryAxisReachesOf(
   subCharts: UnplacedSubChartWithContent[],
   orientation: Orientation,
-): CategoryAxisSlots[] {
-  return [
-    ...Map.groupBy(
-      subCharts,
-      (subChart) =>
-        orientation === "vertical"
-          ? subChart.laneOrdinal
-          : subChart.tierOrdinal,
-    ).values(),
-  ].map((inTierOrLane) => ({
-    nSlots: inTierOrLane[0].nSlots,
-    reaches: inTierOrLane.flatMap(({ content }) => [
-      ...content.resolvedValues.flat().flatMap((resolvedValue) =>
-        resolvedValue?.label === undefined
-          ? []
-          : [resolvedValue.label.categoryAxisReach]
-      ),
-      ...content.resolvedCascadeArrows.flatMap((arrow) =>
-        arrow.label === undefined ? [] : [arrow.label.categoryAxisReach]
-      ),
-    ]),
-  }));
+): CategoryAxisReach[][] {
+  const byTierOrLane = Map.groupBy(
+    subCharts,
+    (subChart) =>
+      orientation === "vertical" ? subChart.laneOrdinal : subChart.tierOrdinal,
+  );
+  return Array.from(
+    { length: Math.max(0, ...byTierOrLane.keys()) + 1 },
+    (_, ordinal) =>
+      (byTierOrLane.get(ordinal) ?? []).flatMap(({ content }) => [
+        ...content.resolvedValues.flat().flatMap((resolvedValue) =>
+          resolvedValue === undefined ? [] : [
+            ...(resolvedValue.label === undefined
+              ? []
+              : [resolvedValue.label.categoryAxisReach]),
+            ...resolvedValue.markCategoryAxisReaches,
+          ]
+        ),
+        ...content.resolvedCascadeArrows.flatMap((arrow) =>
+          arrow.label === undefined ? [] : [arrow.label.categoryAxisReach]
+        ),
+      ]),
+  );
 }
 
-// A sub-chart's plot area, the rect its marks are drawn within, clipped to
-// it: the rect its grid paints, since an outer grid line is centred on the
-// sub-chart's edge and a bar or an area drawn to an axis meets its line there.
-// Past a value axis start that rests on the zero line it grows to hold the
-// marks drawn over the axis line (`onRestingStart`).
+// The plot area of a chart with no axes, the rect its marks are drawn within,
+// clipped to it: its sub-chart grown by half its grid line stroke, which its
+// outer insets keep inside its pane. A chart with axes grows its sub-chart
+// only at each end that makes no room, by the furthest mark drawn past it
+// (`onNoRoomEnds`, `onScatterStarts`).
 export function subChartPlotArea(
   subChartRcd: RectCoordsDims,
   gridLineStrokeWidth: number,
@@ -370,22 +402,24 @@ export function buildSubCharts<TData>(
   config: MeasurePaneConfig<TData>,
   measured: {
     axes: MeasuredAxes;
+    axisSides: AxisSides;
     yAxisRcd: RectCoordsDims;
     subChartOuterInsets: SubChartOuterInsets;
     uniformSubChartHeight: number;
     uniformSubChartWidth: number;
     tierHeaderAndLabelGapHeight: number;
-    tierOrLaneLayout?: PaneTierOrLaneLayout;
     categoryAxis?: {
       subCharts: UnplacedSubChartWithContent[];
-      clearance: OverhangClearance;
+      slots: PaneCategoryAxisSlots;
+      layout: PaneTierOrLaneLayout;
     };
   },
   itemDataDimensions: ChartItemDataDimensions,
 ): PaneSubCharts {
   const i_pane = config.i_pane;
   const { mergedStyle, dataDimensions } = config.chart;
-  const { axes, tierOrLaneLayout } = measured;
+  const { axes } = measured;
+  const tierOrLaneLayout = measured.categoryAxis?.layout;
   const tierMembers = getDimensionMembers(dataDimensions.tier);
   const laneMembers = getDimensionMembers(dataDimensions.lane);
 
@@ -399,8 +433,9 @@ export function buildSubCharts<TData>(
     config,
     tierOrLaneLayout,
   );
+  const shown = { nTiers: tierIndices.length, nLanes: laneIndices.length };
 
-  const geometry: Extract<SubChart, { kind: "none" }>[] = [];
+  const geometry: SubChartGeometry[] = [];
   let y = measured.yAxisRcd.y() + measured.subChartOuterInsets.top +
     measured.tierHeaderAndLabelGapHeight;
   tierIndices.forEach((i_tier, tierOrdinal) => {
@@ -410,7 +445,6 @@ export function buildSubCharts<TData>(
     laneIndices.forEach((i_lane, laneOrdinal) => {
       const w = laneLayout?.tierOrLaneExtents[laneOrdinal] ??
         measured.uniformSubChartWidth;
-      const rcd = new RectCoordsDims({ x, y, w, h });
       geometry.push({
         kind: "none",
         i_pane,
@@ -418,10 +452,11 @@ export function buildSubCharts<TData>(
         i_lane,
         tierOrdinal,
         laneOrdinal,
-        rcd,
-        plotAreaRcd: subChartPlotArea(
-          rcd,
-          mergedStyle.grid.gridLineStrokeWidth,
+        rcd: new RectCoordsDims({ x, y, w, h }),
+        axisSides: subChartAxisSides(
+          measured.axisSides,
+          { tierOrdinal, laneOrdinal },
+          shown,
         ),
       });
       x += w + mergedStyle.lanes.gapX;
@@ -431,7 +466,13 @@ export function buildSubCharts<TData>(
 
   if (axes.kind === "none") {
     return {
-      subCharts: geometry,
+      subCharts: geometry.map((g) => ({
+        ...g,
+        plotAreaRcd: subChartPlotArea(
+          g.rcd,
+          mergedStyle.grid.gridLineStrokeWidth,
+        ),
+      })),
       minValueClearanceSubChartHeight: 0,
       minValueClearanceSubChartWidth: 0,
     };
@@ -450,7 +491,6 @@ export function buildSubCharts<TData>(
     members: getSubChartMembers(dataDimensions, { i_pane, ...subChart }),
     style: mergedStyle.content.referenceLines,
     dataLabelsTextStyle: mergedStyle.text.dataLabels,
-    gridLineStrokeWidth: mergedStyle.grid.gridLineStrokeWidth,
     contentStyleMemo,
   });
   if (axes.kind === "value-and-value") {
@@ -474,85 +514,66 @@ export function buildSubCharts<TData>(
       "A category-and-value pane's sub-charts need its resolved content",
     );
   }
-  const gsw = mergedStyle.grid.gridLineStrokeWidth;
-  const isCentered = categoryAxisTicksCentered(config.chart.axes);
+  const tickPlacement = categoryTickPlacement(config.chart.axes);
   const clearanceGroupOf = (subChart: { i_tier: number; i_lane: number }) =>
     axes.orientation === "horizontal" ? subChart.i_lane : subChart.i_tier;
 
-  // Both value axes map into one inset extent, so their first and last ticks
-  // stand together: on x value axes, whose labels differ in width by their
-  // formatters, the clearance takes the wider of their overhangs. Two y value
-  // axes' labels share one text style, so they overhang alike.
-  const overhang = axes.orientation === "horizontal"
-    ? tickLabelOverhang(
-      axes.x.config.axisStyle.tickLabelAlignment,
-      Math.max(
-        axes.x.info.xValueAxisHeightInfo.maxTickLabelW,
-        axes.secondX?.info.xValueAxisHeightInfo.maxTickLabelW ?? 0,
-      ) / 2,
-      gsw,
-    )
-    : tickLabelOverhang(
-      axes.y.config.axisStyle.tickLabelAlignment,
-      axes.y.info.halfYAxisTickLabelH,
-      gsw,
-    );
   const maxClearanceFractionOfExtent = axes.orientation === "horizontal"
     ? axes.x.config.axisStyle.maxOverhangClearanceFractionOfExtent
     : axes.y.config.axisStyle.maxOverhangClearanceFractionOfExtent;
-  const startClearanceOf = (i_tier: number, i_lane: number) =>
+  // Both value axes map into one inset extent, so their first and last ticks
+  // stand together, and each end keeps the wider of their labels there.
+  const layoutTermOf = (
+    subChart: Pick<SubChart, "i_tier" | "i_lane" | "axisSides">,
+  ) =>
     axes.orientation === "horizontal"
-      ? i_lane === 0
-        ? absorbedStart(overhang, axes.y.info.widthIncludingYAxisStrokeWidth)
-        : overhang
-      : i_tier === tierMembers.length - 1
-      ? absorbedStart(overhang, axes.x.info.xAxisRcd.h())
-      : overhang;
+      ? valueAxisLayoutTerm(
+        mergedStyle.grid,
+        { start: subChart.axisSides.left, end: subChart.axisSides.right },
+        [axes.x, axes.secondX].flatMap((xAxis) =>
+          xAxis === undefined
+            ? []
+            : [xValueAxisEndTickLabels(rc, xAxis, subChart.i_lane)]
+        ),
+      )
+      : valueAxisLayoutTerm(
+        mergedStyle.grid,
+        { start: subChart.axisSides.bottom, end: subChart.axisSides.top },
+        [axes.y, axes.secondY].flatMap((yAxis) =>
+          yAxis === undefined
+            ? []
+            : [yValueAxisEndTickLabels(rc, yAxis, subChart.i_tier)]
+        ),
+      );
 
-  const clearance = categoryAxis.clearance;
+  const { layout } = categoryAxis;
+  const ordinalAlongCategoryAxis = (
+    subChart: Pick<SubChart, "tierOrdinal" | "laneOrdinal">,
+  ) =>
+    axes.orientation === "horizontal"
+      ? subChart.tierOrdinal
+      : subChart.laneOrdinal;
   const withValues = geometry.map((g, i_subChart) => {
     const unplaced = categoryAxis.subCharts[i_subChart];
-    return {
-      ...unplaced,
-      rcd: g.rcd,
-      plotAreaRcd: g.plotAreaRcd,
-      slots: {
-        axisStart: axes.orientation === "horizontal" ? g.rcd.y() : g.rcd.x(),
-        clearance,
-        slotExtent: axes.orientation === "horizontal"
-          ? computeSlotExtent(
-            g.rcd.h() - clearance.start - clearance.end,
-            unplaced.nSlots,
-            isCentered,
-            gsw,
-          )
-          : axes.x.info.slotExtent,
-        centered: isCentered,
-        gridLineStrokeWidth: gsw,
-      },
+    const ordinal = ordinalAlongCategoryAxis(g);
+    const slots: SlotLayout = {
+      axisStart: axes.orientation === "horizontal" ? g.rcd.y() : g.rcd.x(),
+      clearance: layout.clearances[ordinal],
+      nSlots: unplaced.nSlots,
+      slotExtent: layout.slotExtent,
+      tickPlacement,
+      strokeReserves: categoryAxis.slots.tiersOrLanes[ordinal].strokeReserves,
     };
+    return { ...unplaced, rcd: g.rcd, axisSides: g.axisSides, slots };
   });
 
-  // The clearance is shared along a tier or a lane, so where one of its
-  // sub-charts rests on its value axis's start, the start rests for each.
-  const restingGroups = new Set(
-    withValues.flatMap((subChart) =>
-      subChart.content.restsOnValueAxisStart ? [clearanceGroupOf(subChart)] : []
-    ),
-  );
-  const startRests = (subChart: { i_tier: number; i_lane: number }) =>
-    restingGroups.has(clearanceGroupOf(subChart));
   const clearanceProblem = (
     subChart: (typeof withValues)[number],
     reaches: ValueAxisReachAtFraction[],
   ): ValueClearanceProblem => ({
     extent: valueAxisExtentOfRect(subChart.rcd, axes.orientation),
-    from: {
-      start: startClearanceOf(subChart.i_tier, subChart.i_lane),
-      end: overhang,
-    },
+    from: layoutTermOf(subChart),
     reaches,
-    startRests: startRests(subChart),
     maxFractionOfExtent: maxClearanceFractionOfExtent,
   });
   const firstAxis = axes.orientation === "vertical" ? axes.y : axes.x;
@@ -607,15 +628,17 @@ export function buildSubCharts<TData>(
       ),
   );
   return {
-    subCharts: withContent.map((
-      subChart,
-    ): Extract<SubChart, { kind: "category-and-value" }> => {
+    subCharts: withContent.map((subChart): CategoryAndValueSubChart => {
       const valueClearance = solved.clearanceOf(subChart);
       return {
         ...subChart,
-        ...(startRests(subChart)
-          ? onRestingStart(subChart, valueClearance, axes.orientation, gsw)
-          : {}),
+        ...onNoRoomEnds(
+          subChart,
+          valueClearance,
+          categoryAxis.slots.tiersOrLanes[ordinalAlongCategoryAxis(subChart)]
+            .makesRoom,
+          axes.orientation,
+        ),
         valueClearance,
       };
     }),
@@ -631,72 +654,172 @@ type ValueClearanceProblem = ValueClearanceParts & {
   maxFractionOfExtent: number;
 };
 
-// Where its start rests on the zero line, each label that would stand past
-// that start stands on the end side of its value, where the clearance holds
-// it, and the marks that reach past it, a point's marker, a line's stroke, an
-// error bar's cap and a reference line's stroke, are drawn whole over the
-// axis line, its plot area grown on that side to hold the furthest. The
-// clearance holds a marker inside the sub-chart and a stroke inside the plot
-// area, which takes half the grid line stroke past it.
-function onRestingStart(
-  subChart: Omit<
-    Extract<SubChart, { kind: "category-and-value" }>,
-    "valueClearance"
-  >,
+// How far a part anchored on a range reaches past the start of an extent
+// under a clearance: 0 for one that stays inside it, lies off the range or
+// draws nothing.
+function pastStartOf(
+  extent: number,
   clearance: OverhangClearance,
-  orientation: Orientation,
-  gridLineStrokeWidth: number,
-): Pick<
-  Extract<SubChart, { kind: "category-and-value" }>,
-  "plotAreaRcd" | "content"
-> {
-  const extent = valueAxisExtentOfRect(subChart.rcd, orientation);
-  const pastStart = (
-    reach: AnchoredValueAxisReach | undefined,
-    range: ValueRange,
-  ) =>
+): (
+  reach: AnchoredValueAxisReach | undefined,
+  range: ValueRange,
+) => number {
+  return (reach, range) =>
     reach === undefined ? 0 : Math.max(
       0,
       ...reachAtFraction(reach, range).map((atFraction) =>
         reachPastStart(atFraction, extent, clearance)
       ),
     );
+}
+
+type CategoryAndValueSubChart = Extract<
+  SubChart,
+  { kind: "category-and-value" }
+>;
+
+// The ends of a sub-chart that make no room, its value axis's start and each
+// end of its category axis that makes none: each label that would stand past
+// one moves off it, and the marks that reach past one are drawn there. The
+// plot area is the sub-chart grown at each such end to hold the furthest of
+// them.
+function onNoRoomEnds(
+  subChart: Omit<CategoryAndValueSubChart, "plotAreaRcd" | "valueClearance">,
+  clearance: OverhangClearance,
+  makesRoom: EndsMakingRoom,
+  orientation: Orientation,
+): Pick<CategoryAndValueSubChart, "plotAreaRcd" | "content"> {
+  const valueStart = onValueAxisStart(subChart, clearance, orientation);
+  const categoryEnds = onCategoryAxisEnds(
+    subChart.slots,
+    subChart.rcd,
+    valueStart.content,
+    makesRoom,
+    orientation,
+  );
+  return {
+    plotAreaRcd: growAtCategoryAxisEnds(
+      growOnValueAxisStartSide(
+        subChart.rcd,
+        valueStart.marksPastStart,
+        orientation,
+      ),
+      categoryEnds.marksPast,
+      orientation,
+    ),
+    content: categoryEnds.content,
+  };
+}
+
+// A value axis's start makes no room: each label that would stand past it
+// moves off it, where the clearance holds it, and the marks that reach past
+// it, a point's marker, a line's stroke, an error bar's cap and a reference
+// line's stroke, are drawn there, the furthest `marksPastStart` past it.
+function onValueAxisStart(
+  subChart: Pick<CategoryAndValueSubChart, "rcd" | "content">,
+  clearance: OverhangClearance,
+  orientation: Orientation,
+): { content: SubChartContent; marksPastStart: number } {
+  const pastStart = pastStartOf(
+    valueAxisExtentOfRect(subChart.rcd, orientation),
+    clearance,
+  );
   const { content } = subChart;
   const resolvedValues = content.resolvedValues.map((atSeries) =>
     atSeries.map((resolvedValue) =>
       resolvedValue?.label === undefined ||
         pastStart(resolvedValue.label, resolvedValue.info) === 0
         ? resolvedValue
-        : { ...resolvedValue, label: dataLabelOnEndSide(resolvedValue.label) }
+        : { ...resolvedValue, label: dataLabelOffStart(resolvedValue.label) }
     )
   );
   const resolvedReferenceLines = content.resolvedReferenceLines.map((line) =>
     line.label === undefined || pastStart(line.label, line.info) === 0
       ? line
-      : { ...line, label: referenceLineLabelOnEndSide(line.label) }
+      : { ...line, label: referenceLineLabelOffStart(line.label) }
   );
-  const pastPlotArea = Math.max(
+  const marksPastStart = Math.max(
     0,
     ...content.resolvedValues.flat().flatMap((resolvedValue) =>
-      resolvedValue === undefined ? [] : [
-        pastStart(resolvedValue.markerReach, resolvedValue.info) -
-        gridLineStrokeWidth / 2,
-        ...resolvedValue.strokeReaches.map((reach) =>
-          pastStart(reach, resolvedValue.info)
-        ),
-      ]
+      resolvedValue === undefined
+        ? []
+        : [resolvedValue.markerReach, ...resolvedValue.strokeReaches].map((
+          reach,
+        ) => pastStart(reach, resolvedValue.info))
     ),
     ...content.resolvedReferenceLines.map((line) =>
       pastStart(line.strokeReach, line.info)
     ),
   );
   return {
-    plotAreaRcd: growOnValueAxisStartSide(
-      subChart.plotAreaRcd,
-      pastPlotArea,
-      orientation,
-    ),
     content: { ...content, resolvedValues, resolvedReferenceLines },
+    marksPastStart,
+  };
+}
+
+// Along the category axis an end makes no room where its tier or lane makes
+// none: each data label and cascade arrow label whose box would stand past
+// it, the sub-chart's edge there, moves off it (`dataLabelOffCategoryEnd`),
+// and the marks that reach past it, a point's marker, an error bar and a
+// line's stroke, are drawn there, the furthest `marksPast` past each end.
+function onCategoryAxisEnds(
+  slots: SlotLayout,
+  rcd: RectCoordsDims,
+  content: SubChartContent,
+  makesRoom: EndsMakingRoom,
+  orientation: Orientation,
+): {
+  content: SubChartContent;
+  marksPast: Record<CategoryAxisEnd, number>;
+} {
+  const start = slots.axisStart;
+  const end = start + catExtentOfRect(rcd, orientation);
+  const pastOf = (
+    reach: CategoryAxisReach,
+  ): Record<CategoryAxisEnd, number> => {
+    const place = slotCoord(slots, reach.position) +
+      reach.offset * slots.slotExtent;
+    return {
+      start: makesRoom.start ? 0 : start - (place - reach.startExtent),
+      end: makesRoom.end ? 0 : place + reach.endExtent - end,
+    };
+  };
+  const movedOff = <
+    T extends {
+      categoryAxisReach: CategoryAxisReach;
+      movedOffCategoryEnd?: CategoryAxisEnd;
+    },
+  >(label: T): T => {
+    const past = pastOf(label.categoryAxisReach);
+    return past.start > 0
+      ? dataLabelOffCategoryEnd(label, "start")
+      : past.end > 0
+      ? dataLabelOffCategoryEnd(label, "end")
+      : label;
+  };
+  const marksPast = content.resolvedValues.flat().flatMap((resolvedValue) =>
+    resolvedValue?.markCategoryAxisReaches.map(pastOf) ?? []
+  );
+  return {
+    content: {
+      ...content,
+      resolvedValues: content.resolvedValues.map((atSeries) =>
+        atSeries.map((resolvedValue) =>
+          resolvedValue?.label === undefined
+            ? resolvedValue
+            : { ...resolvedValue, label: movedOff(resolvedValue.label) }
+        )
+      ),
+      resolvedCascadeArrows: content.resolvedCascadeArrows.map((arrow) =>
+        arrow.label === undefined
+          ? arrow
+          : { ...arrow, label: movedOff(arrow.label) }
+      ),
+    },
+    marksPast: {
+      start: Math.max(0, ...marksPast.map((past) => past.start)),
+      end: Math.max(0, ...marksPast.map((past) => past.end)),
+    },
   };
 }
 
@@ -768,14 +891,14 @@ function buildPositionOrdinals(
 type ScatterSubChart = Extract<SubChart, { kind: "value-and-value" }>;
 
 // Every sub-chart of a lane shares its x clearance and every one of a tier its
-// y. Each starts from its axis's tick label overhang, the start side absorbed
-// by the adjacent axis at lane 0 and at the last tier, and rises as far as
-// the lane's or tier's points and reference lines and their labels reach.
+// y. Each end starts from what its axis draws there, placed by layout alone,
+// and the end rises as far as the lane's or tier's points and reference
+// lines and their labels reach.
 function buildValueAndValueSubCharts<TData>(
   rc: RenderContext,
   config: MeasurePaneConfig<TData>,
   axes: Extract<MeasuredAxes, { kind: "value-and-value" }>,
-  geometry: Extract<SubChart, { kind: "none" }>[],
+  geometry: SubChartGeometry[],
   itemDataDimensions: ChartItemDataDimensions,
   contentStyleMemo: ContentStyleMemo,
   referenceLineContext: (
@@ -783,22 +906,10 @@ function buildValueAndValueSubCharts<TData>(
   ) => ReferenceLineContext,
 ): PaneSubCharts {
   const i_pane = config.i_pane;
-  const { mergedStyle, dataDimensions } = config.chart;
-  const gsw = mergedStyle.grid.gridLineStrokeWidth;
+  const { mergedStyle } = config.chart;
   const xAndYValues = scatterValues(config);
-  const lastTier = getDimensionMembers(dataDimensions.tier).length - 1;
   const xStyle = axes.x.config.axisStyle;
   const yStyle = axes.y.config.axisStyle;
-  const xOverhang = tickLabelOverhang(
-    xStyle.tickLabelAlignment,
-    axes.x.info.xValueAxisHeightInfo.maxTickLabelW / 2,
-    gsw,
-  );
-  const yOverhang = tickLabelOverhang(
-    yStyle.tickLabelAlignment,
-    axes.y.info.halfYAxisTickLabelH,
-    gsw,
-  );
 
   const withPoints = geometry.map((g) => {
     const xValueRange = getXValueAxisValueRange(axes.x, g.i_lane);
@@ -827,14 +938,12 @@ function buildValueAndValueSubCharts<TData>(
     reaches: ValueAxisReachAtFraction[],
   ): ValueClearanceProblem => ({
     extent: inLane[0].rcd.w(),
-    from: {
-      start: inLane[0].i_lane === 0
-        ? absorbedStart(xOverhang, axes.y.info.widthIncludingYAxisStrokeWidth)
-        : xOverhang,
-      end: xOverhang,
-    },
+    from: valueAxisLayoutTerm(
+      mergedStyle.grid,
+      { start: inLane[0].axisSides.left, end: inLane[0].axisSides.right },
+      [xValueAxisEndTickLabels(rc, axes.x, inLane[0].i_lane)],
+    ),
     reaches,
-    startRests: false,
     maxFractionOfExtent: xStyle.maxOverhangClearanceFractionOfExtent,
   });
   const yProblem = (
@@ -842,14 +951,12 @@ function buildValueAndValueSubCharts<TData>(
     reaches: ValueAxisReachAtFraction[],
   ): ValueClearanceProblem => ({
     extent: inTier[0].rcd.h(),
-    from: {
-      start: inTier[0].i_tier === lastTier
-        ? absorbedStart(yOverhang, axes.x.info.xAxisRcd.h())
-        : yOverhang,
-      end: yOverhang,
-    },
+    from: valueAxisLayoutTerm(
+      mergedStyle.grid,
+      { start: inTier[0].axisSides.bottom, end: inTier[0].axisSides.top },
+      [yValueAxisEndTickLabels(rc, axes.y, inTier[0].i_tier)],
+    ),
     reaches,
-    startRests: false,
     maxFractionOfExtent: yStyle.maxOverhangClearanceFractionOfExtent,
   });
   const laneOf = (subChart: { i_lane: number }) => subChart.i_lane;
@@ -931,34 +1038,100 @@ function buildValueAndValueSubCharts<TData>(
   );
 
   return {
-    subCharts: withContent.map((subChart): ScatterSubChart => ({
-      ...subChart,
-      kind: "value-and-value",
-      xValueClearance: x.clearanceOf(subChart),
-      yValueClearance: y.clearanceOf(subChart),
-    })),
+    subCharts: withContent.map((subChart): ScatterSubChart =>
+      onScatterStarts({
+        ...subChart,
+        kind: "value-and-value",
+        xValueClearance: x.clearanceOf(subChart),
+        yValueClearance: y.clearanceOf(subChart),
+      })
+    ),
     minValueClearanceSubChartHeight: y.minExtent,
     minValueClearanceSubChartWidth: x.minExtent,
   };
 }
 
+// A scatter's left and bottom ends, its axes' starts, make no room: a
+// reference line's label that would stand past one stands on the end side of
+// its line, and the points' markers and the lines' strokes that reach past
+// one are drawn there, the plot area, its sub-chart, grown at that end to
+// hold the furthest. A point's label that would stand past one moves where
+// it is drawn (`generateScatterPrimitives`).
+function onScatterStarts(
+  subChart: Omit<ScatterSubChart, "plotAreaRcd">,
+): ScatterSubChart {
+  const { rcd, content } = subChart;
+  const pastStart = {
+    x: pastStartOf(rcd.w(), subChart.xValueClearance),
+    y: pastStartOf(rcd.h(), subChart.yValueClearance),
+  };
+  const range = { x: subChart.xValueRange, y: subChart.yValueRange };
+  const axisOf = (line: { valueAxis: string }) =>
+    line.valueAxis === "x" ? "x" : "y";
+  const marksPastStart = (axis: "x" | "y") =>
+    Math.max(
+      0,
+      ...content.resolvedScatterPoints.map((point) =>
+        point.style.show
+          ? pastStart[axis](
+            {
+              anchorValue: axis === "x" ? point.info.xValue : point.info.yValue,
+              ...point.markerReach[axis],
+            },
+            range[axis],
+          )
+          : 0
+      ),
+      ...content.resolvedReferenceLines.map((line) =>
+        axisOf(line) === axis
+          ? pastStart[axis](line.strokeReach, range[axis])
+          : 0
+      ),
+    );
+  const pastLeft = marksPastStart("x");
+  return {
+    ...subChart,
+    plotAreaRcd: new RectCoordsDims({
+      x: rcd.x() - pastLeft,
+      y: rcd.y(),
+      w: rcd.w() + pastLeft,
+      h: rcd.h() + marksPastStart("y"),
+    }),
+    content: {
+      ...content,
+      resolvedReferenceLines: content.resolvedReferenceLines.map((line) =>
+        line.label === undefined ||
+          pastStart[axisOf(line)](line.label, range[axisOf(line)]) === 0
+          ? line
+          : { ...line, label: referenceLineLabelOffStart(line.label) }
+      ),
+    },
+  };
+}
+
+// A point's marker and its label, each where it stands on the axis.
 function scatterReaches(
   subChart: Pick<ScatterSubChart, "xValueRange" | "yValueRange"> & {
     content: Pick<ScatterSubChartContent, "resolvedScatterPoints">;
   },
   axis: "x" | "y",
 ): ValueAxisReachAtFraction[] {
-  return subChart.content.resolvedScatterPoints.flatMap((point) =>
-    point.style.show
-      ? reachAtFraction(
-        {
-          anchorValue: axis === "x" ? point.info.xValue : point.info.yValue,
-          ...(axis === "x" ? point.xReach : point.yReach),
-        },
-        axis === "x" ? subChart.xValueRange : subChart.yValueRange,
-      )
-      : []
-  );
+  const range = axis === "x" ? subChart.xValueRange : subChart.yValueRange;
+  return subChart.content.resolvedScatterPoints.flatMap((point) => {
+    if (!point.style.show) {
+      return [];
+    }
+    const anchorValue = axis === "x" ? point.info.xValue : point.info.yValue;
+    const label = point.label?.reach[axis];
+    return [
+      ...reachAtFraction({ anchorValue, ...point.markerReach[axis] }, range),
+      ...(label === undefined ? [] : reachAtFraction({
+        anchorValue,
+        ...label,
+        offStart: label.offStart && { anchorValue, ...label.offStart },
+      }, range)),
+    ];
+  });
 }
 
 type ScatterValues = {
@@ -983,19 +1156,73 @@ function scatterValues<TData>(
   return data;
 }
 
-// A tick label is centred on its tick, so half of it overhangs its axis's
-// end, less half a grid line stroke; an inset one overhangs nothing.
-function tickLabelOverhang(
-  alignment: "center" | "inset",
-  halfTickLabelExtent: number,
-  gridLineStrokeWidth: number,
-): number {
-  return alignment === "inset"
-    ? 0
-    : Math.max(0, halfTickLabelExtent - gridLineStrokeWidth / 2);
+// What an end of a value axis's range keeps inside the sub-chart for what
+// the axis draws there, placed by layout alone: half its grid line, half its
+// tick, and half that end's own tick label along the axis, the widest of the
+// axes that map into it. A flush end keeps nothing: the axis line standing
+// there marks it in place of a grid line, and its tick and tick label stand
+// on that line.
+function valueAxisLayoutTerm(
+  grid: MergedGridStyle,
+  flush: { start: boolean; end: boolean },
+  endTickLabels: OverhangClearance[],
+): OverhangClearance {
+  const halfStroke = Math.max(grid.gridLineStrokeWidth, grid.tickStrokeWidth) /
+    2;
+  const at = (end: "start" | "end") =>
+    flush[end]
+      ? 0
+      : Math.max(halfStroke, ...endTickLabels.map((labels) => labels[end]));
+  return { start: at("start"), end: at("end") };
 }
 
-// The axis beside a start side takes as much of its overhang as it is deep.
-function absorbedStart(overhang: number, adjacentAxisExtent: number): number {
-  return Math.max(0, overhang - adjacentAxisExtent);
+// How far a value axis's first and last tick labels reach past their ticks
+// along the axis: half of each, since a label is centred on its tick, and
+// nothing where they are inset, aligned inward of their ticks.
+function endTickLabels(
+  rc: RenderContext,
+  tickValues: number[],
+  format: (value: number) => string,
+  textStyle: TextInfoUnkeyed,
+  alignment: "center" | "inset",
+  extentAlongAxis: (mText: MeasuredText) => number,
+): OverhangClearance {
+  const halfOf = (value: number | undefined) =>
+    value === undefined || alignment === "inset"
+      ? 0
+      : extentAlongAxis(rc.mText(format(value), textStyle, 9999)) / 2;
+  return { start: halfOf(tickValues.at(0)), end: halfOf(tickValues.at(-1)) };
+}
+
+function yValueAxisEndTickLabels(
+  rc: RenderContext,
+  yAxis: Extract<MeasuredYAxis, { type: "value" }>,
+  i_tier: number,
+): OverhangClearance {
+  const style = yAxis.config.axisStyle;
+  return endTickLabels(
+    rc,
+    yAxis.info.yAxisTickValues[i_tier],
+    yAxis.info.tickLabelFormatter,
+    style.text.yValueAxisTickLabels,
+    style.tickLabelAlignment,
+    (mText) => mText.dims.h(),
+  );
+}
+
+function xValueAxisEndTickLabels(
+  rc: RenderContext,
+  xAxis: Extract<MeasuredXAxis, { type: "value" }>,
+  i_lane: number,
+): OverhangClearance {
+  const style = xAxis.config.axisStyle;
+  const info = xAxis.info.xValueAxisHeightInfo;
+  return endTickLabels(
+    rc,
+    info.xAxisTickValues[i_lane],
+    info.tickLabelFormatter,
+    style.text.xValueAxisTickLabels,
+    style.tickLabelAlignment,
+    (mText) => mText.dims.w(),
+  );
 }

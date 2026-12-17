@@ -259,8 +259,6 @@ export type MergedYTextAxisStyle = {
   tickLength: number;
   tickLabelGap: number;
   tickPosition: "sides" | "center";
-  paddingTop: number;
-  paddingBottom: number;
   maxTickLabelWidthFractionOfPane: number;
 };
 
@@ -326,6 +324,7 @@ export type MergedGridStyle = {
   showGridLines: boolean;
   axisStrokeWidth: number;
   gridLineStrokeWidth: number;
+  tickStrokeWidth: number;
   axisColor: string;
   gridLineColor: string;
   backgroundColor: string | "none";

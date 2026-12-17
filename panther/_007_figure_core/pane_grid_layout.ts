@@ -12,8 +12,7 @@ import {
   type RenderContext,
 } from "./deps.ts";
 import {
-  categoryClearancesAt,
-  computeTotalGridLineStrokeWidth,
+  categoryAxisExtentHolding,
   slotExtentHolding,
 } from "./_axes/slot_layout.ts";
 import type { PaneLayout, SimplifiedChartConfig } from "./measure_types.ts";
@@ -141,16 +140,9 @@ export function resolvePaneGridLayout(
     return uniformLayout;
   }
 
-  const centered = axes.kind === "category-and-value" &&
-    (axes.orientation === "horizontal"
-      ? axes.y.axisStyle.tickPosition === "center"
-      : axes.x.type === "text" &&
-        axes.x.axisStyle.tickPosition === "center");
   const { slotExtent, extents } = computeSharedSlotExtent(
     pass1,
     isOH,
-    centered,
-    mergedStyle.grid.gridLineStrokeWidth,
     isOH ? paneHeight : paneWidth,
   );
 
@@ -187,34 +179,25 @@ export function resolvePaneGridLayout(
 
 // Solve the chart-global slotExtent from the ACTUAL bounds: total free
 // extent is conserved across the re-split, so the slot extent is the widest
-// at which every pane's slots, strokes and category clearances take
-// Σ_p free_p: with no label past an end of its category axis,
-// slotExtent = (Σ_p free_p − Σ_p strokes_p) / Σ_p slots_p.
+// at which every pane's slots, stroke reserves and category clearances take
+// Σ_p free_p, and each pane's extent is its overhead and what its tiers or
+// lanes take at that slot extent.
 export function computeSharedSlotExtent(
   pass1: PaneLayout[],
   isOH: boolean,
-  centered: boolean,
-  gsw: number,
   uniformExtent: number,
 ): { slotExtent: number; extents: number[] } {
-  const slots = pass1.map((l) => l.nProportionalSlots ?? 0);
-  const tiersOrLanes = pass1.map((l) => l.nProportionalTiersOrLanes ?? 0);
-  const free = pass1.map((l, i) =>
+  const free = pass1.map((l) =>
     (isOH ? l.uniformSubChartHeight : l.uniformSubChartWidth) *
-    tiersOrLanes[i]
+    (l.nProportionalTiersOrLanes ?? 0)
   );
-  const strokes = slots.map((s, i) =>
-    computeTotalGridLineStrokeWidth(s, tiersOrLanes[i], centered, gsw)
-  );
-  const freeTotal = free.reduce((a, b) => a + b, 0);
+  const tiersOrLanes = pass1.map((l) => l.categoryAxis?.tiersOrLanes ?? []);
   const slotExtent = slotExtentHolding(
-    pass1.flatMap((l) => l.categoryAxis ?? []),
-    freeTotal,
-    gsw,
+    tiersOrLanes.flat(),
+    free.reduce((a, b) => a + b, 0),
   );
   const extents = free.map((f, i) =>
-    uniformExtent - f + slotExtent * slots[i] + strokes[i] +
-    categoryClearancesAt(pass1[i].categoryAxis, slotExtent, gsw)
+    uniformExtent - f + categoryAxisExtentHolding(tiersOrLanes[i], slotExtent)
   );
   return { slotExtent, extents };
 }

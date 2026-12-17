@@ -23,7 +23,7 @@ import type { MeasuredYAxis } from "./_axes/measure_y_axis.ts";
 import type { PaneCategoryAxisSlots } from "./_axes/slot_layout.ts";
 import type { ContentStyleMemo } from "./_content/content_style_memo.ts";
 import type { PaneGrid } from "./dimension_helpers.ts";
-import type { SubChartTextDataConfig } from "./types.ts";
+import type { OverhangClearance, SubChartTextDataConfig } from "./types.ts";
 
 export type { MeasuredSurrounds };
 
@@ -58,19 +58,22 @@ export type PaneLayout = {
   proportionalPanesDirection?: "width" | "height";
 };
 
-// Proportional tier-or-lane layout for one pane (proportional.tiersOrLanes): each tier or lane
-// (tier on OH, lane on OV) is sized by its own visible indicator count at a
-// shared slot thickness slotExtent. tierOrLaneIndices holds GLOBAL tier-or-lane indices in tier or lane
-// order — tiers or lanes with no visible indicators in this pane are dropped (never
-// asserted against; empty tiers or lanes are legitimate data). visibleIndicators and
-// tierOrLaneExtents are parallel to tierOrLaneIndices; every data lookup keeps global
-// indices, only positions use tier-or-lane-local ordinals.
+// A pane's tiers or lanes along its category axis (tiers on OH, lanes on OV),
+// each its slots, its stroke reserves and its category clearances at the one
+// slot extent they share, slotExtent. Under proportional.tiersOrLanes each
+// shows its own visible indicators, and tiers or lanes with no visible
+// indicators in this pane are dropped (never asserted against; empty tiers or
+// lanes are legitimate data); otherwise each shows the pane's. tierOrLaneIndices
+// holds GLOBAL tier-or-lane indices in tier or lane order; visibleIndicators,
+// tierOrLaneExtents and clearances are parallel to it; every data lookup keeps
+// global indices, only positions use tier-or-lane-local ordinals.
 export type PaneTierOrLaneLayout = {
   tierOrLaneDimension: "tier" | "lane";
   tierOrLaneIndices: number[];
   visibleIndicators: number[][];
   slotExtent: number;
   tierOrLaneExtents: number[];
+  clearances: OverhangClearance[];
 };
 
 export type SimplifiedChartConfig<

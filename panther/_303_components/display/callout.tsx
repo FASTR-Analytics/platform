@@ -3,7 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import { For, type JSX, Show } from "solid-js";
+import { Index, type JSX, Show } from "solid-js";
 import { t3 } from "../deps.ts";
 import { type DataAttrs, splitDataAttrs } from "../data_attrs.ts";
 import type { Intent } from "../types.ts";
@@ -70,7 +70,14 @@ export function Callout(p: CalloutProps) {
         .filter(Boolean)
         .join(" ")}
     >
-      <div class="ui-gap-sm flex min-w-0 flex-1 flex-wrap items-center">
+      {
+        /* The row is at least as tall as the size="sm" close button, so a
+          message of one line centres on it, as it does on actions beside it. */
+      }
+      <div
+        class="ui-gap-sm flex min-w-0 flex-1 flex-wrap items-center"
+        classList={{ "min-h-[var(--ui-form-height-sm)]": !!p.onClose }}
+      >
         {
           /* A text node takes no margin, so the stack spacing alone would set
             a title flush on children that are bare text: the column's gap
@@ -85,11 +92,16 @@ export function Callout(p: CalloutProps) {
         </div>
         <Show when={actions().length > 0}>
           <div class="ui-gap-sm flex flex-wrap">
-            <For each={actions()}>
+            {
+              /* Kept by position, not by object: a call site writes its
+                actions inline, so a change to one's state gives new objects,
+                and a list keyed by object would replace the focused button. */
+            }
+            <Index each={actions()}>
               {(action) => (
-                <CalloutActionButton action={action} intent={intent()} />
+                <CalloutActionButton action={action()} intent={intent()} />
               )}
-            </For>
+            </Index>
           </div>
         </Show>
       </div>
@@ -109,12 +121,12 @@ export function Callout(p: CalloutProps) {
 }
 
 // An anchor cannot be disabled, so a disabled link action is drawn as a
-// disabled button.
+// disabled button. The Show is not keyed, so a change that keeps the branch (a
+// button action's disabled, a link's href) keeps the button and its focus.
 function CalloutActionButton(p: { action: CalloutAction; intent: Intent }) {
   return (
     <Show
       when={!p.action.disabled && p.action.href}
-      keyed
       fallback={
         <Button
           size="sm"
@@ -133,7 +145,7 @@ function CalloutActionButton(p: { action: CalloutAction; intent: Intent }) {
           size="sm"
           intent={p.intent}
           iconName={p.action.iconName}
-          href={href}
+          href={href()}
           newTab={p.action.newTab}
         >
           {p.action.label}

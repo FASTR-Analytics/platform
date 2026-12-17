@@ -26,11 +26,10 @@ export function generateContentPrimitives(
     orientation: Orientation;
     itemDataDimensions: ChartItemDataDimensions;
     contentStyle: ContentGenerationContext["contentStyle"];
-    gridLineStrokeWidth: number;
   },
 ): Primitive[] {
   const { content } = subChart;
-  const { seriesValues, gridLineStrokeWidth, orientation } = p;
+  const { seriesValues, orientation } = p;
   const mapValues = (values: (number | undefined)[][]) =>
     calculateMappedCoordinates(values, subChart, orientation);
 
@@ -45,7 +44,6 @@ export function generateContentPrimitives(
   const ctx: ContentGenerationContext = {
     subChart,
     orientation,
-    gridLineStrokeWidth,
     itemDataDimensions: p.itemDataDimensions,
     contentStyle: p.contentStyle,
     mappedUncertaintyUb,

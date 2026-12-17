@@ -11,6 +11,11 @@ import type {
   RenderContext,
 } from "../../deps.ts";
 import { SIZING_SAMPLE } from "../../dimension_helpers.ts";
+import {
+  type CategoryAxisReach,
+  endTickLabelReaches,
+  type FlushEnds,
+} from "../slot_layout.ts";
 import type { YTextAxisWidthInfo } from "./types.ts";
 
 function measureYTextAxisWidth(
@@ -51,13 +56,12 @@ export function measureYTextAxisWidthInfo(
   tierHeaderAndLabelGapWidth: number,
 ): YTextAxisWidthInfo {
   const maxWidth = innerRcd.w() * sy.maxTickLabelWidthFractionOfPane;
-  let maxTickLabelW = 0;
-  let maxTickLabelH = 0;
-  for (const h of indicatorMembers) {
-    const m = rc.mText(h.label, sy.text.yTextAxisTickLabels, maxWidth);
-    if (m.dims.w() > maxTickLabelW) maxTickLabelW = m.dims.w();
-    if (m.dims.h() > maxTickLabelH) maxTickLabelH = m.dims.h();
-  }
+  const maxTickLabelW = Math.max(
+    0,
+    ...indicatorMembers.map((h) =>
+      rc.mText(h.label, sy.text.yTextAxisTickLabels, maxWidth).dims.w()
+    ),
+  );
   const widthIncludingYAxisStrokeWidth = measureYTextAxisWidth(
     sy,
     sg,
@@ -67,8 +71,30 @@ export function measureYTextAxisWidthInfo(
 
   return {
     widthIncludingYAxisStrokeWidth,
-    halfYAxisTickLabelH: maxTickLabelH / 2,
     maxTickLabelW,
     nIndicators: indicatorMembers.length,
   };
+}
+
+// The labels of a tier's first and last members, in its slot order, each
+// wrapped at the axis's widest label and centred on its slot.
+export function yTextAxisEndTickLabels(
+  rc: RenderContext,
+  members: DimensionMember[],
+  sy: MergedYTextAxisStyle,
+  maxTickLabelW: number,
+  flush: FlushEnds,
+): CategoryAxisReach[] {
+  const labelAt = (ordinal: number) => {
+    const member = members[ordinal];
+    return member === undefined ? undefined : {
+      ordinal,
+      halfExtent: rc.mText(
+        member.label,
+        sy.text.yTextAxisTickLabels,
+        maxTickLabelW,
+      ).dims.h() / 2,
+    };
+  };
+  return endTickLabelReaches(flush, labelAt(0), labelAt(members.length - 1));
 }

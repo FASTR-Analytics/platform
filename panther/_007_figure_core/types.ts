@@ -118,7 +118,6 @@ export type SubChartTextDataConfig = SubChartMemberIds & {
 
 export type YAxisWidthInfoBase = {
   widthIncludingYAxisStrokeWidth: number;
-  halfYAxisTickLabelH: number;
 };
 
 export type XAxisHeightInfoBase = {
@@ -135,12 +134,13 @@ export type YValueAxisWidthInfo = YAxisWidthInfoBase & {
 
 export type ValueRange = { valueMin: number; valueMax: number };
 
-// Inset applied to a value axis's value range WITHIN the sub-chart, so
-// everything drawn at its ends (tick labels, data labels, markers, line
-// strokes, error bar caps, reference lines and their labels) stays inside the
-// sub-chart rect, a stroke over an end's grid line inside the rect that grid
-// line paints. The sub-chart rect itself never changes — only the
-// value-to-coordinate mapping.
+// Inset applied to a value axis's value range WITHIN the sub-chart: at each
+// end what the axis draws there (half its grid line, half its tick, half its
+// tick label), nothing at a flush end, and at the end everything else drawn
+// there (data labels, markers, line strokes, error bar caps, reference lines
+// and their labels), so it stays inside the sub-chart rect. The start makes
+// no room for them: a mark is drawn past it and a label moves off it. The
+// sub-chart rect itself never changes — only the value-to-coordinate mapping.
 // start = 0% end (x: left, y: bottom), end = 100% end (x: right, y: top).
 export type OverhangClearance = {
   start: number;

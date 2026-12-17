@@ -16,13 +16,17 @@ import {
 } from "../deps.ts";
 import { chartValueItem } from "../chart_items.ts";
 import type { MappedValueCoordinate } from "./calculate_mapped_coordinates.ts";
-import type {
-  ContentGenerationContext,
-  ResolvedDataLabel,
-  ResolvedValue,
-  SubChartContent,
+import {
+  type ContentGenerationContext,
+  dataLabelBox,
+  type ResolvedDataLabel,
+  type ResolvedValue,
+  type SubChartContent,
 } from "./content_generation_types.ts";
-import type { Orientation } from "./orientation_helpers.ts";
+import {
+  type Orientation,
+  slideOffCategoryAxisEnd,
+} from "./orientation_helpers.ts";
 
 export function generatePointPrimitives(
   mapped: MappedValueCoordinate[][],
@@ -69,6 +73,7 @@ export function generatePointPrimitives(
             pointStyle.dataLabelPosition,
             mappedValue.coords,
             ctx.orientation,
+            ctx.subChart.rcd,
           )
           : undefined,
       }));
@@ -113,47 +118,97 @@ export function pointLabelPlace(
   }
 }
 
-// A label past its point on the start side moves to its mirror on the end
-// side; one beside its point, centred on its value, moves along the value
-// axis until its box's start-side edge stands at the value, so it keeps its
-// place across the value axis.
-export function pointLabelPlaceOnEndSide(
-  centre: Coordinates,
+// A label beyond its point toward the start side of the value axis an
+// orientation names, below it on a vertical one and left of it on a
+// horizontal one, has its mirror beyond it toward the end side, which it
+// takes where it would stand past that axis's start. Every other label
+// stands on the end side or, centred on its value beside its point, slides.
+export function pointLabelMirrorOffStart(
   side: ResolvedPointStyle["dataLabelPosition"],
-  offset: number,
   orientation: Orientation,
-): { position: Coordinates; alignH: AlignH; alignV: AlignV } {
-  const place = pointLabelPlace(centre, side, offset);
-  if (orientation === "vertical") {
-    return side === "bottom"
-      ? pointLabelPlace(centre, "top", offset)
-      : side === "top"
-      ? place
-      : { ...place, alignV: "bottom" };
-  }
-  return side === "left"
-    ? pointLabelPlace(centre, "right", offset)
-    : side === "right"
-    ? place
-    : { ...place, alignH: "left" };
+): ResolvedPointStyle["dataLabelPosition"] | undefined {
+  return orientation === "vertical"
+    ? side === "bottom" ? "top" : undefined
+    : side === "left"
+    ? "right"
+    : undefined;
 }
 
+// A label beside its point along the category axis, left or right of it on a
+// vertical chart and above or below it on a horizontal one, has its mirror on
+// the point's other side, which it takes where it would stand past an end of
+// that axis that makes no room. Every other label stands centred on its point
+// along that axis and slides.
+export function pointLabelMirrorAlongCategoryAxis(
+  side: ResolvedPointStyle["dataLabelPosition"],
+  orientation: Orientation,
+): ResolvedPointStyle["dataLabelPosition"] | undefined {
+  const mirrors: Partial<
+    Record<
+      ResolvedPointStyle["dataLabelPosition"],
+      ResolvedPointStyle["dataLabelPosition"]
+    >
+  > = orientation === "vertical"
+    ? { left: "right", right: "left" }
+    : { top: "bottom", bottom: "top" };
+  return mirrors[side];
+}
+
+// A label that would stand past the value axis's start takes its mirror, or,
+// centred on its value beside its point, slides along the value axis until
+// its box's start-side edge stands at the sub-chart's edge there, keeping its
+// place across the axis. One that would stand past an end of the category
+// axis that makes no room takes its mirror along that axis, or, centred on
+// its point along it, slides along it until its box's edge stands at the
+// sub-chart's edge at that end.
 function makePointDataLabel(
   label: Extract<ResolvedDataLabel, { owner: "points" }>,
   dataLabelPosition: ResolvedValue["point"]["dataLabelPosition"],
   coords: Coordinates,
   orientation: Orientation,
+  subChartRcd: RectCoordsDims,
 ): DataLabel {
-  return {
+  const valueMirror = label.movedOffStart
+    ? pointLabelMirrorOffStart(dataLabelPosition, orientation)
+    : undefined;
+  const categoryMirror = label.movedOffCategoryEnd === undefined
+    ? undefined
+    : pointLabelMirrorAlongCategoryAxis(dataLabelPosition, orientation);
+  const placed: DataLabel = {
     mText: label.mText,
-    ...(label.onEndSide
-      ? pointLabelPlaceOnEndSide(
-        coords,
-        dataLabelPosition,
-        label.offset,
-        orientation,
-      )
-      : pointLabelPlace(coords, dataLabelPosition, label.offset)),
+    ...pointLabelPlace(
+      coords,
+      valueMirror ?? categoryMirror ?? dataLabelPosition,
+      label.offset,
+    ),
     halo: label.halo,
   };
+  return slideOffCategoryAxisEnd(
+    label.movedOffStart && valueMirror === undefined
+      ? slideToValueAxisStart(placed, subChartRcd, orientation)
+      : placed,
+    categoryMirror === undefined ? label.movedOffCategoryEnd : undefined,
+    subChartRcd,
+    orientation,
+  );
+}
+
+// A label slid along the value axis until its box's start-side edge stands at
+// the sub-chart's edge there, keeping its place across the axis.
+function slideToValueAxisStart(
+  label: DataLabel,
+  subChartRcd: RectCoordsDims,
+  orientation: Orientation,
+): DataLabel {
+  const box = dataLabelBox(label, label);
+  const position = orientation === "vertical"
+    ? new Coordinates([
+      label.position.x(),
+      label.position.y() + subChartRcd.bottomY() - box.bottomY(),
+    ])
+    : new Coordinates([
+      label.position.x() + subChartRcd.x() - box.x(),
+      label.position.y(),
+    ]);
+  return { ...label, position };
 }

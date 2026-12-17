@@ -26,10 +26,12 @@ import type {
 import {
   catCoord,
   makeBarCenterDataLabel,
+  makeBarInsideEndDataLabel,
   makeBarRect,
   makeValueEndDataLabel,
   type Orientation,
   sideEdgeCenterOfRect,
+  slideOffCategoryAxisEnd,
   withValueExtentOf,
 } from "./orientation_helpers.ts";
 
@@ -55,21 +57,11 @@ export function generateBarPrimitives(
     };
     const zeroLine = zeroLineCoord(mapping);
     const zeroLineAt = zeroLineValue(valueRange);
-    return {
-      zeroLineAt,
-      // At an axis edge the mapped coordinate of the zero line's value and
-      // the edge's own can differ in the last bits, so a value at the zero
-      // line takes the zero line's.
-      coordOf: (value: number): number =>
-        value === zeroLineAt ? zeroLine : valueAxisCoord(value, mapping),
-      // A bar resting on the zero line reaches half a grid stroke past it,
-      // away from its value end, so the grid line does not show through its
-      // base. A bar of no extent does not: the half stroke alone would paint
-      // a hairline.
-      fromZeroLine: (valueEnd: number): number =>
-        zeroLine -
-        Math.sign(valueEnd - zeroLine) * (ctx.gridLineStrokeWidth / 2),
-    };
+    // At an end of the range the mapped coordinate of the zero line's value
+    // and the end's own can differ in the last bits, so a value at the zero
+    // line takes the zero line's.
+    return (value: number): number =>
+      value === zeroLineAt ? zeroLine : valueAxisCoord(value, mapping);
   };
   const seriesDrawings = mapped.map((_, i_series) =>
     valueAxisDrawing(ctx.subChart.seriesValueAxes[i_series])
@@ -102,13 +94,14 @@ export function generateBarPrimitives(
       const barStart = seriesOuterStart +
         (seriesOuterThickness - barThickness) / 2;
 
-      const { zeroLineAt, coordOf, fromZeroLine } = seriesDrawings[i_series];
-      const valueEnd = coordOf(span.to);
-      const valueStart = span.from === zeroLineAt
-        ? fromZeroLine(valueEnd)
-        : coordOf(span.from);
+      const coordOf = seriesDrawings[i_series];
       const barRcd = makeBarRect(
-        { catStart: barStart, catExtent: barThickness, valueStart, valueEnd },
+        {
+          catStart: barStart,
+          catExtent: barThickness,
+          valueStart: coordOf(span.from),
+          valueEnd: coordOf(span.to),
+        },
         orientation,
       );
 
@@ -144,10 +137,17 @@ export function generateBarPrimitives(
           ? undefined
           : label.position === "center"
           ? makeBarCenterDataLabel(label, barRcd, orientation)
-          : makeValueEndDataLabel(
-            label,
-            sideEdgeCenterOfRect(barRcd, label.side, orientation),
-            label.side,
+          : label.position === "inside-end"
+          ? makeBarInsideEndDataLabel(label, barRcd, label.side, orientation)
+          : slideOffCategoryAxisEnd(
+            makeValueEndDataLabel(
+              label,
+              sideEdgeCenterOfRect(barRcd, label.side, orientation),
+              label.side,
+              orientation,
+            ),
+            label.movedOffCategoryEnd,
+            subChartRcd,
             orientation,
           ),
       }));

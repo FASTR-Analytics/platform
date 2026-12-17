@@ -68,10 +68,11 @@ function legendSymbolExtent(
   }
 }
 
+// Each line is drawn at its own strokeWidth where it carries one.
 function linesExtent(
   lines: {
-    horizontal: { y: number; x1: number; x2: number }[];
-    vertical: { x: number; y1: number; y2: number }[];
+    horizontal: { y: number; x1: number; x2: number; strokeWidth?: number }[];
+    vertical: { x: number; y1: number; y2: number; strokeWidth?: number }[];
   },
   strokeWidth: number,
 ): RectCoordsDims | undefined {
@@ -80,13 +81,13 @@ function linesExtent(
       polylineStrokeExtent([
         new Coordinates([l.x1, l.y]),
         new Coordinates([l.x2, l.y]),
-      ], strokeWidth)
+      ], l.strokeWidth ?? strokeWidth)
     ),
     ...lines.vertical.map((l) =>
       polylineStrokeExtent([
         new Coordinates([l.x, l.y1]),
         new Coordinates([l.x, l.y2]),
-      ], strokeWidth)
+      ], l.strokeWidth ?? strokeWidth)
     ),
   ]);
 }
@@ -209,7 +210,11 @@ export function getPrimitiveParts(
             ...p.ticks.map((tick) =>
               tick.tickLine === undefined ? undefined : lineExtent(
                 [tick.tickLine.start, tick.tickLine.end],
-                p.tickStyle,
+                {
+                  ...p.tickStyle,
+                  strokeWidth: tick.tickLine.strokeWidth ??
+                    p.tickStyle.strokeWidth,
+                },
               )
             ),
           ]),
@@ -252,11 +257,13 @@ export function getPrimitiveParts(
                 y: l.y,
                 x1: r.x(),
                 x2: r.rightX(),
+                strokeWidth: l.strokeWidth,
               })),
               vertical: p.verticalLines.map((l) => ({
                 x: l.x,
                 y1: r.y(),
                 y2: r.bottomY(),
+                strokeWidth: l.strokeWidth,
               })),
             }, p.style.strokeWidth),
           ]),

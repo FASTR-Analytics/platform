@@ -6,12 +6,17 @@
 import {
   measureWidestWord,
   type MergedChartStyleBase,
+  type MergedGridStyle,
   type MergedXValueAxisStyle,
   type MergedYValueAxisStyle,
   type RenderContext,
   type TextInfoUnkeyed,
 } from "./deps.ts";
 import type { ChartComponentSizes } from "./chart_size_helpers.ts";
+import type {
+  CategoryAxisMarking,
+  CategoryTickPlacement,
+} from "./_axes/slot_layout.ts";
 
 // Strings measured in place of real content when sizing before data is laid
 // out: wide enough to stand in for the typical case, not the worst.
@@ -50,33 +55,95 @@ export type ChartAxesPlacement =
   };
 
 // The room a pane keeps between its sub-charts and its inner edge on each
-// side: the tiers' or lanes' padding, and half the grid line stroke where no
-// axis stands on that side. An outer grid line is centred on its sub-chart's
-// edge, and an axis's rect takes that half under its own line, so each
-// sub-chart's grid paints inside its pane. A chart with axes has its first y
-// axis left of the sub-charts and its first x axis below them, and a second
-// value axis right of them on a vertical chart and above them on a
-// horizontal one.
+// side: the tiers' or lanes' padding. A chart with axes draws every grid line
+// within its sub-chart, so that is all. A chart with no axes keeps half its
+// grid line stroke too, by which its plot area grows its sub-chart
+// (`subChartPlotArea`).
 export function calculateSubChartOuterInsets(
   style: MergedChartStyleBase,
   axes: ChartAxesPlacement,
 ): SubChartOuterInsets {
-  const halfStroke = style.grid.gridLineStrokeWidth / 2;
-  const unlessAxis = (axisStands: boolean) => axisStands ? 0 : halfStroke;
-  const hasAxes = axes.kind !== "none";
-  const secondValueAxisOrientation = axes.kind === "category-and-value" &&
-      (axes.orientation === "vertical"
-        ? axes.secondY !== undefined
-        : axes.secondX !== undefined)
-    ? axes.orientation
-    : undefined;
+  const halfStroke = axes.kind === "none"
+    ? style.grid.gridLineStrokeWidth / 2
+    : 0;
   return {
-    top: style.tiers.paddingTop +
-      unlessAxis(secondValueAxisOrientation === "horizontal"),
-    right: style.lanes.paddingRight +
-      unlessAxis(secondValueAxisOrientation === "vertical"),
-    bottom: style.tiers.paddingBottom + unlessAxis(hasAxes),
-    left: style.lanes.paddingLeft + unlessAxis(hasAxes),
+    top: style.tiers.paddingTop + halfStroke,
+    right: style.lanes.paddingRight + halfStroke,
+    bottom: style.tiers.paddingBottom + halfStroke,
+    left: style.lanes.paddingLeft + halfStroke,
+  };
+}
+
+function secondValueAxisSide(
+  axes: ChartAxesPlacement,
+): "top" | "right" | undefined {
+  if (axes.kind !== "category-and-value") return undefined;
+  if (axes.orientation === "vertical") {
+    return axes.secondY === undefined ? undefined : "right";
+  }
+  return axes.secondX === undefined ? undefined : "top";
+}
+
+// The sides of a sub-chart an axis line stands against with nothing between:
+// the axis line takes the place of that side's grid line, and an axis's end
+// at that side is a flush end.
+export type AxisSides = Record<"top" | "right" | "bottom" | "left", boolean>;
+
+// A pane's sides, read from its style and its axes' placement before
+// anything is measured, so no position decides a side. Tier headers above
+// the sub-charts stand between a second x axis and the first tier. An axis
+// line of no width takes the place of no grid line, so it stands against no
+// side.
+export function paneAxisSides(
+  style: MergedChartStyleBase,
+  axes: ChartAxesPlacement,
+  tierHeadersAbove: boolean,
+): AxisSides {
+  if (axes.kind === "none" || style.grid.axisStrokeWidth <= 0) {
+    return { top: false, right: false, bottom: false, left: false };
+  }
+  const secondSide = secondValueAxisSide(axes);
+  return {
+    top: secondSide === "top" && style.tiers.paddingTop === 0 &&
+      !tierHeadersAbove,
+    right: secondSide === "right" && style.lanes.paddingRight === 0,
+    bottom: style.tiers.paddingBottom === 0,
+    left: style.lanes.paddingLeft === 0,
+  };
+}
+
+// What a pane's category axis draws to mark its slots. It runs along the
+// pane's width on a vertical chart, from the left, and along its height on a
+// horizontal one, from the top, so its first tier's or lane's start and its
+// last one's end are flush where those sides are, and each tier's or lane's
+// right end or top end makes room where it is not flush.
+export function categoryAxisMarking(
+  tickPlacement: CategoryTickPlacement,
+  grid: Pick<MergedGridStyle, "gridLineStrokeWidth" | "tickStrokeWidth">,
+  sides: AxisSides,
+  along: "width" | "height",
+): CategoryAxisMarking {
+  return {
+    tickPlacement,
+    gridLineStrokeWidth: grid.gridLineStrokeWidth,
+    tickStrokeWidth: grid.tickStrokeWidth,
+    flush: along === "width"
+      ? { start: sides.left, end: sides.right }
+      : { start: sides.top, end: sides.bottom },
+    roomEnd: along === "width" ? "end" : "start",
+  };
+}
+
+export function subChartAxisSides(
+  pane: AxisSides,
+  place: { tierOrdinal: number; laneOrdinal: number },
+  shown: { nTiers: number; nLanes: number },
+): AxisSides {
+  return {
+    top: pane.top && place.tierOrdinal === 0,
+    right: pane.right && place.laneOrdinal === shown.nLanes - 1,
+    bottom: pane.bottom && place.tierOrdinal === shown.nTiers - 1,
+    left: pane.left && place.laneOrdinal === 0,
   };
 }
 

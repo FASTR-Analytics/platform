@@ -71,6 +71,7 @@ export {
   isAutoScaleLegendConfig,
   measureChart,
   measureChartWithAutofit,
+  paneAxisSides,
   placeNearestBoxes,
   placeOutsideBoxes,
   resolveAutoScaleLegend,
@@ -80,6 +81,7 @@ export {
   solveContentScale,
   subChartItemCoordinates,
   subChartPlotArea,
+  tierHeadersStandAbove,
 } from "../_007_figure_core/mod.ts";
 export type {
   ChartComponentSizes,

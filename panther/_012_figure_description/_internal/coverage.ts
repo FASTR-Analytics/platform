@@ -545,8 +545,6 @@ export const FIGURE_INPUTS_BASE_COVERAGE: Coverage<
   "style.xTextAxis.tickLabelGap": LOOK,
   "style.xTextAxis.maxTickLabelHeightFractionOfPane": LOOK,
   "style.yTextAxis.tickLength": LOOK,
-  "style.yTextAxis.paddingTop": LOOK,
-  "style.yTextAxis.paddingBottom": LOOK,
   "style.yTextAxis.tickPosition": PLACE,
   "style.yTextAxis.tickLabelGap": LOOK,
   "style.yTextAxis.maxTickLabelWidthFractionOfPane": LOOK,

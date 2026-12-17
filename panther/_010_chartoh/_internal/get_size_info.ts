@@ -7,7 +7,7 @@ import {
   buildCategoryAndValueLegendSeries,
   calculateMinSubChartWidth,
   calculateSubChartOuterInsets,
-  categoryAxisExtent,
+  categoryAxisMarking,
   type ChartComponentSizes,
   estimateChartHeaderHeight,
   estimateMinSurroundsWidth,
@@ -17,9 +17,12 @@ import {
   maxNVisible,
   maxProportionalPaneCategoryAxisExtent,
   measureXValueAxisHeight,
+  paneAxisSides,
+  paneCategoryAxisExtent,
   type RenderContext,
   resolveChartStyleAndData,
   resolveDefaultLegend,
+  tierHeadersStandAbove,
 } from "../deps.ts";
 import { getChartOHDataTransformed } from "../get_chartoh_data.ts";
 import type { ChartOHDataTransformed, ChartOHInputs } from "../types.ts";
@@ -100,30 +103,48 @@ export function getChartOHComponentSizes(
     data.visibleIndicatorsByPane,
     nIndicators,
   );
-  const gridLineStrokeWidth = ms.grid.gridLineStrokeWidth;
   // Unbalanced tier membership: reserve height for the fullest pane.
   const nTiers = maxNVisible(
     data.visibleTiersByPane,
     getDimensionMembers(data.tier).length,
   );
-  // Proportional tier-or-lane layout: the height floor is the fullest pane's TOTAL
-  // (slotExtent-model: Σ over its tiers or lanes of visible counts × label height +
-  // strokes), expressed per-tier so the uniform decomposition (× nTiers)
-  // recovers the pane total. Otherwise the shipped per-tier-or-lane × tier-or-lane count
-  // model.
-  const minSubChartHeight = data.visibleIndicatorsByPaneTier
-    ? maxProportionalPaneCategoryAxisExtent(
-      data.visibleIndicatorsByPaneTier,
-      maxTickLabelH,
-      ms.yTextAxis.tickPosition === "center",
-      gridLineStrokeWidth,
-    ) / Math.max(1, nTiers)
-    : categoryAxisExtent(
-      nSlots,
-      maxTickLabelH,
-      ms.yTextAxis.tickPosition === "center",
-      gridLineStrokeWidth,
-    );
+  const axes = {
+    kind: "category-and-value",
+    orientation: "horizontal",
+    secondX: data.secondValueAxis,
+  } as const;
+  const axisSides = paneAxisSides(
+    ms,
+    axes,
+    tierHeadersStandAbove(ms, data.tier, data.lane),
+  );
+  const categoryAxis = {
+    tickPlacement: ms.yTextAxis.tickPosition,
+    along: "height",
+  } as const;
+  const marking = categoryAxisMarking(
+    categoryAxis.tickPlacement,
+    ms.grid,
+    axisSides,
+    categoryAxis.along,
+  );
+  // The height floor is the fullest pane's TOTAL, its tiers' slots at the
+  // label height, their stroke reserves and what the axis draws at their
+  // ends, expressed per tier so the uniform decomposition (× nTiers) recovers
+  // the pane total: under proportional tiers, each tier its own visible
+  // count, else every tier the fullest pane's.
+  const minSubChartHeight =
+    (data.visibleIndicatorsByPaneTier
+      ? maxProportionalPaneCategoryAxisExtent(
+        data.visibleIndicatorsByPaneTier,
+        maxTickLabelH,
+        marking,
+      )
+      : paneCategoryAxisExtent(
+        marking,
+        Array(nTiers).fill(nSlots),
+        maxTickLabelH,
+      )) / Math.max(1, nTiers);
 
   const resolvedLegendLabels = resolveDefaultLegend(
     inputs.legend,
@@ -151,17 +172,10 @@ export function getChartOHComponentSizes(
       resolvedLegendLabels,
       legendSeries,
     ),
-    subChartOuterInsets: calculateSubChartOuterInsets(ms, {
-      kind: "category-and-value",
-      orientation: "horizontal",
-      secondX: data.secondValueAxis,
-    }),
+    subChartOuterInsets: calculateSubChartOuterInsets(ms, axes),
     resolvedLegendLabels,
     legendSeries,
-    // Proportional layout: the tick mode drives the inter-slot stroke term
-    // in the ragged decompositions.
-    slotTicksCentered: data.visibleIndicatorsByPaneTier
-      ? ms.yTextAxis.tickPosition === "center"
-      : undefined,
+    axisSides,
+    categoryAxis,
   };
 }

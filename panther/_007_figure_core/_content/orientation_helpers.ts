@@ -16,9 +16,11 @@ import type {
   PrimitiveItem,
 } from "../deps.ts";
 import { Coordinates, RectCoordsDims, withPaintedBounds } from "../deps.ts";
+import type { CategoryAxisEnd } from "../_axes/slot_layout.ts";
 import {
   dataLabelBox,
   type ResolvedDataLabel,
+  valueAxisReachOfBox,
 } from "./content_generation_types.ts";
 
 export type Orientation = "vertical" | "horizontal";
@@ -106,6 +108,61 @@ export function growOnValueAxisStartSide(
       w: rect.w(),
       h: rect.h() + by,
     });
+}
+
+// A rect grown past its edges along the category axis: its left and its right
+// in vertical, its top and its bottom in horizontal, the category axis's
+// start and its end.
+export function growAtCategoryAxisEnds(
+  rect: RectCoordsDims,
+  by: Record<CategoryAxisEnd, number>,
+  orientation: Orientation,
+): RectCoordsDims {
+  return orientation === "horizontal"
+    ? new RectCoordsDims({
+      x: rect.x(),
+      y: rect.y() - by.start,
+      w: rect.w(),
+      h: rect.h() + by.start + by.end,
+    })
+    : new RectCoordsDims({
+      x: rect.x() - by.start,
+      y: rect.y(),
+      w: rect.w() + by.start + by.end,
+      h: rect.h(),
+    });
+}
+
+// A label moved off an end of the category axis that makes no room, `end`,
+// slides along that axis until its box's edge stands at the sub-chart's edge
+// there, keeping its place across the axis. A label not moved stands as it
+// is placed.
+export function slideOffCategoryAxisEnd(
+  label: DataLabel,
+  end: CategoryAxisEnd | undefined,
+  subChartRcd: RectCoordsDims,
+  orientation: Orientation,
+): DataLabel {
+  if (end === undefined) {
+    return label;
+  }
+  const box = dataLabelBox(label, label);
+  const position = orientation === "horizontal"
+    ? new Coordinates([
+      label.position.x(),
+      label.position.y() +
+      (end === "start"
+        ? subChartRcd.y() - box.y()
+        : subChartRcd.bottomY() - box.bottomY()),
+    ])
+    : new Coordinates([
+      label.position.x() +
+      (end === "start"
+        ? subChartRcd.x() - box.x()
+        : subChartRcd.rightX() - box.rightX()),
+      label.position.y(),
+    ]);
+  return { ...label, position };
 }
 
 // Center of a rect along the category axis.
@@ -227,26 +284,75 @@ export function makeErrorBarPrimitive(params: {
   });
 }
 
-// A centre label is drawn only where its box fits its bar with its offset
-// clear of each end of the bar along the value axis, where the next segment
-// of a stack or the bar's own end begins.
+// A centre label is drawn only where its box fits its bar.
 export function makeBarCenterDataLabel(
   label: ResolvedDataLabel,
   barRcd: RectCoordsDims,
   orientation: Orientation,
 ): DataLabel | undefined {
-  const place = {
-    position: barRcd.centerCoords(),
-    alignH: "center",
-    alignV: "middle",
-  } as const;
-  const box = dataLabelBox(label, place);
+  return insideBar(
+    label,
+    {
+      mText: label.mText,
+      position: barRcd.centerCoords(),
+      alignH: "center",
+      alignV: "middle",
+      halo: label.halo,
+    },
+    barRcd,
+    orientation,
+  );
+}
+
+// An inside-end label stands inside its bar at the value end on `side`, its
+// box its offset clear of that edge, as the fit asks, so a halo stands
+// inside the bar too, and is drawn only where its box fits its bar.
+export function makeBarInsideEndDataLabel(
+  label: ResolvedDataLabel,
+  barRcd: RectCoordsDims,
+  side: ValueAxisSide,
+  orientation: Orientation,
+): DataLabel | undefined {
+  const edge = sideEdgeCenterOfRect(barRcd, side, orientation);
+  const inward = side === "end" ? "start" : "end";
+  const atEdge = valueAxisReachOfBox(
+    dataLabelBox(
+      label,
+      makeValueEndDataLabel({ ...label, offset: 0 }, edge, inward, orientation),
+    ),
+    edge,
+    orientation,
+  );
+  const haloPastText = side === "end" ? atEdge.endExtent : atEdge.startExtent;
+  return insideBar(
+    label,
+    makeValueEndDataLabel(
+      { ...label, offset: label.offset + haloPastText },
+      edge,
+      inward,
+      orientation,
+    ),
+    barRcd,
+    orientation,
+  );
+}
+
+// A label inside its bar fits where its box stands with its offset clear of
+// each end of the bar along the value axis, where the next segment of a stack
+// or the bar's own end begins.
+function insideBar(
+  label: ResolvedDataLabel,
+  placed: DataLabel,
+  barRcd: RectCoordsDims,
+  orientation: Orientation,
+): DataLabel | undefined {
+  const box = dataLabelBox(label, placed);
   const room = barRcd.getPadded(
     orientation === "horizontal" ? { px: label.offset } : { py: label.offset },
   );
   const fits = box.x() >= room.x() && box.rightX() <= room.rightX() &&
     box.y() >= room.y() && box.bottomY() <= room.bottomY();
-  return fits ? { mText: label.mText, ...place, halo: label.halo } : undefined;
+  return fits ? placed : undefined;
 }
 
 // `anchor` is the mark's value end: the middle of a bar's edge at its value

@@ -24,8 +24,14 @@ export {
   estimateMinYValueAxisWidth,
 } from "./_axes/y_value/measure.ts";
 export { estimateMinYTextAxisWidth } from "./_axes/y_text/measure.ts";
-export { categoryAxisExtent } from "./_axes/slot_layout.ts";
-export { estimateTierHeaderAndLabelGapWidth } from "./measure_pane.ts";
+export {
+  paneCategoryAxisExtent,
+  periodAxisTickPlacement,
+} from "./_axes/slot_layout.ts";
+export {
+  estimateTierHeaderAndLabelGapWidth,
+  tierHeadersStandAbove,
+} from "./measure_pane.ts";
 export { buildDataLabelTextStyle } from "./_content/content_generation_types.ts";
 export type { ContentStyleMemo } from "./_content/content_style_memo.ts";
 export * from "./_content/sample_series_infos.ts";

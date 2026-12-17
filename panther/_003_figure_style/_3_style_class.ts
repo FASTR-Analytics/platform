@@ -1126,18 +1126,6 @@ export class CustomFigureStyle {
         g.yTextAxis?.tickPosition,
         d.yTextAxis.tickPosition,
       ),
-      paddingTop: ms(
-        sf,
-        c.yTextAxis?.paddingTop,
-        g.yTextAxis?.paddingTop,
-        d.yTextAxis.paddingTop,
-      ),
-      paddingBottom: ms(
-        sf,
-        c.yTextAxis?.paddingBottom,
-        g.yTextAxis?.paddingBottom,
-        d.yTextAxis.paddingBottom,
-      ),
       maxTickLabelWidthFractionOfPane: m(
         c.yTextAxis?.maxTickLabelWidthFractionOfPane,
         g.yTextAxis?.maxTickLabelWidthFractionOfPane,
@@ -1167,6 +1155,12 @@ export class CustomFigureStyle {
         c.grid?.gridLineStrokeWidth,
         g.grid?.gridLineStrokeWidth,
         d.grid.gridLineStrokeWidth,
+      ),
+      tickStrokeWidth: ms(
+        this._sf,
+        c.grid?.tickStrokeWidth,
+        g.grid?.tickStrokeWidth,
+        d.grid.tickStrokeWidth,
       ),
       axisColor: getColor(
         m(c.grid?.axisColor, g.grid?.axisColor, d.grid.axisColor),

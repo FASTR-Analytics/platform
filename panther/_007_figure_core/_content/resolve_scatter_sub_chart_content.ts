@@ -28,7 +28,10 @@ import {
   infoKey,
   memoized,
 } from "./content_style_memo.ts";
-import { pointLabelPlace } from "./generate_point_primitives.ts";
+import {
+  pointLabelMirrorOffStart,
+  pointLabelPlace,
+} from "./generate_point_primitives.ts";
 import type { Orientation } from "./orientation_helpers.ts";
 
 // Each drawn point, a point both of whose values are defined, in draw order:
@@ -126,16 +129,31 @@ export function resolveScatterSubChartContent(
           };
         },
       );
-      const label = style.show && style.dataLabel.show
-        ? resolveScatterLabel(rc, style, text, p.dataLabelsTextStyle)
-        : undefined;
-      const reach = scatterPointReach(style, label);
-      resolvedScatterPoints.push({ info, style, label, ...reach });
+      const markerReachOn = (orientation: Orientation) =>
+        pointMarkerReach(style, orientation) ?? NO_REACH;
+      resolvedScatterPoints.push({
+        info,
+        style,
+        label: style.show && style.dataLabel.show
+          ? resolveScatterLabel(rc, style, text, p.dataLabelsTextStyle)
+          : undefined,
+        markerReach: {
+          x: markerReachOn("horizontal"),
+          y: markerReachOn("vertical"),
+        },
+      });
     }
   }
   return { resolvedScatterPoints };
 }
 
+const NO_REACH: ValueAxisReach = { startExtent: 0, endExtent: 0 };
+
+const CENTRE = new Coordinates([0, 0]);
+
+// An x axis is a horizontal chart's value axis and a y axis a vertical
+// chart's, so along each a label moves off the start as a chart point's
+// label does.
 function resolveScatterLabel(
   rc: RenderContext,
   style: ResolvedScatterPoint["style"],
@@ -147,44 +165,41 @@ function resolveScatterLabel(
   if (!text.trim() && halo === undefined) {
     return undefined;
   }
-  return {
+  const measured = {
     mText: rc.mText(
       text,
       buildDataLabelTextStyle(dataLabelsTextStyle, dl),
       Number.POSITIVE_INFINITY,
     ),
     halo,
-    side: style.dataLabelPosition,
-    offset: style.radius + dl.offset,
-    leaderLine: dl.leaderLine,
   };
-}
-
-// A point reaches as far as its marker paints, and its label's box at its
-// natural place where that is further.
-function scatterPointReach(
-  style: ResolvedScatterPoint["style"],
-  label: ResolvedScatterLabel | undefined,
-): { xReach: ValueAxisReach; yReach: ValueAxisReach } {
-  const centre = new Coordinates([0, 0]);
-  const reachOf = (orientation: Orientation): ValueAxisReach => {
-    const marker = pointMarkerReach(style, orientation) ??
-      { startExtent: 0, endExtent: 0 };
-    if (label === undefined) {
-      return marker;
-    }
-    const box = valueAxisReachOfBox(
-      dataLabelBox(
-        label,
-        pointLabelPlace(centre, label.side, label.offset),
-      ),
-      centre,
-      orientation,
-    );
+  const side = style.dataLabelPosition;
+  const offset = style.radius + dl.offset;
+  const reachOn = (
+    orientation: Orientation,
+  ): ResolvedScatterLabel["reach"]["x"] => {
+    const boxReach = (onSide: typeof side) =>
+      valueAxisReachOfBox(
+        dataLabelBox(measured, pointLabelPlace(CENTRE, onSide, offset)),
+        CENTRE,
+        orientation,
+      );
+    const reach = boxReach(side);
+    const mirror = pointLabelMirrorOffStart(side, orientation);
     return {
-      startExtent: Math.max(marker.startExtent, box.startExtent),
-      endExtent: Math.max(marker.endExtent, box.endExtent),
+      ...reach,
+      offStart: reach.startExtent <= 0
+        ? undefined
+        : mirror === undefined
+        ? { startExtent: 0, endExtent: reach.startExtent + reach.endExtent }
+        : boxReach(mirror),
     };
   };
-  return { xReach: reachOf("horizontal"), yReach: reachOf("vertical") };
+  return {
+    ...measured,
+    side,
+    offset,
+    leaderLine: dl.leaderLine,
+    reach: { x: reachOn("horizontal"), y: reachOn("vertical") },
+  };
 }

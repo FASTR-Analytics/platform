@@ -157,8 +157,6 @@ export type CustomFigureStyleOptions = {
   };
   yTextAxis?: {
     tickPosition?: "sides" | "center";
-    paddingTop?: number;
-    paddingBottom?: number;
     tickLength?: number;
     tickLabelGap?: number;
     maxTickLabelWidthFractionOfPane?: number;
@@ -320,6 +318,7 @@ export type CustomFigureStyleOptions = {
     showGridLines?: boolean;
     axisStrokeWidth?: number;
     gridLineStrokeWidth?: number;
+    tickStrokeWidth?: number;
     axisColor?: ColorKeyOrString;
     gridLineColor?: ColorKeyOrString;
     backgroundColor?: ColorKeyOrString | "none";

@@ -3,232 +3,417 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
+import type { PeriodType } from "../deps.ts";
 import type { OverhangClearance } from "../types.ts";
+
+// Where a category axis's ticks stand, which decides what it keeps along its
+// slots for its grid line strokes: at the slots' centres, keeping none
+// ("center", as a text axis's tickPosition names it); at their edges, keeping
+// a stroke between each pair of slots and one at each end that is not flush
+// ("sides"); or at their edges, keeping none, each line centred on its
+// boundary behind the marks ("boundaries"), as a month or a quarter axis
+// draws its year lines. A text axis's ticks stand by its tickPosition.
+export type CategoryTickPlacement = "center" | "sides" | "boundaries";
+
+// An annual axis's ticks stand at its slots' centres unless they are forced
+// to their sides, and a month or a quarter axis's on its boundaries.
+export function periodAxisTickPlacement(
+  periodType: PeriodType,
+  forceSideTicksWhenYear: boolean,
+): CategoryTickPlacement {
+  if (periodType !== "year") {
+    return "boundaries";
+  }
+  return forceSideTicksWhenYear ? "sides" : "center";
+}
+
+// An end of a tier's or a lane's slots: its start, the sub-chart's left on a
+// vertical chart and its top on a horizontal one, or its end.
+export type CategoryAxisEnd = "start" | "end";
+
+// Whether each end of a tier's or a lane's slots is flush.
+export type FlushEnds = Record<CategoryAxisEnd, boolean>;
+
+// Whether each end of a tier's or a lane's slots makes room for what its
+// sub-charts draw past it: a top or a right end that is not flush does, and
+// every other end does not.
+export type EndsMakingRoom = Record<CategoryAxisEnd, boolean>;
+
+// The stroke reserves of a tier's or a lane's slots: the extents its category
+// axis keeps for a grid line stroke before the first slot, between each pair
+// and after the last.
+export type StrokeReserves = { start: number; between: number; end: number };
+
+// What a pane's category axis draws to mark its slots: where its ticks stand,
+// the grid line's and the tick's widths, whether the start of its first tier
+// or lane and the end of its last are flush, and the end of each tier's or
+// lane's slots that makes room where it is not flush, a vertical chart's right
+// and a horizontal chart's top.
+export type CategoryAxisMarking = {
+  tickPlacement: CategoryTickPlacement;
+  gridLineStrokeWidth: number;
+  tickStrokeWidth: number;
+  flush: FlushEnds;
+  roomEnd: CategoryAxisEnd;
+};
 
 // A sub-chart's slots along its category axis: where the axis starts, the
 // sub-chart's left edge on a vertical chart and its top edge on a horizontal
-// one, its category clearance at that start and at its end, each slot's
-// extent, and whether its ticks stand at the slots' centres, with no grid line
-// between them, or at their edges, with a grid line stroke before each slot
-// and after the last.
+// one, its category clearance at that start and at its end, its slots' count
+// and extent, where its ticks stand, and its stroke reserves.
 export type SlotLayout = {
   axisStart: number;
   clearance: OverhangClearance;
+  nSlots: number;
   slotExtent: number;
-  centered: boolean;
-  gridLineStrokeWidth: number;
+  tickPlacement: CategoryTickPlacement;
+  strokeReserves: StrokeReserves;
 };
 
 export const NO_CATEGORY_CLEARANCE: OverhangClearance = { start: 0, end: 0 };
 
-// A place along the category axis, in slots from its start: slot k's leading
-// edge stands at k, where its grid line is centred when the ticks stand at the
-// slots' edges, and its centre at k + 0.5.
-export function slotCoord(slots: SlotLayout, position: number): number {
-  const stroke = slots.centered ? 0 : slots.gridLineStrokeWidth;
-  return slots.axisStart + slots.clearance.start + stroke / 2 +
-    position * (slots.slotExtent + stroke);
+const NO_STROKE_RESERVES: StrokeReserves = { start: 0, between: 0, end: 0 };
+
+export function strokeReservesOf(
+  marking: Pick<CategoryAxisMarking, "tickPlacement" | "gridLineStrokeWidth">,
+  flush: FlushEnds,
+): StrokeReserves {
+  if (marking.tickPlacement !== "sides") {
+    return NO_STROKE_RESERVES;
+  }
+  const stroke = marking.gridLineStrokeWidth;
+  return {
+    start: flush.start ? 0 : stroke,
+    between: stroke,
+    end: flush.end ? 0 : stroke,
+  };
 }
 
-export function computeTotalGridLineStrokeWidth(
-  nSlots: number,
+// Only a pane's first tier or lane can start, and its last end, against an
+// axis line.
+export function tierOrLaneFlushEnds(
+  flush: FlushEnds,
+  ordinal: number,
   nTiersOrLanes: number,
-  centered: boolean,
-  gsw: number,
-): number {
-  return centered ? 0 : gsw * (nSlots + nTiersOrLanes);
+): FlushEnds {
+  return {
+    start: flush.start && ordinal === 0,
+    end: flush.end && ordinal === nTiersOrLanes - 1,
+  };
 }
 
-export function computeSlotExtent(
-  extent: number,
-  nSlots: number,
-  centered: boolean,
-  gsw: number,
+// A place along the category axis, in slots from its start: slot k's centre
+// stands at k + 0.5, and the line marking its leading edge at k, centred in
+// the stroke reserve there, or on the boundary where none is kept. Between two
+// centres a place moves at the slots' pitch, and between an end's line and
+// the centre beside it in proportion, so a place moves with the slot extent
+// at its own count of slots.
+export function slotCoord(
+  slots: Omit<SlotLayout, "tickPlacement">,
+  position: number,
 ): number {
-  return (extent - computeTotalGridLineStrokeWidth(nSlots, 1, centered, gsw)) /
-    Math.max(1, nSlots);
+  const { nSlots, slotExtent, strokeReserves: { start, between, end } } = slots;
+  const pitch = slotExtent + between;
+  const firstCentre = slots.axisStart + slots.clearance.start + start +
+    slotExtent / 2;
+  if (position < 0.5) {
+    const startLine = firstCentre - slotExtent / 2 - start / 2;
+    return startLine + 2 * position * (firstCentre - startLine);
+  }
+  const lastCentre = firstCentre + (nSlots - 1) * pitch;
+  if (position > nSlots - 0.5) {
+    const endLine = lastCentre + slotExtent / 2 + end / 2;
+    return lastCentre + 2 * (position - nSlots + 0.5) * (endLine - lastCentre);
+  }
+  return firstCentre + (position - 0.5) * pitch;
 }
 
-// The extent along the category axis of a tier's or a lane's slots, the
-// inverse of computeSlotExtent.
-export function categoryAxisExtent(
+// A line or a tick at a slot's centre is no wider than its slot.
+export function centeredLineWidth(
+  slots: Pick<SlotLayout, "slotExtent">,
+  strokeWidth: number,
+): { strokeWidth?: number } {
+  return slots.slotExtent < strokeWidth
+    ? { strokeWidth: slots.slotExtent }
+    : {};
+}
+
+// The extent of a tier's or a lane's slots and their stroke reserves.
+export function slotsAndReservesExtent(
   nSlots: number,
   slotExtent: number,
-  centered: boolean,
-  gsw: number,
+  strokeReserves: StrokeReserves,
 ): number {
-  return nSlots * slotExtent +
-    computeTotalGridLineStrokeWidth(nSlots, 1, centered, gsw);
+  return nSlots * slotExtent + strokeReserves.start +
+    Math.max(0, nSlots - 1) * strokeReserves.between + strokeReserves.end;
 }
 
-// A data label's box along the category axis about the mark it stands on: the
-// mark `position` slots from the axis's start and `offset` slot extents on
+// A box's reach along the category axis about the place it stands on: the
+// place `position` slots from the axis's start and `offset` slot extents on
 // from there, as a bar stands off its slot's centre in its bar group, and the
 // box reaching `startExtent` toward the axis's start and `endExtent` toward
-// its end.
+// its end. A label that would stand past an end that makes no room moves off
+// it, as `offEnd` says: one beside its mark along the axis takes the mark's
+// other side, where its box reaches `offEnd`'s extents, and one centred on
+// its mark slides along the axis until its box's edge stands at the
+// sub-chart's edge there (`"slide"`). A mark has none: it is drawn past that
+// end.
 export type CategoryAxisReach = {
   position: number;
   offset: number;
   startExtent: number;
   endExtent: number;
+  offEnd?: Pick<CategoryAxisReach, "startExtent" | "endExtent"> | "slide";
 };
 
-// A tier's or a lane's slots along the category axis, and the reaches of the
-// labels its sub-charts draw.
+// A tier's or a lane's slots along the category axis: their count, their
+// stroke reserves, the reaches of what the axis draws at each end that is not
+// flush (its end line's grid line and tick, and its end slot's tick label),
+// placed by layout alone, the reaches of the labels and marks its sub-charts
+// draw, and the ends that make room for them.
 export type CategoryAxisSlots = {
   nSlots: number;
+  strokeReserves: StrokeReserves;
+  axisReaches: CategoryAxisReach[];
   reaches: CategoryAxisReach[];
+  makesRoom: EndsMakingRoom;
 };
 
 // A pane's category axis: the slots of its tiers or lanes along it, which
-// share one slot extent and one category clearance, whether its ticks stand at
-// the slots' centres, and whether it runs along the pane's width, as a
+// share one slot extent, and whether it runs along the pane's width, as a
 // vertical chart's does, or its height.
 export type PaneCategoryAxisSlots = {
   tiersOrLanes: CategoryAxisSlots[];
-  centered: boolean;
   along: "width" | "height";
 };
+
+// A pane's tiers or lanes of `counts` slots, each with its stroke reserves,
+// the reaches of its end lines and the ends that make room, before any label
+// is measured. A line at an end that is not flush reaches half the wider of
+// its grid line and its tick from its centre; at a flush end the axis line
+// standing there marks the end, and ticks and grid lines at the slots'
+// centres stay within them.
+export function tierOrLaneSlots(
+  marking: CategoryAxisMarking,
+  counts: number[],
+): CategoryAxisSlots[] {
+  const halfLine =
+    Math.max(marking.gridLineStrokeWidth, marking.tickStrokeWidth) / 2;
+  return counts.map((nSlots, ordinal) => {
+    const flush = tierOrLaneFlushEnds(marking.flush, ordinal, counts.length);
+    const endLine = (end: CategoryAxisEnd): CategoryAxisReach[] =>
+      marking.tickPlacement === "center" || flush[end] ? [] : [{
+        position: end === "start" ? 0 : nSlots,
+        offset: 0,
+        startExtent: end === "start" ? halfLine : 0,
+        endExtent: end === "end" ? halfLine : 0,
+      }];
+    return {
+      nSlots,
+      strokeReserves: strokeReservesOf(marking, flush),
+      axisReaches: [...endLine("start"), ...endLine("end")],
+      reaches: [],
+      makesRoom: {
+        start: marking.roomEnd === "start" && !flush.start,
+        end: marking.roomEnd === "end" && !flush.end,
+      },
+    };
+  });
+}
+
+// A tick label centred on its slot, `ordinal` slots from the axis's start,
+// reaching `halfExtent` each way along the axis.
+export type SlotTickLabel = { ordinal: number; halfExtent: number };
+
+// The reaches of the tick labels at the ends of a tier's or a lane's slots,
+// each toward its own end, at an end that is not flush: a flush end's corner
+// holds its tick label.
+export function endTickLabelReaches(
+  flush: FlushEnds,
+  first: SlotTickLabel | undefined,
+  last: SlotTickLabel | undefined,
+): CategoryAxisReach[] {
+  return [
+    ...(flush.start || first === undefined ? [] : [{
+      position: first.ordinal + 0.5,
+      offset: 0,
+      startExtent: first.halfExtent,
+      endExtent: 0,
+    }]),
+    ...(flush.end || last === undefined ? [] : [{
+      position: last.ordinal + 0.5,
+      offset: 0,
+      startExtent: 0,
+      endExtent: last.halfExtent,
+    }]),
+  ];
+}
 
 type ReachPastEnds = OverhangClearance & {
   startRate: number;
   endRate: number;
 };
 
-// How far the labels reach past the start and the end of their tier's or
-// lane's slots at a slot extent, and how fast each falls as the slots widen,
-// its label's mark moving off that end at the rate its position and offset
-// give.
-function reachPastEnds(
-  tiersOrLanes: CategoryAxisSlots[],
-  slotExtent: number,
-  centered: boolean,
-  gsw: number,
-): ReachPastEnds {
-  const slots: SlotLayout = {
-    axisStart: 0,
-    clearance: NO_CATEGORY_CLEARANCE,
-    slotExtent,
-    centered,
-    gridLineStrokeWidth: gsw,
+const NOTHING_PAST: ReachPastEnds = {
+  start: 0,
+  end: 0,
+  startRate: 0,
+  endRate: 0,
+};
+
+function furthestPast(a: ReachPastEnds, b: ReachPastEnds): ReachPastEnds {
+  return {
+    ...(b.start > a.start
+      ? { start: b.start, startRate: b.startRate }
+      : { start: a.start, startRate: a.startRate }),
+    ...(b.end > a.end
+      ? { end: b.end, endRate: b.endRate }
+      : { end: a.end, endRate: a.endRate }),
   };
-  return tiersOrLanes.reduce<ReachPastEnds>((past, { nSlots, reaches }) => {
-    const extent = categoryAxisExtent(nSlots, slotExtent, centered, gsw);
-    return reaches.reduce<ReachPastEnds>((pastOne, reach) => {
-      const mark = slotCoord(slots, reach.position) + reach.offset * slotExtent;
-      const rate = reach.position + reach.offset;
-      const pastStart = reach.startExtent - mark;
-      const pastEnd = mark + reach.endExtent - extent;
-      return {
-        ...(pastStart > pastOne.start
-          ? { start: pastStart, startRate: rate }
-          : { start: pastOne.start, startRate: pastOne.startRate }),
-        ...(pastEnd > pastOne.end
-          ? { end: pastEnd, endRate: nSlots - rate }
-          : { end: pastOne.end, endRate: pastOne.endRate }),
-      };
-    }, past);
-  }, { start: 0, end: 0, startRate: 0, endRate: 0 });
 }
 
-// The clearance tiers or lanes sharing one slot extent keep at each end of
-// their slots for the labels at that extent.
-export function categoryClearanceAt(
-  tiersOrLanes: CategoryAxisSlots[],
+// How far a tier's or a lane's reaches stand past the start and the end of
+// its slots at a slot extent, and how fast each falls as the slots widen, its
+// box's place moving off that end at the rate its position and offset give.
+// What the axis draws holds each end; what the sub-charts draw holds only an
+// end that makes room. A mark past an end that makes no room is drawn there,
+// and a label that would stand past it, past what the axis keeps there, moves
+// off it, where an end that makes room holds it: its mirror about its place,
+// or, slid to the sub-chart's edge, its whole box from that edge, which moves
+// with what the axis keeps there and not with its slot.
+function reachPastEnds(
+  tierOrLane: CategoryAxisSlots,
   slotExtent: number,
-  centered: boolean,
-  gsw: number,
+): ReachPastEnds {
+  const { nSlots, strokeReserves, makesRoom } = tierOrLane;
+  const slots = {
+    axisStart: 0,
+    clearance: NO_CATEGORY_CLEARANCE,
+    nSlots,
+    slotExtent,
+    strokeReserves,
+  };
+  const extent = slotsAndReservesExtent(nSlots, slotExtent, strokeReserves);
+  const pastOf = (
+    reach: Omit<CategoryAxisReach, "offEnd">,
+  ): ReachPastEnds => {
+    const place = slotCoord(slots, reach.position) + reach.offset * slotExtent;
+    const rate = reach.position + reach.offset;
+    return {
+      start: reach.startExtent - place,
+      end: place + reach.endExtent - extent,
+      startRate: rate,
+      endRate: nSlots - rate,
+    };
+  };
+  const axis = tierOrLane.axisReaches.map(pastOf).reduce(
+    furthestPast,
+    NOTHING_PAST,
+  );
+  const movedOff = (
+    reach: CategoryAxisReach,
+    end: CategoryAxisEnd,
+  ): ReachPastEnds => {
+    if (reach.offEnd !== "slide") {
+      return pastOf({ ...reach, ...reach.offEnd });
+    }
+    const pastOther = reach.startExtent + reach.endExtent - axis[end] - extent;
+    const rateOther = nSlots -
+      (end === "start" ? axis.startRate : axis.endRate);
+    return end === "start"
+      ? { start: 0, startRate: 0, end: pastOther, endRate: rateOther }
+      : { start: pastOther, startRate: rateOther, end: 0, endRate: 0 };
+  };
+  const content = tierOrLane.reaches.map((reach): ReachPastEnds => {
+    const past = pastOf(reach);
+    const drawn = reach.offEnd === undefined
+      ? past
+      : !makesRoom.start && past.start > axis.start
+      ? movedOff(reach, "start")
+      : !makesRoom.end && past.end > axis.end
+      ? movedOff(reach, "end")
+      : past;
+    return {
+      ...drawn,
+      start: makesRoom.start ? drawn.start : 0,
+      end: makesRoom.end ? drawn.end : 0,
+    };
+  }).reduce(furthestPast, NOTHING_PAST);
+  return furthestPast(axis, content);
+}
+
+// The clearance a tier or a lane keeps at each end of its slots at a slot
+// extent: as far as the reaches that end holds stand past it.
+export function categoryClearanceAt(
+  tierOrLane: CategoryAxisSlots,
+  slotExtent: number,
 ): OverhangClearance {
-  const { start, end } = reachPastEnds(tiersOrLanes, slotExtent, centered, gsw);
+  const { start, end } = reachPastEnds(tierOrLane, slotExtent);
   return { start, end };
 }
 
-// A pane's tiers or lanes along its category axis: their slots, and their
-// grid line strokes, one before each slot and after each tier's or lane's
-// last.
-function slotsOf(
-  pane: PaneCategoryAxisSlots,
-  gsw: number,
-): { nSlots: number; nTiersOrLanes: number; strokes: number } {
-  const nSlots = pane.tiersOrLanes.reduce((n, slots) => n + slots.nSlots, 0);
-  const nTiersOrLanes = pane.tiersOrLanes.length;
-  return {
-    nSlots,
-    nTiersOrLanes,
-    strokes: computeTotalGridLineStrokeWidth(
-      nSlots,
-      nTiersOrLanes,
-      pane.centered,
-      gsw,
-    ),
-  };
-}
-
-// The category clearances a pane's tiers or lanes take along its category
-// axis at a slot extent, one at each end of each.
-export function categoryClearancesAt(
-  pane: PaneCategoryAxisSlots | undefined,
-  slotExtent: number,
-  gsw: number,
-): number {
-  if (pane === undefined) {
-    return 0;
-  }
-  const { start, end } = categoryClearanceAt(
-    pane.tiersOrLanes,
-    slotExtent,
-    pane.centered,
-    gsw,
-  );
-  return pane.tiersOrLanes.length * (start + end);
-}
-
-// The extent a pane's tiers or lanes take along its category axis at a slot
-// extent: their slots, and their category clearances.
+// The extent tiers or lanes take along their category axis at a slot extent:
+// their slots, their stroke reserves and their category clearances.
 export function categoryAxisExtentHolding(
-  pane: PaneCategoryAxisSlots,
+  tiersOrLanes: CategoryAxisSlots[],
   slotExtent: number,
-  gsw: number,
 ): number {
-  const { nSlots, strokes } = slotsOf(pane, gsw);
-  return nSlots * slotExtent + strokes +
-    categoryClearancesAt(pane, slotExtent, gsw);
+  return tiersOrLanes.reduce((sum, tierOrLane) => {
+    const { start, end } = reachPastEnds(tierOrLane, slotExtent);
+    return sum +
+      slotsAndReservesExtent(
+        tierOrLane.nSlots,
+        slotExtent,
+        tierOrLane.strokeReserves,
+      ) +
+      start + end;
+  }, 0);
+}
+
+// The extent a pane's tiers or lanes of `counts` slots take along its
+// category axis at a slot extent, placed by layout alone.
+export function paneCategoryAxisExtent(
+  marking: CategoryAxisMarking,
+  counts: number[],
+  slotExtent: number,
+): number {
+  return categoryAxisExtentHolding(
+    tierOrLaneSlots(marking, counts),
+    slotExtent,
+  );
 }
 
 const MAX_NEWTON_STEPS = 64;
 const SETTLED = 1e-9;
 
-// The widest slot extent at which panes that share it, each its tiers or
-// lanes and its own category clearance, take no more than `freeExtent`
-// together. Each pane's extent is convex in the slot extent, its slots
-// growing with it and its clearance a largest of lines falling with it, so
-// Newton's steps down from the widest slots, each along the lines its labels
-// at the ends lie on, stop at the widest that fit. Where narrower slots would
-// take no less, or no slots fit, the slots narrow no further.
+// The widest slot extent at which tiers or lanes that share it, each its
+// slots, its stroke reserves and its own category clearance, take no more
+// than `freeExtent` together. Each one's extent is convex in the slot extent
+// between the slot extents at which a label moves off an end that makes no
+// room, its slots growing with it and its clearance a largest of lines
+// falling with it, and no lower below each, where the moved label reaches no
+// less toward the end that holds it. So Newton's steps down from the widest
+// slots, each along the lines its reaches at the ends lie on, never step past
+// the widest that fit, and stop there. Where narrower slots would take no
+// less, or no slots fit, the slots narrow no further.
 export function slotExtentHolding(
-  panes: PaneCategoryAxisSlots[],
+  tiersOrLanes: CategoryAxisSlots[],
   freeExtent: number,
-  gsw: number,
 ): number {
-  const sizes = panes.map((pane) => slotsOf(pane, gsw));
-  const nSlots = sizes.reduce((n, size) => n + size.nSlots, 0);
-  const strokes = sizes.reduce((total, size) => total + size.strokes, 0);
+  const nSlots = tiersOrLanes.reduce((n, slots) => n + slots.nSlots, 0);
+  const strokes = tiersOrLanes.reduce(
+    (total, slots) =>
+      total + slotsAndReservesExtent(slots.nSlots, 0, slots.strokeReserves),
+    0,
+  );
   const step = (slotExtent: number, round: number): number => {
-    const { clearances, rates } = panes.reduce(
-      (sum, pane, i_pane) => {
-        const past = reachPastEnds(
-          pane.tiersOrLanes,
-          slotExtent,
-          pane.centered,
-          gsw,
-        );
-        const nTiersOrLanes = sizes[i_pane].nTiersOrLanes;
+    const { clearances, rates } = tiersOrLanes.reduce(
+      (sum, tierOrLane) => {
+        const past = reachPastEnds(tierOrLane, slotExtent);
         return {
-          clearances: sum.clearances + nTiersOrLanes * (past.start + past.end),
-          rates: sum.rates +
-            nTiersOrLanes *
-              ((past.start > 0 ? past.startRate : 0) +
-                (past.end > 0 ? past.endRate : 0)),
+          clearances: sum.clearances + past.start + past.end,
+          rates: sum.rates + (past.start > 0 ? past.startRate : 0) +
+            (past.end > 0 ? past.endRate : 0),
         };
       },
       { clearances: 0, rates: 0 },
@@ -243,32 +428,57 @@ export function slotExtentHolding(
   return step(Math.max(0, (freeExtent - strokes) / Math.max(1, nSlots)), 0);
 }
 
-// The category clearance of a pane's tiers or lanes that take `freeExtent`
-// together: the least that holds every label inside its sub-chart, at the
-// widest slots that leave room for it. Where no slots leave room for it, the
-// clearance takes the room the narrowest slots leave, in proportion at each
-// end.
+// The category clearance of each of the tiers or lanes that take
+// `freeExtent` together: the least that holds inside its sub-chart every
+// reach its ends hold, at the widest slots that leave room for them. Where
+// no slots leave room for them, the clearances take the room the narrowest
+// slots leave, in proportion at each end.
 export function measureCategoryClearance(
-  pane: PaneCategoryAxisSlots,
+  tiersOrLanes: CategoryAxisSlots[],
   freeExtent: number,
-  gsw: number,
-): OverhangClearance {
-  const { nSlots, nTiersOrLanes, strokes } = slotsOf(pane, gsw);
-  if (nTiersOrLanes === 0) {
-    return NO_CATEGORY_CLEARANCE;
-  }
-  const slotExtent = slotExtentHolding([pane], freeExtent, gsw);
-  const { start, end } = categoryClearanceAt(
-    pane.tiersOrLanes,
-    slotExtent,
-    pane.centered,
-    gsw,
+): OverhangClearance[] {
+  const slotExtent = slotExtentHolding(tiersOrLanes, freeExtent);
+  const clearances = tiersOrLanes.map((tierOrLane) =>
+    categoryClearanceAt(tierOrLane, slotExtent)
   );
   const room = Math.max(
     0,
-    (freeExtent - nSlots * slotExtent - strokes) / nTiersOrLanes,
+    freeExtent - tiersOrLanes.reduce(
+      (total, slots) =>
+        total +
+        slotsAndReservesExtent(slots.nSlots, slotExtent, slots.strokeReserves),
+      0,
+    ),
   );
-  return start + end <= room
-    ? { start, end }
-    : { start: room * start / (start + end), end: room * end / (start + end) };
+  const total = clearances.reduce((sum, c) => sum + c.start + c.end, 0);
+  return total <= room ? clearances : clearances.map((c) => ({
+    start: room * c.start / total,
+    end: room * c.end / total,
+  }));
+}
+
+// Tiers or lanes laid out along their category axis in `freeExtent`: the one
+// slot extent they share, the one given or else the widest their clearances
+// leave, and each one's extent, its slots, its stroke reserves and its
+// clearance.
+export function layOutTiersOrLanes(
+  tiersOrLanes: CategoryAxisSlots[],
+  clearances: OverhangClearance[],
+  freeExtent: number,
+  slotExtent: number | undefined,
+): { slotExtent: number; extents: number[] } {
+  const extentAt = (shared: number) =>
+    tiersOrLanes.map((tierOrLane, i) =>
+      slotsAndReservesExtent(
+        tierOrLane.nSlots,
+        shared,
+        tierOrLane.strokeReserves,
+      ) +
+      clearances[i].start + clearances[i].end
+    );
+  const nSlots = tiersOrLanes.reduce((n, slots) => n + slots.nSlots, 0);
+  const fixed = extentAt(0).reduce((a, b) => a + b, 0);
+  const shared = slotExtent ??
+    Math.max(0, (freeExtent - fixed) / Math.max(1, nSlots));
+  return { slotExtent: shared, extents: extentAt(shared) };
 }

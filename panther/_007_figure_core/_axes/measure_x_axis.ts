@@ -4,22 +4,25 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import type {
-  DimensionMember,
   MergedGridStyle,
   RectCoordsDims,
   RenderContext,
 } from "../deps.ts";
-import type {
-  OverhangClearance,
-  ValueRange,
-  YAxisWidthInfoBase,
-} from "../types.ts";
+import type { ValueRange, YAxisWidthInfoBase } from "../types.ts";
 import type {
   XAxisConfig,
   XCategoryAxisConfig,
   XValueAxisConfig,
 } from "./axis_configs.ts";
-import { measureXPeriodAxis } from "./x_period/measure.ts";
+import type {
+  CategoryAxisReach,
+  CategoryTickPlacement,
+  FlushEnds,
+} from "./slot_layout.ts";
+import {
+  measureXPeriodAxis,
+  xPeriodAxisEndTickLabels,
+} from "./x_period/measure.ts";
 import type { XPeriodAxisMeasuredInfo } from "./x_period/types.ts";
 import {
   measureSecondXValueAxisHeightInfo,
@@ -27,7 +30,11 @@ import {
   measureXValueAxisLayout,
 } from "./x_value/measure.ts";
 import type { XValueAxisMeasuredInfo } from "./x_value/types.ts";
-import { measureXTextAxis } from "./x_text/measure.ts";
+import {
+  measureXTextAxis,
+  verticalTickLabelMaxHeightOf,
+  xTextAxisEndTickLabels,
+} from "./x_text/measure.ts";
 import type { XTextAxisMeasuredInfo } from "./x_text/types.ts";
 
 export type MeasuredXAxis =
@@ -47,21 +54,18 @@ export type MeasuredXAxis =
     info: XValueAxisMeasuredInfo;
   };
 
-// The axis is measured at the slots its category clearance leaves.
+// The axis is measured at the slot extent its pane's lanes share. A text
+// axis's labels wrap to its height at the slot extent the lanes would share if
+// each showed every member, so the axis takes one height in every pane.
 export function measureXCategoryAxis(
   rc: RenderContext,
   innerRcd: RectCoordsDims,
   yAxisWidthInfo: YAxisWidthInfoBase,
-  uniformSubChartWidth: number,
-  clearance: OverhangClearance,
+  slotExtent: number,
+  allMembersSlotExtent: number,
+  tickPlacement: CategoryTickPlacement,
   config: XCategoryAxisConfig,
   gridStyle: MergedGridStyle,
-  // This pane's indicator order (a subset under unbalanced membership, a
-  // permutation under a value sort); text axis only. See measureXTextAxis for
-  // the extent/layout split.
-  visibleIndicatorMembers?: DimensionMember[],
-  // Proportional tier-or-lane layout: the uniform slot width (slotExtent); text axis only.
-  slotExtentOverride?: number,
 ): Extract<MeasuredXAxis, { type: "text" | "period" }> {
   switch (config.type) {
     case "text":
@@ -72,13 +76,11 @@ export function measureXCategoryAxis(
           rc,
           innerRcd,
           yAxisWidthInfo,
-          uniformSubChartWidth,
-          clearance,
+          slotExtent,
+          allMembersSlotExtent,
           config.indicatorMembers,
           config.axisStyle,
           gridStyle,
-          visibleIndicatorMembers,
-          slotExtentOverride,
         ),
       };
     case "period":
@@ -89,14 +91,56 @@ export function measureXCategoryAxis(
           rc,
           innerRcd,
           yAxisWidthInfo,
-          uniformSubChartWidth,
-          clearance,
+          slotExtent,
+          tickPlacement,
           config.periodType,
-          config.nTimePoints,
           config.axisStyle,
           gridStyle,
         ),
       };
+  }
+}
+
+// The reaches of the tick labels a vertical chart's category axis draws at
+// the ends of a lane's slots, in its slot order, as the axis is measured at a
+// slot extent: a text axis's labels and an annual axis's years centred on
+// their slots. A month or a quarter axis keeps its labels within their slots
+// and its years within their spans, and an annual axis forced to its slots'
+// sides its years within their slots, so none reaches past an end.
+export function xCategoryAxisEndTickLabels(
+  rc: RenderContext,
+  innerRcd: RectCoordsDims,
+  yAxisWidthInfo: YAxisWidthInfoBase,
+  slotExtent: number,
+  tickPlacement: CategoryTickPlacement,
+  config: XCategoryAxisConfig,
+  gridStyle: MergedGridStyle,
+): (slotOrder: number[], flush: FlushEnds) => CategoryAxisReach[] {
+  switch (config.type) {
+    case "text":
+      return (slotOrder, flush) =>
+        xTextAxisEndTickLabels(
+          rc,
+          slotOrder.map((i) => config.indicatorMembers[i]),
+          config.axisStyle,
+          verticalTickLabelMaxHeightOf(innerRcd, config.axisStyle),
+          slotExtent,
+          flush,
+        );
+    case "period": {
+      const mx = measureXPeriodAxis(
+        rc,
+        innerRcd,
+        yAxisWidthInfo,
+        slotExtent,
+        tickPlacement,
+        config.periodType,
+        config.axisStyle,
+        gridStyle,
+      );
+      return (_slotOrder, flush) =>
+        xPeriodAxisEndTickLabels(rc, mx, config, flush);
+    }
   }
 }
 

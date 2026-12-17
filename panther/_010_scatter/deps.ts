@@ -45,8 +45,10 @@ export {
   measureChart,
   measureChartWithAutofit,
   measureXValueAxisHeight,
+  paneAxisSides,
   resolveDefaultLegend,
   resolveValueAxisSubChartHeight,
+  tierHeadersStandAbove,
   trimReferenceLineLabels,
   trimSubChartTexts,
 } from "../_007_figure_core/mod.ts";

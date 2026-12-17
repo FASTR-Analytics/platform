@@ -210,24 +210,10 @@ function completeXValueAxisHeightInfo(
         formatterOption === "auto-percent" ? "percent" : "number",
       );
 
-  let maxTickLabelW = 0;
-  for (const laneTicks of xAxisTickValues) {
-    for (const tickValue of laneTicks) {
-      const tickLabel = tickLabelFormatter(tickValue);
-      const mTickLabel = rc.mText(
-        tickLabel,
-        sx.text.xValueAxisTickLabels,
-        9999,
-      );
-      maxTickLabelW = Math.max(maxTickLabelW, mTickLabel.dims.w());
-    }
-  }
-
   return {
     heightIncludingXAxisStrokeWidth: xValueAxisHeight(rc, mAxisLabel, sx, sg),
     xAxisTickValues,
     tickLabelFormatter,
-    maxTickLabelW,
     mAxisLabel,
   };
 }

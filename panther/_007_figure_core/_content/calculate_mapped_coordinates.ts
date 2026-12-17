@@ -65,8 +65,8 @@ export function zeroLineValue({ valueMin, valueMax }: ValueRange): number {
   return Math.min(Math.max(0, valueMin), valueMax);
 }
 
-// At an axis edge the zero line takes the edge's own coordinate, where the
-// edge's tick and grid line stand.
+// At an end of the range the zero line takes that end's own coordinate, the
+// sub-chart's edge less its clearance.
 export function zeroLineCoord(m: ValueAxisMapping): number {
   const { subChartRcd: rcd, valueRange, valueClearance: clearance } = m;
   if (valueRange.valueMin >= 0) {

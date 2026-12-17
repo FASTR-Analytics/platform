@@ -16,6 +16,7 @@ import type {
   ResolvedCascadeArrow,
   SubChartContent,
 } from "./content_generation_types.ts";
+import { slideOffCategoryAxisEnd } from "./orientation_helpers.ts";
 
 export function generateCascadeArrowPrimitives(
   bars: ChartBarPrimitive[],
@@ -201,13 +202,20 @@ function computeCascadeArrow(
     ? highestY - (sw / 2 + cascadeArrowLabelStandoff(label.mText, s))
     : highestY;
 
-  const dataLabel: DataLabel | undefined = label === undefined ? undefined : {
-    mText: label.mText,
-    position: new Coordinates({ x: midX, y: labelY }),
-    alignH: "center",
-    alignV: "top",
-    halo: label.halo,
-  };
+  const dataLabel: DataLabel | undefined = label === undefined
+    ? undefined
+    : slideOffCategoryAxisEnd(
+      {
+        mText: label.mText,
+        position: new Coordinates({ x: midX, y: labelY }),
+        alignH: "center",
+        alignV: "top",
+        halo: label.halo,
+      },
+      label.movedOffCategoryEnd,
+      ctx.subChart.rcd,
+      "vertical",
+    );
 
   return withPaintedHitBounds({
     type: "chart-cascade-arrow",

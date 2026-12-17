@@ -16,9 +16,12 @@ import {
   estimateTierHeaderAndLabelGapWidth,
   estimateXPeriodAxisTickLabelHeight,
   getDimensionMembers,
+  paneAxisSides,
+  periodAxisTickPlacement,
   type RenderContext,
   resolveChartStyleAndData,
   resolveDefaultLegend,
+  tierHeadersStandAbove,
 } from "../deps.ts";
 import { getTimeseriesDataTransformed } from "../get_timeseries_data.ts";
 import type { TimeseriesDataTransformed, TimeseriesInputs } from "../types.ts";
@@ -46,6 +49,11 @@ export function getTimeseriesComponentSizes(
   const { customFigureStyle: cs, mergedStyle: ms } =
     resolveTimeseriesStyleAndData(inputs, scale, data);
 
+  const axes = {
+    kind: "category-and-value",
+    orientation: "vertical",
+    secondY: data.secondValueAxis,
+  } as const;
   const minSubChartWidth = calculateTimeseriesMinSubChartWidth(
     data.period.nTimePoints,
     estimateXPeriodAxisTickLabelHeight(rc, ms.xPeriodAxis),
@@ -91,12 +99,20 @@ export function getTimeseriesComponentSizes(
       resolvedLegendLabels,
       legendSeries,
     ),
-    subChartOuterInsets: calculateSubChartOuterInsets(ms, {
-      kind: "category-and-value",
-      orientation: "vertical",
-      secondY: data.secondValueAxis,
-    }),
+    subChartOuterInsets: calculateSubChartOuterInsets(ms, axes),
     resolvedLegendLabels,
     legendSeries,
+    axisSides: paneAxisSides(
+      ms,
+      axes,
+      tierHeadersStandAbove(ms, data.tier, data.lane),
+    ),
+    categoryAxis: {
+      tickPlacement: periodAxisTickPlacement(
+        data.period.periodType,
+        ms.xPeriodAxis.forceSideTicksWhenYear,
+      ),
+      along: "width",
+    },
   };
 }

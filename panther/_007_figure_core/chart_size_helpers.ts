@@ -24,12 +24,13 @@ import type { LegendInput } from "./_legend/scale_legend_types.ts";
 import type { LegendSeries } from "./_legend/types.ts";
 import type { PaneLayout } from "./measure_types.ts";
 import {
-  categoryAxisExtent,
   categoryAxisExtentHolding,
-  categoryClearanceAt,
-  categoryClearancesAt,
-  computeSlotExtent,
-  computeTotalGridLineStrokeWidth,
+  type CategoryAxisMarking,
+  type CategoryTickPlacement,
+  paneCategoryAxisExtent,
+  slotExtentHolding,
+  strokeReservesOf,
+  tierOrLaneSlots,
 } from "./_axes/slot_layout.ts";
 import {
   type ContentStyleMemo,
@@ -45,7 +46,9 @@ import {
   type SurroundsMinWidth,
 } from "./_surrounds/measure_surrounds.ts";
 import {
+  type AxisSides,
   calculateColumnMinWidth,
+  categoryAxisMarking,
   type PaneGrid,
   resolvePaneGrid,
   type SubChartOuterInsets,
@@ -71,33 +74,28 @@ export function maxNVisible(
   return max;
 }
 
-// Proportional tier-or-lane layout: the fullest pane's category-axis extent —
-// Σ over its tiers or lanes of (visible slots × slotExtent) plus the inter-slot strokes
-// in sides mode (Σ_b (n_b + 1) = nSlots + nTiersOrLanes). Tiers or lanes with no visible
-// indicators are dropped (empty tier-or-lane policy). Callers divide by their
-// reported tier-or-lane count so the uniform decomposition (× nTiersOrLanes) recovers the
-// pane total.
+// Proportional tier-or-lane layout: the fullest pane's category-axis extent
+// by layout alone, Σ over its tiers or lanes of (visible slots × slotExtent),
+// their stroke reserves and what the axis draws at each end that is not flush
+// (`paneCategoryAxisExtent`). Tiers or lanes with no visible indicators are
+// dropped (empty tier-or-lane policy). Callers divide by their reported
+// tier-or-lane count so the uniform decomposition (× nTiersOrLanes) recovers
+// the pane total.
 export function maxProportionalPaneCategoryAxisExtent(
   visibleByPaneTierOrLane: number[][][],
   slotExtent: number,
-  centered: boolean,
-  gridLineStrokeWidth: number,
+  marking: CategoryAxisMarking,
 ): number {
-  let max = 0;
-  for (const tiersOrLanes of visibleByPaneTierOrLane) {
-    const counts = tiersOrLanes.filter((b) => b.length > 0).map((b) =>
-      b.length
-    );
-    const nSlots = counts.reduce((a, b) => a + b, 0);
-    const strokes = computeTotalGridLineStrokeWidth(
-      nSlots,
-      counts.length,
-      centered,
-      gridLineStrokeWidth,
-    );
-    max = Math.max(max, nSlots * slotExtent + strokes);
-  }
-  return max;
+  return Math.max(
+    0,
+    ...visibleByPaneTierOrLane.map((tiersOrLanes) =>
+      paneCategoryAxisExtent(
+        marking,
+        tiersOrLanes.filter((b) => b.length > 0).map((b) => b.length),
+        slotExtent,
+      )
+    ),
+  );
 }
 
 // Proportional tier-or-lane layout: the true ragged slot total, Σ over all
@@ -129,13 +127,36 @@ export type ChartComponentSizes = {
   subChartOuterInsets: SubChartOuterInsets;
   resolvedLegendLabels: LegendInput | undefined;
   legendSeries?: LegendSeries;
+  // The sides of each pane's sub-charts an axis line stands against
+  // (`paneAxisSides`), which decide the stroke reserves and what the category
+  // axis keeps at its ends.
+  axisSides: AxisSides;
+  // A chart with a category axis: where its ticks stand, and whether it runs
+  // along each pane's width or its height.
+  categoryAxis?: {
+    tickPlacement: CategoryTickPlacement;
+    along: "width" | "height";
+  };
   // Proportional tier-or-lane layout only: the per-slot minimum along the
-  // categorical direction (per-column width floor on OV) and the text-axis
-  // tick mode (drives the inter-slot stroke term). Set by the renderers'
-  // get_size_info when proportional layout is active.
+  // categorical direction (per-column width floor on OV). Set by the
+  // renderers' get_size_info when proportional layout is active.
   minSlotExtent?: number;
-  slotTicksCentered?: boolean;
 };
+
+// What a chart's category axis draws to mark its slots in each pane.
+export function categoryAxisMarkingOf(
+  info: ChartComponentSizes,
+): CategoryAxisMarking {
+  if (info.categoryAxis === undefined) {
+    throw new Error("A chart with no category axis marks no slots");
+  }
+  return categoryAxisMarking(
+    info.categoryAxis.tickPlacement,
+    info.mergedStyle.grid,
+    info.axisSides,
+    info.categoryAxis.along,
+  );
+}
 
 // Each renderer supplies this: turn the figure's content + a probe's layout
 // geometry into the natural per-sub-chart height (the raw target before
@@ -232,57 +253,30 @@ function finalizeTargetSubChartHeight(
   );
 }
 
-// The least sub-chart extent along the category axis at which each pane whose
-// labels reach past an end of its slots at `slotExtent` holds its slots at
-// that extent and the category clearance its labels need there: its tiers'
-// or lanes' extent, or, under tiers or lanes laid out by their own slot
-// counts, the pane's total over `nTiersOrLanes`, as
-// maxProportionalPaneCategoryAxisExtent gives it. A pane whose labels reach
-// past no end needs its slots alone, which the caller's own term holds.
+// The least sub-chart extent along the category axis at which each pane holds
+// its tiers' or lanes' slots at `slotExtent`, their stroke reserves and the
+// category clearances what they draw needs there: the pane's total over
+// `nTiersOrLanes`, which the sizing's equal split (× nTiersOrLanes) recovers.
 export function categoryAxisSubChartExtentAt(
   probeLayouts: PaneLayout[],
   slotExtent: number,
   nTiersOrLanes: number,
-  gridLineStrokeWidth: number,
 ): number {
   return Math.max(
     0,
-    ...probeLayouts.flatMap((l) => {
-      const axis = l.categoryAxis;
-      if (axis === undefined) {
-        return [];
-      }
-      const { start, end } = categoryClearanceAt(
-        axis.tiersOrLanes,
-        slotExtent,
-        axis.centered,
-        gridLineStrokeWidth,
-      );
-      if (start + end <= 0) {
-        return [];
-      }
-      return l.nProportionalTiersOrLanes === undefined
-        ? axis.tiersOrLanes.map(({ nSlots }) =>
-          categoryAxisExtent(
-            nSlots,
-            slotExtent,
-            axis.centered,
-            gridLineStrokeWidth,
-          ) + start + end
-        )
-        : [
-          categoryAxisExtentHolding(axis, slotExtent, gridLineStrokeWidth) /
-          Math.max(1, nTiersOrLanes),
-        ];
-    }),
+    ...probeLayouts.flatMap((l) =>
+      l.categoryAxis === undefined ? [] : [
+        categoryAxisExtentHolding(l.categoryAxis.tiersOrLanes, slotExtent) /
+        Math.max(1, nTiersOrLanes),
+      ]
+    ),
   );
 }
 
-type SlotsAlong = { layouts: PaneLayout[]; nSlots: number; centered: boolean };
+type SlotsAlong = { layouts: PaneLayout[]; nSlots: number };
 
-// The panes whose category axis runs along `along`, the most slots one of
-// their tiers or lanes holds, and whether their ticks stand at the slots'
-// centres.
+// The panes whose category axis runs along `along`, and the most slots one of
+// their tiers or lanes holds.
 function slotsAlong(
   probeLayouts: PaneLayout[],
   along: "width" | "height",
@@ -294,30 +288,53 @@ function slotsAlong(
   return tiersOrLanes.length === 0 ? undefined : {
     layouts,
     nSlots: Math.max(...tiersOrLanes.map((slots) => slots.nSlots)),
-    centered: layouts[0].categoryAxis?.centered ?? false,
   };
 }
 
+// The floor's lanes along its width or tiers along its height, by layout
+// alone: as many as the chart has, each of the fullest one's slots.
+function floorTiersOrLanes(
+  info: ChartComponentSizes,
+  slots: SlotsAlong,
+  nTiersOrLanes: number,
+) {
+  return tierOrLaneSlots(
+    categoryAxisMarkingOf(info),
+    Array(nTiersOrLanes).fill(slots.nSlots),
+  );
+}
+
 // The floor's slot extent along the width: its per-slot extent under lanes
-// laid out by their own slot counts, else the slot extent the sample floor
-// gives its fullest lane.
+// laid out by their own slot counts, else the slot extent at which the sample
+// floor's sub-charts hold the fullest lane's slots in every lane.
 function floorSlotExtentAlongWidth(
   info: ChartComponentSizes,
   slots: SlotsAlong,
 ): number {
   return info.minSlotExtent ??
-    computeSlotExtent(
-      info.minSubChartWidth,
-      slots.nSlots,
-      slots.centered,
-      info.mergedStyle.grid.gridLineStrokeWidth,
+    slotExtentHolding(
+      floorTiersOrLanes(info, slots, info.nLanes),
+      info.minSubChartWidth * info.nLanes,
     );
+}
+
+// Two neighbouring members along an axis stand a stroke reserve apart in
+// every sub-chart the axis runs through.
+function strokeBetweenMembers(
+  info: ChartComponentSizes,
+  nAlong: number,
+): number {
+  return nAlong *
+    strokeReservesOf(categoryAxisMarkingOf(info), {
+      start: false,
+      end: false,
+    }).between;
 }
 
 // The floor's sub-chart width: the sample floor's, and no less than its value
 // clearance needs at the probe's layout, nor, where its category axis runs
 // along its width, than its slots at the floor's slot extent and the category
-// clearance its labels need there.
+// clearance its axis and its content need there.
 function floorSubChartWidth(
   info: ChartComponentSizes,
   probeLayouts: PaneLayout[],
@@ -330,7 +347,6 @@ function floorSubChartWidth(
       slots.layouts,
       floorSlotExtentAlongWidth(info, slots),
       info.nLanes,
-      info.mergedStyle.grid.gridLineStrokeWidth,
     ),
   );
 }
@@ -389,11 +405,31 @@ function chartMinWidthAt(
   );
 }
 
-// The floor's slots along its width as its minimum width holds them, one
-// member a slot in every sub-chart along the width at the floor's slot
-// extent, with the strokes between: where the slots alone set each
-// sub-chart's width, which a category clearance does not, and the body
-// sets the minimum width, which a bottom legend or a title's word does not.
+// A floor's slots laid end to end along an axis, one member a slot in every
+// sub-chart along it at the floor's slot extent, a stroke reserve between two
+// neighbours in each, and beside them all else the floor's `extent` holds.
+function slotMembers(
+  info: ChartComponentSizes,
+  slots: SlotsAlong,
+  slotExtent: number,
+  nAlong: number,
+  extent: number,
+  atLeast: number,
+): MembersAlongAxis {
+  const between = strokeBetweenMembers(info, nAlong);
+  return {
+    extents: Array(slots.nSlots).fill(nAlong * slotExtent),
+    between,
+    beside: extent - slots.nSlots * nAlong * slotExtent -
+      Math.max(0, slots.nSlots - 1) * between,
+    atLeast,
+  };
+}
+
+// The floor's slots along its width as its minimum width holds them: where
+// what the axis draws and the slots alone set each sub-chart's width, which a
+// category clearance does not, and the body sets the minimum width, which a
+// bottom legend or a title's word does not.
 function slotMembersAlongWidth(
   info: ChartComponentSizes,
   layouts: PaneLayout[],
@@ -402,7 +438,6 @@ function slotMembersAlongWidth(
   if (slots === undefined) {
     return undefined;
   }
-  const gsw = info.mergedStyle.grid.gridLineStrokeWidth;
   const slotExtent = floorSlotExtentAlongWidth(info, slots);
   const subChartWidth = floorSubChartWidth(info, layouts);
   const body = chartBodyMinWidthAt(
@@ -417,26 +452,28 @@ function slotMembersAlongWidth(
   if (
     isOverflow(
       subChartWidth,
-      categoryAxisExtent(slots.nSlots, slotExtent, slots.centered, gsw),
+      categoryAxisExtentHolding(
+        floorTiersOrLanes(info, slots, info.nLanes),
+        slotExtent,
+      ) / Math.max(1, info.nLanes),
     ) || body < atLeast
   ) {
     return undefined;
   }
-  const nAlong = minWidthColumns(info) * info.nLanes;
-  const stroke = slots.centered ? 0 : gsw;
-  return {
-    extents: Array(slots.nSlots).fill(nAlong * slotExtent),
-    between: nAlong * stroke,
-    beside: body - nAlong * (subChartWidth - 2 * stroke),
+  return slotMembers(
+    info,
+    slots,
+    slotExtent,
+    minWidthColumns(info) * info.nLanes,
+    body,
     atLeast,
-  };
+  );
 }
 
-// The floor's slots along its height as its height holds them, one member a
-// slot in every sub-chart along the height at the renderer's floor slot
-// extent, with the strokes between: where the slots alone set each
-// sub-chart's height, which a category clearance does not. `height` is the
-// floor's, which the probe's layouts are measured at.
+// The floor's slots along its height as its height holds them: where what the
+// axis draws and the slots alone set each sub-chart's height, which a
+// category clearance does not. `height` is the floor's, which the probe's
+// layouts are measured at.
 function slotMembersAlongHeight(
   info: ChartComponentSizes,
   layouts: PaneLayout[],
@@ -449,7 +486,6 @@ function slotMembersAlongHeight(
   if (slots === undefined) {
     return undefined;
   }
-  const gsw = info.mergedStyle.grid.gridLineStrokeWidth;
   const slotExtent = floorSlotExtent(info, layouts, paneGrid);
   const subChartHeight = finalizeTargetSubChartHeight(
     info.minSubChartHeight,
@@ -459,19 +495,22 @@ function slotMembersAlongHeight(
   if (
     isOverflow(
       subChartHeight,
-      categoryAxisExtent(slots.nSlots, slotExtent, slots.centered, gsw),
+      categoryAxisExtentHolding(
+        floorTiersOrLanes(info, slots, info.nTiers),
+        slotExtent,
+      ) / Math.max(1, info.nTiers),
     )
   ) {
     return undefined;
   }
-  const nAlong = paneGrid.nRows * info.nTiers;
-  const stroke = slots.centered ? 0 : gsw;
-  return {
-    extents: Array(slots.nSlots).fill(nAlong * slotExtent),
-    between: nAlong * stroke,
-    beside: height - nAlong * (subChartHeight - 2 * stroke),
-    atLeast: 0,
-  };
+  return slotMembers(
+    info,
+    slots,
+    slotExtent,
+    paneGrid.nRows * info.nTiers,
+    height,
+    0,
+  );
 }
 
 export function calculateChartIdealHeight(
@@ -682,8 +721,6 @@ function probeChartSizes(
         resolveSlotExtent
       ? computeChartIdealHeightProportionalPanes(
         finalizeSlotExtent(resolveSlotExtent(info, layouts, paneGrid)),
-        info.mergedStyle.grid.gridLineStrokeWidth,
-        info.slotTicksCentered ?? false,
         probe,
         est,
       )
@@ -881,8 +918,8 @@ export function getChartSizeConstraintsByMeasure<
 }
 
 // Proportional panes, OH (free = HEIGHT): inverts
-//   H = overhead + slotExtent × Σ_(pane, tier or lane) nInd + Σ_p strokes_p
-//       + Σ_p category clearances_p (at slotExtent)
+//   H = overhead + Σ_p (slotExtent × nInd_p + stroke reserves_p
+//       + category clearances_p at slotExtent)
 // where overhead = H_probe − Σ_p freeCategoryAxisExtent_p is recovered from a real
 // probe (the sum of per-pane overheads, pane gaps, and surrounds). Same
 // fixed-point shape as computeChartIdealHeightByMeasure with the true ragged
@@ -890,8 +927,6 @@ export function getChartSizeConstraintsByMeasure<
 // inversion is wrong once pane extents vary with their slot totals.
 function computeChartIdealHeightProportionalPanes(
   targetSlotExtent: number,
-  gridLineStrokeWidth: number,
-  centered: boolean,
   probeMeasure: (probeH: number) => PaneLayout[],
   initialProbeH: number,
 ): number {
@@ -900,31 +935,19 @@ function computeChartIdealHeightProportionalPanes(
   for (let i = 0; i < MAX_ITER; i++) {
     const layouts = probeMeasure(currentH);
     let freeTotal = 0;
-    let nSlots = 0;
-    let strokesTotal = 0;
-    let clearancesTotal = 0;
+    let categoryAxesTotal = 0;
     for (const l of layouts) {
       const nTiersOrLanes = l.nProportionalTiersOrLanes ?? 0;
-      const slots = l.nProportionalSlots ?? 0;
       // Clamp to 0 like the uniform path: below-overhead probes report
       // negative free extents; treat as 0 so overhead is recovered.
       freeTotal += Math.max(0, l.uniformSubChartHeight * nTiersOrLanes);
-      nSlots += slots;
-      strokesTotal += computeTotalGridLineStrokeWidth(
-        slots,
-        nTiersOrLanes,
-        centered,
-        gridLineStrokeWidth,
-      );
-      clearancesTotal += categoryClearancesAt(
-        l.categoryAxis,
+      categoryAxesTotal += categoryAxisExtentHolding(
+        l.categoryAxis?.tiersOrLanes ?? [],
         targetSlotExtent,
-        gridLineStrokeWidth,
       );
     }
     const overhead = currentH - freeTotal;
-    const nextH = overhead + targetSlotExtent * nSlots + strokesTotal +
-      clearancesTotal;
+    const nextH = overhead + categoryAxesTotal;
     if (Math.abs(nextH - currentH) < 0.5) {
       currentH = nextH;
       break;
@@ -935,7 +958,7 @@ function computeChartIdealHeightProportionalPanes(
 }
 
 // Proportional panes, OV (free = WIDTH): a pane row's width is the SUM over
-// its panes of (slot total × per-slot width + strokes + the category
+// its panes of (slot total × per-slot width + stroke reserves + the category
 // clearances at that per-slot width + lane gaps + the
 // sub-charts' outer insets + that pane's own probed y axes' width), not
 // max × count. Mirrors chartMinWidthAt's terms (pane padding is likewise not
@@ -945,16 +968,14 @@ function calculateChartMinWidthProportionalPanes(
   layouts: PaneLayout[],
 ): number {
   const minSlotExtent = info.minSlotExtent ?? 0;
-  const centered = info.slotTicksCentered ?? false;
-  const gsw = info.mergedStyle.grid.gridLineStrokeWidth;
   const { left, right } = info.subChartOuterInsets;
   let total = 0;
   for (const l of layouts) {
-    const slots = l.nProportionalSlots ?? 0;
     const nTiersOrLanes = l.nProportionalTiersOrLanes ?? 0;
-    total += slots * minSlotExtent +
-      computeTotalGridLineStrokeWidth(slots, nTiersOrLanes, centered, gsw) +
-      categoryClearancesAt(l.categoryAxis, minSlotExtent, gsw) +
+    total += categoryAxisExtentHolding(
+      l.categoryAxis?.tiersOrLanes ?? [],
+      minSlotExtent,
+    ) +
       Math.max(0, nTiersOrLanes - 1) * info.mergedStyle.lanes.gapX +
       left + right +
       l.yAxesWidth;

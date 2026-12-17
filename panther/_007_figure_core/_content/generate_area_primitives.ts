@@ -22,7 +22,7 @@ import {
   placeSeriesOnValueAxes,
   type SubChartContent,
 } from "./content_generation_types.ts";
-import { valueExtendDir, withValueCoord } from "./orientation_helpers.ts";
+import { withValueCoord } from "./orientation_helpers.ts";
 
 export function generateAreaPrimitives(
   mapped: MappedValueCoordinate[][],
@@ -31,26 +31,14 @@ export function generateAreaPrimitives(
 ): Primitive[] {
   const s = ctx.contentStyle;
   const { i_pane, i_tier, i_lane, slotOrder, rcd: subChartRcd } = ctx.subChart;
-  // At an axis edge an area lies on one side of the zero line and reaches half
-  // a grid stroke past it, covering the edge's grid line; inside the axis an
-  // area may lie on both sides, so it closes on the line. Each value axis has
-  // its own zero line.
-  const halfStroke = valueExtendDir(ctx.orientation) *
-    ctx.gridLineStrokeWidth / 2;
-  const closingEdgeOf = (valueAxis: ChartValueAxis): number => {
-    const valueRange = valueRangeOfAxis(ctx.subChart, valueAxis);
-    const zeroLine = zeroLineCoord({
+  // Each value axis has its own zero line.
+  const closingEdgeOf = (valueAxis: ChartValueAxis): number =>
+    zeroLineCoord({
       subChartRcd,
-      valueRange,
+      valueRange: valueRangeOfAxis(ctx.subChart, valueAxis),
       valueClearance: ctx.subChart.valueClearance,
       orientation: ctx.orientation,
     });
-    return valueRange.valueMin >= 0
-      ? zeroLine - halfStroke
-      : valueRange.valueMax <= 0
-      ? zeroLine + halfStroke
-      : zeroLine;
-  };
   const seriesPlaces = placeSeriesOnValueAxes(ctx.subChart.seriesValueAxes);
 
   const primitives: Primitive[] = [];

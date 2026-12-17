@@ -19,10 +19,12 @@ import {
   isAutoScaleLegendConfig,
   type LegendInput,
   measureChartWithAutofit,
+  paneAxisSides,
   RectCoordsDims,
   type RenderContext,
   resolveAutoScaleLegend,
   type SizeConstraints,
+  tierHeadersStandAbove,
 } from "./deps.ts";
 import type { MapDataTransformed, MapInputs, MeasuredMap } from "./types.ts";
 import type { MergedMapStyle } from "./deps.ts";
@@ -116,6 +118,11 @@ export function getMapComponentSizes(
       kind: "none",
     }),
     resolvedLegendLabels,
+    axisSides: paneAxisSides(
+      mergedStyle,
+      { kind: "none" },
+      tierHeadersStandAbove(mergedStyle, data.tier, data.lane),
+    ),
   };
 }
 

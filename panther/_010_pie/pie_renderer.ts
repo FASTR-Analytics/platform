@@ -17,10 +17,12 @@ import {
   getDimensionMembers,
   type LegendInput,
   measureChartWithAutofit,
+  paneAxisSides,
   RectCoordsDims,
   type RenderContext,
   resolveDefaultLegend,
   type SizeConstraints,
+  tierHeadersStandAbove,
 } from "./deps.ts";
 import type { MeasuredPie, PieDataTransformed, PieInputs } from "./types.ts";
 import { getPieDataTransformed } from "./get_pie_data.ts";
@@ -162,6 +164,11 @@ export function getPieComponentSizes(
     }),
     resolvedLegendLabels,
     legendSeries,
+    axisSides: paneAxisSides(
+      mergedStyle,
+      { kind: "none" },
+      tierHeadersStandAbove(mergedStyle, data.tier, data.lane),
+    ),
   };
 }
 

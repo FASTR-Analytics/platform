@@ -32,7 +32,11 @@ import {
   type ResolvedScatterLabel,
   type ResolvedScatterPoint,
 } from "./content_generation_types.ts";
-import { pointLabelPlace } from "./generate_point_primitives.ts";
+import {
+  pointLabelMirrorOffStart,
+  pointLabelPlace,
+} from "./generate_point_primitives.ts";
+import type { Orientation } from "./orientation_helpers.ts";
 
 type ShownPoint = { point: ResolvedScatterPoint; coords: Coordinates };
 
@@ -172,14 +176,24 @@ export function generateScatterPrimitives(
 // A label's collision box is its drawn box, with its halo's padding and half
 // its border, grown by the gap, so drawn labels stand at least that far
 // apart, and its centre is confined to where that drawn box stays in the
-// sub-chart.
+// sub-chart. A label beside its point toward the left or the bottom end that
+// would stand past that end, which makes no room, takes its point's other
+// side first; the confinement slides one centred on its point.
 function placeAtNaturalPlace(
   shown: ShownPoint,
   label: ResolvedScatterLabel,
   host: RectCoordsDims,
   gap: number,
 ): PlacedLabel {
-  const place = pointLabelPlace(shown.coords, label.side, label.offset);
+  const box = dataLabelBox(
+    label,
+    pointLabelPlace(shown.coords, label.side, label.offset),
+  );
+  const mirrorPast = (orientation: Orientation, past: boolean) =>
+    past ? pointLabelMirrorOffStart(label.side, orientation) : undefined;
+  const side = mirrorPast("horizontal", box.x() < host.x()) ??
+    mirrorPast("vertical", box.bottomY() > host.bottomY()) ?? label.side;
+  const place = pointLabelPlace(shown.coords, side, label.offset);
   const text = labelBoxRcd(
     label.mText,
     place.position,

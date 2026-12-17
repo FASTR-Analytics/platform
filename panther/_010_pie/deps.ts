@@ -67,6 +67,7 @@ export {
   insideLabelBoxDims,
   measureChart,
   measureChartWithAutofit,
+  paneAxisSides,
   placeNearestBoxes,
   placeOutsideBoxes,
   resolveDefaultLegend,
@@ -74,6 +75,7 @@ export {
   resolveLabelPlacement,
   solveContentScale,
   subChartItemCoordinates,
+  tierHeadersStandAbove,
   withFigureLabelBounds,
 } from "../_007_figure_core/mod.ts";
 export type {

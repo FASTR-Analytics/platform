@@ -4,7 +4,6 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
-  type AxisSides,
   calculateValueAndValueGridLines,
   calculateXAxisGridLines,
   calculateYAxisGridLines,
@@ -15,7 +14,6 @@ import {
   generateXValueAxisPrimitive,
   generateYTextAxisPrimitive,
   generateYValueAxisPrimitive,
-  type YAxisMeetsXAxis,
 } from "./_axes/generate_axis_primitives.ts";
 import {
   type ValueAxisMapping,
@@ -45,7 +43,6 @@ import {
   Z_INDEX,
 } from "./deps.ts";
 import type { ChartItemDataDimensions } from "./chart_items.ts";
-import type { SubChartOuterInsets } from "./dimension_helpers.ts";
 import {
   subChartItemCoordinates,
   type SubChartMembers,
@@ -65,25 +62,7 @@ export function generatePaneContentPrimitives<TData>(
   const { mergedStyle, dataDimensions } = config.chart;
   const axes = measured.axes;
   const gridLineStrokeWidth = mergedStyle.grid.gridLineStrokeWidth;
-  const paneAxisSides = axisSidesOfPane(measured);
-  const lastTierOrdinal = Math.max(...subCharts.map((s) => s.tierOrdinal));
-  const lastLaneOrdinal = Math.max(...subCharts.map((s) => s.laneOrdinal));
-  const axisSidesOf = (subChart: SubChart): AxisSides => ({
-    top: paneAxisSides.top && subChart.tierOrdinal === 0,
-    right: paneAxisSides.right && subChart.laneOrdinal === lastLaneOrdinal,
-    bottom: paneAxisSides.bottom && subChart.tierOrdinal === lastTierOrdinal,
-    left: paneAxisSides.left && subChart.laneOrdinal === 0,
-  });
-  const yAxisMeetsXAxis = (
-    subChart: SubChart,
-    side: "left" | "right",
-  ): YAxisMeetsXAxis => {
-    const { top, bottom } = axisSidesOf(subChart);
-    return {
-      top: top && paneAxisSides[side],
-      bottom: bottom && paneAxisSides[side],
-    };
-  };
+  const paneInnerRcd = config.geometry.innerRcd;
   const tierMembers = getDimensionMembers(dataDimensions.tier);
   const laneMembers = getDimensionMembers(dataDimensions.lane);
   const paneMembers = getDimensionMembers(dataDimensions.pane);
@@ -149,13 +128,7 @@ export function generatePaneContentPrimitives<TData>(
       subChart.kind === "value-and-value" && axes.kind === "value-and-value"
     ) {
       const { horizontalLines, verticalLines } =
-        calculateValueAndValueGridLines(
-          subChart,
-          axes.x,
-          axes.y,
-          axisSidesOf(subChart),
-          gridLineStrokeWidth,
-        );
+        calculateValueAndValueGridLines(subChart, axes.x, axes.y);
       allPrimitives.push(
         gridPrimitive(subChart, horizontalLines, verticalLines),
       );
@@ -169,8 +142,8 @@ export function generatePaneContentPrimitives<TData>(
             axes.y,
             measured.yAxisRcd,
             "first",
-            yAxisMeetsXAxis(subChart, "left"),
             mergedStyle.grid,
+            paneInnerRcd,
             itemDataDimensions,
           ),
         );
@@ -186,6 +159,7 @@ export function generatePaneContentPrimitives<TData>(
             axes.x,
             "first",
             mergedStyle.grid,
+            paneInnerRcd,
             itemDataDimensions,
           ),
         );
@@ -220,18 +194,8 @@ export function generatePaneContentPrimitives<TData>(
     allPrimitives.push(
       gridPrimitive(
         subChart,
-        calculateYAxisGridLines(
-          subChart,
-          axes.y,
-          axisSidesOf(subChart),
-          gridLineStrokeWidth,
-        ),
-        calculateXAxisGridLines(
-          subChart,
-          axes.x,
-          axisSidesOf(subChart),
-          gridLineStrokeWidth,
-        ),
+        calculateYAxisGridLines(subChart, axes.y, gridLineStrokeWidth),
+        calculateXAxisGridLines(subChart, axes.x, gridLineStrokeWidth),
       ),
     );
 
@@ -250,8 +214,8 @@ export function generatePaneContentPrimitives<TData>(
             axes.y,
             measured.yAxisRcd,
             "first",
-            yAxisMeetsXAxis(subChart, "left"),
             mergedStyle.grid,
+            paneInnerRcd,
             itemDataDimensions,
           ),
         );
@@ -266,8 +230,8 @@ export function generatePaneContentPrimitives<TData>(
               axes.secondY,
               measured.secondYAxisRcd,
               "second",
-              yAxisMeetsXAxis(subChart, "right"),
               mergedStyle.grid,
+              paneInnerRcd,
               itemDataDimensions,
             ),
           );
@@ -281,7 +245,6 @@ export function generatePaneContentPrimitives<TData>(
             subChart,
             axes.y,
             measured.yAxisRcd,
-            yAxisMeetsXAxis(subChart, "left"),
             mergedStyle.grid,
             itemDataDimensions,
           ),
@@ -307,6 +270,7 @@ export function generatePaneContentPrimitives<TData>(
             axes.x,
             "first",
             mergedStyle.grid,
+            paneInnerRcd,
             itemDataDimensions,
           ),
         );
@@ -319,6 +283,7 @@ export function generatePaneContentPrimitives<TData>(
               axes.secondX,
               "second",
               mergedStyle.grid,
+              paneInnerRcd,
               itemDataDimensions,
             ),
           );
@@ -362,7 +327,6 @@ export function generatePaneContentPrimitives<TData>(
         orientation: axes.orientation,
         itemDataDimensions,
         contentStyle: mergedStyle.content,
-        gridLineStrokeWidth: mergedStyle.grid.gridLineStrokeWidth,
       }),
     );
 
@@ -406,26 +370,4 @@ type MeasuredPaneAxes = {
   axes: MeasuredAxes;
   yAxisRcd: RectCoordsDims;
   secondYAxisRcd?: RectCoordsDims;
-  subChartOuterInsets: SubChartOuterInsets;
-  tierHeaderAndLabelGapHeight: number;
 };
-
-// The sides of a pane's sub-charts its axis lines stand against: the first x
-// axis below them and the first y axis left of them, a second x axis above
-// them and a second y axis right of them, each where no padding, and above
-// them no tier header, stands between.
-function axisSidesOfPane(measured: MeasuredPaneAxes): AxisSides {
-  const { axes, subChartOuterInsets: insets } = measured;
-  const hasAxes = axes.kind !== "none";
-  const hasSecondX = axes.kind === "category-and-value" &&
-    axes.orientation === "horizontal" && axes.secondX !== undefined;
-  const hasSecondY = axes.kind === "category-and-value" &&
-    axes.orientation === "vertical" && axes.secondY !== undefined;
-  return {
-    top: hasSecondX &&
-      insets.top + measured.tierHeaderAndLabelGapHeight === 0,
-    right: hasSecondY && insets.right === 0,
-    bottom: hasAxes && insets.bottom === 0,
-    left: hasAxes && insets.left === 0,
-  };
-}

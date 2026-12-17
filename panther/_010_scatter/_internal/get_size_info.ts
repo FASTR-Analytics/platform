@@ -16,8 +16,10 @@ import {
   estimateTierHeaderAndLabelGapWidth,
   getDimensionMembers,
   measureXValueAxisHeight,
+  paneAxisSides,
   type RenderContext,
   resolveDefaultLegend,
+  tierHeadersStandAbove,
 } from "../deps.ts";
 import type { ScatterDataTransformed, ScatterInputs } from "../types.ts";
 
@@ -83,5 +85,10 @@ export function getScatterComponentSizes(
     }),
     resolvedLegendLabels,
     legendSeries,
+    axisSides: paneAxisSides(
+      ms,
+      { kind: "value-and-value" },
+      tierHeadersStandAbove(ms, data.tier, data.lane),
+    ),
   };
 }

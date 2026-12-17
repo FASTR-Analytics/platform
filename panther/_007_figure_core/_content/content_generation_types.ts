@@ -31,7 +31,10 @@ import {
   pointExtent,
   RectCoordsDims,
 } from "../deps.ts";
-import type { CategoryAxisReach } from "../_axes/slot_layout.ts";
+import type {
+  CategoryAxisEnd,
+  CategoryAxisReach,
+} from "../_axes/slot_layout.ts";
 import type { ChartItemDataDimensions } from "../chart_items.ts";
 import type { SubChart } from "../sub_charts.ts";
 import type { ReferenceLineLabelPosition } from "../types.ts";
@@ -131,7 +134,6 @@ export function dataLabelBox(
 export type ContentGenerationContext = {
   subChart: Omit<Extract<SubChart, { kind: "category-and-value" }>, "content">;
   orientation: Orientation;
-  gridLineStrokeWidth: number;
   itemDataDimensions: ChartItemDataDimensions;
   contentStyle: {
     bars: Omit<MergedContentStyle["bars"], "getStyle" | "textFormatter">;
@@ -188,72 +190,113 @@ export function categoryAxisReachOfBox(
     };
 }
 
+const ORIGIN = new Coordinates([0, 0]);
+
 // A point mark's reach along a value axis, as the extent its stroke paints.
 export function pointMarkerReach(
   style: PointStyle,
   orientation: Orientation,
 ): ValueAxisReach | undefined {
-  const origin = new Coordinates([0, 0]);
-  const extent = pointExtent(origin, style);
+  const extent = pointExtent(ORIGIN, style);
   return extent === undefined
     ? undefined
-    : valueAxisReachOfBox(extent, origin, orientation);
+    : valueAxisReachOfBox(extent, ORIGIN, orientation);
 }
 
-// A stroke centred on its value reaches half its width past it each way. At
-// an axis end it lies over the grid line there, which paints half its own
-// stroke past the sub-chart, inside its plot area, so the stroke needs room
-// for the rest of its half width alone, and one no wider than the grid line
-// needs none.
-export function strokeReach(
-  strokeWidth: number,
-  gridLineStrokeWidth: number,
-): ValueAxisReach | undefined {
-  const reach = (strokeWidth - gridLineStrokeWidth) / 2;
+// The same mark's reach along the category axis.
+export function pointMarkerCategoryAxisReach(
+  style: PointStyle,
+  orientation: Orientation,
+): Pick<CategoryAxisReach, "startExtent" | "endExtent"> | undefined {
+  const extent = pointExtent(ORIGIN, style);
+  return extent === undefined
+    ? undefined
+    : categoryAxisReachOfBox(extent, ORIGIN, orientation);
+}
+
+// A stroke centred on its value reaches half its width past it each way.
+export function strokeReach(strokeWidth: number): ValueAxisReach | undefined {
+  const reach = strokeWidth / 2;
   return reach > 0 ? { startExtent: reach, endExtent: reach } : undefined;
 }
 
+// An outside-end label stands past its bar's value end on `side`, and an
+// inside-end one inside its bar at the value end on `side`.
 export type ResolvedBarDataLabelPosition =
   | { position: "outside-end"; side: ValueAxisSide }
+  | { position: "inside-end"; side: ValueAxisSide }
   | { position: "center" };
 
 // Its box reaches past its value along its value axis, and past its mark
-// along the category axis. `endSide` is its reach where it stands on the end
-// side of its value instead (`dataLabelOnEndSide`), as it does where its
-// value axis's start rests on the zero line and it would stand past that
-// start: a point's label that reaches toward the start side, and a bar's
-// outside-end label past its start-side edge. A point's label so moved is
-// `onEndSide`.
+// along the category axis. A value axis's start makes no room, so a label
+// that would stand past it moves off it (`dataLabelOffStart`), and
+// `offStart` is its reach there: a point's label below its point (left of it
+// on chart-oh) takes its mirror, and one centred on its value slides along
+// the value axis to the sub-chart's edge, where its whole box on the end side
+// of its value holds it; a bar's outside-end label past its start-side edge
+// stands inside its bar at its value end, where its bar holds it. A point's
+// label so moved is `movedOffStart`. A category axis's end that makes no room
+// moves a label that would stand past it off it too
+// (`dataLabelOffCategoryEnd`), to its `categoryAxisReach.offEnd`, and
+// `movedOffCategoryEnd` names that end.
 export type ResolvedDataLabel =
   & {
     mText: MeasuredText;
     halo?: LabelHalo;
     offset: number;
     categoryAxisReach: CategoryAxisReach;
-    endSide?: AnchoredValueAxisReach;
+    offStart?: AnchoredValueAxisReach;
+    movedOffCategoryEnd?: CategoryAxisEnd;
   }
   & AnchoredValueAxisReach
   & (
-    | { owner: "points"; onEndSide: boolean }
+    | { owner: "points"; movedOffStart: boolean }
     | { owner: "lines" }
     | ({ owner: "bars" } & ResolvedBarDataLabelPosition)
   );
 
 // A point's label keeps its place across the value axis, so its reach along
 // the category axis stays what the category clearance holds; a bar's label
-// stands past its bar's end-side edge.
-export function dataLabelOnEndSide(
+// stands inside its bar at its value end, where it is drawn only if it fits,
+// so it reaches nothing past its bar along the category axis.
+export function dataLabelOffStart(
   label: ResolvedDataLabel,
 ): ResolvedDataLabel {
-  if (label.endSide === undefined) {
+  if (label.offStart === undefined) {
     return label;
   }
-  const moved = { ...label, ...label.endSide, endSide: undefined };
+  const moved = { ...label, ...label.offStart, offStart: undefined };
   return moved.owner === "points"
-    ? { ...moved, onEndSide: true }
+    ? { ...moved, movedOffStart: true }
     : moved.owner === "bars" && moved.position === "outside-end"
-    ? { ...moved, side: "end" }
+    ? {
+      ...moved,
+      position: "inside-end",
+      categoryAxisReach: {
+        ...moved.categoryAxisReach,
+        startExtent: 0,
+        endExtent: 0,
+        offEnd: undefined,
+      },
+    }
     : moved;
+}
+
+// A label that would stand past an end of its category axis that makes no
+// room moves off it as its `offEnd` says: beside its mark it reaches its
+// mirror's extents, and slid to the sub-chart's edge its box keeps its own.
+export function dataLabelOffCategoryEnd<
+  T extends {
+    categoryAxisReach: CategoryAxisReach;
+    movedOffCategoryEnd?: CategoryAxisEnd;
+  },
+>(label: T, end: CategoryAxisEnd): T {
+  const { offEnd, ...reach } = label.categoryAxisReach;
+  return offEnd === undefined ? label : {
+    ...label,
+    categoryAxisReach: offEnd === "slide" ? reach : { ...reach, ...offEnd },
+    movedOffCategoryEnd: end,
+  };
 }
 
 export type ResolvedSeries = {
@@ -273,12 +316,17 @@ export type ResolvedValue = {
   stackInfo?: NonNullable<ChartBarPrimitive["stackInfo"]>;
   errorBar?: ReturnType<MergedContentStyle["errorBars"]["getStyle"]>;
   label?: ResolvedDataLabel;
-  // Its point's marker at its value, which the clearance holds inside the
-  // sub-chart, and the strokes centred on its value and its bounds, its
-  // line's and its error bar's caps', which it holds inside the plot area,
-  // over the grid line.
+  // Its point's marker at its value, and the strokes centred on its value
+  // and its bounds, its line's and its error bar's caps', each of which the
+  // clearance holds inside the sub-chart at its end and which are drawn past
+  // its start.
   markerReach?: AnchoredValueAxisReach;
   strokeReaches: AnchoredValueAxisReach[];
+  // Along the category axis, its point's marker, its error bar and its
+  // line's stroke, each about where it stands, which the category clearance
+  // holds at an end that makes room and which are drawn past an end that
+  // makes none.
+  markCategoryAxisReaches: CategoryAxisReach[];
 };
 
 export type ResolvedChartConnector = {
@@ -295,6 +343,7 @@ export type ResolvedCascadeArrow = {
     mText: MeasuredText;
     halo?: LabelHalo;
     categoryAxisReach: CategoryAxisReach;
+    movedOffCategoryEnd?: CategoryAxisEnd;
   } & AnchoredValueAxisReach;
 };
 
@@ -304,8 +353,8 @@ export type ReferenceLineValueAxis = ChartValueAxis | "x" | "y";
 
 // Its stroke reaches past the line's value each way, and its label stands on
 // one side of the line and reaches past its value toward that side. A label
-// on the start side has its reach on the end side too (`endSide`), where it
-// stands instead past a start that rests on the zero line.
+// on the start side has its reach on the end side too (`offStart`), where it
+// stands instead where it would stand past the start.
 export type ResolvedReferenceLine = {
   valueAxis: ReferenceLineValueAxis;
   i_line: number;
@@ -320,20 +369,17 @@ export type ResolvedReferenceLineLabel = {
   mText: MeasuredText;
   halo?: LabelHalo;
   side: ValueAxisSide;
-  endSide?: AnchoredValueAxisReach;
+  offStart?: AnchoredValueAxisReach;
 } & AnchoredValueAxisReach;
 
-export function referenceLineLabelOnEndSide(
+export function referenceLineLabelOffStart(
   label: ResolvedReferenceLineLabel,
 ): ResolvedReferenceLineLabel {
-  return label.endSide === undefined
+  return label.offStart === undefined
     ? label
-    : { ...label, ...label.endSide, side: "end", endSide: undefined };
+    : { ...label, ...label.offStart, side: "end", offStart: undefined };
 }
 
-// `restsOnValueAxisStart`: a bar stands from, or an area closes to, the zero
-// line at the start of the value axis it is drawn against, so no part's
-// reach lifts the start clearance and the bars stand on the axis line.
 export type SubChartContent = {
   resolvedSeries: ResolvedSeries[];
   resolvedValues: (ResolvedValue | undefined)[][];
@@ -341,23 +387,28 @@ export type SubChartContent = {
   resolvedConnectors: ResolvedChartConnector[];
   resolvedCascadeArrows: ResolvedCascadeArrow[];
   resolvedReferenceLines: ResolvedReferenceLine[];
-  restsOnValueAxisStart: boolean;
 };
 
+// Along each axis, a label's reach at its natural place, and where it would
+// stand past the axis's start, its reach off it (`offStart`): beside its
+// point toward the start it takes the point's other side, and centred on its
+// point along the axis it slides to the sub-chart's edge, where its whole box
+// on the end side of its value holds it.
 export type ResolvedScatterLabel = {
   mText: MeasuredText;
   halo?: LabelHalo;
   side: ResolvedPointStyle["dataLabelPosition"];
   offset: number;
   leaderLine: DataLabelStyle["leaderLine"];
+  reach: Record<"x" | "y", ValueAxisReach & { offStart?: ValueAxisReach }>;
 };
 
+// `markerReach`: how far its marker paints from its centre along each axis.
 export type ResolvedScatterPoint = {
   info: ScatterPointInfo;
   style: ResolvedPointStyle;
   label?: ResolvedScatterLabel;
-  xReach: ValueAxisReach;
-  yReach: ValueAxisReach;
+  markerReach: Record<"x" | "y", ValueAxisReach>;
 };
 
 export type ScatterSubChartContent = {

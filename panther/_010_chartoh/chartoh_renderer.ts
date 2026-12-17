@@ -9,7 +9,7 @@ import {
   resolveChartOHStyleAndData,
 } from "./_internal/get_size_info.ts";
 import {
-  categoryAxisExtent,
+  categoryAxisMarkingOf,
   categoryAxisSubChartExtentAt,
   type ChartComponentSizes,
   type ChartProbeSizing,
@@ -19,6 +19,7 @@ import {
   maxNVisible,
   maxProportionalPaneCategoryAxisExtent,
   measureChartWithAutofit,
+  paneCategoryAxisExtent,
   type PaneLayout,
   RectCoordsDims,
   type RenderContext,
@@ -106,9 +107,9 @@ function maxWrappedCategoryLabelH(
 }
 
 // The sub-chart height whose slots are each `slotExtent`, a (wrapped) label's
-// height or more, as minSubChartHeight (get_size_info.ts) has it, and whose
-// category clearance holds the labels at its first and last slots there.
-// Proportional tier-or-lane layout: the fullest pane's TOTAL at this slot
+// height or more, as minSubChartHeight (get_size_info.ts) has it, with their
+// stroke reserves and the category clearances that hold what each tier draws
+// at its first and last slots there: the fullest pane's TOTAL at this slot
 // thickness, expressed per-tier so the uniform decomposition (× nTiers)
 // recovers the pane total. Floor and natural target share this so they differ
 // only by the bar-comfort term.
@@ -119,19 +120,20 @@ function ohSubChartHeight(
   nIndicators: number,
   slotExtent: number,
 ): number {
-  const ohStyle = info.mergedStyle as MergedChartOHStyle;
-  const centered = ohStyle.yTextAxis.tickPosition === "center";
-  const gsw = info.mergedStyle.grid.gridLineStrokeWidth;
+  const marking = categoryAxisMarkingOf(info);
   return Math.max(
-    data.visibleIndicatorsByPaneTier
+    (data.visibleIndicatorsByPaneTier
       ? maxProportionalPaneCategoryAxisExtent(
         data.visibleIndicatorsByPaneTier,
         slotExtent,
-        centered,
-        gsw,
-      ) / Math.max(1, info.nTiers)
-      : categoryAxisExtent(nIndicators, slotExtent, centered, gsw),
-    categoryAxisSubChartExtentAt(probeLayouts, slotExtent, info.nTiers, gsw),
+        marking,
+      )
+      : paneCategoryAxisExtent(
+        marking,
+        Array(info.nTiers).fill(nIndicators),
+        slotExtent,
+      )) / Math.max(1, info.nTiers),
+    categoryAxisSubChartExtentAt(probeLayouts, slotExtent, info.nTiers),
   );
 }
 

@@ -44,6 +44,7 @@ import {
   dataLabelBox,
   groupSeriesByValueAxis,
   placeSeriesOnValueAxes,
+  pointMarkerCategoryAxisReach,
   pointMarkerReach,
   type ResolvedBarDataLabelPosition,
   type ResolvedCascadeArrow,
@@ -51,7 +52,6 @@ import {
   type ResolvedDataLabel,
   type ResolvedSeries,
   type ResolvedValue,
-  type SeriesOnValueAxis,
   strokeReach,
   type SubChartContent,
   type ValueAxisReach,
@@ -65,8 +65,9 @@ import {
 import { cascadeArrowLabelStandoff } from "./generate_cascade_arrow_primitives.ts";
 import { lineSegments } from "./generate_line_primitives.ts";
 import {
+  pointLabelMirrorAlongCategoryAxis,
+  pointLabelMirrorOffStart,
   pointLabelPlace,
-  pointLabelPlaceOnEndSide,
 } from "./generate_point_primitives.ts";
 import {
   makeValueEndDataLabel,
@@ -123,8 +124,8 @@ type DataLabelClaim =
   & (
     | { owner: Exclude<ResolvedDataLabel["owner"], "bars"> }
     | (
-      & { owner: "bars"; endSideEdgeValue: number }
-      & ResolvedBarDataLabelPosition
+      & { owner: "bars" }
+      & Exclude<ResolvedBarDataLabelPosition, { position: "inside-end" }>
     )
   );
 
@@ -144,7 +145,6 @@ export function resolveSubChartContent(
     itemDataDimensions: ChartItemDataDimensions;
     contentStyle: MergedContentStyle;
     dataLabelsTextStyle: TextInfoUnkeyed;
-    gridLineStrokeWidth: number;
     contentStyleMemo: ContentStyleMemo;
   },
 ): Omit<SubChartContent, "resolvedReferenceLines"> {
@@ -309,7 +309,7 @@ export function resolveSubChartContent(
     const series = resolvedSeries[i_series];
     const place = seriesPlaces[i_series];
     const lineReach = series.line.show
-      ? strokeReach(series.line.strokeWidth, p.gridLineStrokeWidth)
+      ? strokeReach(series.line.strokeWidth)
       : undefined;
     const strokedByLine = lineReach === undefined
       ? new Set<number>()
@@ -373,8 +373,27 @@ export function resolveSubChartContent(
           ? pointMarkerReach(point, p.orientation)
           : undefined;
         const capReach = errorBar?.show && errorBar.capWidthFractionOfMark > 0
-          ? strokeReach(errorBar.strokeWidth, p.gridLineStrokeWidth)
+          ? strokeReach(errorBar.strokeWidth)
           : undefined;
+        const markOnCategoryAxis = (
+          offset: number,
+          reach:
+            | Pick<CategoryAxisReach, "startExtent" | "endExtent">
+            | undefined,
+        ): CategoryAxisReach[] =>
+          reach === undefined
+            ? []
+            : [{ position: slotCenterOf(i_value), offset, ...reach }];
+        // An error bar stands on its bar where its bar is drawn, else on its
+        // point, its caps as wide as that mark's fraction and its whisker
+        // its stroke, each butt-ended.
+        const errorBarAlongCategoryAxis = errorBar?.show
+          ? Math.max(
+            (barDrawn ? barThickness : 2 * point.radius) *
+              errorBar.capWidthFractionOfMark / 2,
+            errorBar.strokeWidth / 2,
+          )
+          : 0;
         return {
           info,
           point,
@@ -411,6 +430,27 @@ export function resolveSubChartContent(
             ...anchoredAt(
               capReach,
               ub === undefined || lb === undefined ? [] : [ub, lb],
+            ),
+          ],
+          markCategoryAxisReaches: [
+            ...markOnCategoryAxis(
+              0,
+              point.show
+                ? pointMarkerCategoryAxisReach(point, p.orientation)
+                : undefined,
+            ),
+            ...markOnCategoryAxis(
+              barDrawn ? barCenterOffsetOf(i_series) : 0,
+              errorBarAlongCategoryAxis > 0
+                ? {
+                  startExtent: errorBarAlongCategoryAxis,
+                  endExtent: errorBarAlongCategoryAxis,
+                }
+                : undefined,
+            ),
+            ...markOnCategoryAxis(
+              0,
+              strokedByLine.has(i_value) ? lineReach : undefined,
             ),
           ],
         };
@@ -508,37 +548,7 @@ export function resolveSubChartContent(
     barSeriesIndices,
     resolvedConnectors,
     resolvedCascadeArrows,
-    restsOnValueAxisStart: valueAxisGroups.some((group) => {
-      const valueRange = valueRangeOfAxis(subChart, group.valueAxis);
-      const zeroLine = zeroLineValue(valueRange);
-      return valueRange.valueMin >= 0 &&
-        group.seriesIndices.some((i_series) => {
-          const drawn = resolvedValues[i_series].filter((resolvedValue) =>
-            resolvedValue !== undefined
-          );
-          return drawn.some(({ barSpan }) =>
-            barSpan?.from === zeroLine || barSpan?.to === zeroLine
-          ) ||
-            (drawn.length > 0 && !s.areas.diff.enabled &&
-              closesToZeroLine(
-                resolvedSeries[i_series].area,
-                seriesPlaces[i_series],
-              ));
-        });
-    }),
   };
-}
-
-// An area closes to the zero line under `"zero-line"`, and under
-// `"previous-series-or-zero"` where no series comes before it on its value
-// axis.
-function closesToZeroLine(
-  area: ResolvedSeries["area"],
-  place: SeriesOnValueAxis,
-): boolean {
-  return area.show === true &&
-    (area.to === "zero-line" ||
-      (area.to === "previous-series-or-zero" && place.previous === undefined));
 }
 
 // Under diff bars, a bar after its value axis's first series needs the
@@ -583,7 +593,6 @@ function barLabelClaim(
     dataLabel,
     textFormatter,
     offset: dataLabel.offset,
-    endSideEdgeValue: Math.max(barEnds.span.from, barEnds.span.to),
   };
   if (bar.dataLabelPosition === "center") {
     const halo = buildLabelHalo(dataLabel);
@@ -716,6 +725,7 @@ function measureCascadeArrowLabel(
     categoryAxisReach: {
       ...mark,
       ...categoryAxisReachOfBox(box, ANCHOR, "vertical"),
+      offEnd: "slide",
     },
     startExtent: 0,
     endExtent: cascadeArrowLabelStandoff(mText, style) +
@@ -755,8 +765,8 @@ function resolveStack(
 // off the axis, a bar's end beyond the zero line toward zero stands at it. An
 // end near the zero line stands on it, since tick values and running sums
 // carry noise (an axis ending at the tick -0.19999999999999996 under a stack
-// bottom of -0.2) that would otherwise decide whether a bar takes the half
-// stroke or paints it alone.
+// bottom of -0.2) that would otherwise stand a bar's end off the zero line by
+// that noise.
 function resolveBarEnds(
   stacking: MergedContentStyle["bars"]["stacking"],
   atValueIndex: (number | undefined)[],
@@ -832,17 +842,6 @@ function measureDataLabel(
     offset: claim.offset,
     anchorValue: claim.anchorValue,
   };
-  const endSideReach = (
-    anchorValue: number,
-    place: { position: Coordinates; alignH: AlignH; alignV: AlignV },
-  ): AnchoredValueAxisReach => ({
-    anchorValue,
-    ...valueAxisReachOfBox(
-      dataLabelBox(measured, place),
-      ANCHOR,
-      p.orientation,
-    ),
-  });
   if (claim.owner === "bars") {
     return claim.position === "center"
       ? {
@@ -858,11 +857,10 @@ function measureDataLabel(
         owner: "bars",
         position: "outside-end",
         side: claim.side,
-        endSide: claim.side === "start"
-          ? endSideReach(
-            claim.endSideEdgeValue,
-            makeValueEndDataLabel(measured, ANCHOR, "end", p.orientation),
-          )
+        // Inside its bar, a label moved off the start reaches nothing the
+        // clearance holds: its bar holds it.
+        offStart: claim.side === "start"
+          ? { anchorValue: claim.anchorValue, startExtent: 0, endExtent: 0 }
           : undefined,
         ...labelReach(
           measured,
@@ -884,39 +882,65 @@ function measureDataLabel(
       ),
     };
   }
+  const categoryMirror = pointLabelMirrorAlongCategoryAxis(
+    pointLabelPosition,
+    p.orientation,
+  );
   const reach = labelReach(
     measured,
     pointLabelPlace(ANCHOR, pointLabelPosition, claim.offset),
     mark,
     p.orientation,
+    categoryMirror === undefined ? "slide" : categoryAxisReachOfBox(
+      dataLabelBox(
+        measured,
+        pointLabelPlace(ANCHOR, categoryMirror, claim.offset),
+      ),
+      ANCHOR,
+      p.orientation,
+    ),
   );
+  const mirror = pointLabelMirrorOffStart(pointLabelPosition, p.orientation);
   return {
     ...measured,
     owner: "points",
-    onEndSide: false,
-    endSide: reach.startExtent > 0
-      ? endSideReach(
-        claim.anchorValue,
-        pointLabelPlaceOnEndSide(
+    movedOffStart: false,
+    // Slid to the sub-chart's edge, a label centred on its value reaches no
+    // further past it toward the end than its whole box, so that box holds it
+    // wherever it slides, and moving it needs no less of the end than it did.
+    offStart: reach.startExtent <= 0 ? undefined : mirror === undefined
+      ? {
+        anchorValue: claim.anchorValue,
+        startExtent: 0,
+        endExtent: reach.startExtent + reach.endExtent,
+      }
+      : {
+        anchorValue: claim.anchorValue,
+        ...valueAxisReachOfBox(
+          dataLabelBox(
+            measured,
+            pointLabelPlace(ANCHOR, mirror, claim.offset),
+          ),
           ANCHOR,
-          pointLabelPosition,
-          claim.offset,
           p.orientation,
         ),
-      )
-      : undefined,
+      },
     ...reach,
   };
 }
 
 const ANCHOR = new Coordinates([0, 0]);
 
-// A label's box as the draw places it about its anchor.
+// A label's box as the draw places it about its anchor, and how it moves off
+// an end of the category axis that makes no room it would stand past,
+// `offEnd`: centred on its mark along that axis, as all but a point's label
+// beside its point are, it slides to the sub-chart's edge.
 function labelReach(
   label: { mText: MeasuredText; halo?: LabelHalo },
   place: { position: Coordinates; alignH: AlignH; alignV: AlignV },
   mark: MarkOnCategoryAxis,
   orientation: Orientation,
+  offEnd: CategoryAxisReach["offEnd"] = "slide",
 ): ValueAxisReach & { categoryAxisReach: CategoryAxisReach } {
   const box = dataLabelBox(label, place);
   return {
@@ -924,6 +948,7 @@ function labelReach(
     categoryAxisReach: {
       ...mark,
       ...categoryAxisReachOfBox(box, ANCHOR, orientation),
+      offEnd,
     },
   };
 }
