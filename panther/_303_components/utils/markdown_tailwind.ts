@@ -24,11 +24,11 @@ import type { JSX } from "solid-js";
 // measures every level's indent from the outermost list's edge.
 const MARKDOWN_BASE_STYLES = `
   [--md-base:1em]
-  px-[1rem]
+  px-[var(--md-pad-x,1rem)]
   [&>*]:max-w-[var(--md-content-width,100%)]
   [&>*]:ml-[max(0px,calc((100%-var(--md-content-width,100%))/2))]
   [&>img]:block [&>table]:w-full
-  [&>breakout]:block [&>breakout]:-mx-[1rem] [&>breakout]:max-w-none [&>breakout]:px-4
+  [&>breakout]:block [&>breakout]:-mx-[var(--md-pad-x,1rem)] [&>breakout]:max-w-none [&>breakout]:px-4
   [&>*:first-child]:mt-0 [&>*:last-child]:mb-0
 
   [&_h1]:[font-family:var(--md-h1-family)] [&_h1]:[font-weight:var(--md-h1-weight)]

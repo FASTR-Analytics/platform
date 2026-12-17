@@ -10,6 +10,7 @@ const PPTX_FONT_MAP: Record<string, string> = {
   "Inter Display": "Calibri",
   "Inter Variable": "Calibri",
   "Fira Sans": "Calibri",
+  "Geist": "Calibri",
   "Poppins": "Calibri",
   "Roboto": "Calibri",
   "Gibson": "Calibri",
@@ -47,6 +48,7 @@ const PPTX_FONT_MAP: Record<string, string> = {
   // Monospace → Consolas
   "Roboto Mono": "Consolas",
   "Fira Mono": "Consolas",
+  "Geist Mono": "Consolas",
 };
 
 export function mapFontForPptx(fontFamily: string): string {

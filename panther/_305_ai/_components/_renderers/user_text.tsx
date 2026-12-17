@@ -7,14 +7,14 @@ import type { CustomMarkdownStyleOptions } from "../../deps.ts";
 import type { DisplayItem, MessageStyle } from "../../_core/types.ts";
 import { deriveMarkdownCssVars, markdownClasses } from "../../deps.ts";
 import { md } from "./_markdown_utils.ts";
-import { messageWashClasses } from "./_message_wash.ts";
+import { messageBodyClasses } from "./_message_body.ts";
 
 export function AIChatUserText(p: {
   item: Extract<DisplayItem, { type: "user_text" }>;
   markdownStyle?: CustomMarkdownStyleOptions;
   messageStyle?: MessageStyle;
 }) {
-  const wash = messageWashClasses(p.messageStyle?.intent ?? "neutral");
+  const body = messageBodyClasses(p.messageStyle, "neutral");
   // Display text is clean by construction: ephemeral context is typed data
   // on the stored turn (never spliced into content), and v1 records are
   // stripped by the persistence migration.
@@ -25,9 +25,9 @@ export function AIChatUserText(p: {
   return (
     <div class="ml-auto max-w-[80%]">
       <div
-        class={`rounded py-4 ${
-          p.markdownStyle == null ? "text-left" : ""
-        } text-sm ${wash} ${markdownClasses(p.markdownStyle)}`}
+        class={`${p.markdownStyle == null ? "text-left" : ""} text-sm ${body} ${
+          markdownClasses(p.markdownStyle)
+        }`}
         style={deriveMarkdownCssVars(p.markdownStyle)}
         innerHTML={md.render(displayText)}
       />

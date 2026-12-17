@@ -3,7 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import type { MessageIntent } from "../../_core/types.ts";
+import type { MessageIntent, MessageStyle } from "../../_core/types.ts";
 
 // Literal strings so the consumer app's Tailwind scan generates the classes
 // (see callout.tsx for the same constraint). Wash + paired -subtle-content:
@@ -16,6 +16,14 @@ const WASH_CLASSES: Record<MessageIntent, string> = {
   danger: "bg-danger-subtle text-danger-subtle-content",
 };
 
-export function messageWashClasses(intent: MessageIntent): string {
-  return WASH_CLASSES[intent];
+export function messageBodyClasses(
+  style: MessageStyle | undefined,
+  defaultIntent: MessageIntent,
+): string {
+  if (style?.bubble === false) {
+    return "w-full text-base-content [--md-pad-x:0px]";
+  }
+  return `w-fit max-w-full rounded py-4 ${
+    WASH_CLASSES[style?.intent ?? defaultIntent]
+  }`;
 }

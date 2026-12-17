@@ -164,6 +164,44 @@ type PantherFontOption =
   // Founders Grotesk X-Condensed
   | "FoundersGroteskX-Condensed_400"
   | "FoundersGroteskX-Condensed_700"
+  // Geist
+  | "Geist_800_Italic"
+  | "Geist_300_Italic"
+  | "Geist_400"
+  | "Geist_900"
+  | "Geist_700_Italic"
+  | "Geist_300"
+  | "Geist_200"
+  | "Geist_500"
+  | "Geist_100_Italic"
+  | "Geist_500_Italic"
+  | "Geist_900_Italic"
+  | "Geist_700"
+  | "Geist_600_Italic"
+  | "Geist_400_Italic"
+  | "Geist_200_Italic"
+  | "Geist_800"
+  | "Geist_100"
+  | "Geist_600"
+  // Geist Mono
+  | "GeistMono_400_Italic"
+  | "GeistMono_200_Italic"
+  | "GeistMono_500_Italic"
+  | "GeistMono_900"
+  | "GeistMono_300_Italic"
+  | "GeistMono_200"
+  | "GeistMono_100_Italic"
+  | "GeistMono_500"
+  | "GeistMono_600"
+  | "GeistMono_700_Italic"
+  | "GeistMono_600_Italic"
+  | "GeistMono_900_Italic"
+  | "GeistMono_800"
+  | "GeistMono_400"
+  | "GeistMono_100"
+  | "GeistMono_300"
+  | "GeistMono_800_Italic"
+  | "GeistMono_700"
   // Gibson
   | "Gibson_800"
   | "Gibson_600_Italic"
@@ -1209,6 +1247,190 @@ export const PANTHER_FONTS: Record<PantherFontOption, FontInfo> = {
   },
   "FoundersGroteskX-Condensed_700": {
     fontFamily: "Founders Grotesk X-Condensed",
+    weight: 700,
+    italic: false,
+  },
+
+  // Geist
+  Geist_800_Italic: {
+    fontFamily: "Geist",
+    weight: 800,
+    italic: true,
+  },
+  Geist_300_Italic: {
+    fontFamily: "Geist",
+    weight: 300,
+    italic: true,
+  },
+  Geist_400: {
+    fontFamily: "Geist",
+    weight: 400,
+    italic: false,
+  },
+  Geist_900: {
+    fontFamily: "Geist",
+    weight: 900,
+    italic: false,
+  },
+  Geist_700_Italic: {
+    fontFamily: "Geist",
+    weight: 700,
+    italic: true,
+  },
+  Geist_300: {
+    fontFamily: "Geist",
+    weight: 300,
+    italic: false,
+  },
+  Geist_200: {
+    fontFamily: "Geist",
+    weight: 200,
+    italic: false,
+  },
+  Geist_500: {
+    fontFamily: "Geist",
+    weight: 500,
+    italic: false,
+  },
+  Geist_100_Italic: {
+    fontFamily: "Geist",
+    weight: 100,
+    italic: true,
+  },
+  Geist_500_Italic: {
+    fontFamily: "Geist",
+    weight: 500,
+    italic: true,
+  },
+  Geist_900_Italic: {
+    fontFamily: "Geist",
+    weight: 900,
+    italic: true,
+  },
+  Geist_700: {
+    fontFamily: "Geist",
+    weight: 700,
+    italic: false,
+  },
+  Geist_600_Italic: {
+    fontFamily: "Geist",
+    weight: 600,
+    italic: true,
+  },
+  Geist_400_Italic: {
+    fontFamily: "Geist",
+    weight: 400,
+    italic: true,
+  },
+  Geist_200_Italic: {
+    fontFamily: "Geist",
+    weight: 200,
+    italic: true,
+  },
+  Geist_800: {
+    fontFamily: "Geist",
+    weight: 800,
+    italic: false,
+  },
+  Geist_100: {
+    fontFamily: "Geist",
+    weight: 100,
+    italic: false,
+  },
+  Geist_600: {
+    fontFamily: "Geist",
+    weight: 600,
+    italic: false,
+  },
+
+  // Geist Mono
+  GeistMono_400_Italic: {
+    fontFamily: "Geist Mono",
+    weight: 400,
+    italic: true,
+  },
+  GeistMono_200_Italic: {
+    fontFamily: "Geist Mono",
+    weight: 200,
+    italic: true,
+  },
+  GeistMono_500_Italic: {
+    fontFamily: "Geist Mono",
+    weight: 500,
+    italic: true,
+  },
+  GeistMono_900: {
+    fontFamily: "Geist Mono",
+    weight: 900,
+    italic: false,
+  },
+  GeistMono_300_Italic: {
+    fontFamily: "Geist Mono",
+    weight: 300,
+    italic: true,
+  },
+  GeistMono_200: {
+    fontFamily: "Geist Mono",
+    weight: 200,
+    italic: false,
+  },
+  GeistMono_100_Italic: {
+    fontFamily: "Geist Mono",
+    weight: 100,
+    italic: true,
+  },
+  GeistMono_500: {
+    fontFamily: "Geist Mono",
+    weight: 500,
+    italic: false,
+  },
+  GeistMono_600: {
+    fontFamily: "Geist Mono",
+    weight: 600,
+    italic: false,
+  },
+  GeistMono_700_Italic: {
+    fontFamily: "Geist Mono",
+    weight: 700,
+    italic: true,
+  },
+  GeistMono_600_Italic: {
+    fontFamily: "Geist Mono",
+    weight: 600,
+    italic: true,
+  },
+  GeistMono_900_Italic: {
+    fontFamily: "Geist Mono",
+    weight: 900,
+    italic: true,
+  },
+  GeistMono_800: {
+    fontFamily: "Geist Mono",
+    weight: 800,
+    italic: false,
+  },
+  GeistMono_400: {
+    fontFamily: "Geist Mono",
+    weight: 400,
+    italic: false,
+  },
+  GeistMono_100: {
+    fontFamily: "Geist Mono",
+    weight: 100,
+    italic: false,
+  },
+  GeistMono_300: {
+    fontFamily: "Geist Mono",
+    weight: 300,
+    italic: false,
+  },
+  GeistMono_800_Italic: {
+    fontFamily: "Geist Mono",
+    weight: 800,
+    italic: true,
+  },
+  GeistMono_700: {
+    fontFamily: "Geist Mono",
     weight: 700,
     italic: false,
   },

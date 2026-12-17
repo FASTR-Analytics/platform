@@ -167,9 +167,11 @@ export type MessageIntent =
   | "warning"
   | "danger";
 
-export type MessageStyle = {
-  intent?: MessageIntent;
-};
+// Without a bubble a message's text sits on the chat's own ground, in
+// base-content and with no inset, as the tool and thinking rows beside it do.
+export type MessageStyle =
+  | { bubble?: true; intent?: MessageIntent }
+  | { bubble: false };
 
 export type MessageStyles = {
   user?: MessageStyle;
