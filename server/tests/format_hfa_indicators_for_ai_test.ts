@@ -244,11 +244,12 @@ Deno.test("the listing prints the taxonomy, a count line and one line per indica
     formatHfaIndicatorListForAI(full, full.indicators, {
       withIssues: false,
       withCode: false,
+      offset: 0,
     }),
     [
       ...TAXONOMY_LINES,
       "",
-      "3 of 3 indicators. Each line: id | long label | type, aggregation | category, sub-category, service categories | variant group | rounds with code | round status | consistency across rounds.",
+      "3 of 3 indicators. Written: indicators 1 to 3 of 3. Each line: id | long label | type, aggregation | category, sub-category, service categories | variant group | rounds with code | round status | consistency across rounds.",
       "ind001 | Long ind001 | binary, avg | category cat_a, sub-category sub_a1, services svc_x | variant group none | code in 2 of 2 rounds | 2 ready | consistent",
       "ind002 | Long ind002 | binary, avg | category none, sub-category none, services none | variant group vg_mode | code in 1 of 2 rounds | 1 ready, 1 error | consistent",
       "ind003 | Long ind003 | numeric, sum | category cat_a, sub-category none, services svc_x | variant group none | code in 2 of 2 rounds | 1 ready, 1 warning | inconsistent",
@@ -261,11 +262,12 @@ Deno.test("withCode ends each line with the code, once when the rounds agree", (
     formatHfaIndicatorListForAI(full, full.indicators, {
       withIssues: false,
       withCode: true,
+      offset: 0,
     }),
     [
       ...TAXONOMY_LINES,
       "",
-      "3 of 3 indicators. Each line: id | long label | type, aggregation | category, sub-category, service categories | variant group | rounds with code | round status | consistency across rounds | the code, once when every round holds the same.",
+      "3 of 3 indicators. Written: indicators 1 to 3 of 3. Each line: id | long label | type, aggregation | category, sub-category, service categories | variant group | rounds with code | round status | consistency across rounds | the code, once when every round holds the same.",
       "ind001 | Long ind001 | binary, avg | category cat_a, sub-category sub_a1, services svc_x | variant group none | code in 2 of 2 rounds | 2 ready | consistent | code: wat_01 == 1 [filter: open == 1]",
       "ind002 | Long ind002 | binary, avg | category none, sub-category none, services none | variant group vg_mode | code in 1 of 2 rounds | 1 ready, 1 error | consistent | code: ind001 == 1 AND vac IN (1, 2)",
       "ind003 | Long ind003 | numeric, sum | category cat_a, sub-category none, services svc_x | variant group none | code in 2 of 2 rounds | 1 ready, 1 warning | inconsistent | code: differs by round",
@@ -278,11 +280,12 @@ Deno.test("a listing filtered by status prints each round's issues under the ind
     formatHfaIndicatorListForAI(full, [full.indicators[2]], {
       withIssues: true,
       withCode: false,
+      offset: 0,
     }),
     [
       ...TAXONOMY_LINES,
       "",
-      "1 of 3 indicators. Each line: id | long label | type, aggregation | category, sub-category, service categories | variant group | rounds with code | round status | consistency across rounds.",
+      "1 of 3 indicators. Written: indicators 1 to 1 of 1. Each line: id | long label | type, aggregation | category, sub-category, service categories | variant group | rounds with code | round status | consistency across rounds.",
       "ind003 | Long ind003 | numeric, sum | category cat_a, sub-category none, services svc_x | variant group none | code in 2 of 2 rounds | 1 ready, 1 warning | inconsistent",
       "  R2 code (result_type): The indicator is a number (numeric) but this code gives yes/no. For a share of facilities, make the indicator binary",
     ].join("\n"),
@@ -360,9 +363,9 @@ Deno.test("without display rows the detail block says why the counts are missing
 
 Deno.test("the variable listing counts the indicators naming each variable per round", () => {
   assertEquals(
-    formatHfaVariableListForAI(full, ["wat_01", "vac", "beds"]),
+    formatHfaVariableListForAI(full, ["wat_01", "vac", "beds"], 0),
     [
-      "3 of 4 variables. Each line: id | label | type | per round it is in, the number of indicators whose code of that round names it.",
+      "3 of 4 variables. Written: variables 1 to 3 of 3. Each line: id | label | type | per round it is in, the number of indicators whose code of that round names it.",
       "wat_01 | Has water | select_one | R1: 1 indicator, R2: 1 indicator",
       "vac | Vaccination | select_one | R1: 1 indicator",
       "beds | Beds | integer | R1: 1 indicator, R2: 1 indicator",
@@ -418,11 +421,12 @@ Deno.test("with reviews, each listing line gives the verification state, before 
     formatHfaIndicatorListForAI(reviewed, reviewed.indicators, {
       withIssues: false,
       withCode: true,
+      offset: 0,
     }),
     [
       ...TAXONOMY_LINES,
       "",
-      "3 of 3 indicators. Each line: id | long label | type, aggregation | category, sub-category, service categories | variant group | rounds with code | round status | consistency across rounds | verification state, with the AI's confidence when a person must verify it | the code, once when every round holds the same.",
+      "3 of 3 indicators. Written: indicators 1 to 3 of 3. Each line: id | long label | type, aggregation | category, sub-category, service categories | variant group | rounds with code | round status | consistency across rounds | verification state, with the AI's confidence when a person must verify it | the code, once when every round holds the same.",
       "ind001 | Long ind001 | binary, avg | category cat_a, sub-category sub_a1, services svc_x | variant group none | code in 2 of 2 rounds | 2 ready | consistent | needs human verification (check closely) | code: wat_01 == 1 [filter: open == 1]",
       "ind002 | Long ind002 | binary, avg | category none, sub-category none, services none | variant group vg_mode | code in 1 of 2 rounds | 1 ready, 1 error | consistent | needs AI verification | code: ind001 == 1 AND vac IN (1, 2)",
       "ind003 | Long ind003 | numeric, sum | category cat_a, sub-category none, services svc_x | variant group none | code in 2 of 2 rounds | 1 ready, 1 warning | inconsistent | verified | code: differs by round",

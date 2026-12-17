@@ -224,26 +224,30 @@ Progress lives in the data, not in the conversation. What is left is `get_hfa_in
 **Surface:**
 
 - deleted: `client/src/components/data/hfa/indicators/ai/review_tool.tsx`
-- `client/src/components/data/hfa/indicators/ai/tools.ts` (lines 38 and 582)
-- `client/src/components/data/hfa/indicators/ai/write_checks.ts` (the comment at line 31)
-- deleted: `lib/hfa_indicator_review_call.ts`, and a new module for any function another module still uses
-- `lib/mod.ts` (line 17)
-- `lib/ai_tools/contracts_hfa.ts` (`AI_HFA_REVIEW_MAX`, lines 16-18; the review contract, lines 231-241)
-- `lib/ai_tools/mod.ts` (line 21)
-- `lib/ai_tools/copilot_catalogue.ts` (lines 80-95, 309, 339)
-- `lib/api-routes/instance/hfa_indicators.ts` (the comment at line 444)
+- `client/src/components/data/hfa/indicators/ai/tools.ts` (the review's import and registration, and the header comment)
+- `client/src/components/data/hfa/indicators/ai/write_checks.ts` (the header comment; `namesAnHfaField`, which only the review called, deleted; `WriteState` and `HfaUpdateMerge`, which only the review imported, no longer exported)
+- deleted: `lib/hfa_indicator_review_call.ts`; no other module used any of its functions, so none moves
+- `lib/mod.ts` (its export)
+- `lib/ai_tools/contracts_hfa.ts` (`AI_HFA_REVIEW_MAX`; the review contract; the `HfaIndicatorUpdateInput` comment)
+- `lib/ai_tools/mod.ts` (`AI_HFA_REVIEW_MAX`)
+- `lib/ai_tools/copilot_catalogue.ts` (`COPILOT_CHAT_WIDE_TOOLS`, `COPILOT_CHAT_WIDE_CLIENT_TOOLS`, `COPILOT_TOOL_REQUIREMENTS`, `COPILOT_APPROVAL_EXEMPT` and their comments)
+- `lib/api-routes/instance/hfa_indicators.ts` (the comment on `saveHfaIndicatorsBatch`)
+- `lib/ai_tools/tools_reference_docs.ts` (`readAppDoc`, exported only for the review's read of the standard, no longer exported)
+- `lib/ai_tools/format_hfa_indicators_for_ai.ts` (`createHfaIndicatorDetailsFormatter`, which served only the review, folded into `formatHfaIndicatorDetailsForAI`; the two listings' `offset` required, since writing the whole list served only the review)
+- `server/tests/format_hfa_indicators_for_ai_test.ts` (the listings' cases pass offset 0)
 - deleted: `server/tests/hfa_indicator_review_call_test.ts`
-- `server/tests/copilot_catalogue_test.ts` (lines 25-31 and 273-294)
-- `server/tests/copilot_prompt_test.ts` (if it pins the manager's instructions)
-- `lint_copilot_tools.ts` (if it names the review)
-- `client/src/components/instance/copilot/build_system_prompt.ts` (`getHfaIndicatorsInstructions`, lines 263-277)
-- `lib/hfa_indicator_guidance.ts` ("How to work")
-- `client/src/components/data/hfa/indicators/manager.tsx` (`askAiToVerify`, lines 952-964)
-- `client/src/components/data/hfa/indicators/verification_info_modal.tsx` (line 1, lines 58-62)
-- `client/public/info/how-to-data.md` (line 168)
-- `SYSTEM_05_facilities_indicators.md` (manifest lines 27 and 70; prose lines 230, 240, 251 and 332)
-- `SYSTEM_13_ai_assistant.md` (lines 155, 193, 197 and 203)
-- `PROTOCOL_APP_AI_TOOLS.md` (lines 28 and 30, where they name the review)
+- `server/tests/copilot_catalogue_test.ts` (the chat-wide group, the approval exemptions and the requirements)
+- `server/tests/copilot_prompt_test.ts`: unchanged, it does not pin the manager's instructions
+- `lint_copilot_tools.ts`: unchanged, it does not name the review
+- `client/src/components/instance/copilot/build_system_prompt.ts` (`getHfaIndicatorsInstructions`)
+- `lib/hfa_indicator_guidance.ts` (the header comment and "How to work")
+- `client/src/components/data/hfa/indicators/manager.tsx` (`askAiToVerify`)
+- `client/src/components/data/hfa/indicators/verification_info_modal.tsx` (the import and the first step)
+- `client/public/info/how-to-data.md` (the **HFA indicators** paragraph)
+- `SYSTEM_05_facilities_indicators.md` (the manifest; "HFA indicator verification"; the manager's verification paragraph; the open item about a review saved after a survey import)
+- `SYSTEM_13_ai_assistant.md` (the approval policy, the contracts paragraph and its tool count, `callAIStructured`'s callers, "The HFA tools", the HFA tool hardening item)
+- `PROTOCOL_APP_AI_TOOLS.md`: unchanged, it does not name the review
+- `TESTING_SCRIPT_FOR_AI_COPILOT.md` (J1's ground truth: the manager's instructions now name the HFA tools)
 
 **Deliverable:**
 
@@ -272,3 +276,4 @@ Progress lives in the data, not in the conversation. What is left is `get_hfa_in
 - Step 3: `update_hfa_taxonomy`'s update is a rename, an id and a label, where the routes also take a new id, parent and sort order, because a new id fails for a category or sub-category any indicator has, moves every tagged indicator to needs AI verification for a service category, and a new parent deletes an item's variant code or leaves indicators with a sub-category outside their category, none of which a write that saves without asking may do. So no taxonomy write but a delete changes an indicator.
 - Step 3: ruling 7's "a taxonomy write that changes an indicator's stored fields takes that indicator to needs AI verification" holds for a service category's delete alone. A category's, sub-category's or variant item's delete changes indicators through foreign keys that move no `updated_at`, so they keep their state, as SYSTEM_05 states; the delete's dialog and result say which indicators change and which need AI verification.
 - Step 3: `deleteHfaIndicatorCategory` was changed, where the Deliverable says "over the existing routes", because it failed whenever an indicator had a sub-category of the category (`hfa_indicators_sub_category_requires_category`, the category's foreign key clearing the category before the sub-category's cleared the sub-category). It now deletes the sub-categories first, in one transaction, pinned by `server/tests/hfa_taxonomy_test.ts`.
+- Step 5: the goal, the done conditions, what to read first, what each write is for and resuming are in the manager's instructions alone, and the guidance's "How to work" holds what applies to any indicator (when to ask, the nearest variable, how to report), where the Deliverable names both for all of it, because the guidance also rides the code editor, where the copilot changes only what the user asks.

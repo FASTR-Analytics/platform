@@ -314,26 +314,26 @@ function sharedCode(
 // round's issues under its line, for a listing filtered by status, and
 // `withCode` ends each line with its code. With reviews, the verification
 // state comes before the code, which stays last because its OR may be
-// written `|`. `offset` pages the listing for the chat, which reads the
-// taxonomy on its first page alone; without it every listed indicator is
-// written.
+// written `|`. `offset` pages the listing, whose taxonomy is on the first
+// page alone.
 export function formatHfaIndicatorListForAI(
   input: HfaIndicatorsForAIInput,
   listed: HfaIndicator[],
-  options: { withIssues: boolean; withCode: boolean; offset?: number },
+  options: { withIssues: boolean; withCode: boolean; offset: number },
 ): string {
   const index = indexInput(input);
   const reviews = index.reviews;
-  const page = options.offset === undefined
-    ? undefined
-    : pageForAI(listed, options.offset, AI_RECORD_PAGE_MAX, "indicators");
+  const page = pageForAI(
+    listed,
+    options.offset,
+    AI_RECORD_PAGE_MAX,
+    "indicators",
+  );
   const lines = [
-    ...(options.offset === undefined || options.offset === 0
+    ...(options.offset === 0
       ? [...taxonomyLines(input.taxonomy, input.indicators, index), ""]
       : []),
-    `${listed.length} of ${input.indicators.length} indicators.${
-      page === undefined ? "" : ` ${page.summary}`
-    } Each line: id | long label | type, aggregation | category, sub-category, service categories | variant group | rounds with code | round status | consistency across rounds${
+    `${listed.length} of ${input.indicators.length} indicators. ${page.summary} Each line: id | long label | type, aggregation | category, sub-category, service categories | variant group | rounds with code | round status | consistency across rounds${
       reviews === undefined
         ? ""
         : " | verification state, with the AI's confidence when a person must verify it"
@@ -343,7 +343,7 @@ export function formatHfaIndicatorListForAI(
         : ""
     }.`,
   ];
-  for (const ind of page?.entries ?? listed) {
+  for (const ind of page.entries) {
     const status = input.status.get(ind.indicatorId);
     const withCode = index.timePoints.filter((tp) =>
       mainCode(index, ind.indicatorId, tp)?.code.trim()
@@ -561,23 +561,7 @@ export function formatHfaIndicatorDetailsForAI(
   input: HfaIndicatorsForAIInput,
   indicatorIds: string[],
 ): string {
-  return createHfaIndicatorDetailsFormatter(input)(indicatorIds);
-}
-
-// The detail block over one index of the input, for formatting many
-// indicators one at a time without rebuilding the index for each.
-export function createHfaIndicatorDetailsFormatter(
-  input: HfaIndicatorsForAIInput,
-): (indicatorIds: string[]) => string {
   const index = indexInput(input);
-  return (indicatorIds) => formatDetails(input, index, indicatorIds);
-}
-
-function formatDetails(
-  input: HfaIndicatorsForAIInput,
-  index: Index,
-  indicatorIds: string[],
-): string {
   const set = new Set(indicatorIds);
   const lines: string[] = [];
   const names = new Set<string>();
@@ -621,24 +605,19 @@ function countOf(n: number): string {
 }
 
 // One line per variable: its label and type in the first round it is in, and
-// per round it is in, how many indicators name it. `offset` pages the listing
-// for the chat; without it every listed variable is written.
+// per round it is in, how many indicators name it. `offset` pages the listing.
 export function formatHfaVariableListForAI(
   input: HfaIndicatorsForAIInput,
   variableIds: string[],
-  offset?: number,
+  offset: number,
 ): string {
   const index = indexInput(input);
   const usage = hfaVariableUsage(input.code, input.variantCode);
-  const page = offset === undefined
-    ? undefined
-    : pageForAI(variableIds, offset, AI_RECORD_PAGE_MAX, "variables");
+  const page = pageForAI(variableIds, offset, AI_RECORD_PAGE_MAX, "variables");
   const lines = [
-    `${variableIds.length} of ${index.variableCount} variables.${
-      page === undefined ? "" : ` ${page.summary}`
-    } Each line: id | label | type | per round it is in, the number of indicators whose code of that round names it.`,
+    `${variableIds.length} of ${index.variableCount} variables. ${page.summary} Each line: id | label | type | per round it is in, the number of indicators whose code of that round names it.`,
   ];
-  for (const id of page?.entries ?? variableIds) {
+  for (const id of page.entries) {
     const rounds = index.roundsOf(id);
     const first = rounds.length > 0 ? index.variable(id, rounds[0]) : undefined;
     lines.push(

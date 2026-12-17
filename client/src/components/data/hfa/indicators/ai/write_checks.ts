@@ -27,11 +27,10 @@ import {
 } from "./read_input.ts";
 
 // What the copilot's HFA writes check before they save: create_hfa_indicators
-// its new indicators, update_hfa_indicators its updates, and
-// review_hfa_indicators each answer's edit, through the update's checks. Every
-// check throws AIToolFailure, so a throw means nothing was saved.
+// its new indicators and update_hfa_indicators its updates. Every check throws
+// AIToolFailure, so a throw means nothing was saved.
 
-export type WriteState = {
+type WriteState = {
   indicators: HfaIndicator[];
   taxonomy: HfaTaxonomyInput;
   code: HfaIndicatorCode[];
@@ -263,11 +262,6 @@ export function refuseDuplicateRows(
   }
 }
 
-export function namesAnHfaField(u: HfaIndicatorUpdateInput): boolean {
-  return SCALAR_FIELDS.some((key) => u[key] !== undefined) ||
-    u.code !== undefined || u.variantCode !== undefined;
-}
-
 // One update entry merged onto fresh state, with the editor's semantics: a
 // category change clears a sub-category that no longer fits, a group change
 // drops the previous group's variant code, and code is patched as the tool's
@@ -430,7 +424,7 @@ function mergeUpdate<T extends HfaIndicatorUpdateInput>(
   };
 }
 
-export type HfaUpdateMerge<T extends HfaIndicatorUpdateInput> = ReturnType<
+type HfaUpdateMerge<T extends HfaIndicatorUpdateInput> = ReturnType<
   typeof mergeUpdate<T>
 >;
 

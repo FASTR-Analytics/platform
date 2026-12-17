@@ -78,22 +78,20 @@ export const COPILOT_PACKAGE_VIEWS = [
 export type CopilotPackageViewId = (typeof COPILOT_PACKAGE_VIEWS)[number];
 
 // Admitted in every view and never refused for a move: none reads anything a
-// view holds. The HFA review is one so that the user can leave the manager
-// while it runs and ask for its next batch from wherever they are. Web search
-// is Anthropic's server-side tool, enabled through the chat's builtInTools,
-// so it has no name in the set.
+// view holds. Web search is Anthropic's server-side tool, enabled through the
+// chat's builtInTools, so it has no name in the set.
 export const COPILOT_CHAT_WIDE_TOOLS = [
   "ask_user_questions",
   "get_reference_docs",
   "get_reference_doc",
-  "review_hfa_indicators",
 ] as const;
 
-// The chat-wide tools the browser runs over a contract stated here. The
-// others are panther's ask_user_questions and lib's reference pair.
-export const COPILOT_CHAT_WIDE_CLIENT_TOOLS = [
-  "review_hfa_indicators",
-] as const satisfies readonly (typeof COPILOT_CHAT_WIDE_TOOLS)[number][];
+// The chat-wide tools the browser runs over a contract stated here. There are
+// none: ask_user_questions is panther's own and lib builds the reference pair
+// whole.
+export const COPILOT_CHAT_WIDE_CLIENT_TOOLS = [] as const satisfies readonly (
+  typeof COPILOT_CHAT_WIDE_TOOLS
+)[number][];
 
 const DECK_VIEWS = ["editing_slide_deck"] as const;
 const REPORT_VIEWS = ["editing_report"] as const;
@@ -312,7 +310,6 @@ export const COPILOT_TOOL_REQUIREMENTS = {
   reorder_hfa_indicators: "can_configure_data",
   update_hfa_taxonomy: "can_configure_data",
   delete_hfa_taxonomy: "can_configure_data",
-  review_hfa_indicators: "can_configure_data",
   get_hfa_indicator_editor: "none",
   update_hfa_indicator_editor: "can_configure_data",
   list_products: "none",
@@ -322,10 +319,10 @@ export const COPILOT_TOOL_REQUIREMENTS = {
 // slides, stored or open in the editor (deleting them asks first), its
 // settings, which the user changes back from the Deck menu, a
 // report's figure by stable id, the open figure editor's draft and the HFA
-// code editor's unsaved state. The HFA creates, updates and reviews save
-// without asking because each records a review row in the save's
-// transaction, so every indicator they write waits for a person to verify
-// it (deleting indicators asks first); the HFA reorder and the taxonomy's
+// code editor's unsaved state. The HFA creates and updates save without
+// asking because each records a review row in the save's transaction, so
+// every indicator they write waits for a person to verify it (deleting
+// indicators asks first); the HFA reorder and the taxonomy's
 // creates, renames and reorders save without asking because they change no
 // indicator (deleting from the taxonomy asks first). Every other write asks
 // before it applies. propose_blueprint_outline is its own confirmation: its
@@ -346,7 +343,6 @@ export const COPILOT_APPROVAL_EXEMPT: CopilotClientToolName[] = [
   "update_hfa_indicators",
   "reorder_hfa_indicators",
   "update_hfa_taxonomy",
-  "review_hfa_indicators",
 ];
 
 export type CopilotToolUser = {

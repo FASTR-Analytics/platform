@@ -35,7 +35,6 @@ import {
   loadIndicators,
   loadReadInput,
 } from "./read_input.ts";
-import { buildHfaReviewTool } from "./review_tool.tsx";
 import { buildHfaTaxonomyTools } from "./taxonomy_tools.ts";
 import {
   basisIn,
@@ -129,8 +128,8 @@ function countIndicators(n: number): string {
 // The chat's HFA reads and HFA writes, gated by view through `availableIn`
 // (the reads in the manager, the code editor and the Excel import; the writes
 // in the manager alone), with the taxonomy's writes (taxonomy_tools.ts).
-// Creates, updates and reviews save at once and record a review row for a
-// person to verify; a reorder saves at once and changes no indicator; deletes
+// Creates and updates save at once and record a review row for a person to
+// verify; a reorder saves at once and changes no indicator; deletes
 // ask in a dialog first.
 // Who may call them refuses at the call through the chat's guard: the reads
 // need `can_view_data` and the writes `can_configure_data`.
@@ -613,7 +612,5 @@ export function buildHfaIndicatorTools() {
     }),
 
     ...buildHfaTaxonomyTools(),
-
-    buildHfaReviewTool(),
   ];
 }

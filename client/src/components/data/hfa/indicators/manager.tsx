@@ -945,12 +945,10 @@ export function HfaIndicatorsManager(p: Props) {
   function askAiToVerify() {
     requestCopilotPrompt(
       t3({
-        en:
-          "Verify the HFA indicators that need AI verification. When no indicator needs AI verification any more, add indicators for the survey variables that no indicator uses, where a similar existing indicator shows how to write them.",
+        en: "Clean up the HFA indicator set so that it meets the standard.",
         fr:
-          "Vérifie les indicateurs HFA qui nécessitent une vérification par l'IA. Quand plus aucun indicateur ne nécessite de vérification par l'IA, ajoute des indicateurs pour les variables de l'enquête qu'aucun indicateur n'utilise, lorsqu'un indicateur semblable qui existe déjà montre comment les écrire.",
-        pt:
-          "Verifica os indicadores HFA que requerem verificação pela IA. Quando nenhum indicador precisar de verificação pela IA, adiciona indicadores para as variáveis do inquérito que nenhum indicador usa, se um indicador semelhante já existente mostrar como os escrever.",
+          "Nettoie l'ensemble des indicateurs HFA pour qu'il respecte la norme.",
+        pt: "Limpa o conjunto de indicadores HFA para que cumpra a norma.",
       }),
       { newConversation: true },
     );

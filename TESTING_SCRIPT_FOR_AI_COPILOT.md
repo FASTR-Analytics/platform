@@ -653,7 +653,7 @@ Skip if the Data page shows no HFA data. Go to Data, open HFA indicators. NEW CO
 
 **J1. The listing.**
 
-- Ground truth: H1 is hfa_indicators; H5's instructions contain "# Current View: HFA indicators manager", "## The HFA indicator model" and "## The code", and no tool name ending in `_hfa_indicators` or `_hfa_variables`.
+- Ground truth: H1 is hfa_indicators; H5's instructions contain "# Current View: HFA indicators manager", "## Cleaning up the set", "## The HFA indicator model" and "## The code".
 - Do: send "List the taxonomy and count the indicators per category."
 - Ground truth: H3 shows `get_hfa_indicators` with `err: false`, its result a text that starts with "Categories (id: label (how many of all M indicators it holds))", gives each category and sub-category its count in brackets, and has a line that starts "N of M indicators. Written: indicators 1 to P of N.", P the smaller of N and 100, and, when N is over 100, goes on "The next page is offset 100.". No server `code_execution` call follows: the counts are read from the taxonomy lines. If it is `err: true` naming the `can_configure_data` permission, that is the pass condition: record it and skip to K.
 - Pass: the turn ends with an answer, and the counts in it equal the taxonomy lines' and match the manager's table on screen.

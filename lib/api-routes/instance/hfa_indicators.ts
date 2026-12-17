@@ -449,8 +449,8 @@ export const hfaIndicatorRouteRegistry = {
     guard: GUARD.permission("can_configure_data"),
     body: z.object({ indicatorId: z.string(), basis: z.string() }),
   }),
-  // The save of update_hfa_indicators and of each review_hfa_indicators
-  // answer; its contract is saveHfaIndicatorsBatch.
+  // The save of update_hfa_indicators; its contract is
+  // saveHfaIndicatorsBatch.
   saveHfaIndicatorsBatch: route({
     path: "/hfa-indicators/save-batch",
     method: "POST",

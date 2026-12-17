@@ -1,4 +1,4 @@
-import { AI_HFA_REVIEW_MAX, t3 } from "lib";
+import { t3 } from "lib";
 import { type AlertComponentProps, ModalContainer } from "panther";
 import { For, type JSX } from "solid-js";
 import {
@@ -55,11 +55,11 @@ function steps(): string[] {
   return [
     t3({
       en:
-        `Click "Ask the AI to verify" in the box above the table. The AI checks up to ${AI_HFA_REVIEW_MAX} of the indicators that need AI verification and tells you how many are left. To check the next ${AI_HFA_REVIEW_MAX}, click the button again or ask the AI in the chat to continue. When no indicators are left to check, the AI adds indicators for survey variables that no indicator uses, if it can base them on a similar existing indicator.`,
+        'Click "Ask the AI to verify" in the box above the table. The AI assistant opens in a new conversation and works through the whole indicator set on its own: it checks each indicator that needs AI verification and fixes it or records it as right, adds indicators for the survey variables that no indicator uses, and puts the indicators in order. After each piece of work, it says what it changed. It asks you only what the survey cannot answer, and it asks you before it deletes anything. If it stops before it has finished, click the button again or ask the AI in the chat to continue: it picks up with the indicators that still need AI verification.',
       fr:
-        `Cliquez sur « Demander à l'IA de vérifier » dans l'encadré au-dessus du tableau. L'IA vérifie jusqu'à ${AI_HFA_REVIEW_MAX} indicateurs parmi ceux qui nécessitent une vérification par l'IA et vous indique combien il en reste. Pour vérifier les ${AI_HFA_REVIEW_MAX} suivants, cliquez à nouveau sur le bouton ou demandez à l'IA, dans la conversation, de continuer. Quand il n'en reste plus, l'IA ajoute des indicateurs pour les variables de l'enquête qu'aucun indicateur n'utilise, si elle peut s'appuyer sur un indicateur semblable qui existe déjà.`,
+        "Cliquez sur « Demander à l'IA de vérifier » dans l'encadré au-dessus du tableau. L'assistant IA s'ouvre dans une nouvelle conversation et traite seul l'ensemble des indicateurs : il vérifie chaque indicateur qui nécessite une vérification par l'IA et le corrige ou le confirme tel quel, ajoute des indicateurs pour les variables de l'enquête qu'aucun indicateur n'utilise, et remet les indicateurs en ordre. Après chaque étape, il indique ce qu'il a modifié. Il ne vous pose que les questions auxquelles l'enquête ne permet pas de répondre, et il vous demande votre accord avant toute suppression. S'il s'arrête avant d'avoir terminé, cliquez à nouveau sur le bouton ou demandez-lui, dans la conversation, de continuer : il reprend avec les indicateurs qui nécessitent encore une vérification par l'IA.",
       pt:
-        `Clique em «Pedir à IA para verificar» na caixa acima da tabela. A IA verifica até ${AI_HFA_REVIEW_MAX} dos indicadores que requerem verificação pela IA e diz-lhe quantos faltam. Para verificar os ${AI_HFA_REVIEW_MAX} seguintes, clique novamente no botão ou peça à IA, na conversa, para continuar. Quando não faltar nenhum, a IA adiciona indicadores para as variáveis do inquérito que nenhum indicador usa, se puder basear-se num indicador semelhante já existente.`,
+        "Clique em «Pedir à IA para verificar» na caixa acima da tabela. O assistente de IA abre-se numa nova conversa e trata sozinho todo o conjunto de indicadores: verifica cada indicador que requer verificação pela IA e corrige-o ou confirma-o tal como está, adiciona indicadores para as variáveis do inquérito que nenhum indicador usa e põe os indicadores por ordem. Depois de cada etapa, diz o que alterou. Só lhe pergunta o que o inquérito não permite responder, e pede a sua confirmação antes de eliminar o que quer que seja. Se parar antes de terminar, clique novamente no botão ou peça à IA, na conversa, para continuar: retoma com os indicadores que ainda requerem verificação pela IA.",
     }),
     t3({
       en:

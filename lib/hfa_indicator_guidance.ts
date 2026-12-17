@@ -4,15 +4,15 @@ import {
   HFA_CODE_WORDS,
 } from "./hfa_indicator_code.ts";
 
-// The HFA indicator guidance, the same text in its three consumers: the
-// manager's and the code editor's views, which supply it through their
-// contexts (S13 frames it under each view's own lines), and the system text
-// of a review of one indicator (buildHfaReviewSystem,
-// lib/hfa_indicator_review_call.ts). Instructional rather than a live
-// indicator list: the model edits the very data an embedded overview would
-// stale-out, so it reads current state instead. It names no tool: the tools
-// describe themselves. It states what the code means and how a run evaluates
-// it. Every convention for a good indicator lives in the standard alone
+// The HFA indicator guidance, the same text in the manager's and the code
+// editor's views, which supply it through their contexts (S13 frames it under
+// each view's own lines). Instructional rather than a live indicator list:
+// the model edits the very data an embedded overview would stale-out, so it
+// reads current state instead. It names no tool: the tools describe
+// themselves. It states what the code means and how a run evaluates it, and
+// how to work on any indicator; the whole-set cleanup is the manager's own
+// instructions, since in the code editor the model changes only what the user
+// asks. Every convention for a good indicator lives in the standard alone
 // (client/public/info/hfa-indicators.md, read on demand), which changes
 // without a code change, so none is restated here.
 export function getHfaIndicatorsGuidance(): string {
@@ -55,9 +55,9 @@ export function getHfaIndicatorsGuidance(): string {
     "In the HFA indicators manager you may create, rename, reorder and delete categories, sub-categories, service categories, variant groups and items.",
     "",
     "## How to work",
-    "1. Read current state before writing, including the variables the code will name and their options, so you act on what is really there, including edits made earlier in this conversation.",
-    "2. After writing code, read the indicator back and fix every error its rounds show: unknown variables in a round that has variables, syntax, a filter or variant code without indicator code, a cycle. Treat a result-type warning (a `binary` indicator whose code is not a yes/no condition) as a mistake to fix.",
-    "3. When intent is genuinely ambiguous (wording, which variables, which measurement, which category), ask the user before writing.",
-    "4. Be concise. Summarise what you changed and what still needs attention.",
+    "- Read current state before writing, including the variables the code will name and their options, so you act on what is really there, including edits made earlier in this conversation.",
+    "- After writing code, read the indicator back and fix every error its rounds show: unknown variables in a round that has variables, syntax, a filter or variant code without indicator code, a cycle. An unknown variable's issue names the round's nearest variable when one is close, which is often the variable a typo meant. Treat a result-type warning (a `binary` indicator whose code is not a yes/no condition) as a mistake to fix.",
+    "- Decide for yourself what the standard and the survey answer. Ask the user only what they cannot answer, and ask before you act on it. For example, when whole blocks of variables the indicators use are missing from a round, ask whether that round's survey import is complete before you change code that names them.",
+    "- After each piece of work, say in a line or two what you changed and what still needs attention.",
   ].join("\n");
 }
