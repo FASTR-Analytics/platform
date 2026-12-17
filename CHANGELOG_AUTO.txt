@@ -1,3 +1,19 @@
+[2.23.0] [user] [added] - AI assistant can now reorder HFA indicators
+[2.23.0] [user] [added] - AI assistant can create, rename, reorder, and delete HFA taxonomy entries (categories, sub-categories, service categories, variant groups, and items)
+[2.23.0] [user] [changed] - Verification status now shown as colored badges in the indicators table
+[2.23.0] [user] [changed] - AI verification workflow now cleans up the entire indicator set in one step
+[2.23.0] [user] [changed] - Verification info modal redesigned with clearer step-by-step instructions
+[2.23.0] [user] [changed] - AI can now record an indicator as correct without editing it
+[2.23.0] [user] [changed] - Indicators table now shows set order by default instead of alphabetical
+[2.23.0] [user] [changed] - "Ask the AI to verify" button now asks AI to clean up the full indicator set
+[2.23.0] [admin] [added] - AI copilot can now reorder HFA indicators in the set
+[2.23.0] [admin] [added] - AI copilot can create, rename, reorder, and delete HFA taxonomy entries (categories, sub-categories, service categories, variant groups, and items)
+[2.23.0] [admin] [changed] - HFA indicator table now shows the set order by default instead of alphabetical
+[2.23.0] [admin] [changed] - Verification status now displays as colored badges in the indicator table
+[2.23.0] [admin] [changed] - "Ask the AI to verify" now runs a full cleanup of the indicator set against the standard
+[2.23.0] [admin] [changed] - Verification info modal rewritten with clearer step-by-step instructions
+[2.23.0] [admin] [changed] - AI no longer asks permission before creating or updating indicators
+[2.23.0] [admin] [fixed] - Deleting a category or sub-category now properly marks affected indicators as needing AI verification
 [2.22.0] [user] [changed] - Warning and error messages now use a consistent visual style
 [2.22.0] [user] [added] - AI assistant can now automatically verify HFA indicators in bulk
 [2.22.0] [user] [added] - AI creates and updates HFA indicators immediately without requiring approval dialogs
