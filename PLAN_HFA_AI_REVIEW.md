@@ -2,7 +2,7 @@
 
 Every HFA indicator gets one of three states: needs AI verification, needs human verification (with the AI's confidence, Check closely or Quick check) or verified. The states live in a new table, `hfa_indicator_reviews`. The copilot gets a tool, `review_hfa_indicators`, that runs one model call per indicator in the browser through the proxy. Each call may edit the indicator, and each answer is saved as needs human verification. The copilot's own creates and updates save at once and land in the same state. The manager shows the state in one column, under a banner that asks for verification while any indicator is not verified. A person works through the AI's edits in the code editor, one indicator after another, and marks each as verified. The HFA guidance is cut down to what the code means, and every convention is left to the standard (`client/public/info/hfa-indicators.md`). Written out on 2026-12-17 against `d0ca8fd3b`; every line number below is of that commit.
 
-**Next step:** Do 2.
+**Next step:** Do 3.
 
 Repos: this one only. Read first: [CLAUDE.md](CLAUDE.md), [SYSTEMS.md](SYSTEMS.md), [SYSTEM_05_facilities_indicators.md](SYSTEM_05_facilities_indicators.md) "The four indicator dictionaries" (the HFA paragraphs) and "Client state & wizard", [SYSTEM_13_ai_assistant.md](SYSTEM_13_ai_assistant.md) "Principles", "The proxy", "Tools, view gating, and approval" and "The HFA tools", and [client/public/info/hfa-indicators.md](client/public/info/hfa-indicators.md). For step 1, also [PROTOCOL_APP_MIGRATIONS.md](PROTOCOL_APP_MIGRATIONS.md) "SQL Migrations" and "Adding a New Stored Schema". For step 3, also [PROTOCOL_APP_AI_TOOLS.md](PROTOCOL_APP_AI_TOOLS.md) and `panther/protocols/PROTOCOL_UI_AI_CHAT.md`. For step 4, also [PROTOCOL_APP_UI_CONVENTIONS.md](PROTOCOL_APP_UI_CONVENTIONS.md) and `panther/protocols/PROTOCOL_UI_STRUCTURE.md`.
 
@@ -346,4 +346,4 @@ The guidance states the indicator model, the grammar, how m010 evaluates code, t
 
 ## §6 Log
 
-None yet.
+- Step 2: built the cycle line as what a cycle does instead of keeping "Never make indicators name each other in a cycle", and the type and aggregation lines as what each measures instead of "Choosing … Use it for", because the standard holds the cycle rule (its "Writing indicator code") and the guidance states what the code means. How to work's item 2 limits "fix every unknown variable" to a round that has variables, because the new bullet on a round with no variables says those clear at its survey import.
