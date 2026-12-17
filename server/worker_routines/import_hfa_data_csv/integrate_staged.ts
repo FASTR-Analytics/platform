@@ -5,11 +5,13 @@ import {
   reportHfaRegistryOrphans,
   writeHfaFacilitiesFromImport,
 } from "../../db/instance/hfa_facilities.ts";
+import { resetHfaIndicatorReviewsForTimePoint } from "../../db/instance/hfa_indicators.ts";
 import type { HfaFileFacility } from "../../server_only_funcs_csvs/scan_hfa_rows.ts";
 import { dropHfaStagingTables, hfaStagingTableNames } from "./stage_csv.ts";
 
 // One transaction that stamps the time point, writes the facilities the user
-// approved and replaces the round's data and dictionary wholesale. The order
+// approved, replaces the round's data and dictionary wholesale and resets the
+// reviews of the indicators whose code reads that dictionary. The order
 // is forced by the schema: the facility FK on hfa_data is immediate, and the
 // composite FK on facilities_hfa needs the admin rows first. The completion
 // flip comes last, so on success the run row is 'complete' when this returns.
@@ -61,6 +63,7 @@ export async function integrateStagedHfaData(args: {
 
     await sql`DELETE FROM hfa_data WHERE time_point = ${timePoint}`;
     await sql`DELETE FROM hfa_variables WHERE time_point = ${timePoint}`;
+    await resetHfaIndicatorReviewsForTimePoint(sql, timePoint);
 
     const staged = (
       await sql<{ facility: string; known: boolean }[]>`

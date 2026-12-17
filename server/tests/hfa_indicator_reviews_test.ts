@@ -1,0 +1,313 @@
+// The HFA indicator reviews table, its read, its stamp, the reset at survey
+// import and the boot sweep of its stored before snapshots, on a throwaway
+// database built from _main_database.sql on the dev postgres, dropped
+// afterwards.
+//
+//   deno task test:files server/tests/hfa_indicator_reviews_test.ts
+
+import { assertEquals, assertNotEquals, assertRejects } from "@std/assert";
+import type {
+  HfaIndicator,
+  HfaIndicatorConfidence,
+  HfaIndicatorReviewBefore,
+} from "lib";
+import type { Sql } from "postgres";
+import {
+  deleteHfaIndicators,
+  getHfaIndicatorReviews,
+  resetHfaIndicatorReviewsForTimePoint,
+  updateHfaIndicator,
+} from "../db/instance/hfa_indicators.ts";
+import { getHfaIndicatorReviewsVersion } from "../db/instance/instance.ts";
+import { migrateHfaIndicatorReviews } from "../db/migrations/data_transforms/hfa_indicator_reviews.ts";
+import { withSchemaDb } from "./_harness/route_app.ts";
+
+const DB_PREFIX = "hfa_indicator_reviews_test_";
+
+const EDITED: HfaIndicatorReviewBefore = {
+  kind: "edited",
+  indicator: {
+    categoryId: null,
+    subCategoryId: null,
+    serviceCategoryIds: ["anc"],
+    shortLabel: "Water",
+    definition: "Facilities with water",
+    type: "binary",
+    aggregation: "avg",
+    variantGroupId: "vg",
+  },
+  code: [{ timePoint: "R1", code: "wat_01 == 1", filterCode: "open == 1" }],
+  variantCode: [{ timePoint: "R1", itemId: "urban", code: "wat_02 == 1" }],
+};
+
+const indicator = (indicatorId: string): HfaIndicator => ({
+  indicatorId,
+  categoryId: null,
+  subCategoryId: null,
+  serviceCategoryIds: [],
+  shortLabel: "Edited",
+  definition: indicatorId,
+  type: "binary",
+  aggregation: "avg",
+  sortOrder: 0,
+  variantGroupId: null,
+});
+
+type ReviewRow =
+  | {
+    state: "needs_human_verification";
+    confidence: HfaIndicatorConfidence | null;
+    note: string | null;
+    before?: HfaIndicatorReviewBefore;
+  }
+  | { state: "verified"; note?: string };
+
+// Copies the indicator's updated_at in SQL: a JS Date holds milliseconds
+// and the stamp microseconds, so a copy through one is never current.
+async function writeReview(
+  db: Sql,
+  indicatorId: string,
+  row: ReviewRow,
+): Promise<void> {
+  const confidence = row.state === "verified" ? null : row.confidence;
+  const before = row.state === "verified" || row.before === undefined
+    ? null
+    : JSON.stringify(row.before);
+  await db`
+    INSERT INTO hfa_indicator_reviews
+      (indicator_id, state, confidence, note, before_edit, indicator_updated_at)
+    SELECT indicator_id, ${row.state}, ${confidence}, ${
+    row.note ?? null
+  }, ${before}, updated_at
+    FROM hfa_indicators WHERE indicator_id = ${indicatorId}
+    ON CONFLICT (indicator_id) DO UPDATE SET
+      state = EXCLUDED.state,
+      confidence = EXCLUDED.confidence,
+      note = EXCLUDED.note,
+      before_edit = EXCLUDED.before_edit,
+      indicator_updated_at = EXCLUDED.indicator_updated_at,
+      updated_at = CURRENT_TIMESTAMP
+  `;
+}
+
+async function reviews(db: Sql) {
+  const res = await getHfaIndicatorReviews(db);
+  if (!res.success) throw new Error(res.err);
+  return res.data;
+}
+
+async function storedIds(db: Sql): Promise<string[]> {
+  return (await db<{ indicator_id: string }[]>`
+    SELECT indicator_id FROM hfa_indicator_reviews ORDER BY indicator_id
+  `).map((r) => r.indicator_id);
+}
+
+Deno.test("HFA indicator reviews", async (t) => {
+  await withSchemaDb(DB_PREFIX, async (db) => {
+    await db`
+      INSERT INTO hfa_time_points (label, period_id, sort_order)
+      VALUES ('R1', '202401', 0), ('R2', '202501', 1)
+    `;
+    await db`
+      INSERT INTO hfa_indicator_variant_groups (id, label) VALUES ('vg', 'Area')
+    `;
+    await db`
+      INSERT INTO hfa_indicator_variant_items (id, group_id, label)
+      VALUES ('urban', 'vg', 'Urban')
+    `;
+    await db`
+      INSERT INTO hfa_indicators (indicator_id, type, aggregation, variant_group_id)
+      VALUES ('ind001', 'binary', 'avg', NULL), ('ind002', 'binary', 'avg', 'vg'),
+        ('ind003', 'binary', 'avg', NULL), ('ind004', 'binary', 'avg', NULL),
+        ('ind005', 'binary', 'avg', NULL)
+    `;
+    await db`
+      INSERT INTO hfa_indicator_code (indicator_id, time_point, code)
+      VALUES ('ind001', 'R1', 'wat_01 == 1'), ('ind002', 'R2', 'wat_01 == 1'),
+        ('ind003', 'R1', ' '), ('ind003', 'R2', 'wat_01 == 1')
+    `;
+    await db`
+      INSERT INTO hfa_indicator_variant_code (indicator_id, time_point, item_id, code)
+      VALUES ('ind002', 'R1', 'urban', 'wat_02 == 1')
+    `;
+
+    await t.step(
+      "a new table holds no rows, so every indicator needs AI verification",
+      async () => {
+        assertEquals(await reviews(db), []);
+      },
+    );
+
+    await t.step(
+      "the read returns current rows, each before snapshot parsed",
+      async () => {
+        await writeReview(db, "ind001", {
+          state: "needs_human_verification",
+          confidence: "check_closely",
+          note: "Changed the code.",
+          before: { kind: "created" },
+        });
+        await writeReview(db, "ind002", {
+          state: "needs_human_verification",
+          confidence: "quick_check",
+          note: "Changed the label.",
+          before: EDITED,
+        });
+        await writeReview(db, "ind003", {
+          state: "needs_human_verification",
+          confidence: "quick_check",
+          note: "Right as it is.",
+        });
+        await writeReview(db, "ind004", { state: "verified" });
+        assertEquals(await reviews(db), [
+          {
+            indicatorId: "ind001",
+            state: "needs_human_verification",
+            confidence: "check_closely",
+            note: "Changed the code.",
+            before: { kind: "created" },
+          },
+          {
+            indicatorId: "ind002",
+            state: "needs_human_verification",
+            confidence: "quick_check",
+            note: "Changed the label.",
+            before: EDITED,
+          },
+          {
+            indicatorId: "ind003",
+            state: "needs_human_verification",
+            confidence: "quick_check",
+            note: "Right as it is.",
+            before: null,
+          },
+          { indicatorId: "ind004", state: "verified" },
+        ]);
+      },
+    );
+
+    await t.step(
+      "the read ignores a row whose indicator was written since, and a later row replaces it",
+      async () => {
+        const written = await updateHfaIndicator(db, indicator("ind004"));
+        assertEquals(written.success, true);
+        assertEquals(
+          (await reviews(db)).map((r) => r.indicatorId),
+          ["ind001", "ind002", "ind003"],
+        );
+        assertEquals(await storedIds(db), [
+          "ind001",
+          "ind002",
+          "ind003",
+          "ind004",
+        ]);
+        await writeReview(db, "ind004", { state: "verified" });
+        assertEquals(
+          (await reviews(db)).map((r) => r.indicatorId),
+          ["ind001", "ind002", "ind003", "ind004"],
+        );
+      },
+    );
+
+    await t.step(
+      "the CHECKs refuse a verified row with a note and a needs human verification row without a confidence",
+      async () => {
+        await writeReview(db, "ind005", { state: "verified" });
+        await assertRejects(
+          () => writeReview(db, "ind005", { state: "verified", note: "Fine." }),
+          Error,
+          "hfa_indicator_reviews_fields_check",
+        );
+        await assertRejects(
+          () =>
+            writeReview(db, "ind005", {
+              state: "needs_human_verification",
+              confidence: null,
+              note: "Changed the code.",
+            }),
+          Error,
+          "hfa_indicator_reviews_fields_check",
+        );
+        await assertRejects(
+          () =>
+            db`
+            UPDATE hfa_indicator_reviews SET before_edit = '{"kind":"created"}'
+            WHERE indicator_id = 'ind005'
+          `,
+          Error,
+          "hfa_indicator_reviews_fields_check",
+        );
+        assertEquals((await reviews(db)).at(-1), {
+          indicatorId: "ind005",
+          state: "verified",
+        });
+      },
+    );
+
+    await t.step("a row goes with its indicator's delete", async () => {
+      const deleted = await deleteHfaIndicators(db, ["ind005"]);
+      assertEquals(deleted.success, true);
+      assertEquals(await storedIds(db), [
+        "ind001",
+        "ind002",
+        "ind003",
+        "ind004",
+      ]);
+    });
+
+    await t.step(
+      "the reset deletes the rows of the indicators with main or variant code in the time point and keeps the others, a blank code row included",
+      async () => {
+        await db.begin((sql) =>
+          resetHfaIndicatorReviewsForTimePoint(sql, "R1")
+        );
+        assertEquals(await storedIds(db), ["ind003", "ind004"]);
+      },
+    );
+
+    await t.step(
+      "the stamp moves on an insert, an update and a delete of a row",
+      async () => {
+        const first = await getHfaIndicatorReviewsVersion(db);
+        assertEquals(await getHfaIndicatorReviewsVersion(db), first);
+        await writeReview(db, "ind001", { state: "verified" });
+        const inserted = await getHfaIndicatorReviewsVersion(db);
+        assertNotEquals(inserted, first);
+        await writeReview(db, "ind003", { state: "verified" });
+        const updated = await getHfaIndicatorReviewsVersion(db);
+        assertNotEquals(updated, inserted);
+        await db`DELETE FROM hfa_indicator_reviews WHERE indicator_id = 'ind004'`;
+        assertNotEquals(await getHfaIndicatorReviewsVersion(db), updated);
+      },
+    );
+
+    await t.step(
+      "the boot sweep passes stored before snapshots and refuses one that does not validate",
+      async () => {
+        assertEquals(
+          await db.begin((sql) => migrateHfaIndicatorReviews(sql)),
+          { rowsChecked: 0, rowsTransformed: 0 },
+        );
+        await writeReview(db, "ind002", {
+          state: "needs_human_verification",
+          confidence: "quick_check",
+          note: "Changed the label.",
+          before: EDITED,
+        });
+        assertEquals(
+          await db.begin((sql) => migrateHfaIndicatorReviews(sql)),
+          { rowsChecked: 1, rowsTransformed: 0 },
+        );
+        await db`
+        UPDATE hfa_indicator_reviews SET before_edit = '{"kind":"edited"}'
+        WHERE indicator_id = 'ind002'
+      `;
+        await assertRejects(
+          () => db.begin((sql) => migrateHfaIndicatorReviews(sql)),
+          Error,
+          "indicator ind002 has a before_edit that does not validate",
+        );
+      },
+    );
+  });
+});

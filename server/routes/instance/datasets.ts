@@ -17,7 +17,9 @@ import {
   getDatasetHmisImportRunSummaries,
   getDatasetHmisItemsForDisplay,
   getDatasetHmisScheduledImports,
+  getHfaIndicatorReviewsVersion,
   getInstanceDatasetsSummary,
+  getInstanceIndicatorsSummary,
   getInstanceStructureSummary,
   getLatestCompleteHfaMappings,
   getStoredDhis2CredentialsDecrypted,
@@ -54,6 +56,7 @@ import { log } from "../../middleware/logging.ts";
 import {
   notifyInstanceConfigUpdatedFromDb,
   notifyInstanceDatasetsUpdated,
+  notifyInstanceIndicatorsUpdated,
   notifyInstanceStructureUpdated,
 } from "../../task_management/notify_instance_updated.ts";
 import { _FETCH_CACHE_DATASET_HFA_ITEMS } from "../caches/dataset.ts";
@@ -757,13 +760,20 @@ defineRoute(
   },
 );
 
-// An HFA import writes the facility registry and may switch on facility
-// columns, so a run that completes with the structure stamp moved also tells
-// the structure channel, and one that changed the HFA schema the config
-// channel.
+type HfaImportSnapshot = {
+  structureLastUpdated: string | undefined;
+  hfaSchema: string;
+  hfaIndicatorReviewsVersion: string;
+};
+
+// An HFA import writes the facility registry, may switch on facility columns
+// and resets the reviews of the indicators with code in its time point, so a
+// run that completes with the structure stamp moved also tells the structure
+// channel, one that changed the HFA schema the config channel, and one that
+// moved the review stamp the indicators channel.
 async function notifyHfaImportFinished(
   mainDb: Sql,
-  before: { structureLastUpdated: string | undefined; hfaSchema: string },
+  before: HfaImportSnapshot,
 ): Promise<void> {
   notifyInstanceDatasetsUpdated(await getInstanceDatasetsSummary(mainDb));
   const structure = await getInstanceStructureSummary(mainDb);
@@ -772,6 +782,12 @@ async function notifyHfaImportFinished(
   }
   if ((await readHfaSchemaText(mainDb)) !== before.hfaSchema) {
     await notifyInstanceConfigUpdatedFromDb(mainDb);
+  }
+  if (
+    (await getHfaIndicatorReviewsVersion(mainDb)) !==
+      before.hfaIndicatorReviewsVersion
+  ) {
+    notifyInstanceIndicatorsUpdated(await getInstanceIndicatorsSummary(mainDb));
   }
 }
 
@@ -782,11 +798,12 @@ async function readHfaSchemaText(mainDb: Sql): Promise<string> {
 
 async function snapshotBeforeHfaImport(
   mainDb: Sql,
-): Promise<{ structureLastUpdated: string | undefined; hfaSchema: string }> {
+): Promise<HfaImportSnapshot> {
   return {
     structureLastUpdated: (await getInstanceStructureSummary(mainDb))
       .structureLastUpdated,
     hfaSchema: await readHfaSchemaText(mainDb),
+    hfaIndicatorReviewsVersion: await getHfaIndicatorReviewsVersion(mainDb),
   };
 }
 

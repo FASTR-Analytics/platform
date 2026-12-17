@@ -1,5 +1,6 @@
 import type { CsvOptions } from "@timroberton/panther";
 import type { SentinelClass } from "../hfa_sentinel_classification.ts";
+import type { HfaIndicatorReviewBefore } from "./_hfa_indicator_review_before.ts";
 
 export type HfaIndicatorCategory = {
   id: string;
@@ -45,6 +46,35 @@ export type HfaIndicator = {
   sortOrder: number;
   variantGroupId: string | null;
 };
+
+export const HFA_INDICATOR_VERIFICATIONS = [
+  "needs_ai_verification",
+  "needs_human_verification",
+  "verified",
+] as const;
+export type HfaIndicatorVerification =
+  (typeof HFA_INDICATOR_VERIFICATIONS)[number];
+
+export const HFA_INDICATOR_CONFIDENCES = [
+  "check_closely",
+  "quick_check",
+] as const;
+export type HfaIndicatorConfidence = (typeof HFA_INDICATOR_CONFIDENCES)[number];
+
+// An indicator's current review row. An indicator with none needs AI
+// verification, which is therefore never stored.
+export type HfaIndicatorReview =
+  | {
+    indicatorId: string;
+    state: "needs_human_verification";
+    confidence: HfaIndicatorConfidence;
+    note: string;
+    before: HfaIndicatorReviewBefore | null;
+  }
+  | {
+    indicatorId: string;
+    state: "verified";
+  };
 
 export type HfaIndicatorCode = {
   indicatorId: string;

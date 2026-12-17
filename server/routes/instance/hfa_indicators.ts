@@ -18,6 +18,7 @@ import {
   getHfaDictionaryForValidation,
   getHfaIndicatorCategories,
   getHfaIndicatorCode,
+  getHfaIndicatorReviews,
   getHfaIndicators,
   getHfaIndicatorServiceCategories,
   getHfaIndicatorSubCategories,
@@ -480,6 +481,16 @@ defineRoute(
   log("getHfaIndicators"),
   async (c) => {
     const res = await getHfaIndicators(c.var.mainDb);
+    return c.json(res);
+  },
+);
+
+defineRoute(
+  routesHfaIndicators,
+  "getHfaIndicatorReviews",
+  log("getHfaIndicatorReviews"),
+  async (c) => {
+    const res = await getHfaIndicatorReviews(c.var.mainDb);
     return c.json(res);
   },
 );

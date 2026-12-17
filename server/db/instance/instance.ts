@@ -73,6 +73,21 @@ export async function getHfaIndicatorsVersion(mainDb: Sql): Promise<string> {
   return result[0]?.version ?? "none";
 }
 
+// Apart from getHfaIndicatorsVersion, so that a review moves no package's
+// recorded hfaIndicatorsVersion. Every write of a review row sets its
+// updated_at.
+export async function getHfaIndicatorReviewsVersion(
+  mainDb: Sql,
+): Promise<string> {
+  const result = await mainDb<{ version: string | null }[]>`
+    SELECT MD5(
+      COALESCE((SELECT MAX(updated_at) FROM hfa_indicator_reviews)::text, '') || '|' ||
+      (SELECT COUNT(*) FROM hfa_indicator_reviews)::text
+    ) as version
+  `;
+  return result[0]?.version ?? "none";
+}
+
 // The full dictionary stamp: every indicator row, whatever its type. Keys
 // the indicator manager's cache and rides the SSE summary.
 export async function getIndicatorsVersion(
@@ -134,6 +149,9 @@ export async function getInstanceIndicatorsSummary(
   const indicatorsVersion = await getIndicatorsVersion(mainDb);
   const countIndicatorsVersion = await getCountIndicatorsVersion(mainDb);
   const hfaIndicatorsVersion = await getHfaIndicatorsVersion(mainDb);
+  const hfaIndicatorReviewsVersion = await getHfaIndicatorReviewsVersion(
+    mainDb,
+  );
   return {
     indicators: {
       hmisIndicators,
@@ -142,6 +160,7 @@ export async function getInstanceIndicatorsSummary(
     indicatorsVersion,
     countIndicatorsVersion,
     hfaIndicatorsVersion,
+    hfaIndicatorReviewsVersion,
   };
 }
 

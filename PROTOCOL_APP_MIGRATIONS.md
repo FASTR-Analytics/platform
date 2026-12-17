@@ -76,6 +76,7 @@ server/db/migrations/
     ├── slide_deck_config.ts
     ├── slide_config.ts
     ├── reports.ts
+    ├── hfa_indicator_reviews.ts
     ├── po_config.ts       # figure-config transform library, no table of its own
     └── _figure_block.ts   # shared: re-validates stored FigureBlock snapshots
 ```
@@ -93,7 +94,7 @@ Each stored data type has one migration function. At startup:
 
 No `schema_migrations` tracking needed. The validation check itself determines if work is needed.
 
-The functions are wired into `INSTANCE_DATA_TRANSFORMS` in `server/db_startup.ts` and run in its order: `instance_config`, `runs_summary`, `runs_progress`, `slide_deck_config`, `slide_config`, `reports`, `visualizations`. Each has the signature `(tx: Sql, countryIso3: string) => Promise<MigrationStats>`; a function that does not need the country may declare `tx` alone. `tx` is the function's own transaction on `main`. `countryIso3` is the instance country, which the figure-block sweeps stamp into backfilled bundles.
+The functions are wired into `INSTANCE_DATA_TRANSFORMS` in `server/db_startup.ts` and run in its order: `instance_config`, `runs_summary`, `runs_progress`, `slide_deck_config`, `slide_config`, `reports`, `visualizations`, `hfa_indicator_reviews`. Each has the signature `(tx: Sql, countryIso3: string) => Promise<MigrationStats>`; a function that does not need the country may declare `tx` alone. `tx` is the function's own transaction on `main`. `countryIso3` is the instance country, which the figure-block sweeps stamp into backfilled bundles.
 
 A transform for product JSON (a deck config, a slide, a report column, a visualization's bundle) goes in the product's existing function: `slide_deck_config.ts`, `slide_config.ts`, `reports.ts` or `visualizations.ts`. A new product type or a new stored column that no function reads gets its own function, appended to `INSTANCE_DATA_TRANSFORMS` after the functions whose output it reads.
 
@@ -464,6 +465,7 @@ Non-prefixed type files contain plain TypeScript types that are not stored/valid
 | Slide config                  | `lib/types/_slide_config.ts`                | `slides.config`                                         |
 | Report config                 | `lib/types/reports.ts`                      | `reports.config`                                        |
 | Instance configs              | `lib/types/instance.ts`                     | `instance_config.config_json_value`                     |
+| HFA indicator before snapshot | `lib/types/_hfa_indicator_review_before.ts` | `hfa_indicator_reviews.before_edit`                     |
 
 (`instance.ts` is the kernel grab-bag: the instance-config Zod schemas live there by symbol, not in a dedicated `_instance_config.ts`.)
 

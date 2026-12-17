@@ -305,6 +305,7 @@ const EXPECTED: Record<keyof typeof routeRegistry, Expectation> = {
   getHfaFacilityWeightsItems: closed("can_view_data"),
   getHfaIndicatorCategories: closed("can_view_data"),
   getHfaIndicatorCode: closed("can_view_data"),
+  getHfaIndicatorReviews: closed("can_view_data"),
   getHfaIndicatorServiceCategories: closed("can_view_data"),
   getHfaIndicatorSubCategories: closed("can_view_data"),
   getHfaIndicatorVariantCode: closed("can_view_data"),

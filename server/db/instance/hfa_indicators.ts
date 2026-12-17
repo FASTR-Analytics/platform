@@ -11,6 +11,8 @@ import {
   type HfaIndicator,
   type HfaIndicatorCategory,
   type HfaIndicatorCode,
+  type HfaIndicatorConfidence,
+  type HfaIndicatorReview,
   type HfaIndicatorServiceCategory,
   type HfaIndicatorSubCategory,
   type HfaIndicatorVariantCode,
@@ -20,6 +22,7 @@ import {
   type HfaWorkbookImportResult,
   isReservedHfaId,
   nextHfaIndicatorId,
+  parseHfaIndicatorReviewBefore,
   type SentinelClass,
   unparseableHfaCode,
 } from "lib";
@@ -84,6 +87,23 @@ export type DBHfaIndicatorVariantCode = {
   item_id: string;
   code: string;
 };
+
+// The columns the read returns; the table's CHECKs make the union exact.
+type DBHfaIndicatorReview =
+  | {
+    indicator_id: string;
+    state: "needs_human_verification";
+    confidence: HfaIndicatorConfidence;
+    note: string;
+    before_edit: string | null;
+  }
+  | {
+    indicator_id: string;
+    state: "verified";
+    confidence: null;
+    note: null;
+    before_edit: null;
+  };
 
 export function dbRowToHfaIndicatorCategory(
   row: DBHfaIndicatorCategory,
@@ -174,6 +194,22 @@ export function dbRowToHfaIndicatorVariantCode(
     itemId: row.item_id,
     code: row.code,
   };
+}
+
+function dbRowToHfaIndicatorReview(
+  row: DBHfaIndicatorReview,
+): HfaIndicatorReview {
+  return row.state === "verified"
+    ? { indicatorId: row.indicator_id, state: "verified" }
+    : {
+      indicatorId: row.indicator_id,
+      state: "needs_human_verification",
+      confidence: row.confidence,
+      note: row.note,
+      before: row.before_edit === null
+        ? null
+        : parseHfaIndicatorReviewBefore(row.before_edit),
+    };
 }
 
 export async function getHfaIndicators(
@@ -1461,6 +1497,47 @@ export async function getAllHfaIndicatorCode(
     SELECT * FROM hfa_indicator_code ORDER BY indicator_id, time_point
   `;
   return rows.map(dbRowToHfaIndicatorCode);
+}
+
+// ============================================================================
+// Reviews
+// ============================================================================
+
+// No write to an indicator touches its review row, so the join is what drops
+// a row whose indicator has been written since, leaving that indicator at
+// needs AI verification.
+export async function getHfaIndicatorReviews(
+  mainDb: Sql,
+): Promise<APIResponseWithData<HfaIndicatorReview[]>> {
+  return await tryCatchDatabaseAsync(async () => {
+    const rows = await mainDb<DBHfaIndicatorReview[]>`
+      SELECT r.indicator_id, r.state, r.confidence, r.note, r.before_edit
+      FROM hfa_indicator_reviews r
+      JOIN hfa_indicators i
+        ON i.indicator_id = r.indicator_id
+        AND i.updated_at = r.indicator_updated_at
+      ORDER BY r.indicator_id
+    `;
+    return { success: true, data: rows.map(dbRowToHfaIndicatorReview) };
+  });
+}
+
+// A survey import replaces the time point's variables, so any code that
+// reads them may now mean something else, whether or not it changed.
+export async function resetHfaIndicatorReviewsForTimePoint(
+  sql: Sql,
+  timePoint: string,
+): Promise<void> {
+  await sql`
+    DELETE FROM hfa_indicator_reviews
+    WHERE indicator_id IN (
+      SELECT indicator_id FROM hfa_indicator_code
+      WHERE time_point = ${timePoint} AND TRIM(code) != ''
+      UNION
+      SELECT indicator_id FROM hfa_indicator_variant_code
+      WHERE time_point = ${timePoint} AND TRIM(code) != ''
+    )
+  `;
 }
 
 // ============================================================================

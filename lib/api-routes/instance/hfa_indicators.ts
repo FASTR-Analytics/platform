@@ -5,6 +5,7 @@ import type {
   HfaIndicator,
   HfaIndicatorCategory,
   HfaIndicatorCode,
+  HfaIndicatorReview,
   HfaIndicatorServiceCategory,
   HfaIndicatorSubCategory,
   HfaIndicatorVariantCode,
@@ -318,6 +319,12 @@ export const hfaIndicatorRouteRegistry = {
     method: "GET",
     guard: GUARD.permission("can_view_data"),
     response: {} as HfaIndicator[],
+  }),
+  getHfaIndicatorReviews: route({
+    path: "/hfa-indicators/reviews",
+    method: "GET",
+    guard: GUARD.permission("can_view_data"),
+    response: {} as HfaIndicatorReview[],
   }),
   createHfaIndicator: route({
     path: "/hfa-indicators",

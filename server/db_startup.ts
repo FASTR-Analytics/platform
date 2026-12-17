@@ -24,6 +24,7 @@ import { migrateVisualizations } from "./db/migrations/data_transforms/visualiza
 import { migrateInstanceConfigs } from "./db/migrations/data_transforms/instance_config.ts";
 import { migrateRunsSummaries } from "./db/migrations/data_transforms/runs_summary.ts";
 import { migrateRunsProgress } from "./db/migrations/data_transforms/runs_progress.ts";
+import { migrateHfaIndicatorReviews } from "./db/migrations/data_transforms/hfa_indicator_reviews.ts";
 import { H_USERS } from "./auth/h_users.ts";
 
 export async function dbStartUp() {
@@ -212,6 +213,7 @@ const INSTANCE_DATA_TRANSFORMS: { name: string; fn: InstanceMigrationFn }[] = [
   { name: "slide_config", fn: migrateSlideConfigs },
   { name: "reports", fn: migrateReports },
   { name: "visualizations", fn: migrateVisualizations },
+  { name: "hfa_indicator_reviews", fn: migrateHfaIndicatorReviews },
 ];
 
 async function runInstanceDataTransforms(mainDb: Sql): Promise<void> {
