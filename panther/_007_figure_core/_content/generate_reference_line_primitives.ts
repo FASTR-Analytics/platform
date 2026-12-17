@@ -22,7 +22,12 @@ import {
   withPaintedHitBounds,
   Z_INDEX,
 } from "../deps.ts";
-import { gridRcd } from "../_axes/grid_lines.ts";
+import {
+  gridRcd,
+  periodAxisInsets,
+  valueAxisInsets,
+} from "../_axes/grid_lines.ts";
+import type { MeasuredXAxis } from "../_axes/measure_x_axis.ts";
 import { isInOrNearValueRange } from "../_axes/near_value.ts";
 import type { ChartItemDataDimensions } from "../chart_items.ts";
 import { buildLabelHalo } from "../label_halo.ts";
@@ -168,9 +173,33 @@ export function scatterReferenceLineRcds(
   gridLineStrokeWidth: number,
 ): { x: RectCoordsDims; y: RectCoordsDims } {
   return {
-    x: gridRcd(subChart, { y: subChart.yValueClearance }, gridLineStrokeWidth),
-    y: gridRcd(subChart, { x: subChart.xValueClearance }, gridLineStrokeWidth),
+    x: gridRcd(
+      subChart,
+      valueAxisInsets(subChart.yValueClearance, "y", gridLineStrokeWidth),
+    ),
+    y: gridRcd(
+      subChart,
+      valueAxisInsets(subChart.xValueClearance, "x", gridLineStrokeWidth),
+    ),
   };
+}
+
+// A category-and-value sub-chart's line runs along its category axis across
+// the grid rect, which a period axis cuts along it and a text axis does not.
+export function categoryAndValueReferenceLineRcd(
+  subChart: Pick<
+    Extract<SubChart, { kind: "category-and-value" }>,
+    "rcd" | "axisSides" | "slots"
+  >,
+  xAxis: MeasuredXAxis,
+  gridLineStrokeWidth: number,
+): RectCoordsDims {
+  return gridRcd(
+    subChart,
+    xAxis.type === "period"
+      ? periodAxisInsets(subChart.slots, gridLineStrokeWidth)
+      : {},
+  );
 }
 
 export function generateReferenceLinePrimitives(

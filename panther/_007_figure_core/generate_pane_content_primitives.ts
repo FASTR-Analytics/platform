@@ -7,7 +7,10 @@ import {
   calculateValueAndValueGridLines,
   calculateXAxisGridLines,
   calculateYAxisGridLines,
+  type GridInsets,
   gridRcd,
+  periodAxisInsets,
+  valueAxisInsets,
 } from "./_axes/grid_lines.ts";
 import {
   generateXPeriodAxisPrimitive,
@@ -26,6 +29,7 @@ import type {
 } from "./_content/content_generation_types.ts";
 import { generateContentPrimitives } from "./_content/generate_content_primitives.ts";
 import {
+  categoryAndValueReferenceLineRcd,
   generateReferenceLinePrimitives,
   scatterReferenceLineRcds,
 } from "./_content/generate_reference_line_primitives.ts";
@@ -52,7 +56,6 @@ import {
   type SubChartMembers,
 } from "./sub_chart_members.ts";
 import type { MeasuredAxes, MeasurePaneConfig } from "./measure_types.ts";
-import type { OverhangClearance } from "./types.ts";
 import { chartValuesAndUncertainty, type SubChart } from "./sub_charts.ts";
 
 export function generatePaneContentPrimitives<TData>(
@@ -83,7 +86,7 @@ export function generatePaneContentPrimitives<TData>(
 
   const gridPrimitive = (
     subChart: SubChart,
-    valueClearances: { x?: OverhangClearance; y?: OverhangClearance },
+    insets: GridInsets,
     horizontalLines: ChartGridPrimitive["horizontalLines"],
     verticalLines: ChartGridPrimitive["verticalLines"],
   ): ChartGridPrimitive =>
@@ -100,7 +103,7 @@ export function generatePaneContentPrimitives<TData>(
         i_lane: subChart.i_lane,
         ...membersOf(subChart),
       },
-      rcd: gridRcd(subChart, valueClearances, gridLineStrokeWidth),
+      rcd: gridRcd(subChart, insets),
       subChartRcd: subChart.rcd,
       horizontalLines,
       verticalLines,
@@ -141,7 +144,18 @@ export function generatePaneContentPrimitives<TData>(
       allPrimitives.push(
         gridPrimitive(
           subChart,
-          { x: subChart.xValueClearance, y: subChart.yValueClearance },
+          {
+            ...valueAxisInsets(
+              subChart.xValueClearance,
+              "x",
+              gridLineStrokeWidth,
+            ),
+            ...valueAxisInsets(
+              subChart.yValueClearance,
+              "y",
+              gridLineStrokeWidth,
+            ),
+          },
           horizontalLines,
           verticalLines,
         ),
@@ -212,9 +226,16 @@ export function generatePaneContentPrimitives<TData>(
     allPrimitives.push(
       gridPrimitive(
         subChart,
-        axes.orientation === "vertical"
-          ? { y: subChart.valueClearance }
-          : { x: subChart.valueClearance },
+        {
+          ...valueAxisInsets(
+            subChart.valueClearance,
+            axes.orientation === "vertical" ? "y" : "x",
+            gridLineStrokeWidth,
+          ),
+          ...(axes.x.type === "period"
+            ? periodAxisInsets(subChart.slots, gridLineStrokeWidth)
+            : {}),
+        },
         calculateYAxisGridLines(subChart, axes.y, gridLineStrokeWidth),
         calculateXAxisGridLines(subChart, axes.x, gridLineStrokeWidth),
       ),
@@ -365,7 +386,11 @@ export function generatePaneContentPrimitives<TData>(
             valueClearance: subChart.valueClearance,
             orientation: axes.orientation,
           },
-          lineRcd: subChart.rcd,
+          lineRcd: categoryAndValueReferenceLineRcd(
+            subChart,
+            axes.x,
+            gridLineStrokeWidth,
+          ),
         }),
       ),
     );

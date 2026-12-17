@@ -36,6 +36,7 @@ import {
   createContentStyleMemo,
 } from "./_content/content_style_memo.ts";
 import {
+  categoryAndValueReferenceLineRcd,
   type ReferenceLineContext,
   resolveReferenceLines,
   scatterReferenceLineRcds,
@@ -598,6 +599,11 @@ export function buildSubCharts<TData>(
       valueClearance: beforeReferenceLines.clearanceOf(subChart),
       orientation: axes.orientation,
     });
+    const lineRcd = categoryAndValueReferenceLineRcd(
+      subChart,
+      axes.x,
+      mergedStyle.grid.gridLineStrokeWidth,
+    );
     const content: SubChartContent = {
       ...subChart.content,
       resolvedReferenceLines: [
@@ -605,7 +611,7 @@ export function buildSubCharts<TData>(
           valueAxis: "first",
           referenceLines: firstAxis.config.referenceLines,
           mapping: mapping(subChart.valueRange),
-          lineRcd: subChart.rcd,
+          lineRcd,
         }),
         ...(secondAxis === undefined || subChart.secondValueRange === undefined
           ? []
@@ -613,7 +619,7 @@ export function buildSubCharts<TData>(
             valueAxis: "second",
             referenceLines: secondAxis.config.referenceLines,
             mapping: mapping(subChart.secondValueRange),
-            lineRcd: subChart.rcd,
+            lineRcd,
           })),
       ],
     };

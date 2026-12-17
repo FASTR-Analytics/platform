@@ -419,8 +419,9 @@ export type ChartGridPrimitive =
       laneMember?: DimensionMember;
     };
     // `rcd` is the grid rect, which the grid's lines span and its background
-    // fills: its sub-chart cut along each value axis at each end to the outer
-    // edge of the end grid line, or at a flush end to the range's end.
+    // fills: its sub-chart cut along each value axis and a period axis at each
+    // end to the outer edge of the line marking its range's end, or at a flush
+    // end to the range's end.
     // `subChartRcd` is the sub-chart, which a chart with no axes draws its
     // content in. A line carries its own strokeWidth where it is narrower than
     // the style's, as a line at a slot narrower than the stroke is.

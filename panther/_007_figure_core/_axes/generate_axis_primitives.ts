@@ -30,7 +30,7 @@ import {
 import type { AxisSides } from "../dimension_helpers.ts";
 import type { SubChart } from "../sub_charts.ts";
 import type { OverhangClearance } from "../types.ts";
-import { gridRcd } from "./grid_lines.ts";
+import { gridRcd, periodAxisInsets, valueAxisInsets } from "./grid_lines.ts";
 import type { MeasuredXAxis } from "./measure_x_axis.ts";
 import type { MeasuredYAxis } from "./measure_y_axis.ts";
 import {
@@ -459,7 +459,15 @@ export function generateXPeriodAxisPrimitive(
     item: buildItem(identity.coordinates),
     meta: { axisType: "x-period", ...identity.meta },
     ticks,
-    axisLine: xAxisLine(axisY, rcd, axisSides, sg),
+    axisLine: xAxisLine(
+      axisY,
+      gridRcd(
+        subChart,
+        periodAxisInsets(slots, sg.gridLineStrokeWidth),
+      ),
+      axisSides,
+      sg,
+    ),
     tickStyle: axisTickStyle(sg),
     zIndex: Z_INDEX.AXIS,
   });
@@ -648,7 +656,10 @@ export function generateYValueAxisPrimitive(
     ticks,
     axisLine: yAxisLine(
       axisX,
-      gridRcd(subChart, { y: clearance }, sg.gridLineStrokeWidth),
+      gridRcd(
+        subChart,
+        valueAxisInsets(clearance, "y", sg.gridLineStrokeWidth),
+      ),
       axisSides,
       sg,
     ),
@@ -765,7 +776,10 @@ export function generateXValueAxisPrimitive(
     ticks,
     axisLine: xAxisLine(
       axisY,
-      gridRcd(subChart, { x: clearance }, sg.gridLineStrokeWidth),
+      gridRcd(
+        subChart,
+        valueAxisInsets(clearance, "x", sg.gridLineStrokeWidth),
+      ),
       axisSides,
       sg,
     ),
@@ -853,8 +867,8 @@ export function generateYTextAxisPrimitive(
   });
 }
 
-// An axis line runs across its rect, a value axis's grid rect and a category
-// axis's sub-chart, so a value axis line ends with the grid. At a flush end
+// An axis line runs across its rect, a value or a period axis's grid rect and
+// a text axis's sub-chart, so it ends with the grid. At a flush end
 // the axis line standing there marks the end in place of a grid line, so it
 // runs on to that line's outer edge, whether or not the two meet.
 function xAxisLine(

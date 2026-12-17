@@ -4,6 +4,7 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import type { ChartGridPrimitive, RectCoordsDims } from "../deps.ts";
+import type { AxisSides } from "../dimension_helpers.ts";
 import type { SubChart } from "../sub_charts.ts";
 import type { OverhangClearance, ValueRange } from "../types.ts";
 import type { MeasuredXAxis } from "./measure_x_axis.ts";
@@ -18,30 +19,60 @@ import { calculateVerticalGridLinesForLaneXPeriod } from "./x_period/grid_lines.
 import { calculateVerticalGridLinesForLaneXValue } from "./x_value/grid_lines.ts";
 import { calculateHorizontalGridLinesForTier as calculateHorizontalGridLinesForTierYValue } from "./y_value/grid_lines.ts";
 
-// The grid is bounded as a plot area is. Along each value axis it ends at the
-// outer edge of the end grid line marking each end of the range, half a grid
-// line past it, but at a flush end at the range's end, the inner edge of the
-// axis line that marks it there. Along a category axis it is the sub-chart's
-// whole extent.
+// How far the grid stands in from each side of its sub-chart, along an axis
+// that measures a range.
+export type GridInsets = Partial<Record<keyof AxisSides, number>>;
+
+// The grid is bounded as a plot area is. Along an axis that measures a range,
+// a value axis or a period axis, it stands in from each side of its sub-chart
+// by its inset there, but at a flush side it meets the axis line standing
+// there. Along a text axis, whose slots are its whole extent, it is the
+// sub-chart's.
 export function gridRcd(
   { rcd, axisSides }: Pick<SubChart, "rcd" | "axisSides">,
-  valueClearances: { x?: OverhangClearance; y?: OverhangClearance },
-  gridLineStrokeWidth: number,
+  insets: GridInsets,
 ): RectCoordsDims {
-  const cut = (
-    clearance: OverhangClearance | undefined,
-    end: keyof OverhangClearance,
-    flush: boolean,
-  ) =>
-    clearance === undefined || flush
-      ? 0
-      : clearance[end] - gridLineStrokeWidth / 2;
+  const cut = (side: keyof AxisSides) =>
+    axisSides[side] ? 0 : insets[side] ?? 0;
   return rcd.getPadded({
-    top: cut(valueClearances.y, "end", axisSides.top),
-    right: cut(valueClearances.x, "end", axisSides.right),
-    bottom: cut(valueClearances.y, "start", axisSides.bottom),
-    left: cut(valueClearances.x, "start", axisSides.left),
+    top: cut("top"),
+    right: cut("right"),
+    bottom: cut("bottom"),
+    left: cut("left"),
   });
+}
+
+// A value axis's range ends at the outer edge of the end grid line marking
+// each of its ends, half a grid line past its value.
+export function valueAxisInsets(
+  clearance: OverhangClearance,
+  along: "x" | "y",
+  gridLineStrokeWidth: number,
+): GridInsets {
+  const start = clearance.start - gridLineStrokeWidth / 2;
+  const end = clearance.end - gridLineStrokeWidth / 2;
+  return along === "x"
+    ? { left: start, right: end }
+    : { bottom: start, top: end };
+}
+
+// A period axis's range runs from its first period's start to its last
+// period's end, which its category clearance stands in from each side, and
+// ends at the outer edge of the line marking each: half a grid line past it
+// where the line is centred on its boundary, and at the edge of its stroke
+// reserve where it stands in one. Where the ticks stand at the slots' centres
+// no line stands there, and the range ends at the end slot's outer edge.
+export function periodAxisInsets(
+  slots: Pick<SlotLayout, "clearance" | "tickPlacement">,
+  gridLineStrokeWidth: number,
+): GridInsets {
+  const halfLine = slots.tickPlacement === "boundaries"
+    ? gridLineStrokeWidth / 2
+    : 0;
+  return {
+    left: slots.clearance.start - halfLine,
+    right: slots.clearance.end - halfLine,
+  };
 }
 
 export function calculateValueAndValueGridLines(
