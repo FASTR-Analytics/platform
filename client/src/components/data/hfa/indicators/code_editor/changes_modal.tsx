@@ -34,10 +34,10 @@ type Props = {
   taxonomy: HfaTaxonomyInput;
 };
 
-// The indicator before the AI's first edit since a person last verified it,
-// against the indicator as the editor loaded it, in a read-only merge view
-// that highlights what changed and folds what did not. An indicator the AI
-// created has an empty left side.
+// The indicator before the AI's first edit since it was last at needs AI
+// verification or verified, against the indicator as the editor loaded it,
+// in a read-only merge view that highlights what changed and folds what did
+// not. An indicator the AI created has an empty left side.
 export function HfaIndicatorChangesModal(
   p: AlertComponentProps<Props, undefined>,
 ) {
@@ -162,7 +162,6 @@ function indicatorLayout(
           .map((id) => labelOf(taxonomy.serviceCategories, id))
           .join(", ") || noneCategory,
       ].join(" / "),
-      noneCategory,
     ),
     field(
       {

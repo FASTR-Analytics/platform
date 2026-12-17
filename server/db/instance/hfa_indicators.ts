@@ -1568,22 +1568,27 @@ type StoredHfaIndicator = {
   variantCode: HfaIndicatorVariantCode[];
 };
 
-// The indicators of `ids` as stored, by id, each row locked at the strength
-// an UPDATE takes, so no other write to it lands before the caller's
-// transaction ends and what the caller compares and snapshots is what it
-// replaces.
+// The indicators of `ids` as stored, by id, locked with their code until the
+// caller's transaction ends, so what the caller compares and snapshots is
+// what it replaces. The indicator rows take FOR UPDATE, not the FOR NO KEY
+// UPDATE an UPDATE takes, because only FOR UPDATE holds back the foreign-key
+// check of a code row inserted for them, as a time point's carry-forward
+// inserts one. The code rows are locked as well because a time point's rename
+// and a variant item's id change or delete reach them through their own
+// foreign keys, without touching the indicator row.
 async function lockStoredIndicators(
   sql: Sql,
   ids: string[],
 ): Promise<Map<string, StoredHfaIndicator>> {
   const rows = await sql<DBHfaIndicator[]>`
     SELECT * FROM hfa_indicators WHERE indicator_id = ANY(${ids})
-    FOR NO KEY UPDATE
+    FOR UPDATE
   `;
   const code = Map.groupBy(
     (await sql<DBHfaIndicatorCode[]>`
       SELECT * FROM hfa_indicator_code WHERE indicator_id = ANY(${ids})
       ORDER BY indicator_id, time_point
+      FOR UPDATE
     `).map(dbRowToHfaIndicatorCode),
     (c) => c.indicatorId,
   );
@@ -1591,6 +1596,7 @@ async function lockStoredIndicators(
     (await sql<DBHfaIndicatorVariantCode[]>`
       SELECT * FROM hfa_indicator_variant_code WHERE indicator_id = ANY(${ids})
       ORDER BY indicator_id, time_point, item_id
+      FOR UPDATE
     `).map(dbRowToHfaIndicatorVariantCode),
     (c) => c.indicatorId,
   );
@@ -1690,9 +1696,9 @@ const CREATED_BEFORE = JSON.stringify(
 
 // The before snapshot each entry's row keeps, as JSON text: the snapshot of
 // the indicator's current needs human verification row, so the person sees
-// every AI change since they last verified it; otherwise, for an entry that
-// edits, the indicator as stored before this write. An entry with neither
-// keeps none.
+// every AI change since the indicator was last at needs AI verification or
+// verified; otherwise, for an entry that edits, the indicator as stored before
+// this write. An entry with neither keeps none.
 async function beforeSnapshots(
   sql: Sql,
   stored: Map<string, StoredHfaIndicator>,

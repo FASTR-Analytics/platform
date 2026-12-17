@@ -62,7 +62,8 @@ function verificationIntent(v: IndicatorVerification): Intent {
 
 // The top of the editor's left column: the indicator's state, and for an
 // indicator the AI has left for a person, the AI's note and, while the AI has
-// changed it since it was last verified, Show changes.
+// changed it since it was last at needs AI verification or verified, Show
+// changes.
 export function VerificationBlock(p: {
   verification: IndicatorVerification;
   onShowChanges: (before: HfaIndicatorReviewBefore) => void;

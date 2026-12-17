@@ -12,12 +12,13 @@ import {
   assertRejects,
 } from "@std/assert";
 import {
+  type APIResponseNoData,
   type HfaIndicator,
   hfaIndicatorBasis,
   type HfaIndicatorConfidence,
   type HfaIndicatorReviewBefore,
 } from "lib";
-import type { Sql } from "postgres";
+import type { Sql, TransactionSql } from "postgres";
 import {
   batchUploadHfaIndicators,
   deleteHfaIndicators,
@@ -835,6 +836,121 @@ Deno.test("a person's verification puts the indicator at verified", async (t) =>
           { indicatorId: "ind001", state: "verified" },
           { indicatorId: "ind002", state: "verified" },
         ]);
+      },
+    );
+  });
+});
+
+// Whether `pending` comes to wait on a lock before it answers, read on the
+// connection `sql` holds. The deadline keeps a verify that neither waits nor
+// answers from hanging the run.
+async function waitsOnLock(
+  sql: TransactionSql,
+  pending: Promise<unknown>,
+): Promise<boolean> {
+  let answered = false;
+  const done = () => {
+    answered = true;
+  };
+  pending.then(done, done);
+  const deadline = Date.now() + 10_000;
+  while (!answered && Date.now() < deadline) {
+    const [{ waiting }] = await sql<{ waiting: boolean }[]>`
+      SELECT EXISTS (
+        SELECT 1 FROM pg_stat_activity
+        WHERE datname = current_database()
+          AND pid <> pg_backend_pid()
+          AND wait_event_type = 'Lock'
+      ) AS waiting
+    `;
+    if (waiting) return true;
+  }
+  return false;
+}
+
+// A person's verify of the indicator as it is now, sent while another
+// transaction holds `change` uncommitted. That transaction commits once the
+// verify waits on it or has answered.
+async function verifyDuring(
+  db: Sql,
+  indicatorId: string,
+  change: (sql: TransactionSql) => Promise<unknown>,
+): Promise<{ waited: boolean; res: APIResponseNoData }> {
+  const basis = await basisOf(db, indicatorId);
+  const { waited, verifying } = await db.begin(async (sql) => {
+    await change(sql);
+    const verifying = verifyHfaIndicator(db, indicatorId, basis);
+    return { waited: await waitsOnLock(sql, verifying), verifying };
+  });
+  return { waited, res: await verifying };
+}
+
+Deno.test("a person's verify waits for a change another transaction holds on the indicator's code, then refuses the version it saw", async (t) => {
+  await withSchemaDb(DB_PREFIX, async (db) => {
+    await db`
+      INSERT INTO hfa_time_points (label, period_id, sort_order)
+      VALUES ('R1', '202401', 0), ('R2', '202501', 1), ('R3', '202601', 2)
+    `;
+    await db`
+      INSERT INTO hfa_indicator_variant_groups (id, label) VALUES ('vg', 'Area')
+    `;
+    await db`
+      INSERT INTO hfa_indicator_variant_items (id, group_id, label)
+      VALUES ('urban', 'vg', 'Urban')
+    `;
+    await db`
+      INSERT INTO hfa_indicators (indicator_id, type, aggregation, variant_group_id)
+      VALUES ('ind001', 'binary', 'avg', NULL), ('ind002', 'binary', 'avg', NULL),
+        ('ind003', 'binary', 'avg', 'vg')
+    `;
+    await db`
+      INSERT INTO hfa_indicator_code (indicator_id, time_point, code)
+      VALUES ('ind001', 'R1', 'wat_01 == 1'), ('ind002', 'R3', 'pow_01 == 1'),
+        ('ind003', 'R1', 'gen_01 == 1')
+    `;
+    await db`
+      INSERT INTO hfa_indicator_variant_code (indicator_id, time_point, item_id, code)
+      VALUES ('ind003', 'R1', 'urban', 'gen_02 == 1')
+    `;
+    const refusedAfterWaiting = async (
+      indicatorId: string,
+      change: (sql: TransactionSql) => Promise<unknown>,
+    ) => {
+      const { waited, res } = await verifyDuring(db, indicatorId, change);
+      assert(waited);
+      assert(!res.success);
+      assert(!(await storedIds(db)).includes(indicatorId));
+    };
+
+    await t.step(
+      "a code row carried forward into the indicator, whose foreign-key check the lock an UPDATE takes does not hold back",
+      async () => {
+        await refusedAfterWaiting("ind001", (sql) =>
+          sql`
+            INSERT INTO hfa_indicator_code (indicator_id, time_point, code)
+            VALUES ('ind001', 'R2', 'wat_01 == 1')
+          `);
+      },
+    );
+
+    await t.step(
+      "a time point's rename, which reaches the indicator's code rows and not its row",
+      async () => {
+        await refusedAfterWaiting(
+          "ind002",
+          (sql) =>
+            sql`UPDATE hfa_time_points SET label = 'R3b' WHERE label = 'R3'`,
+        );
+      },
+    );
+
+    await t.step(
+      "a variant item's id change, which reaches the indicator's variant code rows alone",
+      async () => {
+        await refusedAfterWaiting("ind003", (sql) =>
+          sql`
+            UPDATE hfa_indicator_variant_items SET id = 'town' WHERE id = 'urban'
+          `);
       },
     );
   });

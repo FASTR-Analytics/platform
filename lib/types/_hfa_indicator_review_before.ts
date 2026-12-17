@@ -1,8 +1,8 @@
 // The stored shape of hfa_indicator_reviews.before_edit: the indicator as it
-// was before the AI's first edit since a person last verified it, or "created"
-// when the AI created it. A schema of its own, never built from a route
-// schema: a stored row keeps this shape until a data transform rewrites it,
-// whatever the API does.
+// was before the AI's first edit since it was last at needs AI verification or
+// verified, or "created" when the AI created it. A schema of its own, never
+// built from a route schema: a stored row keeps this shape until a data
+// transform rewrites it, whatever the API does.
 
 import { z } from "zod";
 
