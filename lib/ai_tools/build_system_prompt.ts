@@ -582,6 +582,8 @@ function getBaseInstructions(
 
 ${roleAndPurpose}
 
+FASTR stands for Frequent Assessments and System Tools for Resilience.
+
 # Core Principles
 
 ${principles}
