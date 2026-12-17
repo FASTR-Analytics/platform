@@ -62,8 +62,7 @@ export const GLOBAL_STYLE_OPTIONS: GlobalStyleOptions = {
       dataLabels: { lineBreakGap: 0.2 },
     },
     panes: { headerGap: 9, gapX: 30, gapY: 30 },
-    lanes: { paddingLeft: 8 },
-    tiers: { paddingBottom: 8, headerPosition: "above-axis-if-no-lanes" },
+    tiers: { headerPosition: "above-axis-if-no-lanes" },
     xTextAxis: { tickLabelGap: 5, tickLength: 7 },
     content: {
       points: {
