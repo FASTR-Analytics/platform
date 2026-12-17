@@ -355,16 +355,11 @@ export function InstanceDatasetHmis(p: Props) {
           <Show when={importNotice()}>
             {(notice) => (
               <div class="ui-pad flex-none pb-0">
-                <Callout intent="success" pad="sm">
-                  <div class="ui-gap-sm flex items-center">
-                    <div class="flex-1">{importNoticeText(notice())}</div>
-                    <Button
-                      onClick={() => setImportNotice(undefined)}
-                      iconName="x"
-                      intent="success"
-                      size="sm"
-                    />
-                  </div>
+                <Callout
+                  intent="success"
+                  onClose={() => setImportNotice(undefined)}
+                >
+                  {importNoticeText(notice())}
                 </Callout>
               </div>
             )}

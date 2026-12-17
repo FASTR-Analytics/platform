@@ -7,6 +7,7 @@ import {
 import { createStore } from "solid-js/store";
 import {
   Button,
+  Callout,
   createDeleteAction,
   createQuery,
   EditorComponentProps,
@@ -234,33 +235,28 @@ export function StructureUploadAttemptForm(p: Props) {
               >
                 {(errorMsg) => (
                   <Show when={dismissedError() !== errorMsg}>
-                    <div class="border-danger bg-danger-subtle ui-spy-sm m-4 rounded border p-4">
-                      <div class="ui-gap flex items-start">
-                        <div class="ui-spy-sm flex-1">
-                          <div class="text-danger ui-text-heading">
-                            {t3({
-                              en: "The last import step failed",
-                              fr: "La dernière étape d'importation a échoué",
-                              pt: "A última etapa de importação falhou",
-                            })}
-                          </div>
-                          <div class="text-danger text-sm">{errorMsg}</div>
-                          <div class="text-sm">
-                            {t3({
-                              en:
-                                "Fix the configuration in the steps below and re-save, or discard the upload. If the final step was rejected, you can also choose a different import mode and run it again.",
-                              fr:
-                                "Corrigez la configuration dans les étapes ci-dessous et enregistrez de nouveau, ou annulez le téléversement. Si la dernière étape a été rejetée, vous pouvez aussi choisir un autre mode d'importation et relancer.",
-                              pt:
-                                "Corrija a configuração nas etapas abaixo e guarde novamente, ou descarte o carregamento. Se a última etapa foi rejeitada, pode também escolher outro modo de importação e executá-la novamente.",
-                            })}
-                          </div>
+                    <div class="ui-pad">
+                      <Callout
+                        intent="danger"
+                        title={t3({
+                          en: "The last import step failed",
+                          fr: "La dernière étape d'importation a échoué",
+                          pt: "A última etapa de importação falhou",
+                        })}
+                        onClose={() => setDismissedError(errorMsg)}
+                      >
+                        <div>{errorMsg}</div>
+                        <div>
+                          {t3({
+                            en:
+                              "Fix the configuration in the steps below and re-save, or discard the upload. If the final step was rejected, you can also choose a different import mode and run it again.",
+                            fr:
+                              "Corrigez la configuration dans les étapes ci-dessous et enregistrez de nouveau, ou annulez le téléversement. Si la dernière étape a été rejetée, vous pouvez aussi choisir un autre mode d'importation et relancer.",
+                            pt:
+                              "Corrija a configuração nas etapas abaixo e guarde novamente, ou descarte o carregamento. Se a última etapa foi rejeitada, pode também escolher outro modo de importação e executá-la novamente.",
+                          })}
                         </div>
-                        <Button
-                          iconName="x"
-                          onClick={() => setDismissedError(errorMsg)}
-                        />
-                      </div>
+                      </Callout>
                     </div>
                   </Show>
                 )}

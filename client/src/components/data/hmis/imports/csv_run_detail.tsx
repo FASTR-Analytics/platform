@@ -1,6 +1,7 @@
 import { type DatasetHmisImportRunSummary, t3 } from "lib";
 import {
   Button,
+  Callout,
   createQuery,
   EditorComponentProps,
   FrameTop,
@@ -139,16 +140,16 @@ export function CsvRunDetail(
         </div>
 
         <Show when={p.run.error}>
-          <div class="border-danger bg-danger-subtle ui-pad ui-spy-sm rounded border">
-            <div class="ui-text-heading">
-              {t3({
-                en: "Run error",
-                fr: "Erreur de l'importation",
-                pt: "Erro da importação",
-              })}
-            </div>
-            <div class="text-sm wrap-break-word">{p.run.error}</div>
-          </div>
+          <Callout
+            intent="danger"
+            title={t3({
+              en: "Run error",
+              fr: "Erreur de l'importation",
+              pt: "Erro da importação",
+            })}
+          >
+            <div class="wrap-break-word">{p.run.error}</div>
+          </Callout>
         </Show>
 
         <StateHolderWrapper state={detail.state()}>

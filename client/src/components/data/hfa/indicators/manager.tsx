@@ -23,6 +23,7 @@ import {
   type BulkAction,
   Button,
   Callout,
+  type CalloutAction,
   createDeleteAction,
   createTableConfig,
   FrameLeft,
@@ -966,6 +967,34 @@ export function HfaIndicatorsManager(p: Props) {
     if (first !== undefined) void openCodeEditor(first);
   }
 
+  const verificationBannerActions = (
+    pending: { ai: number; human: number },
+  ): CalloutAction[] => {
+    const askAi: CalloutAction = {
+      label: t3({
+        en: "Ask the AI to verify",
+        fr: "Demander à l'IA de vérifier",
+        pt: "Pedir à IA para verificar",
+      }),
+      iconName: "sparkles",
+      onClick: askAiToVerify,
+    };
+    const verify: CalloutAction = {
+      label: t3({
+        en: "Verify AI edits",
+        fr: "Vérifier les modifications de l'IA",
+        pt: "Verificar as alterações da IA",
+      }),
+      iconName: "check",
+      onClick: verifyAiEdits,
+      disabled: !hfaDataAvailable(),
+    };
+    return [
+      ...(pending.ai > 0 && hfaDataAvailable() ? [askAi] : []),
+      ...(pending.human > 0 ? [verify] : []),
+    ];
+  };
+
   const consistentText = (ind: HfaIndicator): string => {
     const stats = statsByIndicatorId().get(ind.indicatorId);
     if (!stats || stats.withCode === 0) return "";
@@ -1249,9 +1278,9 @@ export function HfaIndicatorsManager(p: Props) {
               {(keyedIndicators) => (
                 <div class="ui-spy flex h-full flex-col">
                   <Show when={!hfaDataAvailable()}>
-                    <div class="bg-warning-subtle text-warning-subtle-content flex-none rounded px-3 py-2 text-sm">
+                    <Callout intent="warning" class="flex-none">
                       {noHfaDataMsg()}
-                    </div>
+                    </Callout>
                   </Show>
                   <Show
                     when={can("can_configure_data")
@@ -1259,43 +1288,12 @@ export function HfaIndicatorsManager(p: Props) {
                       : undefined}
                   >
                     {(pending) => (
-                      <Callout intent="warning" pad="sm" class="flex-none">
-                        <div class="ui-gap-sm flex items-center">
-                          <div class="flex-1">
-                            {verificationBannerText(pending())}
-                          </div>
-                          <Show when={pending().ai > 0 && hfaDataAvailable()}>
-                            <Button
-                              size="sm"
-                              intent="warning"
-                              iconName="sparkles"
-                              onClick={askAiToVerify}
-                            >
-                              {t3({
-                                en: "Ask the AI to verify",
-                                fr: "Demander à l'IA de vérifier",
-                                pt: "Pedir à IA para verificar",
-                              })}
-                            </Button>
-                          </Show>
-                          <Show when={pending().human > 0}>
-                            <div title={noHfaDataTitle()}>
-                              <Button
-                                size="sm"
-                                intent="warning"
-                                iconName="check"
-                                onClick={verifyAiEdits}
-                                disabled={!hfaDataAvailable()}
-                              >
-                                {t3({
-                                  en: "Verify AI edits",
-                                  fr: "Vérifier les modifications de l'IA",
-                                  pt: "Verificar as alterações da IA",
-                                })}
-                              </Button>
-                            </div>
-                          </Show>
-                        </div>
+                      <Callout
+                        intent="warning"
+                        class="flex-none"
+                        actions={verificationBannerActions(pending())}
+                      >
+                        {verificationBannerText(pending())}
                       </Callout>
                     )}
                   </Show>

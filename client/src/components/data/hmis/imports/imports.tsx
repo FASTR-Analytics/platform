@@ -6,6 +6,7 @@ import {
 } from "lib";
 import {
   Button,
+  Callout,
   createQuery,
   EditorComponentProps,
   FrameTop,
@@ -302,20 +303,20 @@ export function DatasetHmisImports(p: Props) {
                     when={attentionSchedulesOf(schedulingInfo.schedules)
                       .length > 0}
                   >
-                    <div class="border-danger bg-danger-subtle ui-pad ui-spy-sm rounded border">
-                      <div class="ui-text-heading">
-                        {t3({
-                          en: "Scheduled import needs attention",
-                          fr:
-                            "Une importation planifiée nécessite votre attention",
-                          pt: "Uma importação agendada precisa de atenção",
-                        })}
-                      </div>
+                    <Callout
+                      intent="danger"
+                      title={t3({
+                        en: "Scheduled import needs attention",
+                        fr:
+                          "Une importation planifiée nécessite votre attention",
+                        pt: "Uma importação agendada precisa de atenção",
+                      })}
+                    >
                       <For
                         each={attentionSchedulesOf(schedulingInfo.schedules)}
                       >
                         {(s) => (
-                          <div class="text-sm">
+                          <div>
                             <span class="font-700">
                               <Switch>
                                 <Match when={s.lastOutcome === "missed"}>
@@ -348,7 +349,7 @@ export function DatasetHmisImports(p: Props) {
                           </div>
                         )}
                       </For>
-                    </div>
+                    </Callout>
                   </Show>
 
                   <TabsNavigation

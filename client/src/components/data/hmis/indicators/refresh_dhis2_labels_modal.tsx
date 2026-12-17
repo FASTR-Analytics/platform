@@ -110,7 +110,7 @@ function Result(p: { result: Dhis2LabelRefresh; indicators: HmisIndicator[] }) {
     });
   return (
     <>
-      <Callout intent="success" pad="sm">
+      <Callout intent="success">
         {t3({
           en:
             `${p.result.refreshed} DHIS2 name(s) updated, ${p.result.unchanged} already current.`,
@@ -121,7 +121,7 @@ function Result(p: { result: Dhis2LabelRefresh; indicators: HmisIndicator[] }) {
         })}
       </Callout>
       <Show when={p.result.formulas.length > 0}>
-        <Callout intent="warning" pad="sm">
+        <Callout intent="warning">
           <div>
             {t3({
               en:
@@ -139,7 +139,7 @@ function Result(p: { result: Dhis2LabelRefresh; indicators: HmisIndicator[] }) {
         </Callout>
       </Show>
       <Show when={p.result.notFound.length > 0}>
-        <Callout intent="warning" pad="sm">
+        <Callout intent="warning">
           <div>
             {t3({
               en: "Not found in DHIS2, left as they are:",

@@ -1,5 +1,5 @@
 import { type AdminAreaDuplicateGroup, t3 } from "lib";
-import { plural } from "panther";
+import { Callout, plural } from "panther";
 import { For, Show } from "solid-js";
 
 // Shown above every table that maps boundaries to admin areas.
@@ -8,24 +8,24 @@ export function AdminAreaDuplicatesWarning(p: {
 }) {
   return (
     <Show when={p.groups.length > 0}>
-      <div class="bg-warning-subtle border-warning text-warning-subtle-content ui-spy-sm rounded border p-3 text-sm">
-        <div class="ui-text-heading text-warning-subtle-content">
-          {plural(p.groups.length, {
-            one: t3({
-              en: "1 admin area name is used by more than one area",
-              fr: "1 nom d'unité administrative est porté par plusieurs unités",
-              pt: "1 nome de zona administrativa é usado por mais de uma zona",
-            }),
-            other: t3({
-              en:
-                `${p.groups.length} admin area names are used by more than one area`,
-              fr:
-                `${p.groups.length} noms d'unités administratives sont portés par plusieurs unités`,
-              pt:
-                `${p.groups.length} nomes de zonas administrativas são usados por mais de uma zona`,
-            }),
-          })}
-        </div>
+      <Callout
+        intent="warning"
+        title={plural(p.groups.length, {
+          one: t3({
+            en: "1 admin area name is used by more than one area",
+            fr: "1 nom d'unité administrative est porté par plusieurs unités",
+            pt: "1 nome de zona administrativa é usado por mais de uma zona",
+          }),
+          other: t3({
+            en:
+              `${p.groups.length} admin area names are used by more than one area`,
+            fr:
+              `${p.groups.length} noms d'unités administratives sont portés par plusieurs unités`,
+            pt:
+              `${p.groups.length} nomes de zonas administrativas são usados por mais de uma zona`,
+          }),
+        })}
+      >
         <div>
           {t3({
             en:
@@ -47,7 +47,7 @@ export function AdminAreaDuplicatesWarning(p: {
             )}
           </For>
         </div>
-      </div>
+      </Callout>
     </Show>
   );
 }

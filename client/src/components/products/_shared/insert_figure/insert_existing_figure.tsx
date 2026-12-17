@@ -104,24 +104,22 @@ export function InsertExistingFigureModal(
     >
       <div class="ui-pad ui-spy h-[min(36rem,60vh)] overflow-y-auto">
         <Show when={hasAny()}>
-          <Callout intent="primary" pad="sm">
-            <div class="font-700 text-sm">
-              {t3({
-                en: "This inserts a copy",
-                fr: "Ceci insère une copie",
-                pt: "Isto insere uma cópia",
-              })}
-            </div>
-            <div class="text-sm">
-              {t3({
-                en:
-                  "Changes you make to it here will not change the saved visualization, and later changes to the saved visualization will not change this copy.",
-                fr:
-                  "Les modifications que vous y apportez ici ne changeront pas la visualisation enregistrée, et les modifications ultérieures de la visualisation enregistrée ne changeront pas cette copie.",
-                pt:
-                  "As alterações que fizer aqui não alteram a visualização guardada, e as alterações posteriores à visualização guardada não alteram esta cópia.",
-              })}
-            </div>
+          <Callout
+            intent="primary"
+            title={t3({
+              en: "This inserts a copy",
+              fr: "Ceci insère une copie",
+              pt: "Isto insere uma cópia",
+            })}
+          >
+            {t3({
+              en:
+                "Changes you make to it here will not change the saved visualization, and later changes to the saved visualization will not change this copy.",
+              fr:
+                "Les modifications que vous y apportez ici ne changeront pas la visualisation enregistrée, et les modifications ultérieures de la visualisation enregistrée ne changeront pas cette copie.",
+              pt:
+                "As alterações que fizer aqui não alteram a visualização guardada, e as alterações posteriores à visualização guardada não alteram esta cópia.",
+            })}
           </Callout>
         </Show>
         <Switch>

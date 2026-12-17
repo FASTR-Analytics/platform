@@ -500,19 +500,23 @@ export function Dhis2IndicatorSelectForm(p: Props) {
 
             <Show when={hasSearched()}>
               <Show when={search.state().status === "ready"}>
-                <Callout intent="success" pad="sm" class="w-full flex-none">
-                  <div class="font-700">
-                    {t3({
+                <Callout
+                  intent="success"
+                  class="w-full flex-none"
+                  title={`${
+                    t3({
                       en: "Search completed:",
                       fr: "Recherche terminée :",
                       pt: "Pesquisa concluída:",
-                    })} {totalResultCount()} {t3({
+                    })
+                  } ${totalResultCount()} ${
+                    t3({
                       en: "results found",
                       fr: "résultats trouvés",
                       pt: "resultados encontrados",
-                    })}
-                  </div>
-                </Callout>
+                    })
+                  }`}
+                />
               </Show>
               <Show
                 when={totalResultCount() > 0}

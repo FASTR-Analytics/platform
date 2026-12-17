@@ -167,7 +167,7 @@ export function PackageScopeModal(p: AlertComponentProps<Props, ReturnType>) {
         />
         <Show when={staleCount()} keyed>
           {(n) => (
-            <Callout intent="warning" pad="sm">
+            <Callout intent="warning">
               {t3({
                 en:
                   `${n} visualization(s) were built under the current package and scope. After saving they show as stale until you update them.`,

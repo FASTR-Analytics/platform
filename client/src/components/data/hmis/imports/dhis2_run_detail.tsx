@@ -12,6 +12,7 @@ import {
 } from "lib";
 import {
   Button,
+  Callout,
   createQuery,
   EditorComponentProps,
   formatPeriod,
@@ -352,16 +353,16 @@ export function Dhis2RunDetail(
         </div>
 
         <Show when={p.run.error}>
-          <div class="border-danger bg-danger-subtle ui-pad ui-spy-sm rounded border">
-            <div class="ui-text-heading">
-              {t3({
-                en: "Run error",
-                fr: "Erreur de l'importation",
-                pt: "Erro da importação",
-              })}
-            </div>
-            <div class="text-sm wrap-break-word">{p.run.error}</div>
-          </div>
+          <Callout
+            intent="danger"
+            title={t3({
+              en: "Run error",
+              fr: "Erreur de l'importation",
+              pt: "Erro da importação",
+            })}
+          >
+            <div class="wrap-break-word">{p.run.error}</div>
+          </Callout>
         </Show>
 
         <StateHolderWrapper state={detail.state()}>
@@ -490,17 +491,16 @@ export function Dhis2RunDetail(
                 </Show>
 
                 <Show when={unknownIds.length > 0}>
-                  <div class="border-danger bg-danger-subtle ui-pad ui-spy-sm rounded border">
-                    <div class="ui-text-heading">
-                      {t3({
-                        en:
-                          "Some selected indicators point to nothing in DHIS2",
-                        fr:
-                          "Certains indicateurs sélectionnés ne pointent vers rien dans DHIS2",
-                        pt:
-                          "Alguns indicadores selecionados não apontam para nada no DHIS2",
-                      })}
-                    </div>
+                  <Callout
+                    intent="danger"
+                    title={t3({
+                      en: "Some selected indicators point to nothing in DHIS2",
+                      fr:
+                        "Certains indicateurs sélectionnés ne pointent vers rien dans DHIS2",
+                      pt:
+                        "Alguns indicadores selecionados não apontam para nada no DHIS2",
+                    })}
+                  >
                     <div>
                       {t3({
                         en:
@@ -513,20 +513,20 @@ export function Dhis2RunDetail(
                     </div>
                     <div>{dhis2IdRepairNote()}</div>
                     {idList(unknownIds)}
-                  </div>
+                  </Callout>
                 </Show>
 
                 <Show when={dhis2IndicatorIds.length > 0}>
-                  <div class="border-danger bg-danger-subtle ui-pad ui-spy-sm rounded border">
-                    <div class="ui-text-heading">
-                      {t3({
-                        en: "Some selected indicators point to DHIS2 formulas",
-                        fr:
-                          "Certains indicateurs sélectionnés pointent vers des formules DHIS2",
-                        pt:
-                          "Alguns indicadores selecionados apontam para fórmulas DHIS2",
-                      })}
-                    </div>
+                  <Callout
+                    intent="danger"
+                    title={t3({
+                      en: "Some selected indicators point to DHIS2 formulas",
+                      fr:
+                        "Certains indicateurs sélectionnés pointent vers des formules DHIS2",
+                      pt:
+                        "Alguns indicadores selecionados apontam para fórmulas DHIS2",
+                    })}
+                  >
                     <div>
                       {t3({
                         en:
@@ -539,21 +539,21 @@ export function Dhis2RunDetail(
                     </div>
                     <div>{dhis2IdRepairNote()}</div>
                     {idList(dhis2IndicatorIds)}
-                  </div>
+                  </Callout>
                 </Show>
 
                 <Show when={noMonthlyDataSetIds.length > 0}>
-                  <div class="border-danger bg-danger-subtle ui-pad ui-spy-sm rounded border">
-                    <div class="ui-text-heading">
-                      {t3({
-                        en:
-                          "Some selected indicators are collected in no monthly data set",
-                        fr:
-                          "Certains indicateurs sélectionnés ne sont collectés dans aucun ensemble de données mensuel",
-                        pt:
-                          "Alguns indicadores selecionados não são recolhidos em nenhum conjunto de dados mensal",
-                      })}
-                    </div>
+                  <Callout
+                    intent="danger"
+                    title={t3({
+                      en:
+                        "Some selected indicators are collected in no monthly data set",
+                      fr:
+                        "Certains indicateurs sélectionnés ne sont collectés dans aucun ensemble de données mensuel",
+                      pt:
+                        "Alguns indicadores selecionados não são recolhidos em nenhum conjunto de dados mensal",
+                    })}
+                  >
                     <div>
                       {t3({
                         en:
@@ -565,7 +565,7 @@ export function Dhis2RunDetail(
                       })}
                     </div>
                     {idList(noMonthlyDataSetIds)}
-                  </div>
+                  </Callout>
                 </Show>
 
                 <Show when={skippedPairStats.length > 0}>

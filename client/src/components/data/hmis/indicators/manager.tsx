@@ -556,21 +556,16 @@ function IndicatorsTable(p: {
           <>
             <Show when={importNotice()}>
               {(notice) => (
-                <Callout intent="success" pad="sm">
-                  <div class="ui-gap-sm flex items-center">
-                    <div class="flex-1">{importNoticeText(notice())}</div>
-                    <Button
-                      onClick={() => setImportNotice(undefined)}
-                      iconName="x"
-                      intent="success"
-                      size="sm"
-                    />
-                  </div>
+                <Callout
+                  intent="success"
+                  onClose={() => setImportNotice(undefined)}
+                >
+                  {importNoticeText(notice())}
                 </Callout>
               )}
             </Show>
             <Show when={uncomputableCount() > 0}>
-              <Callout intent="warning" pad="sm">
+              <Callout intent="warning">
                 {plural(uncomputableCount(), {
                   one: t3({
                     en:

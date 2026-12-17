@@ -3,7 +3,7 @@ import {
   type HfaIndicatorReviewBefore,
   t3,
 } from "lib";
-import { Button, Callout, type Intent } from "panther";
+import { Callout, type CalloutAction, type Intent } from "panther";
 import { Show } from "solid-js";
 
 // An indicator's verification state, with its current review row when it has
@@ -72,31 +72,28 @@ export function VerificationBlock(p: {
     p.verification.state === "needs_human_verification"
       ? p.verification
       : undefined;
+  const actions = (): CalloutAction[] => {
+    const before = human()?.before;
+    return before
+      ? [{
+        label: t3({
+          en: "Show changes",
+          fr: "Afficher les modifications",
+          pt: "Mostrar alterações",
+        }),
+        iconName: "eye",
+        onClick: () => p.onShowChanges(before),
+      }]
+      : [];
+  };
   return (
-    <Callout intent={verificationIntent(p.verification)} pad="sm">
-      <div class="font-700">{verificationLabel(p.verification)}</div>
+    <Callout
+      intent={verificationIntent(p.verification)}
+      title={verificationLabel(p.verification)}
+      actions={actions()}
+    >
       <Show when={human()}>
-        {(review) => (
-          <>
-            <div class="whitespace-pre-wrap">{review().note}</div>
-            <Show when={review().before}>
-              {(before) => (
-                <Button
-                  size="sm"
-                  intent={verificationIntent(review())}
-                  iconName="eye"
-                  onClick={() => p.onShowChanges(before())}
-                >
-                  {t3({
-                    en: "Show changes",
-                    fr: "Afficher les modifications",
-                    pt: "Mostrar alterações",
-                  })}
-                </Button>
-              )}
-            </Show>
-          </>
-        )}
+        {(review) => <div class="whitespace-pre-wrap">{review().note}</div>}
       </Show>
     </Callout>
   );
