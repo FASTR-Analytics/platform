@@ -1,3 +1,21 @@
+[TBD] [user] [changed] - Warning and error messages now use a consistent visual style
+[TBD] [user] [added] - AI assistant can now automatically verify HFA indicators in bulk
+[TBD] [user] [added] - AI creates and updates HFA indicators immediately without requiring approval dialogs
+[TBD] [user] [added] - HFA indicators now track verification status after AI changes
+[TBD] [user] [added] - HFA code editor shows a verification status block for each indicator
+[TBD] [user] [added] - "Mark as verified" button added to the HFA code editor
+[TBD] [user] [added] - Navigate between indicators needing verification with Previous and Next buttons
+[TBD] [user] [added] - View a side-by-side diff of AI changes versus the original indicator
+[TBD] [user] [added] - Filter HFA indicator list by verification status
+[TBD] [user] [changed] - Facility import alerts and warnings now have a cleaner, more readable appearance
+[TBD] [admin] [added] - AI copilot can now automatically verify HFA indicators in bulk
+[TBD] [admin] [changed] - AI creates and updates HFA indicators immediately without requiring manual approval dialog
+[TBD] [admin] [changed] - AI-created and updated HFA indicators now require human verification afterward
+[TBD] [admin] [added] - HFA indicator code editor now shows a verification status block
+[TBD] [admin] [added] - Code editor includes "Mark as verified" button with sequential indicator navigation
+[TBD] [admin] [added] - Code editor shows side-by-side diff of AI changes versus the previous state
+[TBD] [admin] [added] - HFA indicator list can now be filtered by verification status
+[TBD] [admin] [changed] - Warning and error messages in facility import use improved visual styling
 [2.21.0] [user] [changed] - Variable names in indicator code are now case-insensitive
 [2.21.0] [user] [changed] - Variable IDs are now stored and displayed in lowercase
 [2.21.0] [user] [changed] - Code editor shows lowercase variable names after saving
