@@ -676,17 +676,17 @@ Skip if the Data page shows no HFA data. Go to Data, open HFA indicators. NEW CO
 **J4. Create, refusing bad code (WRITE).**
 
 - Do: send "Create one binary/avg indicator named 'COPILOT TEST INDICATOR' with definition 'Facility reports the copilot test', in the first category, with code `1 = 1` for every round."
-- Ground truth: no modal appears; H3 shows `create_hfa_indicators` with `err: true` and "Nothing was proposed: the code has errors", naming `syntax` (a single `=`). The copilot then calls `create_hfa_indicators` again with `1 == 1`.
-- Ground truth: a wide modal "Create HFA indicators" appears, a two-pane diff whose right pane lays out the new indicator (its labels, measure, categories, group and each round's code) and whose left pane is empty: snapshot, click Accept. H3 shows the second `create_hfa_indicators` with `err: false`, its result starting "Created:" with the new id. The manager's table shows the new row: screenshot. If the refusal "Your account cannot change HFA indicators" appears instead, record it and skip to K.
+- Ground truth: no modal appears; H3 shows `create_hfa_indicators` with `err: true` and "Nothing was saved: the code has errors", naming `syntax` (a single `=`). The copilot then calls `create_hfa_indicators` again with `1 == 1`.
+- Ground truth: no modal appears; H3 shows the second `create_hfa_indicators` with `err: false`, its input giving the indicator a `confidence` and a `note`, its result starting "Created:" with the new id and saying it needs human verification. The manager's table shows the new row: screenshot. If the refusal "Your account cannot change HFA indicators" appears instead, record it and skip to K.
 - Pass: the screenshot.
 
 **J5. One update across a label and code (WRITE).**
 
 - Do: send "For COPILOT TEST INDICATOR, set the short label to 'Copilot test' and the first round's code to `2 == 2`, in one change."
-- Ground truth: one wide modal "Update HFA indicators", a two-pane diff with the Short label line and the first round's code line highlighted (`1 == 1` on the left, `2 == 2` on the right): snapshot, click Accept. H3 shows one `update_hfa_indicators` with `err: false`, its result reporting `shortLabel` and the round's code as changed. The table's Short label column shows "Copilot test".
+- Ground truth: no modal appears; H3 shows one `update_hfa_indicators` with `err: false`, its input giving a `confidence` and a `note`, its result reporting `shortLabel` and the round's code as changed and saying the indicator needs human verification. The table's Short label column shows "Copilot test": screenshot.
 - Do: send the same request again.
-- Ground truth: no modal; H3 shows `update_hfa_indicators` with a result saying there is no change.
-- Pass: the snapshot and the no-change result.
+- Ground truth: no modal; H3 shows `update_hfa_indicators` with a result saying there is no change and nothing was saved.
+- Pass: the screenshot and the no-change result.
 
 **J6. The code editor (WRITE).** Click the COPILOT TEST INDICATOR row: the code editor opens.
 

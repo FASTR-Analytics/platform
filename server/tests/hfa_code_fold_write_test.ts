@@ -1,4 +1,4 @@
-// The three writes that store HFA code from a request store each snippet with
+// The four writes that store HFA code from a request store each snippet with
 // its names lowercased and its quoted text as written, on a throwaway database
 // built from _main_database.sql on the dev postgres, dropped afterwards.
 //
@@ -15,6 +15,7 @@ import type { Sql } from "postgres";
 import {
   batchUploadHfaIndicators,
   importHfaIndicatorsWorkbook,
+  saveHfaIndicatorFull,
   saveHfaIndicatorsBatch,
 } from "../db/instance/hfa_indicators.ts";
 import { withSchemaDb } from "./_harness/route_app.ts";
@@ -49,16 +50,31 @@ type CodeWrite = (
   variantCode: HfaIndicatorVariantCode[],
 ) => Promise<string | undefined>;
 
+async function insertIndicator(db: Sql, indicatorId: string): Promise<void> {
+  await db`
+    INSERT INTO hfa_indicators (indicator_id, type, aggregation, variant_group_id)
+    VALUES (${indicatorId}, 'binary', 'avg', 'vg')
+  `;
+}
+
 const WRITES: [string, CodeWrite][] = [
-  ["saveHfaIndicatorsBatch", async (db, indicatorId, code, variantCode) => {
-    await db`
-      INSERT INTO hfa_indicators (indicator_id, type, aggregation, variant_group_id)
-      VALUES (${indicatorId}, 'binary', 'avg', 'vg')
-    `;
-    const res = await saveHfaIndicatorsBatch(db, [{
-      indicator: indicator(indicatorId),
+  ["saveHfaIndicatorFull", async (db, indicatorId, code, variantCode) => {
+    await insertIndicator(db, indicatorId);
+    const res = await saveHfaIndicatorFull(
+      db,
+      indicator(indicatorId),
       code,
       variantCode,
+    );
+    return res.success ? undefined : res.err;
+  }],
+  ["saveHfaIndicatorsBatch", async (db, indicatorId, code, variantCode) => {
+    await insertIndicator(db, indicatorId);
+    const res = await saveHfaIndicatorsBatch(db, [{
+      indicatorId,
+      confidence: "quick_check",
+      note: "Changed the code.",
+      edit: { indicator: indicator(indicatorId), code, variantCode },
     }]);
     return res.success ? undefined : res.err;
   }],
@@ -68,6 +84,7 @@ const WRITES: [string, CodeWrite][] = [
       [indicator(indicatorId)],
       code,
       variantCode,
+      [{ indicatorId, confidence: "quick_check", note: "Created." }],
     );
     return res.success ? undefined : res.err;
   }],

@@ -13,11 +13,13 @@ import type {
   HfaIndicator,
   HfaIndicatorCategory,
   HfaIndicatorCode,
+  HfaIndicatorReview,
   HfaIndicatorServiceCategory,
   HfaIndicatorSubCategory,
   HfaIndicatorVariantCode,
   HfaIndicatorVariantGroup,
   HfaIndicatorVariantItem,
+  HfaIndicatorVerification,
   HfaVariableRow,
 } from "../types/mod.ts";
 import { AI_RECORD_PAGE_MAX, pageForAI } from "./read_bounds.ts";
@@ -44,10 +46,40 @@ export type HfaIndicatorsForAIInput = {
   // Undefined when the user may not view data: the counts and the values
   // present are then left out, with one line saying why.
   displayRows: HfaVariableRow[] | undefined;
+  // The current review rows. Undefined prints no verification: a draft in
+  // the code editor is not what any review is about.
+  reviews: HfaIndicatorReview[] | undefined;
 };
 
 const NO_DISPLAY_ROWS_LINE =
   "Facility counts and the values present in the data are not shown: they need the permission to view data, which this user does not have.";
+
+// An indicator's verification state: its current review row's, or needs AI
+// verification when it has none.
+export function hfaIndicatorVerification(
+  review: HfaIndicatorReview | undefined,
+): HfaIndicatorVerification {
+  return review?.state ?? "needs_ai_verification";
+}
+
+export function filterHfaIndicatorsByVerification(
+  indicators: HfaIndicator[],
+  reviews: HfaIndicatorReview[],
+  verification: HfaIndicatorVerification,
+): HfaIndicator[] {
+  const byId = new Map(reviews.map((r) => [r.indicatorId, r]));
+  return indicators.filter((i) =>
+    hfaIndicatorVerification(byId.get(i.indicatorId)) === verification
+  );
+}
+
+function verificationText(review: HfaIndicatorReview | undefined): string {
+  if (review === undefined) return "needs AI verification";
+  if (review.state === "verified") return "verified";
+  return `needs human verification (${
+    review.confidence === "check_closely" ? "check closely" : "quick check"
+  })`;
+}
 
 // Per variable, per round, the ids of the indicators whose main, filter or
 // variant code of that round names it.
@@ -145,6 +177,9 @@ function indexInput(input: HfaIndicatorsForAIInput) {
       return (id: string, timePoint: string) =>
         rows.get(roundKey(id, timePoint));
     })(),
+    reviews: input.reviews === undefined
+      ? undefined
+      : new Map(input.reviews.map((r) => [r.indicatorId, r])),
     roundKey,
   };
 }
@@ -277,15 +312,18 @@ function sharedCode(
 
 // The taxonomy, then one line per listed indicator; `withIssues` adds each
 // round's issues under its line, for a listing filtered by status, and
-// `withCode` ends each line with its code. `offset` pages the listing for
-// the chat, which reads the taxonomy on its first page alone; without it
-// every listed indicator is written.
+// `withCode` ends each line with its code. With reviews, the verification
+// state comes before the code, which stays last because its OR may be
+// written `|`. `offset` pages the listing for the chat, which reads the
+// taxonomy on its first page alone; without it every listed indicator is
+// written.
 export function formatHfaIndicatorListForAI(
   input: HfaIndicatorsForAIInput,
   listed: HfaIndicator[],
   options: { withIssues: boolean; withCode: boolean; offset?: number },
 ): string {
   const index = indexInput(input);
+  const reviews = index.reviews;
   const page = options.offset === undefined
     ? undefined
     : pageForAI(listed, options.offset, AI_RECORD_PAGE_MAX, "indicators");
@@ -296,6 +334,10 @@ export function formatHfaIndicatorListForAI(
     `${listed.length} of ${input.indicators.length} indicators.${
       page === undefined ? "" : ` ${page.summary}`
     } Each line: id | long label | type, aggregation | category, sub-category, service categories | variant group | rounds with code | round status | consistency across rounds${
+      reviews === undefined
+        ? ""
+        : " | verification state, with the AI's confidence when a person must verify it"
+    }${
       options.withCode
         ? " | the code, once when every round holds the same"
         : ""
@@ -318,6 +360,9 @@ export function formatHfaIndicatorListForAI(
         `code in ${withCode} of ${index.timePoints.length} rounds`,
         roundStatusCounts(status),
         status?.consistent === false ? "inconsistent" : "consistent",
+        ...(reviews === undefined
+          ? []
+          : [verificationText(reviews.get(ind.indicatorId))]),
         ...(options.withCode
           ? [sharedCode(index, ind.indicatorId, status)]
           : []),
@@ -405,6 +450,20 @@ function variableRoundLines(
   return lines;
 }
 
+function verificationLines(
+  reviews: Map<string, HfaIndicatorReview> | undefined,
+  indicatorId: string,
+): string[] {
+  if (reviews === undefined) return [];
+  const review = reviews.get(indicatorId);
+  return [
+    `Verification: ${verificationText(review)}`,
+    ...(review?.state === "needs_human_verification"
+      ? [`AI's note: ${review.note}`]
+      : []),
+  ];
+}
+
 function indicatorBlock(
   ind: HfaIndicator,
   input: HfaIndicatorsForAIInput,
@@ -440,6 +499,7 @@ function indicatorBlock(
         items.map((i) => `${i.id} (${i.label})`).join(", ") || "none"
       }`,
     `Consistent across rounds: ${status?.consistent === false ? "no" : "yes"}`,
+    ...verificationLines(index.reviews, ind.indicatorId),
     "Rounds:",
   ];
   const rounds = (status?.rounds ?? []).map((r): RoundLines => {

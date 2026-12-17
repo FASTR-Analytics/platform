@@ -4,11 +4,13 @@ import {
   HFA_CODE_WORDS,
 } from "./hfa_indicator_code.ts";
 
-// The HFA indicator guidance, the same text in the manager's and the code
-// editor's views, which supply it through their contexts (S13 frames it under
-// each view's own lines). Instructional rather than a live indicator list:
-// the model edits the very data an embedded overview would stale-out, so it
-// reads current state instead. It names no tool: the registered tools
+// The HFA indicator guidance, the same text in its three consumers: the
+// manager's and the code editor's views, which supply it through their
+// contexts (S13 frames it under each view's own lines), and the system text
+// of a review of one indicator (buildHfaReviewSystem,
+// lib/hfa_indicator_review_call.ts). Instructional rather than a live
+// indicator list: the model edits the very data an embedded overview would
+// stale-out, so it reads current state instead. It names no tool: the tools
 // describe themselves. It states what the code means and how a run evaluates
 // it. Every convention for a good indicator lives in the standard alone
 // (client/public/info/hfa-indicators.md, read on demand), which changes

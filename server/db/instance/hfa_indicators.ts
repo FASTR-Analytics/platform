@@ -13,6 +13,8 @@ import {
   type HfaIndicatorCode,
   type HfaIndicatorConfidence,
   type HfaIndicatorReview,
+  type HfaIndicatorReviewBefore,
+  hfaIndicatorReviewBeforeSchema,
   type HfaIndicatorServiceCategory,
   type HfaIndicatorSubCategory,
   type HfaIndicatorVariantCode,
@@ -928,13 +930,16 @@ export async function deleteHfaIndicators(
   });
 }
 
-// Inserts only the ids not yet stored and returns the ids it created: an id
-// taken between the caller's read and this insert is reported, not re-coded.
+// The AI's create. Inserts only the ids not yet stored and returns the ids it
+// created: an id taken between the caller's read and this insert is
+// reported, not re-coded. Each created indicator needs human verification
+// with its review, written in the same transaction.
 export async function batchUploadHfaIndicators(
   mainDb: Sql,
   indicators: HfaIndicator[],
   givenCode: HfaIndicatorCode[],
   givenVariantCode: HfaIndicatorVariantCode[],
+  reviews: HfaIndicatorAiReview[],
 ): Promise<APIResponseWithData<{ createdIndicatorIds: string[] }>> {
   return await tryCatchDatabaseAsync(async () => {
     const code = givenCode.map(foldHfaCodeSnippets);
@@ -984,6 +989,12 @@ export async function batchUploadHfaIndicators(
         `;
       }
       await assertVariantIntegrity(sql);
+      await writeHumanVerificationRows(
+        sql,
+        reviews
+          .filter((r) => created.has(r.indicatorId))
+          .map((r) => ({ ...r, before: CREATED_BEFORE })),
+      );
     });
     return { success: true, data: { createdIndicatorIds } };
   });
@@ -1418,60 +1429,248 @@ async function writeHfaIndicatorEntry(
   }
 }
 
-// The editor's save: the whole indicator, its main and variant code.
+// The entries with every snippet folded as the write stores it, and why the
+// code they would store is refused, if it is.
+function foldHfaIndicatorEntries(given: HfaIndicatorBatchEntry[]): {
+  entries: HfaIndicatorBatchEntry[];
+  refusal: string | undefined;
+} {
+  const entries = given.map((e) => ({
+    ...e,
+    code: e.code?.map(foldHfaCodeSnippets),
+    variantCode: e.variantCode?.map(foldHfaCodeSnippets),
+  }));
+  const variantCode = entries.flatMap((e) =>
+    (e.variantCode ?? []).map((c) => ({
+      ...c,
+      indicatorId: e.indicator.indicatorId,
+    }))
+  );
+  const refusal = refuseCode(
+    entries.flatMap((e) =>
+      (e.code ?? []).map((c) => ({
+        ...c,
+        indicatorId: e.indicator.indicatorId,
+      }))
+    ),
+    variantCode,
+  ) ?? refuseUngroupedVariantCode(
+    entries.map((e) => e.indicator),
+    variantCode,
+  );
+  return { entries, refusal };
+}
+
+// The write the editor's save and the AI's batch share, inside the caller's
+// transaction.
+async function writeHfaIndicatorEntries(
+  sql: Sql,
+  entries: HfaIndicatorBatchEntry[],
+): Promise<void> {
+  for (const entry of entries) {
+    await writeHfaIndicatorEntry(sql, entry);
+  }
+  await assertVariantIntegrity(sql);
+}
+
+// The editor's save: the whole indicator, its main and variant code, refused
+// before any write by refuseCode and refuseUngroupedVariantCode. It writes
+// no review row, so the indicator's row stops being current and it needs AI
+// verification.
 export async function saveHfaIndicatorFull(
   mainDb: Sql,
   indicator: HfaIndicator,
   code: HfaIndicatorMainCode[],
   variantCode: HfaIndicatorItemCode[],
 ): Promise<APIResponseNoData> {
-  return await saveHfaIndicatorsBatch(mainDb, [
-    { indicator, code, variantCode },
-  ]);
+  return await tryCatchDatabaseAsync(async () => {
+    const { entries, refusal } = foldHfaIndicatorEntries([
+      { indicator, code, variantCode },
+    ]);
+    if (refusal) {
+      return { success: false, err: refusal };
+    }
+    await mainDb.begin((sql) => writeHfaIndicatorEntries(sql, entries));
+    return { success: true };
+  });
 }
 
-// The editor's and the AI's save: every entry in one transaction, refused
-// before any write by refuseCode and refuseUngroupedVariantCode. A failure
-// applies nothing.
+// The review an AI write records for an indicator.
+export type HfaIndicatorAiReview = {
+  indicatorId: string;
+  confidence: HfaIndicatorConfidence;
+  note: string;
+};
+
+// One indicator of the AI's batch: its review, and its edit when the AI
+// changed it.
+export type HfaIndicatorReviewedEntry = HfaIndicatorAiReview & {
+  edit?: HfaIndicatorBatchEntry;
+};
+
+// The AI's save, for update_hfa_indicators and each review: every edit, then
+// a needs human verification row for every entry, in one transaction, so
+// every AI write lands there whatever the model asked. An entry without an
+// edit moves nothing of its indicator. Refused before any write by
+// refuseCode and refuseUngroupedVariantCode, and for an id no indicator has.
+// A failure applies nothing.
 export async function saveHfaIndicatorsBatch(
   mainDb: Sql,
-  given: HfaIndicatorBatchEntry[],
+  given: HfaIndicatorReviewedEntry[],
 ): Promise<APIResponseNoData> {
   return await tryCatchDatabaseAsync(async () => {
-    const entries = given.map((e) => ({
-      ...e,
-      code: e.code?.map(foldHfaCodeSnippets),
-      variantCode: e.variantCode?.map(foldHfaCodeSnippets),
-    }));
-    const variantCode = entries.flatMap((e) =>
-      (e.variantCode ?? []).map((c) => ({
-        ...c,
-        indicatorId: e.indicator.indicatorId,
-      }))
-    );
-    const refusal = refuseCode(
-      entries.flatMap((e) =>
-        (e.code ?? []).map((c) => ({
-          ...c,
-          indicatorId: e.indicator.indicatorId,
-        }))
-      ),
-      variantCode,
-    ) ?? refuseUngroupedVariantCode(
-      entries.map((e) => e.indicator),
-      variantCode,
+    const { entries, refusal } = foldHfaIndicatorEntries(
+      given.flatMap((e) => e.edit === undefined ? [] : [e.edit]),
     );
     if (refusal) {
       return { success: false, err: refusal };
     }
-    await mainDb.begin(async (sql) => {
-      for (const entry of entries) {
-        await writeHfaIndicatorEntry(sql, entry);
+    const unknown = await mainDb.begin(async (sql) => {
+      const ids = given.map((e) => e.indicatorId);
+      // Locked at the strength the UPDATE takes, so the before snapshot is
+      // the state the write replaces.
+      const rows = await sql<DBHfaIndicator[]>`
+        SELECT * FROM hfa_indicators WHERE indicator_id = ANY(${ids})
+        FOR NO KEY UPDATE
+      `;
+      const stored = new Set(rows.map((r) => r.indicator_id));
+      const unknown = ids.filter((id) => !stored.has(id));
+      if (unknown.length > 0) {
+        return unknown;
       }
-      await assertVariantIntegrity(sql);
+      const before = await beforeSnapshots(
+        sql,
+        rows,
+        new Set(entries.map((e) => e.indicator.indicatorId)),
+      );
+      if (entries.length > 0) {
+        await writeHfaIndicatorEntries(sql, entries);
+      }
+      await writeHumanVerificationRows(
+        sql,
+        given.map((e) => ({
+          indicatorId: e.indicatorId,
+          confidence: e.confidence,
+          note: e.note,
+          before: before.get(e.indicatorId) ?? null,
+        })),
+      );
+      return [];
     });
+    if (unknown.length > 0) {
+      return {
+        success: false,
+        err: `Unknown indicator(s): ${unknown.join(", ")}`,
+      };
+    }
     return { success: true };
   });
+}
+
+const CREATED_BEFORE = JSON.stringify(
+  { kind: "created" } satisfies HfaIndicatorReviewBefore,
+);
+
+// The before snapshot each entry's row keeps, as JSON text: the snapshot of
+// the indicator's current needs human verification row, so the person sees
+// every AI change since they last verified it; otherwise, for an entry that
+// edits, the indicator as stored before this write. An entry with neither
+// keeps none.
+async function beforeSnapshots(
+  sql: Sql,
+  rows: DBHfaIndicator[],
+  editedIds: Set<string>,
+): Promise<Map<string, string>> {
+  const kept = await sql<{ indicator_id: string; before_edit: string }[]>`
+    SELECT r.indicator_id, r.before_edit
+    FROM hfa_indicator_reviews r
+    JOIN hfa_indicators i
+      ON i.indicator_id = r.indicator_id
+      AND i.updated_at = r.indicator_updated_at
+    WHERE r.indicator_id = ANY(${rows.map((r) => r.indicator_id)})
+      AND r.state = 'needs_human_verification'
+      AND r.before_edit IS NOT NULL
+  `;
+  const snapshots = new Map(kept.map((r) => [r.indicator_id, r.before_edit]));
+  const edited = rows.filter((r) =>
+    editedIds.has(r.indicator_id) && !snapshots.has(r.indicator_id)
+  );
+  if (edited.length === 0) {
+    return snapshots;
+  }
+  const ids = edited.map((r) => r.indicator_id);
+  const code = Map.groupBy(
+    await sql<DBHfaIndicatorCode[]>`
+      SELECT * FROM hfa_indicator_code WHERE indicator_id = ANY(${ids})
+      ORDER BY indicator_id, time_point
+    `,
+    (c) => c.indicator_id,
+  );
+  const variantCode = Map.groupBy(
+    await sql<DBHfaIndicatorVariantCode[]>`
+      SELECT * FROM hfa_indicator_variant_code WHERE indicator_id = ANY(${ids})
+      ORDER BY indicator_id, time_point, item_id
+    `,
+    (c) => c.indicator_id,
+  );
+  for (const row of edited) {
+    const id = row.indicator_id;
+    const { indicatorId: _id, sortOrder: _sortOrder, ...indicator } =
+      dbRowToHfaIndicator(row);
+    const snapshot: HfaIndicatorReviewBefore = {
+      kind: "edited",
+      indicator,
+      code: (code.get(id) ?? []).map((c) => ({
+        timePoint: c.time_point,
+        code: c.code,
+        ...(c.filter_code === null ? {} : { filterCode: c.filter_code }),
+      })),
+      variantCode: (variantCode.get(id) ?? []).map((c) => ({
+        timePoint: c.time_point,
+        itemId: c.item_id,
+        code: c.code,
+      })),
+    };
+    snapshots.set(
+      id,
+      JSON.stringify(hfaIndicatorReviewBeforeSchema.parse(snapshot)),
+    );
+  }
+  return snapshots;
+}
+
+// One needs human verification row per review, replacing any row the
+// indicator has. Its indicator_updated_at is copied from the indicator in
+// SQL, after the transaction's writes: a copy through a JS Date holds
+// milliseconds where the stamp holds microseconds, and would never be
+// current.
+async function writeHumanVerificationRows(
+  sql: Sql,
+  rows: (HfaIndicatorAiReview & { before: string | null })[],
+): Promise<void> {
+  if (rows.length === 0) {
+    return;
+  }
+  await sql`
+    INSERT INTO hfa_indicator_reviews
+      (indicator_id, state, confidence, note, before_edit, indicator_updated_at)
+    SELECT i.indicator_id, 'needs_human_verification', v.confidence, v.note,
+      v.before_edit, i.updated_at
+    FROM unnest(
+      ${rows.map((r) => r.indicatorId)}::text[],
+      ${rows.map((r) => r.confidence)}::text[],
+      ${rows.map((r) => r.note)}::text[],
+      ${rows.map((r) => r.before)}::text[]
+    ) AS v(indicator_id, confidence, note, before_edit), hfa_indicators i
+    WHERE i.indicator_id = v.indicator_id
+    ON CONFLICT (indicator_id) DO UPDATE SET
+      state = EXCLUDED.state,
+      confidence = EXCLUDED.confidence,
+      note = EXCLUDED.note,
+      before_edit = EXCLUDED.before_edit,
+      indicator_updated_at = EXCLUDED.indicator_updated_at,
+      updated_at = CURRENT_TIMESTAMP
+  `;
 }
 
 // ============================================================================

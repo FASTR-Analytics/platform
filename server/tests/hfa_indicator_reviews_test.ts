@@ -1,11 +1,16 @@
 // The HFA indicator reviews table, its read, its stamp, the reset at survey
-// import and the boot sweep of its stored before snapshots, on a throwaway
-// database built from _main_database.sql on the dev postgres, dropped
-// afterwards.
+// import, the boot sweep of its stored before snapshots, and the rows the
+// AI's writes record, on a throwaway database built from _main_database.sql
+// on the dev postgres, dropped afterwards.
 //
 //   deno task test:files server/tests/hfa_indicator_reviews_test.ts
 
-import { assertEquals, assertNotEquals, assertRejects } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertNotEquals,
+  assertRejects,
+} from "@std/assert";
 import type {
   HfaIndicator,
   HfaIndicatorConfidence,
@@ -13,9 +18,13 @@ import type {
 } from "lib";
 import type { Sql } from "postgres";
 import {
+  batchUploadHfaIndicators,
   deleteHfaIndicators,
   getHfaIndicatorReviews,
+  type HfaIndicatorReviewedEntry,
   resetHfaIndicatorReviewsForTimePoint,
+  saveHfaIndicatorFull,
+  saveHfaIndicatorsBatch,
   updateHfaIndicator,
 } from "../db/instance/hfa_indicators.ts";
 import { getHfaIndicatorReviewsVersion } from "../db/instance/instance.ts";
@@ -307,6 +316,255 @@ Deno.test("HFA indicator reviews", async (t) => {
           Error,
           "indicator ind002 has a before_edit that does not validate",
         );
+      },
+    );
+  });
+});
+
+async function save(db: Sql, entries: HfaIndicatorReviewedEntry[]) {
+  const res = await saveHfaIndicatorsBatch(db, entries);
+  if (!res.success) throw new Error(res.err);
+}
+
+async function updatedAt(db: Sql, indicatorId: string): Promise<string> {
+  const [row] = await db<{ updated_at: string }[]>`
+    SELECT updated_at::text AS updated_at FROM hfa_indicators
+    WHERE indicator_id = ${indicatorId}
+  `;
+  return row.updated_at;
+}
+
+async function definitionOf(db: Sql, indicatorId: string): Promise<string> {
+  const [row] = await db<{ definition: string }[]>`
+    SELECT definition FROM hfa_indicators WHERE indicator_id = ${indicatorId}
+  `;
+  return row.definition;
+}
+
+Deno.test("the AI's writes put each indicator they write at needs human verification", async (t) => {
+  await withSchemaDb(DB_PREFIX, async (db) => {
+    await db`
+      INSERT INTO hfa_time_points (label, period_id, sort_order)
+      VALUES ('R1', '202401', 0)
+    `;
+    await db`
+      INSERT INTO hfa_indicators (indicator_id, type, aggregation, short_label, definition)
+      VALUES ('ind001', 'binary', 'avg', 'Water', 'Facilities with water'),
+        ('ind002', 'binary', 'avg', '', 'Facilities with power')
+    `;
+    await db`
+      INSERT INTO hfa_indicator_code (indicator_id, time_point, code, filter_code)
+      VALUES ('ind001', 'R1', 'wat_01 == 1', 'open == 1'),
+        ('ind002', 'R1', 'pow_01 == 1', NULL)
+    `;
+    const asStored: HfaIndicatorReviewBefore = {
+      kind: "edited",
+      indicator: {
+        categoryId: null,
+        subCategoryId: null,
+        serviceCategoryIds: [],
+        shortLabel: "Water",
+        definition: "Facilities with water",
+        type: "binary",
+        aggregation: "avg",
+        variantGroupId: null,
+      },
+      code: [{ timePoint: "R1", code: "wat_01 == 1", filterCode: "open == 1" }],
+      variantCode: [],
+    };
+
+    await t.step(
+      "an entry with an edit writes the indicator and a current needs human verification row, whose before snapshot is the indicator as it was",
+      async () => {
+        await save(db, [{
+          indicatorId: "ind001",
+          confidence: "check_closely",
+          note: "Changed the long label.",
+          edit: {
+            indicator: {
+              ...indicator("ind001"),
+              definition: "Facilities with piped water",
+            },
+            code: [{ timePoint: "R1", code: "WAT_02 == 1" }],
+          },
+        }]);
+        assertEquals(
+          await definitionOf(db, "ind001"),
+          "Facilities with piped water",
+        );
+        assertEquals(await reviews(db), [{
+          indicatorId: "ind001",
+          state: "needs_human_verification",
+          confidence: "check_closely",
+          note: "Changed the long label.",
+          before: asStored,
+        }]);
+      },
+    );
+
+    await t.step(
+      "a second edit keeps the first before snapshot and takes the new confidence and note",
+      async () => {
+        await save(db, [{
+          indicatorId: "ind001",
+          confidence: "quick_check",
+          note: "Changed the long label again.",
+          edit: {
+            indicator: {
+              ...indicator("ind001"),
+              definition: "Facilities with tap water",
+            },
+          },
+        }]);
+        assertEquals(await reviews(db), [{
+          indicatorId: "ind001",
+          state: "needs_human_verification",
+          confidence: "quick_check",
+          note: "Changed the long label again.",
+          before: asStored,
+        }]);
+      },
+    );
+
+    await t.step(
+      "an entry without an edit moves no updated_at, keeps a current row's before snapshot, and stores none of its own",
+      async () => {
+        const ind001 = await updatedAt(db, "ind001");
+        const ind002 = await updatedAt(db, "ind002");
+        await save(db, [
+          {
+            indicatorId: "ind001",
+            confidence: "quick_check",
+            note: "Right as the last review left it.",
+          },
+          {
+            indicatorId: "ind002",
+            confidence: "quick_check",
+            note: "Right as it is.",
+          },
+        ]);
+        assertEquals(await updatedAt(db, "ind001"), ind001);
+        assertEquals(await updatedAt(db, "ind002"), ind002);
+        assertEquals(await reviews(db), [
+          {
+            indicatorId: "ind001",
+            state: "needs_human_verification",
+            confidence: "quick_check",
+            note: "Right as the last review left it.",
+            before: asStored,
+          },
+          {
+            indicatorId: "ind002",
+            state: "needs_human_verification",
+            confidence: "quick_check",
+            note: "Right as it is.",
+            before: null,
+          },
+        ]);
+      },
+    );
+
+    await t.step(
+      "the editor's save writes no row, so its indicator needs AI verification, and the next AI edit snapshots the indicator as the editor saved it",
+      async () => {
+        const saved = await saveHfaIndicatorFull(
+          db,
+          { ...indicator("ind002"), definition: "Facilities with mains power" },
+          [{ timePoint: "R1", code: "pow_02 == 1" }],
+          [],
+        );
+        assertEquals(saved.success, true);
+        assertEquals((await reviews(db)).map((r) => r.indicatorId), [
+          "ind001",
+        ]);
+        await save(db, [{
+          indicatorId: "ind002",
+          confidence: "check_closely",
+          note: "Changed the code.",
+          edit: {
+            indicator: indicator("ind002"),
+            code: [{ timePoint: "R1", code: "pow_03 == 1" }],
+          },
+        }]);
+        assertEquals((await reviews(db)).at(-1), {
+          indicatorId: "ind002",
+          state: "needs_human_verification",
+          confidence: "check_closely",
+          note: "Changed the code.",
+          before: {
+            kind: "edited",
+            indicator: {
+              categoryId: null,
+              subCategoryId: null,
+              serviceCategoryIds: [],
+              shortLabel: "Edited",
+              definition: "Facilities with mains power",
+              type: "binary",
+              aggregation: "avg",
+              variantGroupId: null,
+            },
+            code: [{ timePoint: "R1", code: "pow_02 == 1" }],
+            variantCode: [],
+          },
+        });
+      },
+    );
+
+    await t.step(
+      "an id no indicator has refuses the batch, and nothing is applied",
+      async () => {
+        const res = await saveHfaIndicatorsBatch(db, [
+          {
+            indicatorId: "ind001",
+            confidence: "quick_check",
+            note: "Changed the long label.",
+            edit: {
+              indicator: { ...indicator("ind001"), definition: "Changed" },
+            },
+          },
+          { indicatorId: "nope", confidence: "quick_check", note: "Fine." },
+        ]);
+        assert(!res.success && res.err.includes("nope"));
+        assertEquals(
+          await definitionOf(db, "ind001"),
+          "Facilities with tap water",
+        );
+      },
+    );
+
+    await t.step(
+      "a create writes a created row for each indicator it creates, and none for an id another save took",
+      async () => {
+        const before = await reviews(db);
+        const res = await batchUploadHfaIndicators(
+          db,
+          [indicator("ind003"), indicator("ind001")],
+          [{ indicatorId: "ind003", timePoint: "R1", code: "gen_01 == 1" }],
+          [],
+          [
+            {
+              indicatorId: "ind003",
+              confidence: "check_closely",
+              note: "Added for the generator question.",
+            },
+            {
+              indicatorId: "ind001",
+              confidence: "check_closely",
+              note: "Added again.",
+            },
+          ],
+        );
+        assertEquals(
+          res.success ? res.data.createdIndicatorIds : res.err,
+          ["ind003"],
+        );
+        assertEquals(await reviews(db), [...before, {
+          indicatorId: "ind003",
+          state: "needs_human_verification",
+          confidence: "check_closely",
+          note: "Added for the generator question.",
+          before: { kind: "created" },
+        }]);
       },
     );
   });

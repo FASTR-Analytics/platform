@@ -2,8 +2,9 @@
 // detail block, the variable listing and the variable details, over one
 // fixture with a variant indicator, a variable absent from a round, one blank
 // in every round, a text choice code, identical rounds folded, and no display
-// rows; and the record pages the chat reads both listings in, the taxonomy on
-// the first page alone.
+// rows; the verification states the listing and the detail block print, and
+// none without reviews, and the verification filter; and the record pages
+// the chat reads both listings in, the taxonomy on the first page alone.
 //
 //   deno test -A server/tests/format_hfa_indicators_for_ai_test.ts
 
@@ -11,13 +12,16 @@ import { assert, assertEquals, assertThrows } from "@std/assert";
 import { AIToolFailure } from "@timroberton/panther";
 import {
   AI_RECORD_PAGE_MAX,
+  filterHfaIndicatorsByVerification,
   formatHfaIndicatorDetailsForAI,
   formatHfaIndicatorListForAI,
   formatHfaVariableDetailsForAI,
   formatHfaVariableListForAI,
   type HfaIndicator,
+  type HfaIndicatorReview,
   type HfaIndicatorsForAIInput,
   hfaIndicatorsStatus,
+  type HfaIndicatorVerification,
 } from "lib";
 
 const ind = (
@@ -213,6 +217,7 @@ function fixture(withDisplayRows: boolean): HfaIndicatorsForAIInput {
         row("beds", "R2", 8, 8, ""),
       ]
       : undefined,
+    reviews: undefined,
   };
 }
 
@@ -392,6 +397,74 @@ Deno.test("the variable details of one round, without display rows", () => {
       "  named by: ind001 (Long ind001)",
     ].join("\n"),
   );
+});
+
+// ind002 has no current review, so it needs AI verification.
+const REVIEWS: HfaIndicatorReview[] = [
+  {
+    indicatorId: "ind001",
+    state: "needs_human_verification",
+    confidence: "check_closely",
+    note: "Changed the filter to open facilities.",
+    before: null,
+  },
+  { indicatorId: "ind003", state: "verified" },
+];
+
+const reviewed: HfaIndicatorsForAIInput = { ...full, reviews: REVIEWS };
+
+Deno.test("with reviews, each listing line gives the verification state, before the code", () => {
+  assertEquals(
+    formatHfaIndicatorListForAI(reviewed, reviewed.indicators, {
+      withIssues: false,
+      withCode: true,
+    }),
+    [
+      ...TAXONOMY_LINES,
+      "",
+      "3 of 3 indicators. Each line: id | long label | type, aggregation | category, sub-category, service categories | variant group | rounds with code | round status | consistency across rounds | verification state, with the AI's confidence when a person must verify it | the code, once when every round holds the same.",
+      "ind001 | Long ind001 | binary, avg | category cat_a, sub-category sub_a1, services svc_x | variant group none | code in 2 of 2 rounds | 2 ready | consistent | needs human verification (check closely) | code: wat_01 == 1 [filter: open == 1]",
+      "ind002 | Long ind002 | binary, avg | category none, sub-category none, services none | variant group vg_mode | code in 1 of 2 rounds | 1 ready, 1 error | consistent | needs AI verification | code: ind001 == 1 AND vac IN (1, 2)",
+      "ind003 | Long ind003 | numeric, sum | category cat_a, sub-category none, services svc_x | variant group none | code in 2 of 2 rounds | 1 ready, 1 warning | inconsistent | verified | code: differs by round",
+    ].join("\n"),
+  );
+});
+
+// The lines between the consistency line and the rounds of one indicator's
+// detail block.
+function verificationLinesOf(
+  input: HfaIndicatorsForAIInput,
+  indicatorId: string,
+): string[] {
+  const lines = formatHfaIndicatorDetailsForAI(input, [indicatorId])
+    .split("\n");
+  return lines.slice(
+    lines.findIndex((l) => l.startsWith("Consistent across rounds")) + 1,
+    lines.indexOf("Rounds:"),
+  );
+}
+
+Deno.test("with reviews, the detail block gives the state, and for needs human verification the confidence and the AI's note", () => {
+  assertEquals(verificationLinesOf(reviewed, "ind001"), [
+    "Verification: needs human verification (check closely)",
+    "AI's note: Changed the filter to open facilities.",
+  ]);
+  assertEquals(verificationLinesOf(reviewed, "ind002"), [
+    "Verification: needs AI verification",
+  ]);
+  assertEquals(verificationLinesOf(reviewed, "ind003"), [
+    "Verification: verified",
+  ]);
+  assertEquals(verificationLinesOf(full, "ind001"), []);
+});
+
+Deno.test("the verification filter keeps the indicators in the state asked for, an indicator with no current review needing AI verification", () => {
+  const ids = (verification: HfaIndicatorVerification) =>
+    filterHfaIndicatorsByVerification(full.indicators, REVIEWS, verification)
+      .map((i) => i.indicatorId);
+  assertEquals(ids("needs_ai_verification"), ["ind002"]);
+  assertEquals(ids("needs_human_verification"), ["ind001"]);
+  assertEquals(ids("verified"), ["ind003"]);
 });
 
 const LISTING_COLUMNS =

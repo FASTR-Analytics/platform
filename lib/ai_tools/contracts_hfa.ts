@@ -2,8 +2,10 @@ import { z } from "zod";
 import {
   hfaIndicatorCodeSchema,
   hfaIndicatorEditSchema,
+  hfaIndicatorReviewInputSchema,
   hfaIndicatorVariantCodeSchema,
 } from "../api-routes/instance/hfa_indicators.ts";
+import { HFA_INDICATOR_VERIFICATIONS } from "../types/mod.ts";
 import { AI_RECORD_PAGE_MAX } from "./read_bounds.ts";
 
 // The HFA tools' contracts: see copilot_catalogue.ts.
@@ -12,7 +14,8 @@ import { AI_RECORD_PAGE_MAX } from "./read_bounds.ts";
 export const AI_HFA_DETAILS_MAX = 20;
 
 // The write tools' inputs derive from the route's schemas: a round of main
-// code, a variant row, and the indicator's own fields.
+// code, a variant row, the indicator's own fields, and the review each write
+// records for the person who verifies the indicator.
 const codeRoundSchema = z.strictObject(
   hfaIndicatorCodeSchema.omit({ indicatorId: true }).shape,
 );
@@ -20,8 +23,16 @@ const variantRowSchema = z.strictObject(
   hfaIndicatorVariantCodeSchema.omit({ indicatorId: true }).shape,
 );
 const field = hfaIndicatorEditSchema.shape;
+const reviewShape = {
+  confidence: hfaIndicatorReviewInputSchema.shape.confidence.describe(
+    'How closely a person must look at the indicator, by the standard\'s "What needs a closer look by a person": quick_check only when its "A quick check is enough" holds, check_closely otherwise and whenever unsure.',
+  ),
+  note: hfaIndicatorReviewInputSchema.shape.note.describe(
+    "For the person who verifies the indicator, in the user's language, at most three sentences: what you did and what they should look at.",
+  ),
+};
 
-const updateEntrySchema = z.strictObject({
+const updateFieldsSchema = z.strictObject({
   indicatorId: z.string(),
   shortLabel: field.shortLabel.optional(),
   definition: field.definition.optional().describe("Long label."),
@@ -46,9 +57,16 @@ const updateEntrySchema = z.strictObject({
   ),
 });
 
+const updateEntrySchema = z.strictObject({
+  ...updateFieldsSchema.shape,
+  ...reviewShape,
+});
+
 export type HfaCodeRoundInput = z.infer<typeof codeRoundSchema>;
 export type HfaVariantRowInput = z.infer<typeof variantRowSchema>;
-export type HfaIndicatorUpdateInput = z.infer<typeof updateEntrySchema>;
+// An update's fields alone: what update_hfa_indicators and a review's edit
+// both check before they save.
+export type HfaIndicatorUpdateInput = z.infer<typeof updateFieldsSchema>;
 
 const patchSchema = z.strictObject({
   shortLabel: field.shortLabel.optional(),
@@ -83,7 +101,7 @@ const patchSchema = z.strictObject({
 export const HFA_TOOL_CONTRACTS = {
   get_hfa_indicators: {
     description:
-      `List HFA indicators, ${AI_RECORD_PAGE_MAX} a call, one line each: id, long label, type and aggregation, category, sub-category and service categories, variant group, rounds with code, round status and whether the rounds agree, under the taxonomy (categories, sub-categories, service categories, variant groups and items, each id: label), which the first page alone writes. The count line states how many indicators match the filters, how many exist, which are written and the offset of the next page. The ids it prints are what every other HFA tool takes. Filter rather than page through everything: the default workbook holds hundreds of indicators. Filtering by status also prints each round's issues. withCode ends each line with the main code and filter, printed once when every round holds the same; it says 'differs by round' when they differ, 'none' without code, and leaves out variant code: read those with get_hfa_indicator_details. The search reads labels and ids, not code: namesVariable finds the indicators whose code names given variables.`,
+      `List HFA indicators, ${AI_RECORD_PAGE_MAX} a call, one line each: id, long label, type and aggregation, category, sub-category and service categories, variant group, rounds with code, round status, whether the rounds agree, and the verification state (needs AI verification, needs human verification with the AI's confidence, or verified), under the taxonomy (categories, sub-categories, service categories, variant groups and items, each id: label), which the first page alone writes. The count line states how many indicators match the filters, how many exist, which are written and the offset of the next page. The ids it prints are what every other HFA tool takes. Filter rather than page through everything: the default workbook holds hundreds of indicators. Filtering by status also prints each round's issues. withCode ends each line with the main code and filter, printed once when every round holds the same; it says 'differs by round' when they differ, 'none' without code, and leaves out variant code: read those with get_hfa_indicator_details. The search reads labels and ids, not code: namesVariable finds the indicators whose code names given variables.`,
     kind: "read",
     inputSchema: z.strictObject({
       search: z.string().optional().describe(
@@ -106,6 +124,9 @@ export const HFA_TOOL_CONTRACTS = {
       missingShortLabel: z.boolean().optional().describe(
         "Only indicators with an empty short label.",
       ),
+      verification: z.enum(HFA_INDICATOR_VERIFICATIONS).optional().describe(
+        "Only indicators in this verification state.",
+      ),
       namesVariable: z.array(z.string()).min(1).optional().describe(
         "Only indicators whose main, filter or variant code, in any round, names one of these ids (survey variables, or indicators).",
       ),
@@ -120,7 +141,7 @@ export const HFA_TOOL_CONTRACTS = {
 
   get_hfa_indicator_details: {
     description:
-      `Read HFA indicators in full, up to ${AI_HFA_DETAILS_MAX} per call: both labels, the measure, type and aggregation, categories, the variant group and its items, and per round the code, the filter, each item's variant code, the round status and its issues. Then, once for the whole set, every survey variable the code names (per round its label, type, options with their sentinel class, and the facility counts and values present) and every other indicator the code names (its code and status per round). Use it to judge whether an indicator's code measures what its labels say.`,
+      `Read HFA indicators in full, up to ${AI_HFA_DETAILS_MAX} per call: both labels, the measure, type and aggregation, categories, the variant group and its items, the verification state (for needs human verification, the AI's confidence and note), and per round the code, the filter, each item's variant code, the round status and its issues. Then, once for the whole set, every survey variable the code names (per round its label, type, options with their sentinel class, and the facility counts and values present) and every other indicator the code names (its code and status per round). Use it to judge whether an indicator's code measures what its labels say.`,
     kind: "read",
     inputSchema: z.strictObject({
       indicatorIds: z.array(z.string()).min(1).describe(
@@ -165,7 +186,7 @@ export const HFA_TOOL_CONTRACTS = {
 
   create_hfa_indicators: {
     description:
-      'Create new HFA indicators, in a batch. For each: the long label (definition), an optional short label, type and aggregation (usually binary and avg, "% of facilities"), optional category, sub-category and service categories, an optional variant group, per-round code and an optional filter code (the code and filterCode fields) and, for a variant group, per-round code for each item. The app assigns each id and returns it. Every id is checked against the taxonomy and the rounds, and code with an error (syntax, unknown variable, a filter or variant code without code, a cycle) is refused before anything is proposed; a result-type mismatch is a warning. The user confirms the batch in a dialog.',
+      'Create new HFA indicators, in a batch. For each: the long label (definition), an optional short label, type and aggregation (usually binary and avg, "% of facilities"), optional category, sub-category and service categories, an optional variant group, per-round code and an optional filter code (the code and filterCode fields), for a variant group per-round code for each item, and your confidence and note. The app assigns each id and returns it. Every id is checked against the taxonomy and the rounds, and code with an error (syntax, unknown variable, a filter or variant code without code, a cycle) is refused before anything is saved; a result-type mismatch is a warning. The batch saves at once, and each indicator it creates needs human verification, with your confidence and note, until a person verifies it.',
     kind: "write",
     inputSchema: z.strictObject({
       indicators: z.array(z.strictObject({
@@ -189,16 +210,28 @@ export const HFA_TOOL_CONTRACTS = {
         variantCode: z.array(variantRowSchema).optional().describe(
           "Per-round code for each item of the variant group; the round's filter applies to every item.",
         ),
+        ...reviewShape,
       })).min(1),
     }),
   },
 
   update_hfa_indicators: {
     description:
-      "Change existing HFA indicators, in a batch: any of the labels, type, aggregation, category, sub-category, service categories, variant group, per-round code and per-item variant code, in one call. Give only the fields to change. Code is patched: a round or variant row not listed is kept; in a listed round an omitted code or filter code is kept and an empty string clears it; clearing the code removes the round's code; a variant row with empty code is removed. Changing the category clears a sub-category that no longer fits; changing the variant group drops the previous group's variant code. Ids are checked against the taxonomy and the rounds, and code you write with an error is refused before anything is proposed. The user confirms the batch in a dialog.",
+      "Change existing HFA indicators, in a batch: any of the labels, type, aggregation, category, sub-category, service categories, variant group, per-round code and per-item variant code, in one call, with your confidence and note for each. Give only the fields to change. Code is patched: a round or variant row not listed is kept; in a listed round an omitted code or filter code is kept and an empty string clears it; clearing the code removes the round's code; a variant row with empty code is removed. Changing the category clears a sub-category that no longer fits; changing the variant group drops the previous group's variant code. Ids are checked against the taxonomy and the rounds, and code you write with an error is refused before anything is saved. The batch saves at once, and each indicator it changes needs human verification, with your confidence and note, until a person verifies it. An indicator the batch leaves as it was is not saved.",
     kind: "write",
     inputSchema: z.strictObject({
       updates: z.array(updateEntrySchema).min(1),
+    }),
+  },
+
+  review_hfa_indicators: {
+    description:
+      "Review HFA indicators against the standard (reference document hfa-indicators) and the survey: one AI call per indicator, in long-label order, each of which may edit its indicator. Each answer saves at once: the indicator, edited or not, needs human verification, with the review's confidence and note, until a person verifies it. Without indicatorIds it reviews every indicator that needs AI verification; with them, those indicators, whatever their state. An edit passes the checks update_hfa_indicators makes before it is saved. An indicator whose edit fails those checks, whose answer is unusable, or whose save is refused stays at needs AI verification and is listed with the reason. The calls count against the user's AI usage limits. An error from the AI service, the usage limit included, stops the review, and what was saved stays saved. Refused when no time point holds survey variables.",
+    kind: "write",
+    inputSchema: z.strictObject({
+      indicatorIds: z.array(z.string()).min(1).optional().describe(
+        "The indicators to review, whatever their state. Omit to review every indicator that needs AI verification.",
+      ),
     }),
   },
 

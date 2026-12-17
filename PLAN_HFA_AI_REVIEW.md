@@ -2,7 +2,7 @@
 
 Every HFA indicator gets one of three states: needs AI verification, needs human verification (with the AI's confidence, Check closely or Quick check) or verified. The states live in a new table, `hfa_indicator_reviews`. The copilot gets a tool, `review_hfa_indicators`, that runs one model call per indicator in the browser through the proxy. Each call may edit the indicator, and each answer is saved as needs human verification. The copilot's own creates and updates save at once and land in the same state. The manager shows the state in one column, under a banner that asks for verification while any indicator is not verified. A person works through the AI's edits in the code editor, one indicator after another, and marks each as verified. The HFA guidance is cut down to what the code means, and every convention is left to the standard (`client/public/info/hfa-indicators.md`). Written out on 2026-12-17 against `d0ca8fd3b`; every line number below is of that commit.
 
-**Next step:** Do 3.
+**Next step:** Do 4.
 
 Repos: this one only. Read first: [CLAUDE.md](CLAUDE.md), [SYSTEMS.md](SYSTEMS.md), [SYSTEM_05_facilities_indicators.md](SYSTEM_05_facilities_indicators.md) "The four indicator dictionaries" (the HFA paragraphs) and "Client state & wizard", [SYSTEM_13_ai_assistant.md](SYSTEM_13_ai_assistant.md) "Principles", "The proxy", "Tools, view gating, and approval" and "The HFA tools", and [client/public/info/hfa-indicators.md](client/public/info/hfa-indicators.md). For step 1, also [PROTOCOL_APP_MIGRATIONS.md](PROTOCOL_APP_MIGRATIONS.md) "SQL Migrations" and "Adding a New Stored Schema". For step 3, also [PROTOCOL_APP_AI_TOOLS.md](PROTOCOL_APP_AI_TOOLS.md) and `panther/protocols/PROTOCOL_UI_AI_CHAT.md`. For step 4, also [PROTOCOL_APP_UI_CONVENTIONS.md](PROTOCOL_APP_UI_CONVENTIONS.md) and `panther/protocols/PROTOCOL_UI_STRUCTURE.md`.
 
@@ -224,10 +224,10 @@ The guidance states the indicator model, the grammar, how m010 evaluates code, t
 
 **Surface.**
 
-- Added: `lib/hfa_indicator_review_call.ts`, `client/src/components/data/hfa/indicators/ai/review_tool.tsx`, `server/tests/hfa_indicator_review_call_test.ts`.
+- Added: `lib/hfa_indicator_review_call.ts`, `client/src/components/data/hfa/indicators/ai/review_tool.tsx`, `client/src/components/data/hfa/indicators/ai/write_checks.ts` (the checks the update and the review share), `server/tests/hfa_indicator_review_call_test.ts`.
 - Deleted: `client/src/components/data/hfa/indicators/ai/proposal_diff.tsx`.
-- Edited, code: `lib/mod.ts`, `lib/hfa_indicator_guidance.ts`, `lib/api-routes/instance/hfa_indicators.ts`, `lib/ai_tools/contracts_hfa.ts`, `lib/ai_tools/copilot_catalogue.ts`, `lib/ai_tools/format_hfa_indicators_for_ai.ts`, `lib/ai_tools/tools_reference_docs.ts`, `server/db/instance/hfa_indicators.ts`, `server/routes/instance/hfa_indicators.ts`, `client/src/components/data/hfa/indicators/ai/tools.ts`, `client/src/components/data/hfa/indicators/ai/read_input.ts`, `client/src/components/data/hfa/indicators/ai/editor_tools.ts`, `client/src/components/instance/copilot/build_system_prompt.ts`, `server/tests/hfa_indicator_reviews_test.ts`, `server/tests/copilot_catalogue_test.ts`, `server/tests/format_hfa_indicators_for_ai_test.ts`.
-- Edited, docs: `SYSTEM_05_facilities_indicators.md`, `SYSTEM_13_ai_assistant.md`.
+- Edited, code: `lib/mod.ts`, `lib/hfa_indicator_guidance.ts`, `lib/api-routes/instance/hfa_indicators.ts`, `lib/ai_tools/contracts_hfa.ts`, `lib/ai_tools/copilot_catalogue.ts`, `lib/ai_tools/format_hfa_indicators_for_ai.ts`, `lib/ai_tools/tools_reference_docs.ts`, `server/db/instance/hfa_indicators.ts`, `server/routes/instance/hfa_indicators.ts`, `client/src/components/data/hfa/indicators/ai/tools.ts`, `client/src/components/data/hfa/indicators/ai/read_input.ts`, `client/src/components/data/hfa/indicators/ai/editor_tools.ts`, `client/src/components/instance/copilot/build_system_prompt.ts`, `server/tests/hfa_indicator_reviews_test.ts`, `server/tests/copilot_catalogue_test.ts`, `server/tests/format_hfa_indicators_for_ai_test.ts`, `server/tests/hfa_code_fold_write_test.ts` (it calls the two reshaped batch writes, and now the editor's save as its own write).
+- Edited, docs: `SYSTEM_05_facilities_indicators.md`, `SYSTEM_13_ai_assistant.md`, `TESTING_SCRIPT_FOR_AI_COPILOT.md` (its J4 and J5 described the create and update dialogs).
 
 **Deliverable.**
 
@@ -347,3 +347,7 @@ The guidance states the indicator model, the grammar, how m010 evaluates code, t
 ## §6 Log
 
 - Step 2: built the cycle line as what a cycle does instead of keeping "Never make indicators name each other in a cycle", and the type and aggregation lines as what each measures instead of "Choosing … Use it for", because the standard holds the cycle rule (its "Writing indicator code") and the guidance states what the code means. How to work's item 2 limits "fix every unknown variable" to a round that has variables, because the new bullet on a round with no variables says those clear at its survey import.
+- Step 3: built the update's checks (`checkHfaIndicatorUpdates` and the create's refusals) into a new `ai/write_checks.ts` instead of keeping them in `tools.ts`, because the review tool runs them and `tools.ts` imports the review tool, so keeping them there makes an import cycle.
+- Step 3: built `get_hfa_indicators`' line with the verification state before the code instead of at the line's end, because the code stays last: its OR may be written `|`, the listing's separator.
+- Step 3: built the create's and the update's results as today's plus one sentence saying each indicator saved needs human verification, because a write's result states what the write left.
+- Step 3: built `review_hfa_indicators` to throw its result text instead of returning it when an error stopped the run before any answer was saved, because a write tool's throw is what tells the model nothing changed.

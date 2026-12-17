@@ -172,6 +172,7 @@ export const COPILOT_TOOL_VIEWS = {
   create_hfa_indicators: HFA_MANAGER_VIEWS,
   update_hfa_indicators: HFA_MANAGER_VIEWS,
   delete_hfa_indicators: HFA_MANAGER_VIEWS,
+  review_hfa_indicators: HFA_MANAGER_VIEWS,
   get_hfa_indicator_editor: HFA_EDITOR_VIEWS,
   update_hfa_indicator_editor: HFA_EDITOR_VIEWS,
   list_products: PRODUCTS_VIEWS,
@@ -287,6 +288,7 @@ export const COPILOT_TOOL_REQUIREMENTS = {
   create_hfa_indicators: "can_configure_data",
   update_hfa_indicators: "can_configure_data",
   delete_hfa_indicators: "can_configure_data",
+  review_hfa_indicators: "can_configure_data",
   get_hfa_indicator_editor: "none",
   update_hfa_indicator_editor: "can_configure_data",
   list_products: "none",
@@ -296,9 +298,12 @@ export const COPILOT_TOOL_REQUIREMENTS = {
 // slides, stored or open in the editor (deleting them asks first), its
 // settings, which the user changes back from the Deck menu, a
 // report's figure by stable id, the open figure editor's draft and the HFA
-// code editor's unsaved state. Every other write asks before it applies.
-// propose_blueprint_outline is its own confirmation: its card writes
-// nothing until the person presses Build on it.
+// code editor's unsaved state. The HFA creates, updates and reviews save
+// without asking because each records a review row in the save's
+// transaction, so every indicator they write waits for a person to verify
+// it (deleting indicators asks first). Every other write asks before it
+// applies. propose_blueprint_outline is its own confirmation: its card
+// writes nothing until the person presses Build on it.
 export const COPILOT_APPROVAL_EXEMPT: CopilotGatedToolName[] = [
   "create_slide",
   "update_slide",
@@ -311,6 +316,9 @@ export const COPILOT_APPROVAL_EXEMPT: CopilotGatedToolName[] = [
   "update_report_figure",
   "update_figure_editor",
   "update_hfa_indicator_editor",
+  "create_hfa_indicators",
+  "update_hfa_indicators",
+  "review_hfa_indicators",
 ];
 
 export type CopilotToolUser = {

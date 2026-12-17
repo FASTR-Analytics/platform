@@ -27,7 +27,8 @@ import { loadDisplayRows } from "./read_input.ts";
 // first and only then awaits the display rows.
 
 // The draft in place of the indicator's saved state, over everything else the
-// manager handed the editor: what the detail block and the status print.
+// manager handed the editor: what the detail block and the status print. It
+// prints no verification state, since no review is about the draft.
 function draftInput(
   indicatorId: string,
   draft: HfaIndicatorEditorDraft,
@@ -71,6 +72,7 @@ function draftInput(
     taxonomy,
     dictionary,
     displayRows,
+    reviews: undefined,
     status: hfaIndicatorsStatus({
       indicators,
       code,

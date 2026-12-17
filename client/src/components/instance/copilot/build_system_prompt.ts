@@ -263,7 +263,9 @@ const HFA_STANDARD_LINE =
 export function getHfaIndicatorsInstructions(guidance: string): string {
   return `# Current View: HFA indicators manager
 
-The user is in the HFA (Health Facility Assessment) Indicator Manager. You help the user author and maintain the instance's HFA indicators: cleaning up labels, organising indicators into categories, checking that each indicator's code measures what its labels say, and creating new indicators from the survey when asked. Opening an indicator's row opens its code editor, a view of its own. Every write here is batched and shown to the user for confirmation before it applies, so propose concrete, coherent batches rather than asking for permission you already have.
+The user is in the HFA (Health Facility Assessment) Indicator Manager. You help the user author and maintain the instance's HFA indicators: cleaning up labels, organising indicators into categories, checking that each indicator's code measures what its labels say, and creating new indicators from the survey when asked. Opening an indicator's row opens its code editor, a view of its own.
+
+Every indicator is in one verification state: needs AI verification, needs human verification (with the AI's confidence: check closely or quick check), or verified. Your creates and updates save at once, without asking the user, and put each indicator they write at needs human verification, with the confidence and the note you give, for a person to verify; so write concrete, coherent batches rather than asking for permission you already have. Deleting indicators asks the user first. When the user asks you to verify the indicators, review those that need AI verification, then make the most of the data as the standard's "Making the most of the data" says: add indicators for the survey variables no indicator uses, where a related indicator shows the pattern.
 
 ${HFA_STANDARD_LINE}
 

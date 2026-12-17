@@ -1,17 +1,18 @@
 import { GUARD, type RouteGuard } from "../../permissions/mod.ts";
 import { z } from "zod";
-import type {
-  HfaDictionaryForValidation,
-  HfaIndicator,
-  HfaIndicatorCategory,
-  HfaIndicatorCode,
-  HfaIndicatorReview,
-  HfaIndicatorServiceCategory,
-  HfaIndicatorSubCategory,
-  HfaIndicatorVariantCode,
-  HfaIndicatorVariantGroup,
-  HfaIndicatorVariantItem,
-  HfaWorkbookImportResult,
+import {
+  HFA_INDICATOR_CONFIDENCES,
+  type HfaDictionaryForValidation,
+  type HfaIndicator,
+  type HfaIndicatorCategory,
+  type HfaIndicatorCode,
+  type HfaIndicatorReview,
+  type HfaIndicatorServiceCategory,
+  type HfaIndicatorSubCategory,
+  type HfaIndicatorVariantCode,
+  type HfaIndicatorVariantGroup,
+  type HfaIndicatorVariantItem,
+  type HfaWorkbookImportResult,
 } from "../../types/mod.ts";
 import {
   HFA_INDICATOR_ID_REGEX,
@@ -114,6 +115,21 @@ export const hfaIndicatorCodeSchema = z.object({
   code: z.string(),
   filterCode: z.string().optional(),
 });
+
+// What every AI write records for each indicator it writes, for the person
+// who verifies it: how closely to look, and what the AI changed and why.
+export const hfaIndicatorReviewInputSchema = z.object({
+  confidence: z.enum(HFA_INDICATOR_CONFIDENCES),
+  note: z.string().trim().min(1),
+});
+
+const hfaIndicatorReviewedSchema = hfaIndicatorReviewInputSchema.extend({
+  indicatorId: z.string(),
+});
+
+function namesEachOnce(ids: string[]): boolean {
+  return new Set(ids).size === ids.length;
+}
 
 const hfaWorkbookImportSchema = z.object({
   categories: z.array(z.object({ id: z.string(), label: z.string() })),
@@ -345,6 +361,8 @@ export const hfaIndicatorRouteRegistry = {
     guard: GUARD.permission("can_configure_data"),
     body: z.object({ indicatorIds: z.array(z.string()) }),
   }),
+  // create_hfa_indicators' save: each created indicator needs human
+  // verification with its review.
   batchUploadHfaIndicators: route({
     path: "/hfa-indicators/batch",
     method: "POST",
@@ -353,7 +371,19 @@ export const hfaIndicatorRouteRegistry = {
       indicators: z.array(hfaIndicatorSchema),
       code: z.array(hfaIndicatorCodeSchema),
       variantCode: z.array(hfaIndicatorVariantCodeSchema),
-    }),
+      reviews: z.array(hfaIndicatorReviewedSchema),
+    }).refine(
+      (b) => {
+        const reviewed = b.reviews.map((r) => r.indicatorId);
+        const given = new Set(b.indicators.map((i) => i.indicatorId));
+        return namesEachOnce(reviewed) && reviewed.length === given.size &&
+          reviewed.every((id) => given.has(id));
+      },
+      {
+        message: "reviews must name each given indicator once and no other",
+        path: ["reviews"],
+      },
+    ),
     response: {} as { createdIndicatorIds: string[] },
   }),
   importHfaIndicatorsWorkbook: route({
@@ -401,20 +431,36 @@ export const hfaIndicatorRouteRegistry = {
       ),
     }),
   }),
-  // update_hfa_indicators' save; its contract is saveHfaIndicatorsBatch.
+  // The save of update_hfa_indicators and of each review_hfa_indicators
+  // answer; its contract is saveHfaIndicatorsBatch.
   saveHfaIndicatorsBatch: route({
     path: "/hfa-indicators/save-batch",
     method: "POST",
     guard: GUARD.permission("can_configure_data"),
     body: z.object({
-      indicators: z.array(z.object({
-        indicator: hfaIndicatorEditSchema,
-        code: z.array(hfaIndicatorCodeSchema.omit({ indicatorId: true }))
-          .optional(),
-        variantCode: z.array(
-          hfaIndicatorVariantCodeSchema.omit({ indicatorId: true }),
-        ).optional(),
-      })).min(1),
+      indicators: z.array(
+        hfaIndicatorReviewedSchema.extend({
+          edit: z.object({
+            indicator: hfaIndicatorEditSchema,
+            code: z.array(hfaIndicatorCodeSchema.omit({ indicatorId: true }))
+              .optional(),
+            variantCode: z.array(
+              hfaIndicatorVariantCodeSchema.omit({ indicatorId: true }),
+            ).optional(),
+          }).optional(),
+        }).refine(
+          (e) =>
+            e.edit === undefined ||
+            e.edit.indicator.indicatorId === e.indicatorId,
+          {
+            message: "edit.indicator.indicatorId must equal indicatorId",
+            path: ["edit", "indicator", "indicatorId"],
+          },
+        ),
+      ).min(1).refine(
+        (entries) => namesEachOnce(entries.map((e) => e.indicatorId)),
+        "each indicator may be named once",
+      ),
     }),
   }),
   getHfaDictionaryForValidation: route({

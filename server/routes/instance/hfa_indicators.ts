@@ -550,6 +550,7 @@ defineRoute(
       body.indicators,
       body.code,
       body.variantCode,
+      body.reviews,
     );
     if (res.success) {
       notifyInstanceIndicatorsUpdated(

@@ -152,7 +152,9 @@ export type ReferenceDocsSurface = {
   transport?: ServerActionTransport;
 };
 
-async function readAppDoc(
+// One of the app's own documents, as get_reference_doc reads it; the HFA
+// review reads the standard through it too.
+export async function readAppDoc(
   entry: ReferenceDocEntry,
   transport: ServerActionTransport | undefined,
 ): Promise<string> {

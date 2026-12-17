@@ -4,6 +4,7 @@ import {
   type HfaDictionaryForValidation,
   type HfaIndicator,
   type HfaIndicatorCode,
+  type HfaIndicatorReview,
   type HfaIndicatorsForAIInput,
   hfaIndicatorsStatus,
   type HfaIndicatorVariantCode,
@@ -18,10 +19,10 @@ import {
 } from "~/state/instance/t2_datasets";
 import { can } from "~/state/instance/permissions";
 
-// The HFA state the copilot's HFA tools read. The indicators, the taxonomy
-// and the code are read fresh on every call, so a tool acts on current state,
-// its own earlier writes included; the survey dictionary and the dataset
-// display read through the T2 caches the manager uses, keyed on the
+// The HFA state the copilot's HFA tools read. The indicators, the taxonomy,
+// the code and the reviews are read fresh on every call, so a tool acts on
+// current state, its own earlier writes included; the survey dictionary and
+// the dataset display read through the T2 caches the manager uses, keyed on the
 // instance's HFA cache hash. A failed read throws `AIToolFailure`, whose
 // message is the whole record: the chat hands it to the model as the tool's
 // error.
@@ -88,6 +89,16 @@ export async function loadAllVariantCode(): Promise<HfaIndicatorVariantCode[]> {
   return res.data;
 }
 
+export async function loadReviews(): Promise<HfaIndicatorReview[]> {
+  const res = await serverActions.getHfaIndicatorReviews({});
+  if (!res.success) {
+    throw new AIToolFailure(
+      `Could not load the HFA indicators' verification states: ${res.err}`,
+    );
+  }
+  return res.data;
+}
+
 // The display rows need `can_view_data`, which the reads do not: without it
 // the formatters print one line saying the counts are left out.
 export async function loadDisplayRows(): Promise<HfaVariableRow[] | undefined> {
@@ -105,16 +116,24 @@ export async function loadDisplayRows(): Promise<HfaVariableRow[] | undefined> {
 
 export async function loadReadInput(
   withDisplayRows: boolean,
-): Promise<HfaIndicatorsForAIInput> {
-  const [indicators, taxonomy, code, variantCode, dictionary, displayRows] =
-    await Promise.all([
-      loadIndicators(),
-      loadTaxonomy(),
-      loadAllCode(),
-      loadAllVariantCode(),
-      loadDictionary(),
-      withDisplayRows ? loadDisplayRows() : Promise.resolve(undefined),
-    ]);
+): Promise<HfaIndicatorsForAIInput & { reviews: HfaIndicatorReview[] }> {
+  const [
+    indicators,
+    taxonomy,
+    code,
+    variantCode,
+    dictionary,
+    displayRows,
+    reviews,
+  ] = await Promise.all([
+    loadIndicators(),
+    loadTaxonomy(),
+    loadAllCode(),
+    loadAllVariantCode(),
+    loadDictionary(),
+    withDisplayRows ? loadDisplayRows() : Promise.resolve(undefined),
+    loadReviews(),
+  ]);
   return {
     indicators,
     taxonomy,
@@ -122,6 +141,7 @@ export async function loadReadInput(
     variantCode,
     dictionary,
     displayRows,
+    reviews,
     status: hfaIndicatorsStatus({
       indicators,
       code,
