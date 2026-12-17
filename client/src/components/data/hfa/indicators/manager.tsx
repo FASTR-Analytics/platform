@@ -69,6 +69,7 @@ import {
 import { HfaCategoriesManager } from "./categories_manager";
 import { HfaServiceCategoriesManager } from "./service_categories_manager";
 import { HfaVariantGroupsManager } from "./variant_groups_manager";
+import { HfaVerificationInfoModal } from "./verification_info_modal";
 import { buildHfaWorkbookBlob } from "./xlsx_workbook";
 import {
   HfaUnusedVariablesModal,
@@ -1215,7 +1216,21 @@ export function HfaIndicatorsManager(p: Props) {
               fr: "INDICATEURS HFA",
               pt: "INDICADORES HFA",
             })}
-          />
+          >
+            <Button
+              iconName="info"
+              onClick={() =>
+                openComponent({ element: HfaVerificationInfoModal, props: {} })}
+              outline
+              onBackground="base-300"
+            >
+              {t3({
+                en: "How verification works",
+                fr: "Fonctionnement de la vérification",
+                pt: "Como funciona a verificação",
+              })}
+            </Button>
+          </HeadingBar>
         }
       >
         <FrameTop
