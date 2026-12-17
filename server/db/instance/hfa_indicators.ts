@@ -998,9 +998,10 @@ export async function reorderHfaIndicators(
 }
 
 // The AI's create. Inserts only the ids not yet stored, at the end of the set
-// order, and returns the ids it created: an id taken between the caller's
-// read and this insert is reported, not re-coded. Each created indicator
-// needs human verification with its review, written in the same transaction.
+// order, read under the table lock a reorder takes, and returns the ids it
+// created: an id taken between the caller's read and this insert is reported,
+// not re-coded. Each created indicator needs human verification with its
+// review, written in the same transaction.
 export async function batchUploadHfaIndicators(
   mainDb: Sql,
   indicators: HfaIndicatorFields[],
@@ -1018,6 +1019,7 @@ export async function batchUploadHfaIndicators(
     }
     const createdIndicatorIds: string[] = [];
     await mainDb.begin(async (sql) => {
+      await sql`LOCK TABLE hfa_indicators IN EXCLUSIVE MODE`;
       const maxResult = await sql<{ max_order: number | null }[]>`
         SELECT MAX(sort_order) as max_order FROM hfa_indicators
       `;
@@ -1068,10 +1070,11 @@ export async function batchUploadHfaIndicators(
 }
 
 // Imports an entire HFA indicator workbook (categories + sub-categories +
-// indicators + per-time-point code) in one transaction. Row order in each
-// list defines sort_order, so reordering rows in the source spreadsheet
-// reorders them in the app. Categories/sub-categories are written before
-// indicators so the foreign keys always resolve.
+// indicators + per-time-point code) in one transaction, under the table lock
+// a reorder takes, so appended indicators go after the order it writes. Under
+// Replace all, row order in each list defines sort_order, so reordering rows
+// in the source spreadsheet reorders them in the app. Categories/sub-categories
+// are written before indicators so the foreign keys always resolve.
 export async function importHfaIndicatorsWorkbook(
   mainDb: Sql,
   data: HfaWorkbookImport,
@@ -1094,6 +1097,7 @@ export async function importHfaIndicatorsWorkbook(
     const skippedExisting: string[] = [];
     let imported = 0;
     await mainDb.begin(async (sql) => {
+      await sql`LOCK TABLE hfa_indicators IN EXCLUSIVE MODE`;
       const {
         categories,
         subCategories,
