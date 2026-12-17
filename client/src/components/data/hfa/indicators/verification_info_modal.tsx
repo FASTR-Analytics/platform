@@ -108,11 +108,11 @@ function resetCauses(): string[] {
     }),
     t3({
       en:
-        "One of the indicator's service categories is deleted, or the ID of that service category changes.",
+        "The indicator's category or sub-category, one of its service categories or a variant item it has code for is deleted, or the ID of one of its service categories changes.",
       fr:
-        "Une catégorie de service de l'indicateur est supprimée, ou l'identifiant de cette catégorie de service change.",
+        "La catégorie ou la sous-catégorie de l'indicateur, une de ses catégories de service ou un élément de variante pour lequel il a du code est supprimé, ou l'identifiant d'une de ses catégories de service change.",
       pt:
-        "Uma categoria de serviço do indicador é eliminada, ou o ID dessa categoria de serviço muda.",
+        "A categoria ou subcategoria do indicador, uma das suas categorias de serviço ou um item de variante para o qual tem código é eliminado, ou o ID de uma das suas categorias de serviço muda.",
     }),
     t3({
       en:

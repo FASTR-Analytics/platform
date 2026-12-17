@@ -24,11 +24,6 @@ import {
   loadTaxonomy,
 } from "./read_input.ts";
 
-// The copilot's taxonomy writes, over the routes the manager's tabs use, one
-// route call per entry. Each checks the whole batch against a fresh read
-// before its first call, so a refusal saves nothing; a route that fails
-// partway leaves the calls before it saved, and the failure names them.
-
 type ChildKind = "sub_category" | "variant_item";
 type Entry =
   | {
@@ -115,7 +110,6 @@ function parentOf(e: Entry): string | null {
   return "parentId" in e ? e.parentId : null;
 }
 
-// The entry a write names as the parent of what it creates or reorders.
 function writeParent(
   w: HfaTaxonomyWrite,
 ): { kind: HfaTaxonomyKind; id: string } | null {
@@ -440,10 +434,7 @@ function planTaxonomyWrites(
   return { planned, problems };
 }
 
-// What deleting the batch does, by the routes and the foreign keys: a
-// category takes its sub-categories and a variant group its items; an
-// indicator loses each deleted category, sub-category and service category it
-// has and its code for each deleted item.
+// What the delete routes do to indicators: SYSTEM_05 "The HFA taxonomy".
 type DeleteEffects = {
   cascaded: (Entry & { with: Entry })[];
   changed: {
@@ -487,10 +478,15 @@ function deleteEffects(
     id === null ? undefined : map.get(id);
   const changed = indicators.map((indicator) => {
     const heldItems = [...itemsWithCode.get(indicator.indicatorId) ?? []];
+    const category = lookup(categories, indicator.categoryId);
     return {
       indicator,
-      category: lookup(categories, indicator.categoryId),
-      subCategory: lookup(subCategories, indicator.subCategoryId),
+      category,
+      subCategory: category === undefined
+        ? lookup(subCategories, indicator.subCategoryId)
+        : entries.find((e) =>
+          e.kind === "sub_category" && e.id === indicator.subCategoryId
+        ),
       services: indicator.serviceCategoryIds.flatMap((id) =>
         services.get(id) ?? []
       ),
@@ -511,9 +507,7 @@ function describeEffectsForAI(effects: DeleteEffects): string[] {
       ...(c.subCategory ? [`sub-category ${c.subCategory.id} cleared`] : []),
       ...(c.services.length > 0
         ? [
-          `service categories ${
-            idList(c.services.map((s) => s.id))
-          } removed, so it now needs AI verification`,
+          `service categories ${idList(c.services.map((s) => s.id))} removed`,
         ]
         : []),
       ...(c.items.length > 0
@@ -526,13 +520,22 @@ function describeEffectsForAI(effects: DeleteEffects): string[] {
     ];
     return `${c.indicator.indicatorId}: ${parts.join("; ")}`;
   });
-  return lines.length === 0
-    ? ["No indicator changed."]
-    : [`Indicators changed (${lines.length}):`, ...lines];
+  return lines.length === 0 ? ["No indicator changed."] : [
+    `Indicators changed, each now at needs AI verification (${lines.length}):`,
+    ...lines,
+  ];
 }
 
-// Each changed indicator as a person reads it: the fields a delete changes,
-// before and after, by their labels.
+function fieldText(name: string, value: string): string {
+  return `${name}${t3({ en: ": ", fr: " : ", pt: ": " })}${value}`;
+}
+
+function deletedLabel(kind: HfaTaxonomyKind): string {
+  return kind === "variant_group" || kind === "variant_item"
+    ? t3({ en: "deleted", fr: "supprimé", pt: "eliminado" })
+    : t3({ en: "deleted", fr: "supprimée", pt: "eliminada" });
+}
+
 function changeRows(effects: DeleteEffects, entries: Entry[]) {
   const labelOf = (kind: HfaTaxonomyKind, id: string) =>
     entries.find((e) => e.kind === kind && e.id === id)?.label ?? id;
@@ -543,17 +546,17 @@ function changeRows(effects: DeleteEffects, entries: Entry[]) {
     kind: HfaTaxonomyKind,
     ids: string[],
     none: string,
-  ) => `${field}: ${ids.map((id) => labelOf(kind, id)).join(", ") || none}`;
+  ) => fieldText(field, ids.map((id) => labelOf(kind, id)).join(", ") || none);
   return effects.changed.map((c) => {
     const before: string[] = [];
     const after: string[] = [];
     if (c.category) {
-      before.push(`${kindLabel("category")}: ${c.category.label}`);
-      after.push(`${kindLabel("category")}: ${noneFeminine}`);
+      before.push(fieldText(kindLabel("category"), c.category.label));
+      after.push(fieldText(kindLabel("category"), noneFeminine));
     }
     if (c.subCategory) {
-      before.push(`${kindLabel("sub_category")}: ${c.subCategory.label}`);
-      after.push(`${kindLabel("sub_category")}: ${noneFeminine}`);
+      before.push(fieldText(kindLabel("sub_category"), c.subCategory.label));
+      after.push(fieldText(kindLabel("sub_category"), noneFeminine));
     }
     if (c.services.length > 0) {
       const field = t3({
@@ -589,9 +592,10 @@ function changeRows(effects: DeleteEffects, entries: Entry[]) {
       );
     }
     return {
-      label: `${c.indicator.indicatorId}: ${
-        composeHfaIndicatorLabel(c.indicator, "full")
-      }`,
+      label: fieldText(
+        c.indicator.indicatorId,
+        composeHfaIndicatorLabel(c.indicator, "full"),
+      ),
       before: before.join("; "),
       after: after.join("; "),
     };
@@ -607,33 +611,24 @@ function changedSentence(effects: DeleteEffects): string {
       pt: "Nenhum indicador muda.",
     });
   }
-  const count = plural(m, {
+  return plural(m, {
     one: t3({
-      en: "1 indicator changes, as listed below.",
-      fr: "1 indicateur change, comme indiqué ci-dessous.",
-      pt: "1 indicador muda, como indicado abaixo.",
+      en:
+        "1 indicator changes, as listed below, and will need AI verification.",
+      fr:
+        "1 indicateur change, comme indiqué ci-dessous, et nécessitera une vérification par l'IA.",
+      pt:
+        "1 indicador muda, como indicado abaixo, e vai requerer verificação pela IA.",
     }),
     other: t3({
-      en: `${m} indicators change, as listed below.`,
-      fr: `${m} indicateurs changent, comme indiqué ci-dessous.`,
-      pt: `${m} indicadores mudam, como indicado abaixo.`,
+      en:
+        `${m} indicators change, as listed below, and will need AI verification.`,
+      fr:
+        `${m} indicateurs changent, comme indiqué ci-dessous, et nécessiteront une vérification par l'IA.`,
+      pt:
+        `${m} indicadores mudam, como indicado abaixo, e vão requerer verificação pela IA.`,
     }),
   });
-  const state = effects.changed.some((c) => c.services.length > 0)
-    ? t3({
-      en:
-        "Those whose service categories change will need AI verification. The others keep their verification state.",
-      fr:
-        "Ceux dont les catégories de service changent nécessiteront une vérification par l'IA. Les autres gardent leur état de vérification.",
-      pt:
-        "Os que mudam de categorias de serviço vão requerer verificação pela IA. Os outros mantêm o seu estado de verificação.",
-    })
-    : t3({
-      en: "Each keeps its verification state.",
-      fr: "Chacun garde son état de vérification.",
-      pt: "Cada um mantém o seu estado de verificação.",
-    });
-  return `${count} ${state}`;
 }
 
 export function buildHfaTaxonomyTools() {
@@ -770,16 +765,14 @@ export function buildHfaTaxonomyTools() {
               } ${changedSentence(effects)}`,
               changes: [
                 ...deletes.map((e) => ({
-                  label: `${kindLabel(e.kind)}: ${e.label} (${e.id})`,
-                  after: t3({ en: "deleted", fr: "supprimé", pt: "eliminado" }),
+                  label: fieldText(kindLabel(e.kind), `${e.label} (${e.id})`),
+                  after: deletedLabel(e.kind),
                 })),
                 ...effects.cascaded.map((c) => ({
-                  label: `${kindLabel(c.kind)}: ${c.label} (${c.id})`,
-                  after: t3({
-                    en: `deleted with ${c.with.label}`,
-                    fr: `supprimé avec ${c.with.label}`,
-                    pt: `eliminado com ${c.with.label}`,
-                  }),
+                  label: fieldText(kindLabel(c.kind), `${c.label} (${c.id})`),
+                  after: `${deletedLabel(c.kind)} ${
+                    t3({ en: "with", fr: "avec", pt: "com" })
+                  } ${c.with.label}`,
                 })),
                 ...changeRows(effects, entries),
               ],
@@ -824,6 +817,14 @@ export function buildHfaTaxonomyTools() {
         fr:
           "Proposition de supprimer des catégories et groupes de variantes HFA...",
         pt: "A propor eliminar categorias e grupos de variantes HFA...",
+      }),
+      successMessage: t3({
+        en:
+          "Not proposed: nothing to delete from the HFA categories and variant groups",
+        fr:
+          "Non proposé : rien à supprimer des catégories et groupes de variantes HFA",
+        pt:
+          "Não proposto: nada a eliminar das categorias e grupos de variantes HFA",
       }),
     }),
   ];

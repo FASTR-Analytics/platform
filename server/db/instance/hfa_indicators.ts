@@ -284,17 +284,31 @@ export async function deleteHfaIndicatorCategory(
   id: string,
 ): Promise<APIResponseNoData> {
   return await tryCatchDatabaseAsync(async () => {
-    // The sub-categories go first, so their foreign key clears each
-    // indicator's sub-category before the category's clears its category: the
-    // other way round, an indicator would hold a sub-category without a
-    // category, which hfa_indicators_sub_category_requires_category refuses.
+    // The indicators are cleared here, not by the foreign keys, so that each
+    // one's updated_at moves and it needs AI verification. The rows the delete
+    // takes are locked first: an indicator write that names one of them waits
+    // on its foreign-key check and then fails, where between the clear and the
+    // delete it would be cleared by the foreign key without moving updated_at.
     await mainDb.begin(async (sql) => {
       await sql`
-        DELETE FROM hfa_indicator_sub_categories WHERE category_id = ${id}
+        SELECT 1 FROM hfa_indicator_categories WHERE id = ${id} FOR UPDATE
       `;
       await sql`
-        DELETE FROM hfa_indicator_categories WHERE id = ${id}
+        SELECT 1 FROM hfa_indicator_sub_categories
+        WHERE category_id = ${id}
+        FOR UPDATE
       `;
+      await sql`
+        UPDATE hfa_indicators
+        SET category_id = NULLIF(category_id, ${id}),
+            sub_category_id = NULL,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE category_id = ${id}
+          OR sub_category_id IN (
+            SELECT id FROM hfa_indicator_sub_categories WHERE category_id = ${id}
+          )
+      `;
+      await sql`DELETE FROM hfa_indicator_categories WHERE id = ${id}`;
     });
     return { success: true };
   });
@@ -375,9 +389,18 @@ export async function deleteHfaIndicatorSubCategory(
   id: string,
 ): Promise<APIResponseNoData> {
   return await tryCatchDatabaseAsync(async () => {
-    await mainDb`
-      DELETE FROM hfa_indicator_sub_categories WHERE id = ${id}
-    `;
+    // Cleared and locked as in deleteHfaIndicatorCategory, for its reasons.
+    await mainDb.begin(async (sql) => {
+      await sql`
+        SELECT 1 FROM hfa_indicator_sub_categories WHERE id = ${id} FOR UPDATE
+      `;
+      await sql`
+        UPDATE hfa_indicators
+        SET sub_category_id = NULL, updated_at = CURRENT_TIMESTAMP
+        WHERE sub_category_id = ${id}
+      `;
+      await sql`DELETE FROM hfa_indicator_sub_categories WHERE id = ${id}`;
+    });
     return { success: true };
   });
 }
@@ -813,9 +836,20 @@ export async function deleteHfaIndicatorVariantItem(
   id: string,
 ): Promise<APIResponseNoData> {
   return await tryCatchDatabaseAsync(async () => {
-    await mainDb`
-      DELETE FROM hfa_indicator_variant_items WHERE id = ${id}
-    `;
+    // The item's variant code goes through its foreign key, so the indicators
+    // that hold it are touched here, locked as in deleteHfaIndicatorCategory.
+    await mainDb.begin(async (sql) => {
+      await sql`
+        SELECT 1 FROM hfa_indicator_variant_items WHERE id = ${id} FOR UPDATE
+      `;
+      await sql`
+        UPDATE hfa_indicators SET updated_at = CURRENT_TIMESTAMP
+        WHERE indicator_id IN (
+          SELECT indicator_id FROM hfa_indicator_variant_code WHERE item_id = ${id}
+        )
+      `;
+      await sql`DELETE FROM hfa_indicator_variant_items WHERE id = ${id}`;
+    });
     return { success: true };
   });
 }

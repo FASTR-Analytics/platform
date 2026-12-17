@@ -223,8 +223,8 @@ export function foldHfaCodeSnippets<
 // filter as an empty one, as a write stores them. A write that names it is
 // refused when the stored indicator gives another, so it never replaces or
 // verifies a version its writer did not see. It reads the content, not
-// `updated_at`, because a time point's carry-forward and a category's delete
-// change an indicator without moving that.
+// `updated_at`, because a time point's carry-forward and its rename change an
+// indicator without moving that.
 export function hfaIndicatorBasis(
   indicator: HfaIndicatorFields,
   code: { timePoint: string; code: string; filterCode?: string | undefined }[],

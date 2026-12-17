@@ -171,14 +171,15 @@ Progress lives in the data, not in the conversation. What is left is `get_hfa_in
 - `lib/hfa_indicator_guidance.ts` ("Scope", lines 54-55)
 - `server/tests/copilot_catalogue_test.ts`
 - `SYSTEM_13_ai_assistant.md` ("The HFA tools", and the manifest if `ai/` is not already globbed): S5's manifest globs `ai/`
-- `SYSTEM_05_facilities_indicators.md` (what each taxonomy delete does to indicators, and the manifest for the new test)
+- `SYSTEM_05_facilities_indicators.md` (what each taxonomy delete does to indicators, the writes that send an indicator to needs AI verification, the basis, and the manifest for the new test)
 - `lib/ai_tools/mod.ts` (exports the taxonomy inputs' types)
 - `lib/api-routes/instance/hfa_indicators.ts` (exports the taxonomy schemas the contracts derive from)
 - `lib/types/hfa_types.ts` (`HFA_TAXONOMY_KINDS`)
-- `lib/hfa_indicator_code.ts` (`hfaIdFromLabel`, `nextHfaTaxonomyId`)
+- `lib/hfa_indicator_code.ts` (`hfaIdFromLabel`, `nextHfaTaxonomyId`, and `hfaIndicatorBasis`'s comment naming what changes an indicator without moving `updated_at`)
 - `client/src/components/data/hfa/indicators/edit_category.tsx`, `edit_sub_category.tsx`, `edit_service_category.tsx`, `edit_variant_group.tsx`, `edit_variant_item.tsx` (take `hfaIdFromLabel` from lib) and `slugify.ts` (deleted: its rule moved to lib, so the forms and the copilot's creates share it)
-- `server/db/instance/hfa_indicators.ts` (`deleteHfaIndicatorCategory`)
+- `server/db/instance/hfa_indicators.ts` (`deleteHfaIndicatorCategory`, `deleteHfaIndicatorSubCategory`, `deleteHfaIndicatorVariantItem`)
 - a new `server/tests/hfa_taxonomy_test.ts`
+- `client/src/components/data/hfa/indicators/verification_info_modal.tsx` (the writes that send an indicator back to needs AI verification)
 - `client/public/info/how-to-data.md`
 - `TESTING_SCRIPT_FOR_AI_COPILOT.md` (a J8 taxonomy case; Delete becomes J9)
 
@@ -275,6 +276,6 @@ Progress lives in the data, not in the conversation. What is left is `get_hfa_in
 
 - Step 4 was built in parallel with steps 1 and 2, on Tim's word, and committed as 1a5c3ab85 without moving the **Next step** line. Step 3's build commit moves the line to `Do 5`.
 - Step 3: `update_hfa_taxonomy`'s update is a rename, an id and a label, where the routes also take a new id, parent and sort order, because a new id fails for a category or sub-category any indicator has, moves every tagged indicator to needs AI verification for a service category, and a new parent deletes an item's variant code or leaves indicators with a sub-category outside their category, none of which a write that saves without asking may do. So no taxonomy write but a delete changes an indicator.
-- Step 3: ruling 7's "a taxonomy write that changes an indicator's stored fields takes that indicator to needs AI verification" holds for a service category's delete alone. A category's, sub-category's or variant item's delete changes indicators through foreign keys that move no `updated_at`, so they keep their state, as SYSTEM_05 states; the delete's dialog and result say which indicators change and which need AI verification.
-- Step 3: `deleteHfaIndicatorCategory` was changed, where the Deliverable says "over the existing routes", because it failed whenever an indicator had a sub-category of the category (`hfa_indicators_sub_category_requires_category`, the category's foreign key clearing the category before the sub-category's cleared the sub-category). It now deletes the sub-categories first, in one transaction, pinned by `server/tests/hfa_taxonomy_test.ts`.
+- Step 3: the category, sub-category and variant-item deletes (`server/db/instance/hfa_indicators.ts`) were changed, where the Deliverable says "over the existing routes", so that each moves the `updated_at` of every indicator it changes, in the delete's transaction, as ruling 7 requires (Tim, 2026-12-17). Their foreign keys had changed indicators without moving it. The manager's deletes share the routes.
+- Step 3: `deleteHfaIndicatorCategory` was changed, where the Deliverable says "over the existing routes", because it failed whenever an indicator had a sub-category of the category (`hfa_indicators_sub_category_requires_category`, the category's foreign key clearing the category before the sub-category's cleared the sub-category). It now clears its indicators' category and sub-category itself before the delete, in one transaction, pinned by `server/tests/hfa_taxonomy_test.ts`.
 - Step 5: the goal, the done conditions, what to read first, what each write is for and resuming are in the manager's instructions alone, and the guidance's "How to work" holds what applies to any indicator (when to ask, the nearest variable, how to report), where the Deliverable names both for all of it, because the guidance also rides the code editor, where the copilot changes only what the user asks.
