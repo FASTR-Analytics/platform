@@ -1,4 +1,4 @@
-# PLAN_HFA_COPILOT_REWRITE: the copilot cleans up any HFA indicator set itself, one family at a time
+# PLAN_HFA_COPILOT_REWRITE: the copilot cleans up any HFA indicator set itself
 
 **Next step:** Do 1
 
@@ -14,7 +14,6 @@ The copilot is meant to own an instance's HFA indicator set: to take any set, go
 - **Vocabulary:**
   - **The set:** all of an instance's HFA indicators.
   - **The set order:** the order of the indicators' `sort_order`.
-  - **A family:** as the standard's "Families of related indicators" defines it: separate indicators built the same way from one question or a block of similar questions.
   - **The taxonomy:** categories, sub-categories, service categories, variant groups and variant items.
   - **A review without an edit:** a save through `saveHfaIndicatorsBatch` of an entry with a confidence and a note and no `edit`. It puts the indicator at needs human verification and does not move its `updated_at`.
 - **Rule peculiar to this plan:** every user-facing label a step adds or changes is written in English, French and Portuguese with `t3()`, and the step updates `client/public/info/how-to-data.md` to match in the same commit.
@@ -39,22 +38,31 @@ The copilot also lacks tools a rewrite needs:
 
 ## §2 The model
 
-The copilot does the work itself. A rewrite runs like this:
+The copilot does the work itself, and chooses how. The instructions give it a goal, a way to tell when it is done, and the tools. They give it no procedure.
 
-1. **Read the whole set and the survey.** `get_hfa_indicators` with `withCode`, every page, and `get_hfa_variables` for each round, with `unusedOnly` for the gaps.
-2. **Ask only what the survey cannot answer.** For example, when whole families are missing from a round, the copilot asks whether that round's import is complete. It asks before it touches code that names them.
-3. **Work one family at a time.**
-   - Read the family's indicators and their variables in full: `get_hfa_indicator_details` and `get_hfa_variable_details`.
-   - Fix what the standard calls for with `update_hfa_indicators`.
-   - Record each member that is right as it is, through the same tool, as a review without an edit.
-   - Create indicators for the family's unused variables with `create_hfa_indicators`.
-   - Delete indicators that no round can support with `delete_hfa_indicators`, which asks the user first.
+**The goal:** the set meets the standard (`client/public/info/hfa-indicators.md`).
 
-   Every create and update carries a confidence and a note, and puts the indicator at needs human verification.
-4. **Handle what has no family**, in the same way: lone indicators, and blocks of unused variables.
-5. **Fix the taxonomy where the standard needs it.** `update_hfa_taxonomy` creates, renames and reorders. `delete_hfa_taxonomy` deletes and asks the user first.
-6. **Put the set in order** with `reorder_hfa_indicators`, which takes every indicator id in the new order.
-7. **Report what changed, in a line or two after each family.** Keep going until no indicator needs AI verification.
+**Done when:**
+
+- no indicator needs AI verification;
+- every unused variable has an indicator, or the copilot has told the user why it has none;
+- the set is in order.
+
+**What it starts from:** the whole set and the survey. It reads `get_hfa_indicators` with `withCode`, every page, and `get_hfa_variables` for each round, with `unusedOnly` for the gaps. From there it chooses which indicators and variables to look at together, and in what order. It reads them in full with `get_hfa_indicator_details` and `get_hfa_variable_details`.
+
+**What it can do:**
+
+- Fix an indicator with `update_hfa_indicators`, or record through the same tool that it is right as it is, as a review without an edit.
+- Create indicators for unused variables with `create_hfa_indicators`.
+- Delete indicators that no round can support with `delete_hfa_indicators`, which asks the user first.
+- Fix the taxonomy: `update_hfa_taxonomy` creates, renames and reorders, and `delete_hfa_taxonomy` deletes after asking the user.
+- Put the set in order with `reorder_hfa_indicators`, which takes every indicator id in the new order.
+
+Every create and update carries a confidence and a note, and puts the indicator at needs human verification.
+
+**When it asks:** only about what the survey cannot answer, and before it acts on that. For example, when whole blocks of variables the set uses are missing from a round, it asks whether that round's import is complete before it touches code that names them.
+
+**How it reports:** a line or two on what changed after each piece of work it chose.
 
 Progress lives in the data, not in the conversation. What is left is `get_hfa_indicators` with `verification: "needs_ai_verification"`, so a new chat picks up where the last one stopped. A person verifies each indicator the copilot wrote, as today.
 
@@ -75,7 +83,7 @@ Progress lives in the data, not in the conversation. What is left is `get_hfa_in
    Both are checked against fresh state before anything is saved. A failure partway through says what was saved. A taxonomy write that changes an indicator's stored fields takes that indicator to needs AI verification, as any write other than the AI's indicator writes does. The delete's proposal and its result name every indicator it changes. The guidance's "Scope" ban is lifted.
 8. **The unknown-variable issue names the nearest variable.** When the round has variables, the issue names the variable id in that round with the smallest edit distance to the unknown id, if that distance is 2 or less; a tie goes to the first id in alphabetical order. In English it reads "Variable 'aup_05aa_m' not found in this time point. Did you mean 'sup_05aa_m'?", with French and Portuguese to match. A round with no variables names none.
 9. **`review_hfa_indicators` is removed.** That covers its contract, its client tool, its model-call module, its test, `AI_HFA_REVIEW_MAX`, and every doc line that describes it. A function in `lib/hfa_indicator_review_call.ts` that another module still uses moves to a module of its own; the rest is deleted. `COPILOT_CHAT_WIDE_CLIENT_TOOLS` stays as a mechanism, empty.
-10. **The copilot works through the families without waiting** between them. It stops to ask only what the survey cannot answer, and before deletes, whose modal asks for it. The manager's instructions and the guidance's "How to work" say so.
+10. **The copilot chooses its own work.** The instructions give the goal and the done conditions of §2, never a procedure or a unit of work. The copilot keeps going without waiting for the user between pieces of work. It stops only to ask what the survey cannot answer, and before deletes, whose modal asks for it. The manager's instructions and the guidance's "How to work" say so.
 11. **"Ask the AI to verify" keeps its label and its condition.** Its prompt asks the copilot to clean up the set to the standard, as §2 describes. The "How verification works" modal and the how-to guide describe the new way of working.
 12. **No set-level snapshots.** Undo of an AI edit stays as today: `before_edit` and the changes modal.
 13. **Nothing ships before the plan's review passes.**
@@ -222,7 +230,7 @@ Progress lives in the data, not in the conversation. What is left is `get_hfa_in
 **Deliverable:**
 
 - Ruling 9.
-- The manager's instructions and the guidance's "How to work" describe the rewrite of §2 and ruling 10. They name what to read first, when to ask, the family-by-family loop, recording right as is, creating for unused variables, deleting what no round can support, the taxonomy, the set order, and resuming from `needs_ai_verification`.
+- The manager's instructions and the guidance's "How to work" describe the rewrite of §2 and ruling 10. They state the goal and the done conditions, what to read first, when to ask, what each write is for (recording right as is, creating for unused variables, deleting what no round can support, the taxonomy, the set order), and resuming from `needs_ai_verification`. They prescribe no order and no unit of work.
 - The button's prompt, the modal and the how-to guide follow ruling 11, in all three languages.
 - SYSTEM_05's open item about a review saved after a survey import (line 332) is rewritten for the update tool, or removed if the code shows it no longer applies.
 
@@ -236,7 +244,7 @@ Progress lives in the data, not in the conversation. What is left is `get_hfa_in
 
 - **Clearing old tool results from the chat:** panther's `PLAN_AI_CHAT_CONTEXT_EDITING`. Until it lands, a whole-set rewrite depends on the 1M-token window and on resuming in a new chat.
 - **Set-level snapshots or a version history of indicators.**
-- **The copilot report's other requests:** a dry run, run ids, resumable chunks, `changedSince` and `changedByRun` filters, a separate tool to clear code, and coverage and family read tools. The copilot reads the set itself, and `status: "error"` plus the nearest-variable issue cover the typo case.
+- **The copilot report's other requests:** a dry run, run ids, resumable chunks, `changedSince` and `changedByRun` filters, a separate tool to clear code, and coverage and grouping read tools. The copilot reads the set itself, and `status: "error"` plus the nearest-variable issue cover the typo case.
 - **A drag-to-reorder control for people.**
 - **Changes to the standard (`client/public/info/hfa-indicators.md`).**
 
