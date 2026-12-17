@@ -11,16 +11,20 @@ import {
   assertNotEquals,
   assertRejects,
 } from "@std/assert";
-import type {
-  HfaIndicator,
-  HfaIndicatorConfidence,
-  HfaIndicatorReviewBefore,
+import {
+  type HfaIndicator,
+  hfaIndicatorBasis,
+  type HfaIndicatorConfidence,
+  type HfaIndicatorReviewBefore,
 } from "lib";
 import type { Sql } from "postgres";
 import {
   batchUploadHfaIndicators,
   deleteHfaIndicators,
+  getHfaIndicatorCode,
   getHfaIndicatorReviews,
+  getHfaIndicators,
+  getHfaIndicatorVariantCode,
   type HfaIndicatorReviewedEntry,
   resetHfaIndicatorReviewsForTimePoint,
   saveHfaIndicatorFull,
@@ -134,7 +138,7 @@ Deno.test("HFA indicator reviews", async (t) => {
     await db`
       INSERT INTO hfa_indicator_code (indicator_id, time_point, code)
       VALUES ('ind001', 'R1', 'wat_01 == 1'), ('ind002', 'R2', 'wat_01 == 1'),
-        ('ind003', 'R1', ' '), ('ind003', 'R2', 'wat_01 == 1')
+        ('ind003', 'R1', ${" \n"}), ('ind003', 'R2', 'wat_01 == 1')
     `;
     await db`
       INSERT INTO hfa_indicator_variant_code (indicator_id, time_point, item_id, code)
@@ -276,7 +280,7 @@ Deno.test("HFA indicator reviews", async (t) => {
     );
 
     await t.step(
-      "the stamp moves on an insert, an update and a delete of a row",
+      "the stamp moves on an insert, an update, a delete, and an update that stays below the table's latest updated_at",
       async () => {
         const first = await getHfaIndicatorReviewsVersion(db);
         assertEquals(await getHfaIndicatorReviewsVersion(db), first);
@@ -287,7 +291,14 @@ Deno.test("HFA indicator reviews", async (t) => {
         const updated = await getHfaIndicatorReviewsVersion(db);
         assertNotEquals(updated, inserted);
         await db`DELETE FROM hfa_indicator_reviews WHERE indicator_id = 'ind004'`;
-        assertNotEquals(await getHfaIndicatorReviewsVersion(db), updated);
+        const deleted = await getHfaIndicatorReviewsVersion(db);
+        assertNotEquals(deleted, updated);
+        await db`
+          UPDATE hfa_indicator_reviews
+          SET updated_at = updated_at + interval '1 microsecond'
+          WHERE indicator_id = 'ind001'
+        `;
+        assertNotEquals(await getHfaIndicatorReviewsVersion(db), deleted);
       },
     );
 
@@ -322,8 +333,36 @@ Deno.test("HFA indicator reviews", async (t) => {
   });
 });
 
-async function save(db: Sql, entries: HfaIndicatorReviewedEntry[]) {
-  const res = await saveHfaIndicatorsBatch(db, entries);
+// The basis a writer that reads the indicator now names, read through the
+// reads the routes serve.
+async function basisOf(db: Sql, indicatorId: string): Promise<string> {
+  const [indicators, code, variantCode] = await Promise.all([
+    getHfaIndicators(db),
+    getHfaIndicatorCode(db, indicatorId),
+    getHfaIndicatorVariantCode(db, indicatorId),
+  ]);
+  if (!indicators.success) throw new Error(indicators.err);
+  if (!code.success) throw new Error(code.err);
+  if (!variantCode.success) throw new Error(variantCode.err);
+  const indicator = indicators.data.find((i) => i.indicatorId === indicatorId);
+  if (indicator === undefined) throw new Error(`No ${indicatorId}`);
+  return hfaIndicatorBasis(indicator, code.data, variantCode.data);
+}
+
+// Each entry made against its indicator as stored now.
+async function save(
+  db: Sql,
+  entries: Omit<HfaIndicatorReviewedEntry, "basis">[],
+) {
+  const res = await saveHfaIndicatorsBatch(
+    db,
+    await Promise.all(
+      entries.map(async (e) => ({
+        ...e,
+        basis: await basisOf(db, e.indicatorId),
+      })),
+    ),
+  );
   if (!res.success) throw new Error(res.err);
 }
 
@@ -346,7 +385,7 @@ Deno.test("the AI's writes put each indicator they write at needs human verifica
   await withSchemaDb(DB_PREFIX, async (db) => {
     await db`
       INSERT INTO hfa_time_points (label, period_id, sort_order)
-      VALUES ('R1', '202401', 0)
+      VALUES ('R1', '202401', 0), ('R2', '202501', 1)
     `;
     await db`
       INSERT INTO hfa_indicators (indicator_id, type, aggregation, short_label, definition)
@@ -520,11 +559,17 @@ Deno.test("the AI's writes put each indicator they write at needs human verifica
             indicatorId: "ind001",
             confidence: "quick_check",
             note: "Changed the long label.",
+            basis: await basisOf(db, "ind001"),
             edit: {
               indicator: { ...indicator("ind001"), definition: "Changed" },
             },
           },
-          { indicatorId: "nope", confidence: "quick_check", note: "Fine." },
+          {
+            indicatorId: "nope",
+            confidence: "quick_check",
+            note: "Fine.",
+            basis: "",
+          },
         ]);
         assert(!res.success && res.err.includes("nope"));
         assertEquals(
@@ -569,6 +614,57 @@ Deno.test("the AI's writes put each indicator they write at needs human verifica
         }]);
       },
     );
+
+    await t.step(
+      "an entry whose indicator changed after its basis was read refuses the batch and applies nothing, a change that moves no updated_at included",
+      async () => {
+        const refused = async (indicatorId: string, basis: string) => {
+          const res = await saveHfaIndicatorsBatch(db, [{
+            indicatorId,
+            confidence: "quick_check",
+            note: "Changed the long label.",
+            basis,
+            edit: {
+              indicator: { ...indicator(indicatorId), definition: "Stale" },
+            },
+          }]);
+          assert(!res.success && res.err.includes(indicatorId));
+        };
+        const rows = await reviews(db);
+
+        const saved = await basisOf(db, "ind002");
+        const written = await saveHfaIndicatorFull(
+          db,
+          { ...indicator("ind002"), definition: "Facilities with solar power" },
+          [{ timePoint: "R1", code: "pow_02 == 1" }],
+          [],
+          false,
+        );
+        assertEquals(written.success, true);
+        await refused("ind002", saved);
+        assertEquals(
+          await definitionOf(db, "ind002"),
+          "Facilities with solar power",
+        );
+
+        const carried = await basisOf(db, "ind001");
+        const stamp = await updatedAt(db, "ind001");
+        await db`
+          INSERT INTO hfa_indicator_code (indicator_id, time_point, code)
+          VALUES ('ind001', 'R2', 'wat_02 == 1')
+        `;
+        await refused("ind001", carried);
+        assertEquals(await updatedAt(db, "ind001"), stamp);
+        assertEquals(
+          await definitionOf(db, "ind001"),
+          "Facilities with tap water",
+        );
+        assertEquals(
+          await reviews(db),
+          rows.filter((r) => r.indicatorId !== "ind002"),
+        );
+      },
+    );
   });
 });
 
@@ -598,7 +694,7 @@ Deno.test("a person's verification puts the indicator at verified", async (t) =>
   await withSchemaDb(DB_PREFIX, async (db) => {
     await db`
       INSERT INTO hfa_time_points (label, period_id, sort_order)
-      VALUES ('R1', '202401', 0)
+      VALUES ('R1', '202401', 0), ('R2', '202501', 1)
     `;
     await db`
       INSERT INTO hfa_indicators (indicator_id, type, aggregation, definition)
@@ -620,7 +716,11 @@ Deno.test("a person's verification puts the indicator at verified", async (t) =>
           before: EDITED,
         });
         const stamp = await updatedAt(db, "ind001");
-        const res = await verifyHfaIndicator(db, "ind001");
+        const res = await verifyHfaIndicator(
+          db,
+          "ind001",
+          await basisOf(db, "ind001"),
+        );
         assertEquals(res.success, true);
         assertEquals(await updatedAt(db, "ind001"), stamp);
         assertEquals(await reviews(db), [
@@ -633,9 +733,41 @@ Deno.test("a person's verification puts the indicator at verified", async (t) =>
     await t.step(
       "a verify refuses an id no indicator has and writes nothing",
       async () => {
-        const res = await verifyHfaIndicator(db, "nope");
+        const res = await verifyHfaIndicator(db, "nope", "");
         assert(!res.success && res.err.includes("nope"));
         assertEquals(await storedIds(db), ["ind001"]);
+      },
+    );
+
+    await t.step(
+      "a verify of the version the person saw is refused once the AI has edited the indicator since, and leaves the AI's row",
+      async () => {
+        const seen = await basisOf(db, "ind001");
+        await save(db, [{
+          indicatorId: "ind001",
+          confidence: "check_closely",
+          note: "Changed the long label.",
+          edit: {
+            indicator: {
+              ...indicator("ind001"),
+              definition: "Facilities with piped water",
+            },
+          },
+        }]);
+        const res = await verifyHfaIndicator(db, "ind001", seen);
+        assert(!res.success);
+        assertEquals((await reviews(db)).map((r) => r.state), [
+          "needs_human_verification",
+        ]);
+        const fresh = await verifyHfaIndicator(
+          db,
+          "ind001",
+          await basisOf(db, "ind001"),
+        );
+        assertEquals(fresh.success, true);
+        assertEquals(await reviews(db), [
+          { indicatorId: "ind001", state: "verified" },
+        ]);
       },
     );
 
@@ -670,18 +802,38 @@ Deno.test("a person's verification puts the indicator at verified", async (t) =>
     );
 
     await t.step(
-      "a save without verify leaves the indicator with no current row",
+      "a save without verify leaves the indicator with no current row, and a verify naming what the editor sent then passes",
       async () => {
+        const sent = {
+          indicator: {
+            ...indicator("ind002"),
+            definition: "Facilities with any power",
+          },
+          code: [
+            { timePoint: "R1", code: "pow_03 == 1", filterCode: undefined },
+            { timePoint: "R2", code: "", filterCode: undefined },
+          ],
+        };
         const saved = await saveHfaIndicatorFull(
           db,
-          { ...indicator("ind002"), definition: "Facilities with any power" },
-          [{ timePoint: "R1", code: "pow_03 == 1" }],
+          sent.indicator,
+          sent.code,
           [],
           false,
         );
         assertEquals(saved.success, true);
         assertEquals(await reviews(db), [
           { indicatorId: "ind001", state: "verified" },
+        ]);
+        const res = await verifyHfaIndicator(
+          db,
+          "ind002",
+          hfaIndicatorBasis(sent.indicator, sent.code, []),
+        );
+        assertEquals(res.success, true);
+        assertEquals(await reviews(db), [
+          { indicatorId: "ind001", state: "verified" },
+          { indicatorId: "ind002", state: "verified" },
         ]);
       },
     );

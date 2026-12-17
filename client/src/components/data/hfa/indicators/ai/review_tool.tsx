@@ -33,6 +33,7 @@ import { serverActions } from "~/server_actions";
 import { instanceState } from "~/state/instance/t1_store";
 import { loadReadInput } from "./read_input.ts";
 import {
+  basisIn,
   checkHfaIndicatorUpdates,
   type HfaUpdateMerge,
   namesAnHfaField,
@@ -73,15 +74,16 @@ function ReviewInProgress(p: { input: unknown; toolUseId: string }) {
     const n = progress().get(p.toolUseId);
     return n === undefined
       ? t3({
-        en: "Reviewing HFA indicators...",
-        fr: "Examen des indicateurs HFA...",
-        pt: "A rever indicadores HFA...",
+        en: "Verifying HFA indicators...",
+        fr: "Vérification des indicateurs HFA...",
+        pt: "A verificar os indicadores HFA...",
       })
       : t3({
-        en: `Reviewing HFA indicators: ${n.answered} of ${n.total} answered...`,
+        en: `Verifying HFA indicators: ${n.answered} of ${n.total} done...`,
         fr:
-          `Examen des indicateurs HFA : ${n.answered} sur ${n.total} traités...`,
-        pt: `A rever indicadores HFA: ${n.answered} de ${n.total} tratados...`,
+          `Vérification des indicateurs HFA : ${n.answered} sur ${n.total} traités...`,
+        pt:
+          `A verificar os indicadores HFA: ${n.answered} de ${n.total} tratados...`,
       });
   };
   return (
@@ -209,9 +211,12 @@ function indented(text: string): string {
 
 // What the run left: the reviews saved, the indicators whose answer was not
 // saved with the reason, and, after a throw, the error and how many
-// indicators no answer reached.
+// indicators no answer reached. An indicator the run did not save keeps the
+// state it has, which is not always needs AI verification: a named one can be
+// in any state, and a person's write during the run can move any of them.
 function describeRun(
   indicators: HfaIndicator[],
+  named: boolean,
   outcomes: Map<string, Outcome>,
   failure: { error: unknown } | undefined,
 ): string {
@@ -234,16 +239,20 @@ function describeRun(
       } to check closely, ${count("quick_check")} for a quick check.`,
     ...(left.length === 0 ? [] : left.length > AI_INLINE_LIST_MAX
       ? [
-        `${left.length} indicators were answered but not saved, so they still need AI verification; get_hfa_indicators with verification "needs_ai_verification" lists them.`,
+        `${left.length} indicators were answered but not saved, so the review left their verification state as it was${
+          named
+            ? "."
+            : `; get_hfa_indicators with verification "needs_ai_verification" lists every indicator that still needs it.`
+        }`,
       ]
       : [
-        `${left.length} indicators were answered but not saved, so they still need AI verification:`,
+        `${left.length} indicators were answered but not saved, so the review left their verification state as it was:`,
         ...left.map(({ id, reason }) => `- ${id}: ${indented(reason)}`),
       ]),
     ...(failure === undefined ? [] : [
       `The review stopped on an error, so ${
         indicators.length - outcomes.size
-      } indicators were not reviewed and still need AI verification. The error: ${
+      } indicators were not reviewed and the review left their verification state as it was. The error: ${
         modelCallErrorMessage(failure.error)
       }`,
     ]),
@@ -303,6 +312,7 @@ export function buildHfaReviewTool() {
             indicatorId,
             confidence: answer.confidence,
             note: answer.note,
+            basis: basisIn(state, indicatorId),
             edit: checked.merge?.edit,
           }],
         });
@@ -317,6 +327,20 @@ export function buildHfaReviewTool() {
           confidence: answer.confidence,
           edited: checked.merge !== undefined,
         };
+      };
+
+      // Each answer is checked and saved after the one before it, while the
+      // model calls stay IN_FLIGHT at a time, so each check sees every edit
+      // saved before it: two answers checked side by side could each pass the
+      // cycle check and together store a cycle.
+      let saving: Promise<unknown> = Promise.resolve();
+      const saveInTurn = (
+        indicatorId: string,
+        answer: HfaReviewOutput,
+      ): Promise<Outcome> => {
+        const next = saving.then(() => saveAnswer(indicatorId, answer));
+        saving = next.catch(() => undefined);
+        return next;
       };
 
       const review = async (indicatorId: string): Promise<void> => {
@@ -341,7 +365,7 @@ export function buildHfaReviewTool() {
                 res.stopReason ?? "none"
               })`,
             }
-            : await saveAnswer(indicatorId, res.data),
+            : await saveInTurn(indicatorId, res.data),
         );
       };
 
@@ -357,7 +381,12 @@ export function buildHfaReviewTool() {
             "Stopped. The answers saved before the stop stay saved.",
           );
         }
-        const result = describeRun(indicators, outcomes, failure);
+        const result = describeRun(
+          indicators,
+          input.indicatorIds !== undefined,
+          outcomes,
+          failure,
+        );
         // Nothing saved: a throw tells the model nothing changed.
         if (
           failure !== undefined && ![...outcomes.values()].some((o) => o.saved)
@@ -371,14 +400,14 @@ export function buildHfaReviewTool() {
     },
     inProgressComponent: ReviewInProgress,
     inProgressLabel: t3({
-      en: "Reviewing HFA indicators...",
-      fr: "Examen des indicateurs HFA...",
-      pt: "A rever indicadores HFA...",
+      en: "Verifying HFA indicators...",
+      fr: "Vérification des indicateurs HFA...",
+      pt: "A verificar os indicadores HFA...",
     }),
     successMessage: t3({
-      en: "Reviewed HFA indicators",
-      fr: "Indicateurs HFA examinés",
-      pt: "Indicadores HFA revistos",
+      en: "AI verification of HFA indicators finished",
+      fr: "Vérification des indicateurs HFA par l'IA terminée",
+      pt: "Verificação dos indicadores HFA pela IA concluída",
     }),
   });
 }

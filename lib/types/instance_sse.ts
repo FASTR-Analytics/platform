@@ -170,8 +170,10 @@ export type InstanceState = {
   // keys the indicator manager; the count one moves only when the
   // extract-relevant rows (the analysed counts: Uploaded, DHIS2 element and Sum
   // with the checkbox on) change, so editing a calculated definition costs the
-  // HMIS datatable caches nothing. The HFA review stamp moves with the HFA
-  // indicators' verification state alone, which no package records.
+  // HMIS datatable caches nothing. The HFA review stamp moves with every write
+  // of a review row and nothing else, and no package records it; an indicator
+  // write that leaves its row stale moves hfaIndicatorsVersion instead, so a
+  // reader of the verification state keys on both.
   indicatorsVersion: string;
   countIndicatorsVersion: string;
   hfaIndicatorsVersion: string;

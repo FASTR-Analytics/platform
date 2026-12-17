@@ -188,6 +188,46 @@ export function foldHfaCodeSnippets<
   };
 }
 
+// The indicator as a writer saw it: every field a write replaces and its main
+// and variant code, with a row of blank code counted as no row and a missing
+// filter as an empty one, as a write stores them. A write that names it is
+// refused when the stored indicator gives another, so it never replaces or
+// verifies a version its writer did not see. It reads the content, not
+// `updated_at`, because a time point's carry-forward and a category's delete
+// change an indicator without moving that.
+export function hfaIndicatorBasis(
+  indicator: HfaIndicator,
+  code: { timePoint: string; code: string; filterCode?: string | undefined }[],
+  variantCode: { timePoint: string; itemId: string; code: string }[],
+): string {
+  const fields: Omit<HfaIndicator, "indicatorId"> = {
+    categoryId: indicator.categoryId,
+    subCategoryId: indicator.subCategoryId,
+    serviceCategoryIds: [...indicator.serviceCategoryIds],
+    shortLabel: indicator.shortLabel,
+    definition: indicator.definition,
+    type: indicator.type,
+    aggregation: indicator.aggregation,
+    sortOrder: indicator.sortOrder,
+    variantGroupId: indicator.variantGroupId,
+  };
+  const inOrder = (a: string[], b: string[]) => {
+    const i = a.findIndex((v, k) => v !== b[k]);
+    return i < 0 ? 0 : a[i] < b[i] ? -1 : 1;
+  };
+  return JSON.stringify({
+    fields,
+    code: code
+      .filter((c) => c.code.trim() !== "")
+      .map((c) => [c.timePoint, c.code, c.filterCode ?? ""])
+      .toSorted(inOrder),
+    variantCode: variantCode
+      .filter((c) => c.code.trim() !== "")
+      .map((c) => [c.timePoint, c.itemId, c.code])
+      .toSorted(inOrder),
+  });
+}
+
 // The language, its names lowercased, minus what HFA code cannot use: calls
 // (the grammar keeps `abs`, `coalesce`, `nullif` for calculated indicators),
 // a name the generator cannot bind, and text anywhere but beside `==`, `!=`,

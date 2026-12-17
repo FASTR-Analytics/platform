@@ -5,11 +5,12 @@
 //   deno task test:files server/tests/hfa_code_fold_write_test.ts
 
 import { assertEquals } from "@std/assert";
-import type {
-  HfaIndicator,
-  HfaIndicatorCode,
-  HfaIndicatorVariantCode,
-  HfaWorkbookImport,
+import {
+  type HfaIndicator,
+  hfaIndicatorBasis,
+  type HfaIndicatorCode,
+  type HfaIndicatorVariantCode,
+  type HfaWorkbookImport,
 } from "lib";
 import type { Sql } from "postgres";
 import {
@@ -50,10 +51,11 @@ type CodeWrite = (
   variantCode: HfaIndicatorVariantCode[],
 ) => Promise<string | undefined>;
 
+// Stored as indicator(indicatorId) holds it, so that is the basis of an edit.
 async function insertIndicator(db: Sql, indicatorId: string): Promise<void> {
   await db`
-    INSERT INTO hfa_indicators (indicator_id, type, aggregation, variant_group_id)
-    VALUES (${indicatorId}, 'binary', 'avg', 'vg')
+    INSERT INTO hfa_indicators (indicator_id, type, aggregation, variant_group_id, definition)
+    VALUES (${indicatorId}, 'binary', 'avg', 'vg', ${indicatorId})
   `;
 }
 
@@ -75,6 +77,7 @@ const WRITES: [string, CodeWrite][] = [
       indicatorId,
       confidence: "quick_check",
       note: "Changed the code.",
+      basis: hfaIndicatorBasis(indicator(indicatorId), [], []),
       edit: { indicator: indicator(indicatorId), code, variantCode },
     }]);
     return res.success ? undefined : res.err;

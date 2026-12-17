@@ -529,7 +529,7 @@ export function HfaIndicatorsManager(p: Props) {
   // A row at needs human verification opens the sequence at that row: the
   // indicators at needs human verification now, in long-label order. Any
   // other row opens the editor alone. The editor reopens on each indicator it
-  // closes naming.
+  // closes naming, and an indicator deleted in the sequence leaves it.
   async function openCodeEditor(indicator: HfaIndicator) {
     // The code editor keys its code by time point; with no HFA time point
     // defined, fall back to the metadata-only modal so labels/categories stay
@@ -539,10 +539,13 @@ export function HfaIndicatorsManager(p: Props) {
       return;
     }
     const ids = humanVerificationIds();
-    const sequence = ids.includes(indicator.indicatorId) ? ids : undefined;
+    let sequence = ids.includes(indicator.indicatorId) ? ids : undefined;
     let next: string | undefined = indicator.indicatorId;
     while (next !== undefined) {
-      next = (await openCodeEditorOn(next, sequence))?.open;
+      const current: string = next;
+      next = (await openCodeEditorOn(current, sequence, () => {
+        sequence = sequence?.filter((id) => id !== current);
+      }))?.open;
     }
   }
 
@@ -551,6 +554,7 @@ export function HfaIndicatorsManager(p: Props) {
   async function openCodeEditorOn(
     indicatorId: string,
     sequence: string[] | undefined,
+    onSequenceDelete: () => void,
   ): Promise<HfaIndicatorCodeEditorClose | undefined> {
     const indSt = indicators();
     const dictState = dictionary();
@@ -595,7 +599,11 @@ export function HfaIndicatorsManager(p: Props) {
         variantGroups: vgSt.data,
         variantItems: viSt.data,
         deleteIndicator: (onDeleted: () => void) =>
-          deleteIndicators([indicator.indicatorId], onDeleted),
+          deleteIndicators(
+            [indicator.indicatorId],
+            onSequenceDelete,
+            onDeleted,
+          ),
       },
     });
   }

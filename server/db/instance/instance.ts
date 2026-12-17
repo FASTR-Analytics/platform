@@ -75,15 +75,17 @@ export async function getHfaIndicatorsVersion(mainDb: Sql): Promise<string> {
 
 // Apart from getHfaIndicatorsVersion, so that a review moves no package's
 // recorded hfaIndicatorsVersion. Every write of a review row sets its
-// updated_at.
+// updated_at. A hash of every row, not of MAX and COUNT: updated_at is its
+// transaction's start, so a write that commits after a later-started one
+// lands below the MAX and would move neither.
 export async function getHfaIndicatorReviewsVersion(
   mainDb: Sql,
 ): Promise<string> {
   const result = await mainDb<{ version: string | null }[]>`
-    SELECT MD5(
-      COALESCE((SELECT MAX(updated_at) FROM hfa_indicator_reviews)::text, '') || '|' ||
-      (SELECT COUNT(*) FROM hfa_indicator_reviews)::text
-    ) as version
+    SELECT MD5(COALESCE((
+      SELECT string_agg(indicator_id || ':' || updated_at::text, ',' ORDER BY indicator_id)
+      FROM hfa_indicator_reviews
+    ), '')) as version
   `;
   return result[0]?.version ?? "none";
 }

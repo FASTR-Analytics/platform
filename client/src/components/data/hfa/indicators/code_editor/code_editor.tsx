@@ -6,6 +6,7 @@ import {
   getHfaIndicatorsGuidance,
   type HfaDictionaryForValidation,
   type HfaIndicator,
+  hfaIndicatorBasis,
   type HfaIndicatorCategory,
   type HfaIndicatorCode,
   type HfaIndicatorEditorDraft,
@@ -102,9 +103,10 @@ function codeFieldKey(field: CodeField): string {
 }
 
 // What the loaded editor hands its frame: the save, which needs the draft the
-// frame does not hold.
+// frame does not hold, and the verify, which needs what the person has seen.
 type EditorHandle = {
   save: (verify: boolean) => Promise<APIResponseNoData>;
+  verify: () => Promise<APIResponseNoData>;
 };
 
 // The editor closes with the indicator its opener opens next: the sequence's
@@ -164,6 +166,16 @@ export function HfaIndicatorCodeEditor(
   const [needsSaving, setNeedsSaving] = createSignal(false);
   const [handle, setHandle] = createSignal<EditorHandle>();
 
+  // The manager's editor slot is shared by every indicator of a sequence, so
+  // a second close from this editor, such as Mark as verified answering after
+  // Next, would close the next one.
+  let closed = false;
+  const close = (next: HfaIndicatorCodeEditorClose | undefined) => {
+    if (closed) return;
+    closed = true;
+    p.close(next);
+  };
+
   const runSave = (verify: boolean) =>
     handle()?.save(verify) ??
       Promise.resolve({ success: true } as APIResponseNoData);
@@ -173,7 +185,7 @@ export function HfaIndicatorCodeEditor(
   });
 
   const saveAndClose = createButtonAction(() => runSave(false), () => {
-    p.close(undefined);
+    close(undefined);
   });
 
   const neighbour = (
@@ -186,17 +198,18 @@ export function HfaIndicatorCodeEditor(
   };
 
   // With unsaved changes it saves the draft and verifies the indicator in one
-  // write, under Save's refusals; without, it verifies the indicator as
-  // stored. In the sequence it then opens the next indicator.
+  // write, under Save's refusals; without, it verifies the indicator as the
+  // person has seen it. In the sequence it then opens the next indicator.
   const markVerified = createButtonAction(
-    () =>
-      needsSaving() ? runSave(true) : serverActions.verifyHfaIndicator({
-        indicatorId: p.indicator.indicatorId,
-      }),
+    (h: EditorHandle) => needsSaving() ? h.save(true) : h.verify(),
     () => {
-      p.close(neighbour(1));
+      close(neighbour(1));
     },
   );
+  const clickMarkVerified = () => {
+    const h = handle();
+    if (h !== undefined) void markVerified.click(h);
+  };
 
   return (
     <FrameTop
@@ -211,7 +224,7 @@ export function HfaIndicatorCodeEditor(
                 fallback={
                   <Button
                     iconName="chevronLeft"
-                    onClick={() => p.close(undefined)}
+                    onClick={() => close(undefined)}
                   />
                 }
               >
@@ -235,7 +248,7 @@ export function HfaIndicatorCodeEditor(
                 >
                   {t3({ en: "Save", fr: "Sauvegarder", pt: "Guardar" })}
                 </Button>
-                <Button intent="neutral" onClick={() => p.close(undefined)}>
+                <Button intent="neutral" onClick={() => close(undefined)}>
                   {t3({ en: "Cancel", fr: "Annuler", pt: "Cancelar" })}
                 </Button>
               </Show>
@@ -254,7 +267,7 @@ export function HfaIndicatorCodeEditor(
                   onBackground="base-300"
                   iconName="chevronLeft"
                   disabled={needsSaving() || neighbour(-1) === undefined}
-                  onClick={() => p.close(neighbour(-1))}
+                  onClick={() => close(neighbour(-1))}
                 >
                   {t3({ en: "Previous", fr: "Précédent", pt: "Anterior" })}
                 </Button>
@@ -271,7 +284,7 @@ export function HfaIndicatorCodeEditor(
                   iconName="chevronRight"
                   iconPosition="right"
                   disabled={needsSaving() || neighbour(1) === undefined}
-                  onClick={() => p.close(neighbour(1))}
+                  onClick={() => close(neighbour(1))}
                 >
                   {t3({ en: "Next", fr: "Suivant", pt: "Seguinte" })}
                 </Button>
@@ -281,7 +294,8 @@ export function HfaIndicatorCodeEditor(
           <div class="ui-gap-sm flex items-center">
             <Button
               iconName="check"
-              onClick={markVerified.click}
+              disabled={handle() === undefined}
+              onClick={clickMarkVerified}
               state={markVerified.state()}
             >
               {t3({
@@ -295,7 +309,7 @@ export function HfaIndicatorCodeEditor(
               outline
               onBackground="base-300"
               iconName="trash"
-              onClick={() => p.deleteIndicator(() => p.close(undefined))}
+              onClick={() => p.deleteIndicator(() => close(neighbour(1)))}
             >
               {t3(TC.delete)}
             </Button>
@@ -661,6 +675,15 @@ function EditorInner(p: {
     });
   }
 
+  // What the person sees while nothing is unsaved: the indicator as the editor
+  // loaded it, then as each save stored it. Mark as verified names it, so the
+  // server refuses a verify of an indicator that changed after that.
+  let seen = hfaIndicatorBasis(
+    p.indicator,
+    p.initialCodeSnippets,
+    p.initialVariantCodeSnippets,
+  );
+
   // Save refuses only what a run could never use: a filter or variant code in
   // a round without indicator code. Every other issue is shown and saved. It
   // folds the draft's code in place before it sends it, so the editor shows
@@ -690,30 +713,42 @@ function EditorInner(p: {
       }
     });
 
+    const indicator: HfaIndicator = {
+      indicatorId: p.indicator.indicatorId,
+      categoryId: state.categoryId,
+      subCategoryId: state.subCategoryId,
+      serviceCategoryIds: [...state.serviceCategoryIds],
+      shortLabel: state.shortLabel.trim(),
+      definition: state.definition.trim(),
+      type: state.type,
+      aggregation: state.aggregation,
+      sortOrder: p.indicator.sortOrder,
+      variantGroupId: state.variantGroupId,
+    };
+    const code = unwrap(state.code).map((c) => ({
+      timePoint: c.timePoint,
+      code: c.code.trim(),
+      filterCode: c.filterCode.trim() || undefined,
+    }));
     const variantCode = variantCodeToSave();
 
-    return await serverActions.saveHfaIndicatorFull({
-      indicator: {
-        indicatorId: p.indicator.indicatorId,
-        categoryId: state.categoryId,
-        subCategoryId: state.subCategoryId,
-        serviceCategoryIds: state.serviceCategoryIds,
-        shortLabel: state.shortLabel.trim(),
-        definition: state.definition.trim(),
-        type: state.type,
-        aggregation: state.aggregation,
-        sortOrder: p.indicator.sortOrder,
-        variantGroupId: state.variantGroupId,
-      },
-      code: unwrap(state.code).map((c) => ({
-        timePoint: c.timePoint,
-        code: c.code.trim(),
-        filterCode: c.filterCode.trim() || undefined,
-      })),
+    const res = await serverActions.saveHfaIndicatorFull({
+      indicator,
+      code,
       variantCode,
       verify,
     });
+    if (res.success) {
+      seen = hfaIndicatorBasis(indicator, code, variantCode);
+    }
+    return res;
   }
+
+  const verify = () =>
+    serverActions.verifyHfaIndicator({
+      indicatorId: p.indicator.indicatorId,
+      basis: seen,
+    });
 
   // The right side is the indicator as this editor loaded it, before any edit
   // in it.
@@ -759,7 +794,7 @@ function EditorInner(p: {
     variantItems: p.variantItems,
   });
 
-  p.register({ save: saveDraft });
+  p.register({ save: saveDraft, verify });
 
   // A tour replay's open request for this view is met once it is set.
   onMount(() => {

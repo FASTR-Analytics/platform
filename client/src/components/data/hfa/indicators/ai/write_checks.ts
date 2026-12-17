@@ -7,6 +7,7 @@ import {
   type HfaDictionaryForValidation,
   type HfaFieldIssue,
   type HfaIndicator,
+  hfaIndicatorBasis,
   type HfaIndicatorCode,
   hfaIndicatorsStatus,
   type HfaIndicatorStatus,
@@ -49,6 +50,22 @@ export async function loadWriteState(): Promise<WriteState> {
       loadDictionary(),
     ]);
   return { indicators, taxonomy, code, variantCode, dictionary };
+}
+
+// The basis a save of the indicator names: the indicator as `state`, which
+// the write was checked against, holds it.
+export function basisIn(state: WriteState, indicatorId: string): string {
+  const indicator = state.indicators.find((i) => i.indicatorId === indicatorId);
+  if (indicator === undefined) {
+    throw new AIToolFailure(
+      `Unknown indicator "${indicatorId}". get_hfa_indicators lists the ids.`,
+    );
+  }
+  return hfaIndicatorBasis(
+    indicator,
+    state.code.filter((c) => c.indicatorId === indicatorId),
+    state.variantCode.filter((c) => c.indicatorId === indicatorId),
+  );
 }
 
 export function idList(ids: Iterable<string>): string {

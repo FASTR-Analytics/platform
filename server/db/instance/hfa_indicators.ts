@@ -9,6 +9,7 @@ import {
   hfaCodeRowLabel,
   type HfaDictionaryForValidation,
   type HfaIndicator,
+  hfaIndicatorBasis,
   type HfaIndicatorCategory,
   type HfaIndicatorCode,
   type HfaIndicatorConfidence,
@@ -26,6 +27,7 @@ import {
   nextHfaIndicatorId,
   parseHfaIndicatorReviewBefore,
   type SentinelClass,
+  t3,
   unparseableHfaCode,
 } from "lib";
 import { tryCatchDatabaseAsync } from "./../utils.ts";
@@ -1502,28 +1504,49 @@ export async function saveHfaIndicatorFull(
   });
 }
 
-// A person's verification of the indicator as stored. Refused for an id no
-// indicator has.
+// A person's verification of the indicator as they saw it, `basis`
+// (hfaIndicatorBasis). Refused for an id no indicator has, and when the
+// stored indicator is no longer the one they saw, so a verify never covers a
+// change, the AI's or another person's, that they have not seen.
 export async function verifyHfaIndicator(
   mainDb: Sql,
   indicatorId: string,
+  basis: string,
 ): Promise<APIResponseNoData> {
-  return await tryCatchDatabaseAsync(async () => {
-    if (!(await writeVerifiedRow(mainDb, indicatorId))) {
-      return { success: false, err: `Unknown indicator: ${indicatorId}` };
-    }
-    return { success: true };
-  });
+  return await tryCatchDatabaseAsync(async () =>
+    await mainDb.begin(async (sql): Promise<APIResponseNoData> => {
+      const stored = (await lockStoredIndicators(sql, [indicatorId])).get(
+        indicatorId,
+      );
+      if (stored === undefined) {
+        return { success: false, err: `Unknown indicator: ${indicatorId}` };
+      }
+      if (storedBasis(stored) !== basis) {
+        return {
+          success: false,
+          err: t3({
+            en:
+              "This indicator has changed since you opened it, so it was not marked as verified. Open it again to see the change.",
+            fr:
+              "Cet indicateur a changé depuis que vous l'avez ouvert, il n'a donc pas été marqué comme vérifié. Ouvrez-le à nouveau pour voir la modification.",
+            pt:
+              "Este indicador mudou desde que o abriu, por isso não foi marcado como verificado. Abra-o novamente para ver a alteração.",
+          }),
+        };
+      }
+      await writeVerifiedRow(sql, indicatorId);
+      return { success: true };
+    })
+  );
 }
 
 // A verified row at the indicator's updated_at, replacing any row it had,
-// with its stamp copied in SQL (writeHumanVerificationRows says why). False
-// when no indicator has the id.
+// with its stamp copied in SQL (writeHumanVerificationRows says why).
 async function writeVerifiedRow(
   sql: Sql,
   indicatorId: string,
-): Promise<boolean> {
-  const written = await sql<{ indicator_id: string }[]>`
+): Promise<void> {
+  await sql`
     INSERT INTO hfa_indicator_reviews
       (indicator_id, state, confidence, note, before_edit, indicator_updated_at)
     SELECT indicator_id, 'verified', NULL, NULL, NULL, updated_at
@@ -1535,9 +1558,51 @@ async function writeVerifiedRow(
       before_edit = EXCLUDED.before_edit,
       indicator_updated_at = EXCLUDED.indicator_updated_at,
       updated_at = CURRENT_TIMESTAMP
-    RETURNING indicator_id
   `;
-  return written.length > 0;
+}
+
+// An indicator as stored, with its main and variant code.
+type StoredHfaIndicator = {
+  indicator: HfaIndicator;
+  code: HfaIndicatorCode[];
+  variantCode: HfaIndicatorVariantCode[];
+};
+
+// The indicators of `ids` as stored, by id, each row locked at the strength
+// an UPDATE takes, so no other write to it lands before the caller's
+// transaction ends and what the caller compares and snapshots is what it
+// replaces.
+async function lockStoredIndicators(
+  sql: Sql,
+  ids: string[],
+): Promise<Map<string, StoredHfaIndicator>> {
+  const rows = await sql<DBHfaIndicator[]>`
+    SELECT * FROM hfa_indicators WHERE indicator_id = ANY(${ids})
+    FOR NO KEY UPDATE
+  `;
+  const code = Map.groupBy(
+    (await sql<DBHfaIndicatorCode[]>`
+      SELECT * FROM hfa_indicator_code WHERE indicator_id = ANY(${ids})
+      ORDER BY indicator_id, time_point
+    `).map(dbRowToHfaIndicatorCode),
+    (c) => c.indicatorId,
+  );
+  const variantCode = Map.groupBy(
+    (await sql<DBHfaIndicatorVariantCode[]>`
+      SELECT * FROM hfa_indicator_variant_code WHERE indicator_id = ANY(${ids})
+      ORDER BY indicator_id, time_point, item_id
+    `).map(dbRowToHfaIndicatorVariantCode),
+    (c) => c.indicatorId,
+  );
+  return new Map(rows.map((row) => [row.indicator_id, {
+    indicator: dbRowToHfaIndicator(row),
+    code: code.get(row.indicator_id) ?? [],
+    variantCode: variantCode.get(row.indicator_id) ?? [],
+  }]));
+}
+
+function storedBasis(stored: StoredHfaIndicator): string {
+  return hfaIndicatorBasis(stored.indicator, stored.code, stored.variantCode);
 }
 
 // The review an AI write records for an indicator.
@@ -1547,9 +1612,10 @@ export type HfaIndicatorAiReview = {
   note: string;
 };
 
-// One indicator of the AI's batch: its review, and its edit when the AI
-// changed it.
+// One indicator of the AI's batch: its review, the basis (hfaIndicatorBasis)
+// the AI made it against, and its edit when the AI changed it.
 export type HfaIndicatorReviewedEntry = HfaIndicatorAiReview & {
+  basis: string;
   edit?: HfaIndicatorBatchEntry;
 };
 
@@ -1557,8 +1623,10 @@ export type HfaIndicatorReviewedEntry = HfaIndicatorAiReview & {
 // a needs human verification row for every entry, in one transaction, so
 // every AI write lands there whatever the model asked. An entry without an
 // edit moves nothing of its indicator. Refused before any write by
-// refuseCode and refuseUngroupedVariantCode, and for an id no indicator has.
-// A failure applies nothing.
+// refuseCode and refuseUngroupedVariantCode, for an id no indicator has, and
+// when a stored indicator is no longer its entry's basis, so the AI never
+// writes over, or leaves for a person, a version it did not read. A refusal
+// applies nothing.
 export async function saveHfaIndicatorsBatch(
   mainDb: Sql,
   given: HfaIndicatorReviewedEntry[],
@@ -1570,22 +1638,33 @@ export async function saveHfaIndicatorsBatch(
     if (refusal) {
       return { success: false, err: refusal };
     }
-    const unknown = await mainDb.begin(async (sql) => {
+    return await mainDb.begin(async (sql): Promise<APIResponseNoData> => {
       const ids = given.map((e) => e.indicatorId);
-      // Locked at the strength the UPDATE takes, so the before snapshot is
-      // the state the write replaces.
-      const rows = await sql<DBHfaIndicator[]>`
-        SELECT * FROM hfa_indicators WHERE indicator_id = ANY(${ids})
-        FOR NO KEY UPDATE
-      `;
-      const stored = new Set(rows.map((r) => r.indicator_id));
+      const stored = await lockStoredIndicators(sql, ids);
       const unknown = ids.filter((id) => !stored.has(id));
       if (unknown.length > 0) {
-        return unknown;
+        return {
+          success: false,
+          err: `Unknown indicator(s): ${unknown.join(", ")}`,
+        };
+      }
+      const basis = new Map(
+        [...stored].map(([id, s]) => [id, storedBasis(s)]),
+      );
+      const changed = given
+        .filter((e) => basis.get(e.indicatorId) !== e.basis)
+        .map((e) => e.indicatorId);
+      if (changed.length > 0) {
+        return {
+          success: false,
+          err: `Indicator(s) changed since this call read them: ${
+            changed.join(", ")
+          }`,
+        };
       }
       const before = await beforeSnapshots(
         sql,
-        rows,
+        stored,
         new Set(entries.map((e) => e.indicator.indicatorId)),
       );
       if (entries.length > 0) {
@@ -1600,15 +1679,8 @@ export async function saveHfaIndicatorsBatch(
           before: before.get(e.indicatorId) ?? null,
         })),
       );
-      return [];
+      return { success: true };
     });
-    if (unknown.length > 0) {
-      return {
-        success: false,
-        err: `Unknown indicator(s): ${unknown.join(", ")}`,
-      };
-    }
-    return { success: true };
   });
 }
 
@@ -1623,7 +1695,7 @@ const CREATED_BEFORE = JSON.stringify(
 // keeps none.
 async function beforeSnapshots(
   sql: Sql,
-  rows: DBHfaIndicator[],
+  stored: Map<string, StoredHfaIndicator>,
   editedIds: Set<string>,
 ): Promise<Map<string, string>> {
   const kept = await sql<{ indicator_id: string; before_edit: string }[]>`
@@ -1632,47 +1704,26 @@ async function beforeSnapshots(
     JOIN hfa_indicators i
       ON i.indicator_id = r.indicator_id
       AND i.updated_at = r.indicator_updated_at
-    WHERE r.indicator_id = ANY(${rows.map((r) => r.indicator_id)})
+    WHERE r.indicator_id = ANY(${[...stored.keys()]})
       AND r.state = 'needs_human_verification'
       AND r.before_edit IS NOT NULL
   `;
   const snapshots = new Map(kept.map((r) => [r.indicator_id, r.before_edit]));
-  const edited = rows.filter((r) =>
-    editedIds.has(r.indicator_id) && !snapshots.has(r.indicator_id)
-  );
-  if (edited.length === 0) {
-    return snapshots;
-  }
-  const ids = edited.map((r) => r.indicator_id);
-  const code = Map.groupBy(
-    await sql<DBHfaIndicatorCode[]>`
-      SELECT * FROM hfa_indicator_code WHERE indicator_id = ANY(${ids})
-      ORDER BY indicator_id, time_point
-    `,
-    (c) => c.indicator_id,
-  );
-  const variantCode = Map.groupBy(
-    await sql<DBHfaIndicatorVariantCode[]>`
-      SELECT * FROM hfa_indicator_variant_code WHERE indicator_id = ANY(${ids})
-      ORDER BY indicator_id, time_point, item_id
-    `,
-    (c) => c.indicator_id,
-  );
-  for (const row of edited) {
-    const id = row.indicator_id;
+  for (const [id, s] of stored) {
+    if (!editedIds.has(id) || snapshots.has(id)) continue;
     const { indicatorId: _id, sortOrder: _sortOrder, ...indicator } =
-      dbRowToHfaIndicator(row);
+      s.indicator;
     const snapshot: HfaIndicatorReviewBefore = {
       kind: "edited",
       indicator,
-      code: (code.get(id) ?? []).map((c) => ({
-        timePoint: c.time_point,
+      code: s.code.map((c) => ({
+        timePoint: c.timePoint,
         code: c.code,
-        ...(c.filter_code === null ? {} : { filterCode: c.filter_code }),
+        ...(c.filterCode === undefined ? {} : { filterCode: c.filterCode }),
       })),
-      variantCode: (variantCode.get(id) ?? []).map((c) => ({
-        timePoint: c.time_point,
-        itemId: c.item_id,
+      variantCode: s.variantCode.map((c) => ({
+        timePoint: c.timePoint,
+        itemId: c.itemId,
         code: c.code,
       })),
     };
@@ -1767,7 +1818,8 @@ export async function getHfaIndicatorReviews(
 }
 
 // A survey import replaces the time point's variables, so any code that
-// reads them may now mean something else, whether or not it changed.
+// reads them may now mean something else, whether or not it changed. Code is
+// blank as JS trim reads it, which strips newlines and tabs that TRIM keeps.
 export async function resetHfaIndicatorReviewsForTimePoint(
   sql: Sql,
   timePoint: string,
@@ -1776,10 +1828,10 @@ export async function resetHfaIndicatorReviewsForTimePoint(
     DELETE FROM hfa_indicator_reviews
     WHERE indicator_id IN (
       SELECT indicator_id FROM hfa_indicator_code
-      WHERE time_point = ${timePoint} AND TRIM(code) != ''
+      WHERE time_point = ${timePoint} AND code ~ '[^[:space:]]'
       UNION
       SELECT indicator_id FROM hfa_indicator_variant_code
-      WHERE time_point = ${timePoint} AND TRIM(code) != ''
+      WHERE time_point = ${timePoint} AND code ~ '[^[:space:]]'
     )
   `;
 }

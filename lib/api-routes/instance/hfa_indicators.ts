@@ -419,8 +419,7 @@ export const hfaIndicatorRouteRegistry = {
     guard: GUARD.permission("can_view_data"),
     response: {} as HfaIndicatorVariantCode[],
   }),
-  // The editor's save. With verify, the saved indicator is also verified, in
-  // the same write; without it, the indicator needs AI verification.
+  // The editor's save; its contract is saveHfaIndicatorFull.
   saveHfaIndicatorFull: route({
     path: "/hfa-indicators/save-full",
     method: "POST",
@@ -434,13 +433,13 @@ export const hfaIndicatorRouteRegistry = {
       verify: z.boolean(),
     }),
   }),
-  // A person's Mark as verified on an indicator with no unsaved change: the
-  // indicator as stored is verified.
+  // Mark as verified without unsaved changes; its contract is
+  // verifyHfaIndicator.
   verifyHfaIndicator: route({
     path: "/hfa-indicators/verify",
     method: "POST",
     guard: GUARD.permission("can_configure_data"),
-    body: z.object({ indicatorId: z.string() }),
+    body: z.object({ indicatorId: z.string(), basis: z.string() }),
   }),
   // The save of update_hfa_indicators and of each review_hfa_indicators
   // answer; its contract is saveHfaIndicatorsBatch.
@@ -451,6 +450,7 @@ export const hfaIndicatorRouteRegistry = {
     body: z.object({
       indicators: z.array(
         hfaIndicatorReviewedSchema.extend({
+          basis: z.string(),
           edit: z.object({
             indicator: hfaIndicatorEditSchema,
             code: z.array(hfaIndicatorCodeSchema.omit({ indicatorId: true }))

@@ -614,10 +614,29 @@ Deno.test("importing the same round again with the defaults changes nothing m010
     mappings([]).facilityColumns,
   );
 
+  await db`
+    INSERT INTO hfa_indicators (indicator_id, type, aggregation)
+    VALUES ('rv_code', 'binary', 'avg'), ('rv_none', 'binary', 'avg')
+  `;
+  await db`
+    INSERT INTO hfa_indicator_code (indicator_id, time_point, code)
+    VALUES ('rv_code', 'R1', 'x == 1')
+  `;
+  await db`
+    INSERT INTO hfa_indicator_reviews (indicator_id, state, indicator_updated_at)
+    SELECT indicator_id, 'verified', updated_at FROM hfa_indicators
+  `;
   const stampBefore = await stamp();
   await importRound(
     decisionsFrom(preview, (_, c) => c.defaultDecision ?? "take"),
   );
+  assertEquals(
+    (await db<{ indicator_id: string }[]>`
+      SELECT indicator_id FROM hfa_indicator_reviews
+    `).map((r) => r.indicator_id),
+    ["rv_none"],
+  );
+  await db`DELETE FROM hfa_indicators WHERE indicator_id IN ('rv_code', 'rv_none')`;
   assertEquals(await facilityRows(), registryBefore);
   assertEquals(await adminAreaRows(), areasBefore);
   assertEquals(await stamp(), stampBefore);

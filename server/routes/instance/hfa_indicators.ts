@@ -631,7 +631,11 @@ defineRoute(
   "verifyHfaIndicator",
   log("verifyHfaIndicator"),
   async (c, { body }) => {
-    const res = await verifyHfaIndicator(c.var.mainDb, body.indicatorId);
+    const res = await verifyHfaIndicator(
+      c.var.mainDb,
+      body.indicatorId,
+      body.basis,
+    );
     if (res.success) {
       notifyInstanceIndicatorsUpdated(
         await getInstanceIndicatorsSummary(c.var.mainDb),

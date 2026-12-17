@@ -37,6 +37,7 @@ import {
 } from "./read_input.ts";
 import { buildHfaReviewTool } from "./review_tool.tsx";
 import {
+  basisIn,
   checkHfaIndicatorUpdates,
   idList,
   issueLine,
@@ -419,10 +420,8 @@ export function buildHfaIndicatorTools() {
       viewRegistry: copilotViews,
       ...copilotToolContract("update_hfa_indicators"),
       handler: async (input) => {
-        const check = checkHfaIndicatorUpdates(
-          input.updates,
-          await loadWriteState(),
-        );
+        const state = await loadWriteState();
+        const check = checkHfaIndicatorUpdates(input.updates, state);
         if (check.changed.length === 0) {
           return "No change: every given field already has the value given. Nothing was saved.";
         }
@@ -431,6 +430,7 @@ export function buildHfaIndicatorTools() {
             indicatorId: m.after.indicatorId,
             confidence: m.given.confidence,
             note: m.given.note,
+            basis: basisIn(state, m.after.indicatorId),
             edit: m.edit,
           })),
         });
@@ -461,9 +461,9 @@ export function buildHfaIndicatorTools() {
         pt: "A atualizar indicadores HFA...",
       }),
       successMessage: t3({
-        en: "Updated HFA indicators",
-        fr: "Indicateurs HFA mis à jour",
-        pt: "Indicadores HFA atualizados",
+        en: "HFA indicator update finished",
+        fr: "Mise à jour des indicateurs HFA terminée",
+        pt: "Atualização dos indicadores HFA concluída",
       }),
     }),
 

@@ -35,9 +35,9 @@ type Props = {
 };
 
 // The indicator before the AI's first edit since a person last verified it,
-// against the indicator as stored, in a read-only merge view that highlights
-// what changed and folds what did not. An indicator the AI created has an
-// empty left side.
+// against the indicator as the editor loaded it, in a read-only merge view
+// that highlights what changed and folds what did not. An indicator the AI
+// created has an empty left side.
 export function HfaIndicatorChangesModal(
   p: AlertComponentProps<Props, undefined>,
 ) {
@@ -89,11 +89,11 @@ export function HfaIndicatorChangesModal(
     <ModalContainer
       title={composeHfaIndicatorLabel(p.current.fields, "compact")}
       subtitle={t3({
-        en: "Left: before the AI's edits. Right: as saved now.",
+        en: "Left: before the AI's edits. Right: as saved when you opened it.",
         fr:
-          "À gauche : avant les modifications de l'IA. À droite : tel qu'enregistré maintenant.",
+          "À gauche : avant les modifications de l'IA. À droite : tel qu'enregistré quand vous l'avez ouvert.",
         pt:
-          "À esquerda: antes das alterações da IA. À direita: como está guardado agora.",
+          "À esquerda: antes das alterações da IA. À direita: como estava guardado quando o abriu.",
       })}
       width="4xl"
       onClose={{ kind: "close", onClick: () => p.close(undefined) }}
@@ -116,40 +116,53 @@ function indicatorLayout(
   timePoints: string[],
   taxonomy: HfaTaxonomyInput,
 ): string {
-  const none = t3({ en: "none", fr: "aucun", pt: "nenhum" });
-  const field = (label: TranslatableString, value: string) =>
-    `  ${t3(label)}: ${value || none}`;
+  // "none" agrees with the noun it stands for in French and Portuguese.
+  const noneLabel = t3({ en: "none", fr: "aucun", pt: "nenhuma" });
+  const noneGroup = t3({ en: "none", fr: "aucun", pt: "nenhum" });
+  const noneCategory = t3({ en: "none", fr: "aucune", pt: "nenhuma" });
+  const sep = t3({ en: ": ", fr: " : ", pt: ": " });
+  const field = (label: TranslatableString, value: string, none = "") =>
+    `  ${t3(label)}${sep}${value || none}`;
   const labelOf = (items: { id: string; label: string }[], id: string) =>
     items.find((i) => i.id === id)?.label ?? id;
   const lines = [
-    `${indicatorId}: ${composeHfaIndicatorLabel(fields, "full")}`,
+    `${indicatorId}${sep}${composeHfaIndicatorLabel(fields, "full")}`,
     field(
       { en: "Short label", fr: "Libellé court", pt: "Etiqueta curta" },
       fields.shortLabel,
+      noneLabel,
     ),
     field(
       { en: "Long label", fr: "Libellé long", pt: "Etiqueta longa" },
       fields.definition,
+      noneLabel,
     ),
     field(
       { en: "Measure", fr: "Mesure", pt: "Medida" },
-      `${
-        t3(getHfaIndicatorMeasure(fields.type, fields.aggregation).label)
-      } (${fields.type}, ${fields.aggregation})`,
+      `${t3(getHfaIndicatorMeasure(fields.type, fields.aggregation).label)} (${
+        fields.type === "binary"
+          ? t3({ en: "Boolean", fr: "Booléen", pt: "Booleano" })
+          : t3({ en: "Numeric", fr: "Numérique", pt: "Numérico" })
+      }, ${
+        fields.aggregation === "sum"
+          ? t3({ en: "Sum", fr: "Somme", pt: "Soma" })
+          : t3({ en: "Average", fr: "Moyenne", pt: "Média" })
+      })`,
     ),
     field(
       { en: "Categories", fr: "Catégories", pt: "Categorias" },
       [
         fields.categoryId === null
-          ? none
+          ? noneCategory
           : labelOf(taxonomy.categories, fields.categoryId),
         fields.subCategoryId === null
-          ? none
+          ? noneCategory
           : labelOf(taxonomy.subCategories, fields.subCategoryId),
         fields.serviceCategoryIds
           .map((id) => labelOf(taxonomy.serviceCategories, id))
-          .join(", ") || none,
+          .join(", ") || noneCategory,
       ].join(" / "),
+      noneCategory,
     ),
     field(
       {
@@ -160,6 +173,7 @@ function indicatorLayout(
       fields.variantGroupId === null
         ? ""
         : labelOf(taxonomy.variantGroups, fields.variantGroupId),
+      noneGroup,
     ),
   ];
   const rounds = [
@@ -176,17 +190,17 @@ function indicatorLayout(
     if (!main?.code.trim() && !main?.filterCode?.trim() && !variants.length) {
       continue;
     }
-    lines.push(`  ${tp}: ${main?.code.trim() ?? ""}`);
+    lines.push(`  ${tp}${sep}${main?.code.trim() ?? ""}`);
     if (main?.filterCode?.trim()) {
       lines.push(
         `    ${
           t3({ en: "filter", fr: "filtre", pt: "filtro" })
-        }: ${main.filterCode.trim()}`,
+        }${sep}${main.filterCode.trim()}`,
       );
     }
     for (const v of variants) {
       lines.push(
-        `    ${labelOf(taxonomy.variantItems, v.itemId)}: ${v.code.trim()}`,
+        `    ${labelOf(taxonomy.variantItems, v.itemId)}${sep}${v.code.trim()}`,
       );
     }
   }
