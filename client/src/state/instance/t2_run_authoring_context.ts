@@ -14,15 +14,16 @@ import { answersKeyedScope } from "./t1_store";
 // definition, and a ready run dir never changes, so the version key is a
 // constant and nothing ever invalidates an entry. Every product attached to the
 // same package under the same definition shares the one entry. Bump the name
-// whenever RunAuthoringContext changes shape (CLAUDE.md: a cached payload's
-// shape change needs a prefix bump). The caller resolves the pair
+// whenever RunAuthoringContext changes shape or what the server derives into
+// it, such as which presets a package offers: a deploy's version change clears
+// the old entries, but dev never deploys. The caller resolves the pair
 // (resolveScope) inside its own reactive scope, so an edit to the scope's
 // definition re-reads.
 const _RUN_AUTHORING_CONTEXT_CACHE = createReactiveCache<
   { scope: ResolvedPackageScope },
   RunAuthoringContext
 >({
-  name: "run_authoring_context_v5",
+  name: "run_authoring_context_v6",
   uniquenessKeys: (params) => [
     params.scope.runId,
     params.scope.definitionHash,

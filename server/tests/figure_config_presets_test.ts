@@ -60,7 +60,7 @@ Deno.test({
     await t.step(
       "every preset and Explore config converts, fits and passes",
       () => {
-        assertEquals(presetItems(metrics).length, 50);
+        assertEquals(presetItems(metrics).length, 52);
         assert(items.length > 200, `${items.length} configs`);
         const failures: string[] = [];
         for (const item of items) {

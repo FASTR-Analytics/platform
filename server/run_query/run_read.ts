@@ -48,7 +48,6 @@ import {
   type ScopeId,
   throwIfErrWithData,
   toIndicatorMetadataDisplay,
-  vizPresetInstalled,
   type YearRange,
 } from "lib";
 import {
@@ -67,6 +66,7 @@ import {
   runInputFilePath,
   runResultsObjectParquetPath,
 } from "../runs/run_paths.ts";
+import { packageVizPresets } from "./package_presets.ts";
 import {
   buildMinimalFetchConfig,
   buildResultsValueInfo,
@@ -723,9 +723,7 @@ export function getMetricsWithStatusFromManifest(
           ? undefined
           : (stamp?.reason ?? "No availability stamp in this run"),
         moduleId: metric.module_id,
-        vizPresets: metric.viz_presets
-          ? z.array(vizPresetInstalled).parse(JSON.parse(metric.viz_presets))
-          : undefined,
+        vizPresets: packageVizPresets(metric, ro, available),
       };
     })
     .toSorted((a, b) => a.label.localeCompare(b.label));

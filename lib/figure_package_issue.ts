@@ -28,11 +28,13 @@ export type FigurePackageIssue =
     populationLevel?: number;
   };
 
-// Every dimension a stored config asks the package for: grouping, filtering
-// and replication all resolve against the same per-results-object option
-// list the read path uses.
+// Every dimension a stored config or a preset asks the package for: grouping,
+// filtering and replication all resolve against the same per-results-object
+// option list the read path uses.
 export function requestedDisaggregationOptions(
-  config: PresentationObjectConfig,
+  config: {
+    d: Pick<PresentationObjectConfig["d"], "disaggregateBy" | "filterBy">;
+  },
 ): DisaggregationOption[] {
   const replicateBy = getReplicateByProp(config);
   return [
