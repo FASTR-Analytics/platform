@@ -7,6 +7,7 @@ import { children, For, type JSX, Show } from "solid-js";
 import { t3 } from "../deps.ts";
 import type { Intent, PadSize } from "../types.ts";
 import { padClass, spyClass } from "../_internal/pad_classes.ts";
+import { CLOSE_LABEL } from "../_internal/labels.ts";
 import type { IconName } from "../icons/mod.ts";
 import { Button } from "../form_inputs/button.tsx";
 import type {
@@ -49,7 +50,7 @@ export type ModalClose = {
 function closeLabel(kind: ModalClose["kind"]): string {
   return kind === "done"
     ? t3({ en: "Done", fr: "Terminé", pt: "Concluído", th: "เสร็จสิ้น" })
-    : t3({ en: "Close", fr: "Fermer", pt: "Fechar", th: "ปิด" });
+    : t3(CLOSE_LABEL);
 }
 
 type ModalContainerProps =

@@ -18,6 +18,7 @@ import { t3 } from "../deps.ts";
 import { Input } from "../form_inputs/input.tsx";
 import type { Intent } from "../types.ts";
 import { ModalContainer } from "./modal_container.tsx";
+import { CLOSE_LABEL } from "../_internal/labels.ts";
 
 // A function is called inside the dialog, so content opened from an action
 // (after an await, where nothing owns new computations) belongs to the
@@ -239,13 +240,7 @@ function DialogLayer(p: { entry: DialogEntry }) {
                     text={entry.input.text}
                     intent={entry.input.intent}
                     actions={[{
-                      label: entry.input.closeButtonLabel ??
-                        t3({
-                          en: "Close",
-                          fr: "Fermer",
-                          pt: "Fechar",
-                          th: "ปิด",
-                        }),
+                      label: entry.input.closeButtonLabel ?? t3(CLOSE_LABEL),
                       intent: entry.input.intent,
                       onClick: () => {
                         entry.resolve();

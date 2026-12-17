@@ -3,32 +3,59 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import type { JSX } from "solid-js";
+import { For, type JSX, Show } from "solid-js";
+import { t3 } from "../deps.ts";
 import { type DataAttrs, splitDataAttrs } from "../data_attrs.ts";
 import type { Intent } from "../types.ts";
+import type { IconName } from "../icons/mod.ts";
+import { Button } from "../form_inputs/button.tsx";
+import type {
+  StateHolderButtonAction,
+  StateHolderFormAction,
+} from "../special_state/mod.ts";
 
 import { INTENT_BORDER, INTENT_SUBTLE } from "../_internal/intent_classes.ts";
+import { CLOSE_LABEL } from "../_internal/labels.ts";
 
-type CalloutProps = {
-  intent?: Intent;
-  pad?: "sm" | "md";
-  // Drops the border, leaving just the wash: for callouts that sit inside an
-  // already-bordered container, or where the intent need not read at a glance
-  // (DOC_UI_COLOR_AND_STATE.md, "Callouts and badges").
-  noBorder?: boolean;
-  class?: string;
-  children: JSX.Element;
-} & DataAttrs;
+export type CalloutAction =
+  & { label: string; iconName?: IconName; disabled?: boolean }
+  & (
+    | {
+      onClick: (e: MouseEvent) => void;
+      state?: StateHolderButtonAction | StateHolderFormAction;
+      href?: never;
+      newTab?: never;
+    }
+    | { href: string; newTab?: boolean; onClick?: never; state?: never }
+  );
 
-// Non-interactive by design (DOC_UI_COLOR_AND_STATE.md's wash-ban doctrine:
-// a `-subtle` wash must never be a clickable rest surface). If a callout
-// needs an action, put a real control inside it, filled with the same
-// intent; never onClick the callout itself.
+type CalloutProps =
+  & {
+    intent?: Intent;
+    pad?: "sm" | "md";
+    // Drops the border, leaving just the wash: for callouts that sit inside an
+    // already-bordered container, or where the intent need not read at a glance
+    // (DOC_UI_COLOR_AND_STATE.md, "Callouts and badges").
+    noBorder?: boolean;
+    actions?: CalloutAction[];
+    onClose?: () => void;
+    class?: string;
+  }
+  & (
+    | { title: string; children?: JSX.Element }
+    | { title?: string; children: JSX.Element }
+  )
+  & DataAttrs;
+
+// A `-subtle` wash is never the rest surface of something clickable
+// (DOC_UI_COLOR_AND_STATE.md), so a callout never takes a click itself: its
+// controls are its actions and its close button.
 export function Callout(p: CalloutProps) {
   const [dataAttrs] = splitDataAttrs(p);
   const intent = () => p.intent ?? "primary";
   const border = () => p.noBorder ? "" : `border ${INTENT_BORDER[intent()]}`;
   const pad = () => (p.pad === "sm" ? "ui-pad-sm" : "ui-pad");
+  const actions = () => p.actions ?? [];
 
   return (
     <div
@@ -37,13 +64,81 @@ export function Callout(p: CalloutProps) {
         INTENT_SUBTLE[intent()],
         border(),
         pad(),
-        "ui-spy-sm rounded text-sm",
+        "ui-gap-sm flex items-start rounded",
         p.class,
       ]
         .filter(Boolean)
         .join(" ")}
     >
-      {p.children}
+      <div class="ui-gap-sm flex min-w-0 flex-1 flex-wrap items-center">
+        {
+          /* A text node takes no margin, so the stack spacing alone would set
+            a title flush on children that are bare text: the column's gap
+            sets the title apart whatever the children are, and the stack
+            spacing stays between the children's own blocks. */
+        }
+        <div class="ui-gap-sm flex min-w-0 flex-auto flex-col">
+          <Show when={p.title}>
+            <div class="font-700">{p.title}</div>
+          </Show>
+          <div class="ui-spy-sm empty:hidden">{p.children}</div>
+        </div>
+        <Show when={actions().length > 0}>
+          <div class="ui-gap-sm flex flex-wrap">
+            <For each={actions()}>
+              {(action) => (
+                <CalloutActionButton action={action} intent={intent()} />
+              )}
+            </For>
+          </div>
+        </Show>
+      </div>
+      <Show when={p.onClose} keyed>
+        {(onClose) => (
+          <Button
+            ghost
+            size="sm"
+            iconName="x"
+            ariaLabel={t3(CLOSE_LABEL)}
+            onClick={() => onClose()}
+          />
+        )}
+      </Show>
     </div>
+  );
+}
+
+// An anchor cannot be disabled, so a disabled link action is drawn as a
+// disabled button.
+function CalloutActionButton(p: { action: CalloutAction; intent: Intent }) {
+  return (
+    <Show
+      when={!p.action.disabled && p.action.href}
+      keyed
+      fallback={
+        <Button
+          size="sm"
+          intent={p.intent}
+          iconName={p.action.iconName}
+          disabled={p.action.disabled}
+          state={p.action.state}
+          onClick={p.action.onClick}
+        >
+          {p.action.label}
+        </Button>
+      }
+    >
+      {(href) => (
+        <Button
+          size="sm"
+          intent={p.intent}
+          iconName={p.action.iconName}
+          href={href}
+          newTab={p.action.newTab}
+        >
+          {p.action.label}
+        </Button>
+      )}
+    </Show>
   );
 }

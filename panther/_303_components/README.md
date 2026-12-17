@@ -7,7 +7,7 @@ SolidJS reactive UI components library for building interactive data application
 Complete set of production-ready SolidJS components:
 
 - Form inputs (buttons, inputs, selects, sliders, file input, etc.)
-- Display components (badges, cards, empty states)
+- Display components (badges, callouts, cards, empty states)
 - Layout components (frames, heading bars, tabs, steppers)
 - Modals, editors, and async-state containers
 - Data tables with sorting, grouping, and controlled selection
@@ -27,6 +27,15 @@ Your application must have:
 ```tsx
 <Badge intent="success">Ready</Badge>
 <Badge intent="danger" variant="solid">3</Badge>
+
+<Callout
+  intent="warning"
+  title="Backups are off"
+  actions={[{ label: "Set up", iconName: "folder", onClick: openSetup }]}
+  onClose={dismiss}
+>
+  Choose a folder to keep a copy of your work.
+</Callout>
 
 <Card header="Section title" headerRight={<Badge>4</Badge>}>
   {content}
@@ -49,6 +58,8 @@ Your application must have:
   <Button size="sm">Import</Button>
 </EmptyState>
 ```
+
+A callout's actions stand at its message's right while the message's widest line fits beside them and wrap under it when it does not, and its `pad` is the inset of the slot it sits in: the default `md` in a slot at `md`, `sm` in a slot at `sm`.
 
 Cards clip their content to the rounded corners, hover at the frame (`hover:border-primary` — never a bg tint), and render selection via the integrated circle in marking-select mode. The body takes `pad` (default `md`; `pad="none"` for a flush table) and `spy` (default `none`); the header and footer rows keep their own inset. See **[DOC_UI_COLOR_AND_STATE.md](../../DOC_UI_COLOR_AND_STATE.md)** (selection idioms) and **[DOC_LIST_SELECTION.md](../../DOC_LIST_SELECTION.md)** (the controller).
 

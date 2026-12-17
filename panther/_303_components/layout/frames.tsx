@@ -19,6 +19,7 @@ import { clamp, getLanguage, t3 } from "../deps.ts";
 import { Icon, type IconName } from "../icons/mod.ts";
 import type { PadSize } from "../types.ts";
 import { padClass, spyClass } from "../_internal/pad_classes.ts";
+import { CLOSE_LABEL } from "../_internal/labels.ts";
 
 // A JSX prop is a getter that builds its element on each read, so a frame
 // reads its panel prop once (through `Show`'s accessor, or the three-column
@@ -642,7 +643,6 @@ export function FrameThreeColumnResizable(p: ThreeColumnResizableProps) {
   );
 }
 
-const CLOSE_LABEL = { en: "Close", fr: "Fermer", pt: "Fechar", th: "ปิด" };
 const OPEN_LABEL = { en: "Open", fr: "Ouvrir", pt: "Abrir", th: "เปิด" };
 
 // One side's controls, laid over the centre's edge so the centre runs to the

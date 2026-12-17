@@ -16,7 +16,7 @@ Tokens, interactive state, spacing, and theming for app code. For the reasoning,
 8. **Never write a border color for the default**: bare `border` already paints the border token. A border color class always marks an exception.
 9. **Side frames own their divider**: `FrameLeft`, `FrameRight`, `FrameLeftResizable`, `FrameRightResizable` and `FrameThreeColumnResizable` draw the panel/content edge themselves. Never put that edge's border on a side-frame panel (or on the panel component's root): it double-draws. Inner dividers on other edges are fine. Pass `noBorder` only when the panel is tonal against its content or draws a deliberately non-default border colour.
 10. **`-subtle` washes are non-interactive**: never a hover target, never a hover destination, never a click target's rest surface. Only exception: the pinned surface of a _selected_ selection control. An outline `Button`'s tinted hover is not `-subtle` (same ingredients, composed per surface at a smaller amount, present only under the cursor): `-subtle` stays banned as a destination.
-11. **Controls on washes are filled, not outline**: at the wash's own intent.
+11. **Controls on washes are filled, not outline**: at the wash's own intent. A callout draws its own: its `actions` filled at its intent, and its close button the one ghost.
 12. **Disabled is `opacity-40`**: a treatment, not a color.
 13. **Focus is `ui-focusable`**: one focus signal; never a per-intent ring.
 14. **Spacing uses `ui-*`**: `ui-pad`, `ui-gap`, `ui-spy` and their `-sm`/`-lg` variants, not raw `p-4` / `gap-4` / `space-y-6`.
@@ -126,18 +126,19 @@ Tokens, interactive state, spacing, and theming for app code. For the reasoning,
 ### Controls in callouts
 
 ```tsx
-// ❌ DON'T: outline control on a wash reads as a second wash
+// ❌ DON'T: a wash written by hand, holding a button
 <div class="bg-danger-subtle ui-pad rounded border border-danger">
-  <Button outline intent="danger">Back</Button>
+  {message}
+  <Button intent="danger" size="sm" onClick={back}>Back</Button>
 </div>;
 
 // ✅ DO
-<div class="bg-danger-subtle ui-pad rounded border border-danger">
-  <Button intent="danger" size="sm">Back</Button>
-</div>;
+<Callout intent="danger" actions={[{ label: "Back", onClick: back }]}>
+  {message}
+</Callout>;
 ```
 
-**Why:** On a tinted surface only a solid fill still reads as a control.
+**Why:** On a tinted surface only a solid fill still reads as a control, and `Callout` draws every action filled at its intent, at `size="sm"`, laid out beside or under the message the same way at every call site.
 
 ### Borders
 
@@ -269,7 +270,7 @@ There is no title role. The body size is `--ui-text-body` (`text-sm`), set once 
 | Modal backdrop                               | `bg-scrim`                                                                                                               |
 | Selected / active border                     | `border-primary`                                                                                                         |
 | Error border                                 | `border-danger`                                                                                                          |
-| Callout or badge                             | `bg-{intent}-subtle` + `text-{intent}-subtle-content`                                                                    |
+| Callout or badge                             | `Callout` or `Badge`, which paint `bg-{intent}-subtle` + `text-{intent}-subtle-content`                                  |
 | Selected card / option / nav item            | accent select: pinned `bg-primary-subtle` + `border-primary` (+ `font-700` on labels/rows, never on a content container) |
 | Multi-select card grid                       | marking select: `Card selected + onSelectToggle` (`border-primary` + circle, no wash)                                    |
 | Selected row in a dense list                 | fill select: `bg-base-200`                                                                                               |
@@ -298,10 +299,9 @@ Status intents: `success` complete/positive · `warning` caution · `danger` err
 ### Status callout with an action
 
 ```tsx
-<div class="bg-danger-subtle text-danger-subtle-content ui-pad ui-spy-sm rounded border border-danger text-sm">
-  <div>{errorMessage}</div>
-  <Button intent="danger" size="sm" onClick={retry}>Retry</Button>
-</div>;
+<Callout intent="danger" actions={[{ label: "Retry", onClick: retry }]}>
+  {errorMessage}
+</Callout>;
 ```
 
 ### Selectable card grid
@@ -385,7 +385,7 @@ The ratio is deliberately shared across sizes: `em` rescales it, so there is no 
 - [ ] Explicit `hover:bg-*` pairs only for selectable text; a transparent-rest affordance takes `ui-hoverable-ghost`
 - [ ] Outline `Button` / `ButtonGroup` off `base-100` declares `onBackground`
 - [ ] No `-subtle` wash on a clickable's rest surface, hover target, or hover destination, except a selected arm's pin
-- [ ] Buttons inside `-subtle` callouts are filled at the callout's intent
+- [ ] A callout is `Callout`, its buttons its `actions` and `onClose`; no `-subtle` wash is written by hand behind message text
 - [ ] No edge border on a side-frame panel: the frame draws it (`noBorder` only for a tonal panel or a deliberate non-default border colour)
 - [ ] No `border-base-300` / `border-border`; bare `border` unless marking an exception
 - [ ] No `rounded-lg` / `shadow-md`; `rounded`, and `shadow-floating` only on floating surfaces
