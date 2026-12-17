@@ -1902,6 +1902,41 @@ export async function getAllHfaIndicatorCode(
   return rows.map(dbRowToHfaIndicatorCode);
 }
 
+// Each indicator's source is the latest other round with code for it, not the
+// latest round: a round that did not ask a question holds no code for it, and
+// a later round that asks it again should start from the code an earlier round
+// had. The variant code comes from that same round. Code is blank as in
+// resetHfaIndicatorReviewsForTimePoint.
+export async function carryHfaIndicatorCodeForward(
+  sql: Sql,
+  timePoint: string,
+): Promise<void> {
+  const sources = () =>
+    sql`
+      SELECT DISTINCT ON (c.indicator_id) c.indicator_id, c.time_point
+      FROM hfa_indicator_code c
+      JOIN hfa_time_points tp ON tp.label = c.time_point
+      WHERE c.time_point != ${timePoint} AND c.code ~ '[^[:space:]]'
+      ORDER BY c.indicator_id, tp.sort_order DESC
+    `;
+  await sql`
+    INSERT INTO hfa_indicator_code (indicator_id, time_point, code, filter_code)
+    SELECT c.indicator_id, ${timePoint}, c.code, c.filter_code
+    FROM hfa_indicator_code c
+    JOIN (${sources()}) s
+      ON s.indicator_id = c.indicator_id AND s.time_point = c.time_point
+    ON CONFLICT DO NOTHING
+  `;
+  await sql`
+    INSERT INTO hfa_indicator_variant_code (indicator_id, time_point, item_id, code)
+    SELECT v.indicator_id, ${timePoint}, v.item_id, v.code
+    FROM hfa_indicator_variant_code v
+    JOIN (${sources()}) s
+      ON s.indicator_id = v.indicator_id AND s.time_point = v.time_point
+    ON CONFLICT DO NOTHING
+  `;
+}
+
 // ============================================================================
 // Reviews
 // ============================================================================

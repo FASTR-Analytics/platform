@@ -3,6 +3,7 @@ import type { Sql } from "postgres";
 import { log } from "../../middleware/mod.ts";
 import { defineRoute } from "../route-helpers.ts";
 import {
+  carryHfaIndicatorCodeForward,
   getInstanceDatasetsSummary,
   getInstanceStructureSummary,
 } from "../../db/mod.ts";
@@ -44,32 +45,7 @@ defineRoute(
             NULL
           )
         `;
-        // Carry indicator and variant code forward from the latest existing
-        // time point, so a new round starts from the previous round's scripts.
-        await sql`
-          INSERT INTO hfa_indicator_code (indicator_id, time_point, code, filter_code)
-          SELECT indicator_id, ${label}, code, filter_code
-          FROM hfa_indicator_code
-          WHERE time_point = (
-            SELECT tp.label FROM hfa_time_points tp
-            WHERE tp.label != ${label}
-            ORDER BY tp.sort_order DESC
-            LIMIT 1
-          )
-          ON CONFLICT DO NOTHING
-        `;
-        await sql`
-          INSERT INTO hfa_indicator_variant_code (indicator_id, time_point, item_id, code)
-          SELECT indicator_id, ${label}, item_id, code
-          FROM hfa_indicator_variant_code
-          WHERE time_point = (
-            SELECT tp.label FROM hfa_time_points tp
-            WHERE tp.label != ${label}
-            ORDER BY tp.sort_order DESC
-            LIMIT 1
-          )
-          ON CONFLICT DO NOTHING
-        `;
+        await carryHfaIndicatorCodeForward(sql, label);
       });
       return { success: true };
     });
