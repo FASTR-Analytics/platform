@@ -158,7 +158,7 @@ The same indicator set is used for every round. A round cannot support an indica
 
 - Never delete an indicator because a round cannot support it. A later round may ask the question.
 - Keep its labels, type, aggregation, category and place in the list. Leave its code, filter and variant code blank for each round that cannot support it.
-- A blank code is not an error. Do not fill it with code that uses a question that asks something different.
+- A blank code is right only for a round that cannot support the indicator. When a round asks the question, write the indicator's code for that round. Leave the code blank rather than use another question, unless the other question asks the same thing as the missing one.
 - When a new round asks the question and no other round has code for the indicator, write that round's code by copying the code pattern of the indicator's family.
 - Delete an indicator only when it duplicates another, or when its label describes something no survey question could measure. A person confirms each deletion.
 - When a whole block of questions, such as the leadership or quality of care questions, is missing from a round, ask a person to confirm that all of that round's survey data was imported into the app before leaving any code blank.
