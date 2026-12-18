@@ -28,7 +28,8 @@ import type { HfaTaxonomyInput } from "./format_hfa_indicators_for_ai.ts";
 // What the copilot's HFA writes check before they save: create_hfa_indicators
 // its new indicators and update_hfa_indicators its updates. Every check throws
 // AIToolFailure, so a throw means nothing was saved. The update's save entries
-// and its result are built here too, from what its checks return.
+// and its result are built here too, from what its checks return, and so is
+// the create's result.
 
 export type WriteState = {
   indicators: HfaIndicatorFields[];
@@ -269,9 +270,9 @@ export function refuseDuplicateRows(
 // code is folded first, as the save will store it, so a change of case alone
 // is no change and the report shows the stored text. `basis` is the
 // indicator's basis once the save is done. For an entry that changes nothing
-// it is the basis in `state`, because the save stores nothing of it, and a
-// given snippet that differs from the stored one only in whitespace merges to
-// code no save stores.
+// it is the basis the entry gave, which the check found current, because the
+// save stores nothing of it, and a given snippet that differs from the stored
+// one only in whitespace merges to code no save stores.
 function mergeUpdate<T extends HfaIndicatorUpdateInput>(
   given: T,
   before: HfaIndicatorFields,
@@ -418,9 +419,7 @@ function mergeUpdate<T extends HfaIndicatorUpdateInput>(
     writtenFields,
     report,
     changed,
-    basis: changed
-      ? hfaIndicatorBasis(after, code, variantCode)
-      : hfaIndicatorBasis(before, codeBefore, variantCodeBefore),
+    basis: changed ? hfaIndicatorBasis(after, code, variantCode) : given.basis,
     // What the save writes: main or variant code only where the entry wrote
     // it, so an omitted list keeps the stored rows.
     edit: {
@@ -587,5 +586,38 @@ export function formatHfaUpdateResult<T extends HfaIndicatorUpdateInput>(
     ...(check.leftInPlace.length > 0
       ? ["Issues left in place:", ...check.leftInPlace]
       : []),
+  ].join("\n");
+}
+
+// Each id the route created, with its basis from the indicator, code and
+// variant code the create sent, and each id another save took first.
+export function formatHfaCreateResult(
+  created: {
+    indicator: HfaIndicatorFields;
+    code: HfaCodeRoundInput[];
+    variantCode: HfaVariantRowInput[];
+  }[],
+  createdIds: readonly string[],
+  warnings: string[],
+): string {
+  const saved = new Set(createdIds);
+  return [
+    `Created: ${
+      idList(
+        created
+          .filter((c) => saved.has(c.indicator.indicatorId))
+          .map((c) =>
+            `${c.indicator.indicatorId} (basis ${
+              hfaIndicatorBasis(c.indicator, c.code, c.variantCode)
+            })`
+          ),
+      )
+    }. Each needs human verification, with your confidence and note.`,
+    ...created
+      .filter((c) => !saved.has(c.indicator.indicatorId))
+      .map((c) =>
+        `Not created: ${c.indicator.indicatorId} (${c.indicator.definition}): another save took this id first.`
+      ),
+    ...(warnings.length > 0 ? ["Warnings:", ...warnings] : []),
   ].join("\n");
 }

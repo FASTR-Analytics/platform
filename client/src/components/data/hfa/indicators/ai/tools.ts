@@ -13,6 +13,7 @@ import {
   copilotToolContract,
   filterHfaIndicatorsByVerification,
   foldHfaCodeSnippets,
+  formatHfaCreateResult,
   formatHfaIndicatorDetailsForAI,
   formatHfaIndicatorListForAI,
   formatHfaUpdateResult,
@@ -21,7 +22,6 @@ import {
   HFA_STRUCTURAL_VARIABLE_IDS,
   type HfaDictionaryForValidation,
   type HfaIndicator,
-  hfaIndicatorBasis,
   hfaIndicatorCodeIdentifiers,
   type HfaIndicatorFields,
   type HfaIndicatorStatus,
@@ -393,26 +393,11 @@ export function buildHfaIndicatorTools() {
             `Failed to create HFA indicators; nothing was created: ${res.err}`,
           );
         }
-        const createdIds = new Set(res.data.createdIndicatorIds);
-        return [
-          `Created: ${
-            idList(
-              created
-                .filter((c) => createdIds.has(c.indicator.indicatorId))
-                .map((c) =>
-                  `${c.indicator.indicatorId} (basis ${
-                    hfaIndicatorBasis(c.indicator, c.code, c.variantCode)
-                  })`
-                ),
-            )
-          }. Each needs human verification, with your confidence and note.`,
-          ...created
-            .filter((c) => !createdIds.has(c.indicator.indicatorId))
-            .map((c) =>
-              `Not created: ${c.indicator.indicatorId} (${c.indicator.definition}): another save took this id first.`
-            ),
-          ...(warnings.length > 0 ? ["Warnings:", ...warnings] : []),
-        ].join("\n");
+        return formatHfaCreateResult(
+          created,
+          res.data.createdIndicatorIds,
+          warnings,
+        );
       },
       inProgressLabel: t3({
         en: "Creating HFA indicators...",

@@ -87,6 +87,8 @@ Line numbers are of commit 391800dc8.
 
 ## §6 Log
 
-- Step 1: `mergeUpdate`'s basis for an entry that changes nothing is its indicator's basis in `state`, not `hfaIndicatorBasis` over `after`, `code` and `variantCode`, because the save stores nothing of it and a given snippet that differs from the stored one only in whitespace merges to code no save stores (`codeKey` compares trimmed code, the basis does not).
+- Step 1: `mergeUpdate`'s basis for an entry that changes nothing is the basis the entry gave, which the check found to be its indicator's basis in `state`, not `hfaIndicatorBasis` over `after`, `code` and `variantCode`, because the save stores nothing of it and a given snippet that differs from the stored one only in whitespace merges to code no save stores (`codeKey` compares trimmed code, the basis does not).
 - Step 1: `hfaUpdateSaveEntries` takes the check alone, since `state` was used only for the basis it no longer reads; `basisIn` takes the indicator, not its id, since the check calls it after the unknown-id check and its own unknown-id throw could not run.
 - Step 1: `SYSTEMS.md` §4.2 counts and lists `lib/_sha256_hex.ts` with the kernel's other files, since it states what `SYSTEM_00_kernel.md` claims.
+- Step 1: `lib/_sha256_hex.ts`'s comment drops the cache-key reason, since the basis now uses the hash too.
+- Review: the create result is `formatHfaCreateResult` in `lib/ai_tools/hfa_write_checks.ts`, which `tools.ts` calls, so `server/tests/hfa_write_checks_test.ts` holds its basis.

@@ -4,9 +4,10 @@
 // for the indicator it changes; the issues of an indicator recorded right as
 // is are left in place; a row that names an unknown round or item is refused
 // even when it clears, so nothing is saved; an entry whose basis is not its
-// indicator's refuses the call, naming every such indicator; the save entries
-// carry each entry's given basis; and each result line ends with the
-// indicator's basis with the write applied.
+// indicator's refuses the call before any merge, naming every such indicator;
+// the save entries carry each entry's given basis; each result line ends with
+// the indicator's basis with the write applied; and the create result names
+// each created id with the basis of what was sent, and each id not created.
 //
 //   deno test -A server/tests/hfa_write_checks_test.ts
 
@@ -14,6 +15,7 @@ import { assert, assertEquals, assertThrows } from "@std/assert";
 import { AIToolFailure } from "@timroberton/panther";
 import {
   checkHfaIndicatorUpdates,
+  formatHfaCreateResult,
   formatHfaUpdateResult,
   hfaIndicatorBasis,
   type HfaIndicatorFields,
@@ -239,7 +241,7 @@ Deno.test("a row naming an unknown round or item refuses even when it clears", (
   );
 });
 
-Deno.test("an entry whose basis is not its indicator's refuses the call, naming every such indicator among fresh ones", () => {
+Deno.test("an entry whose basis is not its indicator's refuses the call before any merge, naming every such indicator among fresh ones", () => {
   const stale = (indicatorId: string) => ({
     ...fresh(indicatorId),
     basis: hfaIndicatorBasis(ind(indicatorId), [], []),
@@ -256,6 +258,22 @@ Deno.test("an entry whose basis is not its indicator's refuses the call, naming 
       ),
     AIToolFailure,
     "Nothing was saved: these indicators changed after the read your basis for them comes from: ind001, ind003. Read them again with get_hfa_indicator_details, judge them again and call again with their new basis.",
+  );
+  const twice = [
+    { timePoint: "R1", code: "wat_01 == 2" },
+    { timePoint: "R1", code: "wat_01 == 1" },
+  ];
+  assertThrows(
+    () =>
+      checkHfaIndicatorUpdates([{ ...fresh("ind001"), code: twice }], state),
+    AIToolFailure,
+    'round "R1" is listed twice',
+  );
+  assertThrows(
+    () =>
+      checkHfaIndicatorUpdates([{ ...stale("ind001"), code: twice }], state),
+    AIToolFailure,
+    "comes from: ind001.",
   );
 });
 
@@ -300,5 +318,46 @@ Deno.test("an entry that changes nothing keeps its indicator's basis, its code d
   assertEquals(
     formatHfaUpdateResult(check).split("\n")[0],
     `ind001: recorded right as is (basis ${basisOf("ind001")})`,
+  );
+});
+
+Deno.test("the create result names each created id with the basis of what was sent, and each id another save took", () => {
+  const created = [
+    {
+      indicator: ind("ind101", { variantGroupId: "vg_mode" }),
+      code: [{ timePoint: "R1", code: "wat_01 == 1" }],
+      variantCode: [{
+        timePoint: "R1",
+        itemId: "campaign",
+        code: "wat_01 == 2",
+      }],
+    },
+    {
+      indicator: ind("ind102"),
+      code: [{
+        timePoint: "R1",
+        code: "wat_01 == 2",
+        filterCode: "wat_01 > 0",
+      }],
+      variantCode: [],
+    },
+    { indicator: ind("ind103"), code: [], variantCode: [] },
+  ];
+  const basisSent = (i: number) =>
+    hfaIndicatorBasis(
+      created[i].indicator,
+      created[i].code,
+      created[i].variantCode,
+    );
+  assertEquals(
+    formatHfaCreateResult(created, ["ind101", "ind102"], ["ind101 R1 warning"]),
+    [
+      `Created: ind101 (basis ${basisSent(0)}), ind102 (basis ${
+        basisSent(1)
+      }). Each needs human verification, with your confidence and note.`,
+      "Not created: ind103 (Long ind103): another save took this id first.",
+      "Warnings:",
+      "ind101 R1 warning",
+    ].join("\n"),
   );
 });
