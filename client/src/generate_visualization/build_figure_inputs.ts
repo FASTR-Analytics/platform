@@ -30,6 +30,7 @@ import {
   pickLang,
   PresentationObjectConfig,
   resolveEffectiveIndicatorFactsFromItems,
+  resolveFigureCalendar,
   ResultsValueForVisualization,
   selectCf,
   type TranslatableString,
@@ -187,6 +188,7 @@ function buildInputs(
     const d = getTimeseriesDataTransformed(
       { jsonArray: items, jsonDataConfig: j },
       effectiveConfig.s.content === "bars" && effectiveConfig.s.barsStacked,
+      resolveFigureCalendar(config, localization),
     );
     return {
       figureType: "timeseries",

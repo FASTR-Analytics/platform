@@ -152,19 +152,23 @@ function draw(
       const period = axes.period as PeriodOption;
       const stacked = config.style.mode === "standard" &&
         config.style.marks === "bars" && config.style.stacked;
-      const d = getTimeseriesDataTransformed({
-        jsonArray: rows,
-        jsonDataConfig: {
-          unpivot,
-          valueProp,
-          periodProp: period,
-          periodType: periodOptionToPeriodType(period),
-          seriesProp: axes.series,
-          paneProp: axes.pane,
-          tierProp: axes.tier,
-          laneProp: axes.lane,
+      const d = getTimeseriesDataTransformed(
+        {
+          jsonArray: rows,
+          jsonDataConfig: {
+            unpivot,
+            valueProp,
+            periodProp: period,
+            periodType: periodOptionToPeriodType(period),
+            seriesProp: axes.series,
+            paneProp: axes.pane,
+            tierProp: axes.tier,
+            laneProp: axes.lane,
+          },
         },
-      }, stacked);
+        stacked,
+        "gregorian",
+      );
       return drawnDimensions([d.series, d.pane, d.tier, d.lane]);
     }
     case "chart": {
