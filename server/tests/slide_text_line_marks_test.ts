@@ -1,0 +1,227 @@
+// The slide toolbar's list, heading and quote commands, and Enter and Tab on a
+// list item, read and write a quoted line's list and heading markers after its
+// quote markers. Written before them, a bullet on `> a` gave `- > a`, which
+// draws "a" twice, and Heading 1 gave `# > a`, which draws "> a".
+//
+//   deno test -A --no-check server/tests/slide_text_line_marks_test.ts
+
+import { assertEquals } from "@std/assert";
+import { type ParsedMarkdownItem, parseMarkdown } from "@timroberton/panther";
+import {
+  slideIndentList,
+  type SlideLineEdit,
+  slideLineMarks,
+  slideSetHeadingLevel,
+  type SlideTextSelection,
+  slideToggleList,
+  slideToggleQuote,
+} from "lib";
+
+type Command = (text: string, sel: SlideTextSelection) => SlideLineEdit;
+
+const bullets: Command = (t, s) => slideToggleList(t, s, false);
+const numbers: Command = (t, s) => slideToggleList(t, s, true);
+const heading = (level: number): Command => (t, s) =>
+  slideSetHeadingLevel(t, s, level);
+const quote: Command = slideToggleQuote;
+const indent: Command = (t, s) => slideIndentList(t, s, false);
+const outdent: Command = (t, s) => slideIndentList(t, s, true);
+
+const caret = (head: number): SlideTextSelection => ({
+  from: head,
+  to: head,
+  head,
+});
+const whole = (text: string): SlideTextSelection => ({
+  from: 0,
+  to: text.length,
+  head: text.length,
+});
+
+function apply(
+  text: string,
+  command: Command,
+  sel: SlideTextSelection = whole(text),
+): string {
+  return [...command(text, sel).changes]
+    .sort((a, b) => b.from - a.from)
+    .reduce((t, c) => t.slice(0, c.from) + c.insert + t.slice(c.to), text);
+}
+
+function trail(text: string, commands: Command[]): string[] {
+  return commands.reduce(
+    (out, c) => [...out, apply(out[out.length - 1], c)],
+    [text],
+  );
+}
+
+// The blocks panther draws: `>(…)` a quote, `bullet0` a level-0 bullet, `h1` a
+// level-1 heading, `p` a paragraph.
+function drawn(src: string): string {
+  const shape = (items: ParsedMarkdownItem[]): string =>
+    items.map((i) =>
+      i.type === "blockquote"
+        ? `>(${shape(i.items)})`
+        : i.type === "list-item"
+        ? `${i.listType}${i.level}`
+        : i.type === "heading"
+        ? `h${i.level}`
+        : i.type === "paragraph"
+        ? "p"
+        : i.type
+    ).join(" ");
+  return shape(parseMarkdown(src).items);
+}
+
+Deno.test("a list goes on and off after a line's quote markers", () => {
+  for (
+    const [line, bullet, numbered, shape] of [
+      ["a", "- a", "1. a", "bullet0"],
+      ["> a", "> - a", "> 1. a", ">(bullet0)"],
+      ["> > a", "> > - a", "> > 1. a", ">(>(bullet0))"],
+    ]
+  ) {
+    assertEquals(apply(line, bullets), bullet, line);
+    assertEquals(drawn(bullet), shape, bullet);
+    assertEquals(apply(bullet, bullets), line, bullet);
+    assertEquals(apply(line, numbers), numbered, line);
+    assertEquals(apply(numbered, numbers), line, numbered);
+    assertEquals(apply(bullet, numbers), numbered, bullet);
+    assertEquals(apply(numbered, bullets), bullet, numbered);
+  }
+});
+
+Deno.test("a list started on a line with nothing on it goes inside its quote, the caret after the marker", () => {
+  for (
+    const [text, out] of [["", "- "], ["> ", "> - "], ["> > ", "> > - "]]
+  ) {
+    const sel = caret(text.length);
+    assertEquals(apply(text, bullets, sel), out, text);
+    assertEquals(bullets(text, sel).caret, out.length, text);
+  }
+});
+
+Deno.test("a heading is set and cleared after a line's quote markers", () => {
+  for (
+    const [line, h1, h3, shape] of [
+      ["a", "# a", "### a", "h1"],
+      ["> a", "> # a", "> ### a", ">(h1)"],
+      ["> > a", "> > # a", "> > ### a", ">(>(h1))"],
+    ]
+  ) {
+    assertEquals(apply(line, heading(1)), h1, line);
+    assertEquals(drawn(h1), shape, h1);
+    assertEquals(apply(h1, heading(3)), h3, h1);
+    assertEquals(apply(h3, heading(0)), line, h3);
+    assertEquals(heading(1)(h1, whole(h1)).changes, [], h1);
+  }
+});
+
+Deno.test("a selection over quoted and unquoted lines marks each after its own quote markers", () => {
+  const text = "> a\nb\n> > c";
+  assertEquals(apply(text, bullets), "> - a\n- b\n> > - c");
+  assertEquals(apply("> - a\n- b\n> > - c", bullets), text);
+  assertEquals(apply("> - a\nb", bullets), "> - a\n- b");
+  assertEquals(apply(text, heading(2)), "> ## a\n## b\n> > ## c");
+  assertEquals(apply("> ## a\n## b\n> > ## c", heading(0)), text);
+  assertEquals(apply("> a\n>\n> b", bullets), "> - a\n>\n> - b");
+  assertEquals(
+    apply("> a\nb\n> c", bullets, { from: 2, to: 5, head: 5 }),
+    "> - a\n- b\n> c",
+  );
+  // Each quote depth holds its own list, so each numbers from 1.
+  assertEquals(apply(text, numbers), "> 1. a\n1. b\n> > 1. c");
+  const nums = apply("> a\n> b\n\nc\nd", numbers);
+  assertEquals(nums, "> 1. a\n> 2. b\n\n1. c\n2. d");
+  assertEquals(drawn(nums), ">(numbered0 numbered0) numbered0 numbered0");
+});
+
+Deno.test("marks read a quoted line's list and heading after its quote markers, as Enter and Tab find its item", () => {
+  assertEquals(slideLineMarks("> - a"), {
+    list: "bullet",
+    headingLevel: 0,
+    quote: true,
+  });
+  assertEquals(slideLineMarks("> > 2. a"), {
+    list: "numbered",
+    headingLevel: 0,
+    quote: true,
+  });
+  assertEquals(slideLineMarks("> # a"), {
+    list: undefined,
+    headingLevel: 1,
+    quote: true,
+  });
+  assertEquals(slideLineMarks("> > ### a"), {
+    list: undefined,
+    headingLevel: 3,
+    quote: true,
+  });
+  assertEquals(slideLineMarks("> a"), {
+    list: undefined,
+    headingLevel: 0,
+    quote: true,
+  });
+  assertEquals(slideLineMarks("## a"), {
+    list: undefined,
+    headingLevel: 2,
+    quote: false,
+  });
+  assertEquals(slideLineMarks("- > a"), {
+    list: "bullet",
+    headingLevel: 0,
+    quote: false,
+  });
+});
+
+Deno.test("Tab and Shift-Tab indent and outdent a quoted item after its quote markers", () => {
+  const items = "> - a\n> - b";
+  const nested = "> - a\n>   - b";
+  assertEquals(apply(items, indent, caret(items.length)), nested);
+  assertEquals(drawn(nested), ">(bullet0 bullet1)");
+  assertEquals(apply(nested, outdent, caret(nested.length)), items);
+  assertEquals(apply("> > 1. a", indent), "> >   1. a");
+  assertEquals(apply("> >   1. a", outdent), "> > 1. a");
+  assertEquals(apply("- a\n- b", indent, caret(7)), "- a\n  - b");
+  assertEquals(apply("- a\n  - b", outdent, caret(9)), "- a\n- b");
+  assertEquals(indent("> a", caret(3)).changes, []);
+  assertEquals(outdent("> - a", caret(5)).changes, []);
+});
+
+Deno.test("quote, list and heading compose in either order and come off again", () => {
+  assertEquals(trail("a", [bullets, quote, bullets, quote]), [
+    "a",
+    "- a",
+    "> - a",
+    "> a",
+    "a",
+  ]);
+  assertEquals(trail("a", [quote, bullets, quote, bullets]), [
+    "a",
+    "> a",
+    "> - a",
+    "- a",
+    "a",
+  ]);
+  assertEquals(trail("a", [heading(1), quote, heading(0), quote]), [
+    "a",
+    "# a",
+    "> # a",
+    "> a",
+    "a",
+  ]);
+  assertEquals(trail("a", [quote, heading(1), quote, heading(0)]), [
+    "a",
+    "> a",
+    "> # a",
+    "# a",
+    "a",
+  ]);
+  assertEquals(trail("> > a", [numbers, quote, quote, numbers]), [
+    "> > a",
+    "> > 1. a",
+    "> 1. a",
+    "1. a",
+    "a",
+  ]);
+});

@@ -28,8 +28,15 @@ import {
   slideDeleteForward,
   slideDeleteRange,
   type SlideEditResult,
+  slideIndentList,
   slideInsertText,
+  type SlideLineEdit,
+  slideLineMarks,
   slideRangeHasStyle,
+  slideSetHeadingLevel,
+  type SlideTextSelection,
+  slideToggleList,
+  slideToggleQuote,
   slideToggleStyle,
   slideWordAt,
   SRC_BREAK,
@@ -124,10 +131,6 @@ type PeerMark = {
   rects: DuRect[];
 };
 
-const LIST_LINE = /^\s*([-*+]|\d+[.)])\s/;
-const HEADING_LINE = /^(\s*)(#{1,6})\s+/;
-const QUOTE_LINE = /^(\s*)>\s?/;
-
 const CARET_CSS =
   "@keyframes slide-inline-caret-blink{0%,55%{opacity:1}56%,100%{opacity:0}}" +
   ".slide-inline-caret{animation:slide-inline-caret-blink 1.1s step-end infinite}";
@@ -217,17 +220,7 @@ export function InlineTextEditor(p: Props) {
       lineStart,
       text.indexOf("\n", s.head) < 0 ? text.length : text.indexOf("\n", s.head),
     );
-    const m = /^\s*([-*+]|\d+[.)])\s/.exec(line);
-    const h = HEADING_LINE.exec(line);
-    return {
-      bold,
-      italic,
-      list: m
-        ? (/\d/.test(m[1]) ? "numbered" as const : "bullet" as const)
-        : undefined,
-      headingLevel: h ? h[2].length : 0,
-      quote: QUOTE_LINE.test(line),
-    };
+    return { bold, italic, ...slideLineMarks(line) };
   });
 
   // ── Screen mapping ─────────────────────────────────────────────────────────
@@ -417,128 +410,34 @@ export function InlineTextEditor(p: Props) {
     return true;
   }
 
-  function toggleList(ordered: boolean): boolean {
+  function lineEdit(
+    command: (text: string, sel: SlideTextSelection) => SlideLineEdit,
+  ): boolean {
     if (!view || !isMarkdown) return true;
-    const state = view.state;
-    const s = state.selection.main;
-    const first = state.doc.lineAt(s.from).number;
-    const last = state.doc.lineAt(s.to).number;
-    const changes: { from: number; to: number; insert: string }[] = [];
-    const lines = [];
-    for (let n = first; n <= last; n++) lines.push(state.doc.line(n));
-    const marker = ordered ? /^(\s*)\d+[.)]\s+/ : /^(\s*)[-*+]\s+/;
-    if (lines.every((l) => !l.text.trim())) {
-      // Nothing on the line yet: start an item there, like a word processor
-      // (the empty item draws via slideRenderMarkdown's placeholder).
-      const l = state.doc.lineAt(s.head);
-      const lead = l.text.length;
-      const ins = ordered ? "1. " : "- ";
+    const r = command(view.state.doc.toString(), view.state.selection.main);
+    if (r.changes.length) {
       view.dispatch({
-        changes: { from: l.from + lead, insert: ins },
-        selection: EditorSelection.cursor(l.from + lead + ins.length),
+        changes: r.changes,
+        selection: r.caret === undefined
+          ? undefined
+          : EditorSelection.cursor(r.caret),
         userEvent: "input",
         scrollIntoView: false,
       });
-      return true;
-    }
-    const allOn = lines.every((l) => marker.test(l.text) || !l.text.trim());
-    let k = 1;
-    for (const l of lines) {
-      if (!l.text.trim()) continue;
-      const any = /^(\s*)([-*+]|\d+[.)])\s+/.exec(l.text);
-      if (allOn) {
-        if (any) {
-          changes.push({
-            from: l.from + any[1].length,
-            to: l.from + any[0].length,
-            insert: "",
-          });
-        }
-      } else {
-        const ins = ordered ? `${k++}. ` : "- ";
-        if (any) {
-          changes.push({
-            from: l.from + any[1].length,
-            to: l.from + any[0].length,
-            insert: ins,
-          });
-        } else {
-          const lead = /^\s*/.exec(l.text)![0].length;
-          changes.push({ from: l.from + lead, to: l.from + lead, insert: ins });
-        }
-      }
-    }
-    if (changes.length) {
-      view.dispatch({ changes, userEvent: "input", scrollIntoView: false });
     }
     return true;
   }
 
-  // The report toolbar's text-style box, for slides: a heading is its `#`
-  // prefix, on every line of the selection. Normal text drops the prefix.
+  function toggleList(ordered: boolean): boolean {
+    return lineEdit((t, s) => slideToggleList(t, s, ordered));
+  }
+
   function setHeadingLevel(level: number): boolean {
-    if (!view || !isMarkdown) return true;
-    const state = view.state;
-    const s = state.selection.main;
-    const changes: { from: number; to: number; insert: string }[] = [];
-    for (
-      let n = state.doc.lineAt(s.from).number;
-      n <= state.doc.lineAt(s.to).number;
-      n++
-    ) {
-      const l = state.doc.line(n);
-      if (!l.text.trim()) continue;
-      const cur = HEADING_LINE.exec(l.text);
-      const lead = /^\s*/.exec(l.text)![0].length;
-      const ins = level > 0 ? `${"#".repeat(level)} ` : "";
-      changes.push(
-        cur
-          ? {
-            from: l.from + cur[1].length,
-            to: l.from + cur[0].length,
-            insert: ins,
-          }
-          : { from: l.from + lead, to: l.from + lead, insert: ins },
-      );
-    }
-    if (changes.length) {
-      view.dispatch({ changes, userEvent: "input", scrollIntoView: false });
-    }
-    return true;
+    return lineEdit((t, s) => slideSetHeadingLevel(t, s, level));
   }
 
-  // Quote on every non-blank line of the selection, or off when all have it.
   function toggleQuote(): boolean {
-    if (!view || !isMarkdown) return true;
-    const state = view.state;
-    const s = state.selection.main;
-    const lines = [];
-    for (
-      let n = state.doc.lineAt(s.from).number;
-      n <= state.doc.lineAt(s.to).number;
-      n++
-    ) {
-      const l = state.doc.line(n);
-      if (l.text.trim()) lines.push(l);
-    }
-    const allOn = lines.length > 0 &&
-      lines.every((l) => QUOTE_LINE.test(l.text));
-    const changes = lines.map((l) => {
-      const q = QUOTE_LINE.exec(l.text);
-      if (allOn && q) {
-        return {
-          from: l.from + q[1].length,
-          to: l.from + q[0].length,
-          insert: "",
-        };
-      }
-      const lead = /^\s*/.exec(l.text)![0].length;
-      return { from: l.from + lead, to: l.from + lead, insert: "> " };
-    });
-    if (changes.length) {
-      view.dispatch({ changes, userEvent: "input", scrollIntoView: false });
-    }
-    return true;
+    return lineEdit(slideToggleQuote);
   }
 
   function enter(): boolean {
@@ -550,7 +449,7 @@ export function InlineTextEditor(p: Props) {
     deleteSelectionIfAny();
     const s = view.state.selection.main;
     const line = view.state.doc.lineAt(s.head);
-    if (LIST_LINE.test(line.text) && insertNewlineContinueMarkup(view)) {
+    if (slideLineMarks(line.text).list && insertNewlineContinueMarkup(view)) {
       return true;
     }
     insertText("\n", "input");
@@ -558,24 +457,7 @@ export function InlineTextEditor(p: Props) {
   }
 
   function indentList(out: boolean): boolean {
-    if (!view || !isMarkdown) return true;
-    const line = view.state.doc.lineAt(view.state.selection.main.head);
-    if (!LIST_LINE.test(line.text)) return true;
-    if (out) {
-      const lead = /^ {1,2}/.exec(line.text);
-      if (lead) {
-        view.dispatch({
-          changes: { from: line.from, to: line.from + lead[0].length },
-          userEvent: "input",
-        });
-      }
-    } else {
-      view.dispatch({
-        changes: { from: line.from, insert: "  " },
-        userEvent: "input",
-      });
-    }
-    return true;
+    return lineEdit((t, s) => slideIndentList(t, s, out));
   }
 
   const keys = [
