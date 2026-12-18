@@ -101,6 +101,13 @@ type MdItem =
   | { kind: "none" }
   | { kind: "unsupported" };
 
+function mdTokens(src: string): MdToken[] {
+  return createMarkdownIt({ html: true }).parse(
+    src,
+    {},
+  ) as unknown as MdToken[];
+}
+
 // Walks tokens[start, end) in EXACTLY the order panther's parseMarkdown does
 // (parseBlocks in panther/_105_markdown/parser.ts), collecting each item's
 // inline token, and a quote's items from the tokens one level inside it. The
@@ -425,38 +432,48 @@ function styleOf(inline: MarkdownInline): SlideCharStyle {
   }
 }
 
+// ── Quote markers ────────────────────────────────────────────────────────────
+
+const QUOTE_PREFIX = /^(?:[ \t]*>[ \t]?)*/;
+
+/** The quote markers a source line opens with (`> `, `> > `, `>`), each with
+ *  the indentation before it: a list or heading marker in the quote starts
+ *  where they end. */
+export function slideQuotePrefix(line: string): string {
+  return QUOTE_PREFIX.exec(line)![0];
+}
+
 // ── Empty list items ─────────────────────────────────────────────────────────
 
 /** What slideRenderMarkdown puts in an empty list item: a zero-width space. */
 export const SLIDE_EMPTY_ITEM_PLACEHOLDER = "\u200B";
 
 const EMPTY_LIST_LINE = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+$/;
-const FENCE_LINE = /^[ \t]*(?:```|~~~)/;
 
-/** Source offsets where slideRenderMarkdown inserts a placeholder: the end of
- *  every empty list item line (`- `, `2. `) outside code fences. */
-function emptyItemOffsets(src: string): number[] {
-  const out: number[] = [];
-  let inFence = false;
-  let start = 0;
-  for (const line of src.split("\n")) {
-    if (FENCE_LINE.test(line)) inFence = !inFence;
-    else if (!inFence && EMPTY_LIST_LINE.test(line)) {
-      out.push(start + line.length);
-    }
-    start += line.length + 1;
-  }
-  return out;
+function isEmptyItemLine(line: string): boolean {
+  return EMPTY_LIST_LINE.test(line.slice(slideQuotePrefix(line).length));
 }
 
-/** The markdown panther draws for a slide text block. markdown-it gives an
- *  empty list item no inline token, so panther drops it: pressing Enter on a
- *  bullet showed no new bullet until something was typed (and an indented
- *  empty `  - ` even turned the item above into a setext heading). A
- *  zero-width char makes the item real without drawing anything. */
-export function slideRenderMarkdown(src: string): string {
-  const at = emptyItemOffsets(src);
-  if (!at.length) return src;
+/** Source offsets where slideRenderMarkdown inserts a placeholder: the end of
+ *  every empty list item line (`- `, `2. `, `> - `) that markdown-it does not
+ *  read as code. Its tokens decide, because a line alone cannot tell: a fence
+ *  in a quote or a list item ends where they end, and a quoted fence line
+ *  inside a fence outside the quote is code. */
+function emptyItemOffsets(src: string): number[] {
+  const lines = src.split("\n");
+  const empty = lines.flatMap((line, i) => isEmptyItemLine(line) ? [i] : []);
+  if (!empty.length) return [];
+  const code = new Set<number>();
+  for (const t of mdTokens(src)) {
+    if ((t.type === "fence" || t.type === "code_block") && t.map) {
+      for (let l = t.map[0]; l < t.map[1]; l++) code.add(l);
+    }
+  }
+  const starts = lineStartsOf(src);
+  return empty.flatMap((i) => code.has(i) ? [] : [starts[i] + lines[i].length]);
+}
+
+function withPlaceholders(src: string, at: number[]): string {
   let out = "";
   let p = 0;
   for (const a of at) {
@@ -466,12 +483,21 @@ export function slideRenderMarkdown(src: string): string {
   return out + src.slice(p);
 }
 
+/** The markdown panther draws for a slide text block. markdown-it gives an
+ *  empty list item no inline token, so panther drops it: pressing Enter on a
+ *  bullet showed no new bullet until something was typed (and an indented
+ *  empty `  - ` even turned the item above into a setext heading). A
+ *  zero-width char makes the item real without drawing anything. */
+export function slideRenderMarkdown(src: string): string {
+  return withPlaceholders(src, emptyItemOffsets(src));
+}
+
 /** The source of a slideRenderMarkdown result (its inverse). */
 export function slideSourceFromRender(render: string): string {
   if (!render.includes(SLIDE_EMPTY_ITEM_PLACEHOLDER)) return render;
   return render.split("\n").map((line) =>
     line.endsWith(SLIDE_EMPTY_ITEM_PLACEHOLDER) &&
-      EMPTY_LIST_LINE.test(line.slice(0, -1))
+      isEmptyItemLine(line.slice(0, -1))
       ? line.slice(0, -1)
       : line
   ).join("\n");
@@ -480,10 +506,7 @@ export function slideSourceFromRender(render: string): string {
 export type SlideTableOrImage = { kind: "table" | "image"; line: number };
 
 function slideTokens(src: string): MdToken[] {
-  return createMarkdownIt({ html: true }).parse(
-    slideRenderMarkdown(src),
-    {},
-  ) as unknown as MdToken[];
+  return mdTokens(slideRenderMarkdown(src));
 }
 
 // Every table and image in what panther draws for a slide text block, in
@@ -560,7 +583,7 @@ export function findUndrawableSlideTextBlock(
 export function analyzeSlideMarkdown(src: string): SlideTextAnalysis {
   const at = emptyItemOffsets(src);
   if (!at.length) return analyzeRendered(src);
-  const r = analyzeRendered(slideRenderMarkdown(src));
+  const r = analyzeRendered(withPlaceholders(src, at));
   // Rendered offset -> source offset; a placeholder maps to -(1 + its
   // source offset).
   const back = new Int32Array(r.src.length);
@@ -685,10 +708,7 @@ function analyzeRendered(src: string): SlideTextAnalysis {
     return true;
   };
 
-  const tokens = createMarkdownIt({ html: true }).parse(
-    src,
-    {},
-  ) as unknown as MdToken[];
+  const tokens = mdTokens(src);
   if (
     !mapItems(
       parseMarkdown(src).items,
@@ -1322,12 +1342,10 @@ function hasBlockOnly(
   return any;
 }
 
-const QUOTE_MARKERS = /^(?:[ \t]*>[ \t]?)*/;
-
 // Where a line's innermost block marker starts in its prefix: the list or
 // heading marker inside its quote markers, else its last quote marker.
 function innermostMarkerStart(prefix: string): number {
-  const quotes = QUOTE_MARKERS.exec(prefix)![0];
+  const quotes = slideQuotePrefix(prefix);
   return prefix.slice(quotes.length).trim()
     ? quotes.length
     : Math.max(0, quotes.lastIndexOf(">"));

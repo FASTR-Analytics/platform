@@ -14,6 +14,8 @@ import {
   MarkdownRenderer,
   type MarkdownRendererInput,
   type MeasuredText,
+  type ParsedMarkdownItem,
+  parseMarkdown,
   RectCoordsDims,
 } from "@timroberton/panther";
 import {
@@ -22,8 +24,10 @@ import {
   caretAt,
   offsetAt,
   selectionRects,
+  SLIDE_EMPTY_ITEM_PLACEHOLDER,
   slideBackspace,
   slideRenderMarkdown,
+  slideSourceFromRender,
   SRC_VISIBLE,
 } from "lib";
 import { formulaRenderContext } from "./_formula_canvas.ts";
@@ -101,6 +105,52 @@ Deno.test("backspace at a quoted block's start takes its innermost marker first"
   assertEquals(bs("- item", 2), { doc: "item", caret: 0 });
 });
 
+const P = SLIDE_EMPTY_ITEM_PLACEHOLDER;
+
+function innermostItems(items: ParsedMarkdownItem[]): string[] {
+  return items.length === 1 && items[0].type === "blockquote"
+    ? innermostItems(items[0].items)
+    : items.map((i) => i.type);
+}
+
+Deno.test("an empty quoted item is drawn, and its source comes back", () => {
+  for (
+    const src of [
+      "> - a\n> - ",
+      "> 1. a\n> 2. ",
+      ">- a\n>- ",
+      "> > - a\n> > - ",
+      // Without its placeholder, the indented empty item made "a" a setext
+      // heading.
+      "> - a\n>   - ",
+    ]
+  ) {
+    assertEquals(slideRenderMarkdown(src), src + P, src);
+    assertEquals(slideSourceFromRender(src + P), src, src);
+    assertEquals(
+      innermostItems(parseMarkdown(src + P).items),
+      ["list-item", "list-item"],
+      src,
+    );
+  }
+});
+
+Deno.test("an empty item markdown-it reads as code gets no placeholder", () => {
+  for (
+    const code of [
+      // A quoted fence.
+      "> ```\n> - \n> ```",
+      // A fence outside a quote, holding a quoted fence's line as code.
+      "```\n> ```\n> - \n```",
+      // A quoted fence ends where its quote ends.
+      "> ```\n> - \n",
+    ]
+  ) {
+    const src = code + "\n> - a\n> - ";
+    assertEquals(slideRenderMarkdown(src), src + P, src);
+  }
+});
+
 type DrawnRun = { text: string; x: number; y: number; mText: MeasuredText };
 
 // The runs panther draws for a markdown text, where it draws them.
@@ -166,4 +216,36 @@ Deno.test("a caret on a quoted char lands where panther draws that char", () => 
       assertAlmostEquals(rect.h, bottom - top, 1e-6, src);
     }
   }
+});
+
+Deno.test("backspace that empties a quoted item keeps its bullet, with the caret where its text goes", () => {
+  const src = "> - a\n> - b";
+  const r = slideBackspace(analyzeSlideMarkdown(src), 11)!;
+  const [c] = r.changes;
+  const doc = src.slice(0, c.from) + c.insert + src.slice(c.to);
+  assertEquals({ doc, caret: r.anchor }, { doc: "> - a\n> - ", caret: 10 });
+  assertEquals(
+    analyzeSlideMarkdown(doc).units.map((u) => ({
+      path: u.path,
+      emptyAt: u.emptyAt,
+    })),
+    [{ path: [0, 0], emptyAt: undefined }, { path: [0, 1], emptyAt: 10 }],
+  );
+
+  const rc = formulaRenderContext();
+  const bounds = new RectCoordsDims({ x: 100, y: 50, w: 800, h: 600 });
+  const input = { markdown: slideRenderMarkdown(doc) };
+  const g = buildSlideTextGeometry(rc, bounds, input);
+  assertEquals(g.editable, true);
+  const runs = drawnRuns(bounds, input);
+  assertEquals(runs.filter((run) => run.text === "•").length, 2);
+  const [empty, ...more] = runs.filter((run) => run.text === P);
+  assertEquals(more, []);
+  const top = empty.y;
+  const bottom = empty.y + empty.mText.dims.h();
+  const caret = caretAt(g, 10);
+  assertAlmostEquals(caret.x, empty.x, 1e-6);
+  assertAlmostEquals(caret.top, top, 1e-6);
+  assertAlmostEquals(caret.bottom, bottom, 1e-6);
+  assertEquals(offsetAt(g, empty.x, (top + bottom) / 2), 10);
 });
