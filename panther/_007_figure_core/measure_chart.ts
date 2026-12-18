@@ -7,6 +7,7 @@ import { measureSurrounds } from "./_surrounds/measure_surrounds.ts";
 import { generateSurroundsPrimitives } from "./_surrounds/generate_surrounds_primitives.ts";
 import {
   CustomFigureStyle,
+  figureBackgroundOf,
   type MergedChartStyleBase,
   Padding,
   RectCoordsDims,
@@ -97,6 +98,10 @@ export function measureChart<
   const extraHeightDueToSurrounds = measuredSurrounds.extraHeightDueToSurrounds;
 
   const bodyRcd = measuredSurrounds.bodyRcd;
+  const figureBackground = figureBackgroundOf(
+    measuredSurrounds.s,
+    mergedStyle.grid,
+  );
 
   const panePadding = new Padding(mergedStyle.panes.padding);
 
@@ -121,6 +126,7 @@ export function measureChart<
       },
       paneHeader: headers.mPaneHeaders.at(pane.i_pane),
       slotExtent,
+      figureBackground,
       chart: config,
     }, lo);
   };

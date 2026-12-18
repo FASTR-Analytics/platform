@@ -10,11 +10,6 @@ export function resolveToHex(color: ColorKeyOrString): string {
   return getColor(color);
 }
 
-export function isLightColor(hex: string): boolean {
-  const c = new Color(hex);
-  return c.isLight();
-}
-
 export function derivePatternColor(baseHex: string, contrast = 1): string {
   const c = new Color(baseHex);
   const hsl = c.hsl();

@@ -4,6 +4,7 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import type {
+  ColorKeyOrString,
   Coordinates,
   DataLabelStyle,
   DimensionMember,
@@ -52,6 +53,9 @@ export type LabelCandidate = {
   // Carries the label's halo AND its leaderLine — a leader line has no
   // existence apart from the label at its end.
   dataLabel: DataLabelStyle;
+  // The fill of the element the label names, which an inside label stands on
+  // and a derived colour strategy derives from.
+  markColor: ColorKeyOrString | "none";
 };
 
 // The only per-figure geometry the shared driver needs. Map ray-casts against

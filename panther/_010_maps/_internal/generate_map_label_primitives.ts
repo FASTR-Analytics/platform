@@ -61,6 +61,7 @@ export type MapLabelSpec = {
   item: ShownMapArea["item"];
   text: string;
   dl: LabelCandidate["dataLabel"];
+  markColor: LabelCandidate["markColor"];
   offset: { dx: number; dy: number };
   feature: ShownMapArea["feature"];
 };
@@ -95,6 +96,7 @@ export function collectMapLabelSpecs(
       item: mapArea.item,
       text,
       dl,
+      markColor: mapArea.style.fillColor,
       offset: {
         dx: mapArea.style.centroidOffset.dx,
         dy: mapArea.style.centroidOffset.dy,
@@ -116,6 +118,7 @@ export type MapLabelEntry = {
   text: string;
   mText: LabelCandidate["mText"];
   dl: LabelCandidate["dataLabel"];
+  markColor: LabelCandidate["markColor"];
   offset: { dx: number; dy: number };
   unitAnchor: { x: number; y: number };
   // The flank, frozen at s0 alongside the placement split: centroidOffset.dx
@@ -169,6 +172,7 @@ export function buildMapLabelEntries(
         mergedStyle.map.labelWrapFraction,
       ),
       dl: spec.dl,
+      markColor: spec.markColor,
       offset: spec.offset,
       unitAnchor,
       side: unitAnchor.x * s0 + spec.offset.dx <= 0 ? "left" : "right",
@@ -537,6 +541,7 @@ export function generateResolvedMapLabelPrimitives(
   members: SubChartMembers,
   placement: OutsideLabelPlacement,
   ctx: MapTrackContext,
+  figureBackground: string,
 ): Primitive[] {
   if (entries.length === 0) return [];
 
@@ -552,6 +557,7 @@ export function generateResolvedMapLabelPrimitives(
         cy + e.unitAnchor.y * s + e.offset.dy,
       ]),
       dataLabel: e.dl,
+      markColor: e.markColor,
       outsideSide: e.side,
     };
     (outsideIds.has(e.id) ? outside : inside).push(candidate);
@@ -573,6 +579,7 @@ export function generateResolvedMapLabelPrimitives(
     ),
     mergedStyle.map.labelCollision,
     { keyPrefix: "map-label", ...indices, ...members },
+    figureBackground,
   );
 }
 

@@ -132,6 +132,7 @@ export type MeasurePaneConfig<TData> = {
   // pass 2. Absent = measurePane solves its own per-pane slotExtent locally
   // (tiers-or-lanes mode, and every pass-1/layoutOnly probe).
   slotExtent?: number;
+  figureBackground: string;
   chart: SimplifiedChartConfig<TData, MergedChartStyleBase>;
 };
 

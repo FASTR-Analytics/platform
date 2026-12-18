@@ -513,7 +513,6 @@ const _DS = {
     tableCells: {
       func: typed<GenericTableCellStyle>({
         backgroundColor: "none",
-        textColorStrategy: "none",
         alignH: "center",
         alignV: "top",
       }),
@@ -522,7 +521,6 @@ const _DS = {
     tableRowHeaders: {
       func: typed<GenericTableHeaderStyle>({
         backgroundColor: "none",
-        textColorStrategy: "none",
         alignH: "left",
         alignV: "top",
       }),
@@ -531,7 +529,6 @@ const _DS = {
     tableColHeaders: {
       func: typed<TableHeaderInfoFunc<GenericTableHeaderStyle>>((info) => ({
         backgroundColor: { key: info.isGroupHeader ? "base200" : "base100" },
-        textColorStrategy: "none",
         alignH: "center",
         alignV: "bottom",
       })),

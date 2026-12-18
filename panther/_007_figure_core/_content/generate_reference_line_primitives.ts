@@ -19,6 +19,7 @@ import {
   type ReferenceLineInfo,
   type RenderContext,
   type TextInfoUnkeyed,
+  withDataLabelColor,
   withPaintedHitBounds,
   Z_INDEX,
 } from "../deps.ts";
@@ -210,6 +211,7 @@ export function generateReferenceLinePrimitives(
     members: SubChartMembers;
     plotAreaRcd: RectCoordsDims;
     itemDataDimensions: ChartItemDataDimensions;
+    figureBackground: string;
   },
   axis: {
     lines: ResolvedReferenceLine[];
@@ -248,7 +250,15 @@ export function generateReferenceLinePrimitives(
         lineDash: line.style.lineDash,
       },
       label: line.label === undefined ? undefined : placeReferenceLineLabel(
-        line.label,
+        {
+          ...line.label,
+          mText: withDataLabelColor(
+            line.label.mText,
+            line.style.label,
+            { color: line.style.strokeColor, inside: false },
+            ctx.figureBackground,
+          ),
+        },
         line.style.label,
         line.labelPosition,
         line.label.side,

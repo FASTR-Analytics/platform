@@ -15,6 +15,7 @@ import {
   Dimensions,
   labelBoxRcd,
   Padding,
+  withDataLabelColor,
   withPaintedBounds,
   Z_INDEX,
 } from "../deps.ts";
@@ -31,6 +32,7 @@ import type {
   LabelCandidate,
   LabelGeometry,
   LabelMode,
+  LabelPlacement,
 } from "./label_types.ts";
 import { resolveLabelPlacement } from "./resolve_placement.ts";
 
@@ -43,6 +45,7 @@ export function generateFigureLabelPrimitives(
   geometry: LabelGeometry,
   collision: LabelCollisionConfig,
   meta: FigureLabelMeta,
+  figureBackground: string,
 ): FigureLabelPrimitive[] {
   if (mode === "none" || candidates.length === 0) return [];
 
@@ -68,6 +71,7 @@ export function generateFigureLabelPrimitives(
     geometry,
     collision,
     meta,
+    figureBackground,
   );
 }
 
@@ -79,13 +83,18 @@ export function generateResolvedFigureLabelPrimitives(
   geometry: LabelGeometry,
   collision: LabelCollisionConfig,
   meta: FigureLabelMeta,
+  figureBackground: string,
 ): FigureLabelPrimitive[] {
   const primitives: FigureLabelPrimitive[] = [];
   if (inside.length > 0) {
-    primitives.push(...placeInside(inside, geometry, collision, meta));
+    primitives.push(
+      ...placeInside(inside, geometry, collision, meta, figureBackground),
+    );
   }
   if (outside.length > 0) {
-    primitives.push(...placeOutside(outside, geometry, collision, meta));
+    primitives.push(
+      ...placeOutside(outside, geometry, collision, meta, figureBackground),
+    );
   }
   return primitives;
 }
@@ -361,6 +370,7 @@ function placeInside(
   geometry: LabelGeometry,
   collision: LabelCollisionConfig,
   meta: FigureLabelMeta,
+  figureBackground: string,
 ): FigureLabelPrimitive[] {
   const host = geometry.hostRcd;
   const placed = candidates.map((candidate) => {
@@ -395,8 +405,13 @@ function placeInside(
 
   return placed.map(({ candidate, halo, label }) =>
     withFigureLabelBounds({
-      ...baseLabelPrimitive(candidate, geometry, meta, "inside"),
-      mText: candidate.mText,
+      ...baseLabelPrimitive(
+        candidate,
+        geometry,
+        meta,
+        "inside",
+        figureBackground,
+      ),
       position: new Coordinates([label.x, label.y]),
       alignH: "center" as const,
       alignV: "middle" as const,
@@ -415,6 +430,7 @@ function placeOutsideNearest(
   geometry: LabelGeometry,
   collision: LabelCollisionConfig,
   meta: FigureLabelMeta,
+  figureBackground: string,
 ): FigureLabelPrimitive[] | undefined {
   const outsideTrack = geometry.outsideTrack;
   if (!outsideTrack) return undefined;
@@ -470,8 +486,13 @@ function placeOutsideNearest(
       : undefined;
 
     return withFigureLabelBounds({
-      ...baseLabelPrimitive(candidate, geometry, meta, "outside"),
-      mText: candidate.mText,
+      ...baseLabelPrimitive(
+        candidate,
+        geometry,
+        meta,
+        "outside",
+        figureBackground,
+      ),
       position: new Coordinates([box.position.x, box.position.y]),
       alignH: box.align.h,
       alignV: box.align.v,
@@ -486,8 +507,15 @@ function placeOutside(
   geometry: LabelGeometry,
   collision: LabelCollisionConfig,
   meta: FigureLabelMeta,
+  figureBackground: string,
 ): FigureLabelPrimitive[] {
-  const nearest = placeOutsideNearest(candidates, geometry, collision, meta);
+  const nearest = placeOutsideNearest(
+    candidates,
+    geometry,
+    collision,
+    meta,
+    figureBackground,
+  );
   if (nearest) return nearest;
 
   const boxes = placeOutsideBoxes(
@@ -521,8 +549,13 @@ function placeOutside(
     const elbowX = box.side === "left" ? nearX + elbowRun : nearX - elbowRun;
 
     return withFigureLabelBounds({
-      ...baseLabelPrimitive(candidate, geometry, meta, "outside"),
-      mText: candidate.mText,
+      ...baseLabelPrimitive(
+        candidate,
+        geometry,
+        meta,
+        "outside",
+        figureBackground,
+      ),
       position: labelCoords,
       alignH: "left" as const,
       alignV: "middle" as const,
@@ -543,12 +576,12 @@ function baseLabelPrimitive(
   candidate: LabelCandidate,
   geometry: LabelGeometry,
   meta: FigureLabelMeta,
-  placement: "inside" | "outside",
+  placement: LabelPlacement,
+  figureBackground: string,
 ): Omit<
   FigureLabelPrimitive,
   | "bounds"
   | "hitBounds"
-  | "mText"
   | "position"
   | "alignH"
   | "alignV"
@@ -564,6 +597,12 @@ function baseLabelPrimitive(
       `${meta.keyPrefix}-${meta.i_pane}-${meta.i_tier}-${meta.i_lane}${indicatorPart}-${candidate.id}`,
     item: candidate.item,
     part: "label",
+    mText: withDataLabelColor(
+      candidate.mText,
+      candidate.dataLabel,
+      { color: candidate.markColor, inside: placement === "inside" },
+      figureBackground,
+    ),
     ...(geometry.plotAreaRcd === undefined
       ? {}
       : { plotAreaRcd: geometry.plotAreaRcd }),

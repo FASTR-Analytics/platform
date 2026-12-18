@@ -13,14 +13,18 @@ import {
   type ChartSeriesInfoFunc,
   type ChartValueInfo,
   type ChartValueInfoFunc,
+  Color,
   type ColorAdjustmentStrategy,
   type ColorKeyOrString,
+  contrastColor,
   type FontInfoOptions,
   getAdjustedColor,
+  getColor,
   type LineStyle,
   m,
   type MapAreaInfo,
   type MapAreaInfoFunc,
+  type MeasuredText,
   ms,
   msPadding,
   type Padding,
@@ -42,6 +46,10 @@ import {
 } from "./deps.ts";
 import type { DefaultFigureStyle } from "./_1_default_figure_style.ts";
 import type { CustomFigureStyleOptions } from "./_2_custom_figure_style_options.ts";
+import type {
+  MergedGridStyle,
+  MergedSurroundsStyle,
+} from "./_3_merged_style_return_types.ts";
 
 // Color sentinels accepted wherever per-element colors are configured:
 // SERIES_COLOR_SENTINEL resolves through the per-series palette (seriesColorFunc);
@@ -200,31 +208,133 @@ function pickColorPair(
   return { color: undefined, colorStrategy: undefined };
 }
 
-function adjustedHostColor(
-  host: ColorKeyOrString | "none",
-  strategy: ColorAdjustmentStrategy | "none",
-): string | undefined {
-  return host === "none" || strategy === "none"
-    ? undefined
-    : getAdjustedColor(host, strategy);
+function isPlainColorStrategy(
+  strategy: ColorAdjustmentStrategy,
+): strategy is ColorKeyOrString {
+  return typeof strategy === "string" || "key" in strategy;
+}
+
+function isContrastStrategy(
+  strategy: ColorAdjustmentStrategy,
+): strategy is Extract<ColorAdjustmentStrategy, { contrastColor: unknown }> {
+  return typeof strategy === "object" && "contrastColor" in strategy;
+}
+
+// Each layer is composited onto the one under it, since a contrast ratio
+// reads luminance, which ignores alpha.
+function compositeLayers(
+  bottom: ColorKeyOrString,
+  layers: readonly (ColorKeyOrString | "none")[],
+): string {
+  return layers
+    .filter((layer) => layer !== "none")
+    .reduce(
+      (under, layer) => new Color(getColor(layer)).compositeOver(under),
+      new Color(getColor(bottom)),
+    )
+    .css();
+}
+
+// base100 is the page a figure stands on, under its surrounds' background and
+// a chart's grid's.
+export function figureBackgroundOf(
+  surrounds: Pick<MergedSurroundsStyle, "backgroundColor">,
+  grid?: Pick<MergedGridStyle, "backgroundColor">,
+): string {
+  return compositeLayers({ key: "base100" }, [
+    surrounds.backgroundColor,
+    grid?.backgroundColor ?? "none",
+  ]);
+}
+
+type TextGround = {
+  host: ColorKeyOrString | "none";
+  onFill: boolean;
+  fillsBehind: readonly (ColorKeyOrString | "none")[];
+};
+
+// A plain colour derives from nothing, so it holds on a host of "none" too. A
+// contrast strategy picks against what is behind the text, not against its
+// host, which a text outside it does not stand on. With no strategy, a text on
+// a fill takes base100 where that contrasts more, its own colour first so it
+// keeps a tie.
+function pickTextColor(
+  textColor: string,
+  strategy: ColorAdjustmentStrategy | undefined,
+  ground: TextGround,
+  figureBackground: string,
+): string {
+  if (strategy !== undefined && isPlainColorStrategy(strategy)) {
+    return getColor(strategy);
+  }
+  if (strategy !== undefined && !isContrastStrategy(strategy)) {
+    return ground.host === "none"
+      ? textColor
+      : getAdjustedColor(ground.host, strategy);
+  }
+  if (strategy === undefined && !ground.onFill) {
+    return textColor;
+  }
+  return contrastColor(
+    compositeLayers(figureBackground, ground.fillsBehind),
+    strategy?.contrastColor ?? [textColor, { key: "base100" }],
+  );
 }
 
 export function applyTextColorStrategy(
   text: TextInfoUnkeyed,
-  host: ColorKeyOrString | "none",
-  strategy: ColorAdjustmentStrategy | "none",
+  style: Pick<
+    TableCellStyle | TableHeaderStyle,
+    "backgroundColor" | "textColorStrategy"
+  >,
+  figureBackground: string,
 ): TextInfoUnkeyed {
-  const color = adjustedHostColor(host, strategy);
-  return color === undefined ? text : { ...text, color };
+  return {
+    ...text,
+    color: pickTextColor(text.color, style.textColorStrategy, {
+      host: style.backgroundColor,
+      onFill: style.backgroundColor !== "none",
+      fillsBehind: [style.backgroundColor],
+    }, figureBackground),
+  };
 }
 
-function applyDataLabelColorStrategy(
-  dl: DataLabelStyle,
-  hostColor: ColorKeyOrString | "none",
-): DataLabelStyle {
-  if (dl.color !== undefined) return dl;
-  const color = adjustedHostColor(hostColor, dl.colorStrategy ?? "none");
-  return color === undefined ? dl : { ...dl, color };
+export type DataLabelMark = {
+  color: ColorKeyOrString | "none";
+  inside: boolean;
+};
+
+// A label is coloured where its place is final, since a bar's label moves
+// inside its bar at layout, after its style is resolved, and its colour plays
+// no part in its measure.
+export function withDataLabelColor(
+  mText: MeasuredText,
+  dl: Pick<DataLabelStyle, "color" | "colorStrategy" | "backgroundColor">,
+  mark: DataLabelMark,
+  figureBackground: string,
+): MeasuredText {
+  return {
+    ...mText,
+    ti: {
+      ...mText.ti,
+      color: dataLabelColor(mText.ti.color, dl, mark, figureBackground),
+    },
+  };
+}
+
+function dataLabelColor(
+  textColor: string,
+  dl: Pick<DataLabelStyle, "color" | "colorStrategy" | "backgroundColor">,
+  mark: DataLabelMark,
+  figureBackground: string,
+): string {
+  return dl.color === undefined
+    ? pickTextColor(textColor, dl.colorStrategy, {
+      host: mark.color,
+      onFill: mark.inside || dl.backgroundColor !== "none",
+      fillsBehind: [mark.inside ? mark.color : "none", dl.backgroundColor],
+    }, figureBackground)
+    : getColor(dl.color);
 }
 
 // The data-label cascade has six levels: the per-block override (c/g/d) and the
@@ -361,25 +471,24 @@ function applyDataLabelOverrides(
 // The per-element half of the data-label cascade, run inside every style func
 // that hosts a label. Order is load-bearing and identical everywhere: global
 // per-element overrides first, then custom on top; then color/colorStrategy as
-// a single pair (never merged field-by-field); then the host's resolved colour
-// drives colorStrategy. `hostColor` must be the element's FINAL colour, after
-// any sentinel has been resolved.
+// a single pair (never merged field-by-field).
 function resolveDataLabelInstance(
   defaults: DataLabelStyle,
   oc: GenericDataLabelStyleOptions | undefined,
   og: GenericDataLabelStyleOptions | undefined,
   sf: number,
-  hostColor: ColorKeyOrString | "none",
 ): DataLabelStyle {
-  let dl = applyDataLabelOverrides(defaults, og, sf);
-  dl = applyDataLabelOverrides(dl, oc, sf);
+  const dl = applyDataLabelOverrides(
+    applyDataLabelOverrides(defaults, og, sf),
+    oc,
+    sf,
+  );
   const pair = pickColorPair([
     oc,
     og,
     { color: defaults.color, colorStrategy: defaults.colorStrategy },
   ]);
-  dl = { ...dl, color: pair.color, colorStrategy: pair.colorStrategy };
-  return applyDataLabelColorStrategy(dl, hostColor);
+  return { ...dl, color: pair.color, colorStrategy: pair.colorStrategy };
 }
 
 // Col-group headers and rotated col headers ignore alignment entirely (forced
@@ -387,7 +496,7 @@ function resolveDataLabelInstance(
 // has no meaningful alignH).
 export type GenericTableCellStyle = {
   backgroundColor: ColorKeyOrString | typeof VALUES_COLOR_SENTINEL | "none";
-  textColorStrategy: ColorAdjustmentStrategy | "none";
+  textColorStrategy?: ColorAdjustmentStrategy;
   alignH: "left" | "center" | "right";
   alignV: "top" | "middle" | "bottom";
 };
@@ -398,7 +507,7 @@ export type GenericTableCellStyleOptions =
 
 export type TableCellStyle = {
   backgroundColor: ColorKeyOrString | "none";
-  textColorStrategy: ColorAdjustmentStrategy | "none";
+  textColorStrategy?: ColorAdjustmentStrategy;
   alignH: "left" | "center" | "right";
   alignV: "top" | "middle" | "bottom";
   annotationGroup?: string;
@@ -406,7 +515,7 @@ export type TableCellStyle = {
 
 export type GenericTableHeaderStyle = {
   backgroundColor: ColorKeyOrString | "none";
-  textColorStrategy: ColorAdjustmentStrategy | "none";
+  textColorStrategy?: ColorAdjustmentStrategy;
   alignH: "left" | "center" | "right";
   alignV: "top" | "middle" | "bottom";
 };
@@ -662,22 +771,11 @@ function makePointStyleFunc<TInfo, TColor>(
     const og = gf?.(info);
     const oRadius = oc?.radius ?? og?.radius;
     const oStrokeWidth = oc?.strokeWidth ?? og?.strokeWidth;
-    const resolvedColor = resolveColor(
-      oc?.color ?? og?.color ?? dColor,
-      info,
-    );
-    const dl = resolveDataLabelInstance(
-      dDataLabel,
-      oc?.dataLabel,
-      og?.dataLabel,
-      _sf,
-      resolvedColor,
-    );
     return {
       show: oc?.show ?? og?.show ?? dShow,
       pointStyle: oc?.pointStyle ?? og?.pointStyle ?? dPointStyle,
       radius: oRadius !== undefined ? oRadius * _sf : dRadius,
-      color: resolvedColor,
+      color: resolveColor(oc?.color ?? og?.color ?? dColor, info),
       strokeWidth: oStrokeWidth !== undefined
         ? oStrokeWidth * _sf
         : dStrokeWidth,
@@ -685,7 +783,12 @@ function makePointStyleFunc<TInfo, TColor>(
         dInnerColorStrategy,
       dataLabelPosition: oc?.dataLabelPosition ?? og?.dataLabelPosition ??
         dDataLabelPosition,
-      dataLabel: dl,
+      dataLabel: resolveDataLabelInstance(
+        dDataLabel,
+        oc?.dataLabel,
+        og?.dataLabel,
+        _sf,
+      ),
       annotationGroup: oc?.annotationGroup ?? og?.annotationGroup,
     };
   };
@@ -759,19 +862,17 @@ export function getBarStyleFunc(
       : color === SERIES_COLOR_SENTINEL
       ? seriesColorFunc(info)
       : color;
-    const dl = resolveDataLabelInstance(
-      dDataLabel,
-      oc?.dataLabel,
-      og?.dataLabel,
-      _sf,
-      resolvedFillColor,
-    );
     return {
       show: oc?.show ?? og?.show ?? dShow,
       fillColor: resolvedFillColor,
       dataLabelPosition: oc?.dataLabelPosition ?? og?.dataLabelPosition ??
         dDataLabelPosition,
-      dataLabel: dl,
+      dataLabel: resolveDataLabelInstance(
+        dDataLabel,
+        oc?.dataLabel,
+        og?.dataLabel,
+        _sf,
+      ),
       annotationGroup: oc?.annotationGroup ?? og?.annotationGroup,
     };
   };
@@ -831,13 +932,6 @@ export function getLineStyleFunc(
     const resolvedStrokeColor = color === SERIES_COLOR_SENTINEL
       ? seriesColorFunc(info)
       : color;
-    const dl = resolveDataLabelInstance(
-      dDataLabel,
-      oc?.dataLabel,
-      og?.dataLabel,
-      _sf,
-      resolvedStrokeColor,
-    );
     return {
       show: oc?.show ?? og?.show ?? dShow,
       strokeWidth: oStrokeWidth !== undefined
@@ -845,7 +939,12 @@ export function getLineStyleFunc(
         : dStrokeWidth,
       strokeColor: resolvedStrokeColor,
       lineDash: oc?.lineDash ?? og?.lineDash ?? dLineDash,
-      dataLabel: dl,
+      dataLabel: resolveDataLabelInstance(
+        dDataLabel,
+        oc?.dataLabel,
+        og?.dataLabel,
+        _sf,
+      ),
       annotationGroup: oc?.annotationGroup ?? og?.annotationGroup,
     };
   };
@@ -1005,18 +1104,9 @@ export function getCascadeArrowStyleFunc(
     const oArrowHeadLength = oc?.arrowHeadLength ?? og?.arrowHeadLength;
     const oArrowTrunkLength = oc?.arrowTrunkLength ?? og?.arrowTrunkLength;
     const oArrowLabelGap = oc?.arrowLabelGap ?? og?.arrowLabelGap;
-    const resolvedStrokeColor = oc?.strokeColor ?? og?.strokeColor ??
-      dStrokeColor;
-    const dl = resolveDataLabelInstance(
-      dDataLabel,
-      oc?.dataLabel,
-      og?.dataLabel,
-      _sf,
-      resolvedStrokeColor,
-    );
     return {
       show: oc?.show ?? og?.show ?? dShow,
-      strokeColor: resolvedStrokeColor,
+      strokeColor: oc?.strokeColor ?? og?.strokeColor ?? dStrokeColor,
       strokeWidth: oStrokeWidth !== undefined
         ? oStrokeWidth * _sf
         : dStrokeWidth,
@@ -1033,7 +1123,12 @@ export function getCascadeArrowStyleFunc(
       arrowLabelGap: oArrowLabelGap !== undefined
         ? oArrowLabelGap * _sf
         : dArrowLabelGap,
-      dataLabel: dl,
+      dataLabel: resolveDataLabelInstance(
+        dDataLabel,
+        oc?.dataLabel,
+        og?.dataLabel,
+        _sf,
+      ),
     };
   };
 }
@@ -1134,8 +1229,6 @@ export type ReferenceLineStyle = LineStyle & {
   label: DataLabelStyle;
 };
 
-// The label's colorStrategy adjusts the line's stroke colour, so a label can
-// take its line's colour.
 export function getReferenceLineStyleFunc(
   _sf: number,
   _c: CustomFigureStyleOptions,
@@ -1163,22 +1256,15 @@ export function getReferenceLineStyleFunc(
   return (info: ReferenceLineInfo): ReferenceLineStyle => {
     const oc = cf?.(info);
     const og = gf?.(info);
-    const strokeColor = oc?.strokeColor ?? og?.strokeColor ?? dStrokeColor;
     const oStrokeWidth = oc?.strokeWidth ?? og?.strokeWidth;
     return {
       show: oc?.show ?? og?.show ?? dShow,
-      strokeColor,
+      strokeColor: oc?.strokeColor ?? og?.strokeColor ?? dStrokeColor,
       strokeWidth: oStrokeWidth !== undefined
         ? oStrokeWidth * _sf
         : dStrokeWidth,
       lineDash: oc?.lineDash ?? og?.lineDash ?? dLineDash,
-      label: resolveDataLabelInstance(
-        dLabel,
-        oc?.label,
-        og?.label,
-        _sf,
-        strokeColor,
-      ),
+      label: resolveDataLabelInstance(dLabel, oc?.label, og?.label, _sf),
     };
   };
 }
@@ -1361,13 +1447,6 @@ export function getMapAreaStyleFunc(
       ? valuesColorFunc(info.value, info.valueMin, info.valueMax, info) ??
         "none"
       : fillColor;
-    const dl = resolveDataLabelInstance(
-      dDataLabel,
-      oc?.dataLabel,
-      og?.dataLabel,
-      _sf,
-      resolvedFillColor,
-    );
     return {
       show: oc?.show ?? og?.show ?? dShow,
       fillColor: resolvedFillColor,
@@ -1375,7 +1454,12 @@ export function getMapAreaStyleFunc(
       strokeWidth: oStrokeWidth !== undefined
         ? oStrokeWidth * _sf
         : dStrokeWidth,
-      dataLabel: dl,
+      dataLabel: resolveDataLabelInstance(
+        dDataLabel,
+        oc?.dataLabel,
+        og?.dataLabel,
+        _sf,
+      ),
       centroidOffset: oc?.centroidOffset ?? og?.centroidOffset ??
         dCentroidOffset,
     };
@@ -1441,15 +1525,6 @@ export function getPieSliceStyleFunc(
     const resolvedFillColor = fillColor === SERIES_COLOR_SENTINEL
       ? seriesColorFunc(info)
       : fillColor;
-    // The slice is the label's host, so an inside label contrasts against the
-    // slice it sits on — the same cascade every other content builder runs.
-    const dl = resolveDataLabelInstance(
-      dDataLabel,
-      oc?.dataLabel,
-      og?.dataLabel,
-      _sf,
-      resolvedFillColor,
-    );
     return {
       show: oc?.show ?? og?.show ?? dShow,
       fillColor: resolvedFillColor,
@@ -1457,7 +1532,12 @@ export function getPieSliceStyleFunc(
       strokeWidth: oStrokeWidth !== undefined
         ? oStrokeWidth * _sf
         : dStrokeWidth,
-      dataLabel: dl,
+      dataLabel: resolveDataLabelInstance(
+        dDataLabel,
+        oc?.dataLabel,
+        og?.dataLabel,
+        _sf,
+      ),
     };
   };
 }

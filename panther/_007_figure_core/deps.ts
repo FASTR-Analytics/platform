@@ -119,7 +119,11 @@ export type {
   SizeConstraints,
   SurroundsPrimitive,
 } from "../_001_render_system/mod.ts";
-export { CustomFigureStyle } from "../_003_figure_style/mod.ts";
+export {
+  CustomFigureStyle,
+  figureBackgroundOf,
+  withDataLabelColor,
+} from "../_003_figure_style/mod.ts";
 export type {
   AreaDiffPair,
   CustomFigureStyleOptions,

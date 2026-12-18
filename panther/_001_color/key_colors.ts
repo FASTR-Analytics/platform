@@ -156,6 +156,24 @@ export function getColorAsRgb(colorKey: ColorKeyOrString): ColorRgb {
   return new Color(resolveKey(colorKey.key)).rgb();
 }
 
+// A translucent background is read as opaque, since only the caller knows what
+// lies under it and so composites it first.
+export function contrastColor(
+  background: ColorKeyOrString,
+  candidates: readonly ColorKeyOrString[],
+): string {
+  assert(candidates.length > 0, "contrastColor needs a candidate");
+  const backdrop = new Color(getColor(background));
+  return candidates
+    .map((candidate) => {
+      const color = getColor(candidate);
+      const seen = new Color(color).compositeOver(backdrop);
+      return { color, ratio: seen.contrastRatio(backdrop) };
+    })
+    .reduce((best, next) => next.ratio > best.ratio ? next : best)
+    .color;
+}
+
 export function getKeyColorsFromPrimaryColor(primary: ColorOptions): KeyColors {
   const primaryColor = new Color(primary);
   const { h } = primaryColor.hsl();
@@ -165,15 +183,13 @@ export function getKeyColorsFromPrimaryColor(primary: ColorOptions): KeyColors {
   const base300 = new Color(Color.hslToRgb({ h, s: 5, l: 83 })).css();
   const baseContent = new Color(Color.hslToRgb({ h, s: 8, l: 12 })).css();
 
-  const primaryContent = primaryColor.isLight() ? baseContent : base100;
-
   return {
     base100,
     base200,
     base300,
     baseContent,
     primary: primaryColor.css(),
-    primaryContent,
+    primaryContent: contrastColor(primaryColor.css(), [baseContent, base100]),
     neutral: new Color(Color.hslToRgb({ h, s: 5, l: 50 })).css(),
     neutralContent: base100,
     success: "#059669",

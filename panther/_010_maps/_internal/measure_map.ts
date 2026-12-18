@@ -9,6 +9,7 @@ import {
   type ContentScaleResult,
   CustomFigureStyle,
   type DirectionalExtents,
+  figureBackgroundOf,
   type FigureOverflowCause,
   getSubChartMembers,
   hostOverflowAxes,
@@ -128,8 +129,19 @@ export function measureMap(
     ? Math.min(...solvable.map((c) => c.s))
     : 0;
 
+  const figureBackground = figureBackgroundOf(
+    chartMeasured.measuredSurrounds.s,
+    mergedStyle.grid,
+  );
   const emitted = solved.map((c) =>
-    emitMapSubChart(c, transformedData, mergedStyle, projectionFn, commonS)
+    emitMapSubChart(
+      c,
+      transformedData,
+      mergedStyle,
+      projectionFn,
+      commonS,
+      figureBackground,
+    )
   );
 
   return {
@@ -394,6 +406,7 @@ function emitMapSubChart(
   mergedStyle: MergedMapStyle,
   projectionFn: ProjectionFn,
   s: number,
+  figureBackground: string,
 ): {
   primitives: Primitive[];
   overflowCauses: (FigureOverflowCause & { where: "sub-chart" })[];
@@ -483,6 +496,7 @@ function emitMapSubChart(
       members,
       placement,
       trackCtx,
+      figureBackground,
     ),
   );
 

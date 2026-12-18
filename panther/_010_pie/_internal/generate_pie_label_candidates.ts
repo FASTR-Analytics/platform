@@ -64,6 +64,7 @@ export type PieLabelSpec = {
   midAngle: number;
   sweepRadians: number;
   dl: LabelCandidate["dataLabel"];
+  markColor: LabelCandidate["markColor"];
 };
 
 export function collectPieLabelSpecs(
@@ -98,6 +99,7 @@ export function collectPieLabelSpecs(
       midAngle: (slice.angles.startAngle + slice.angles.endAngle) / 2,
       sweepRadians: slice.angles.endAngle - slice.angles.startAngle,
       dl,
+      markColor: slice.style.fillColor,
     });
   }
   return specs;
@@ -113,7 +115,7 @@ export function buildPieLabelCandidates(
 
   const entries: PieLabelEntry[] = [];
   for (const spec of collectPieLabelSpecs(pie, mergedStyle)) {
-    const { id, item, text, midAngle, sweepRadians, dl } = spec;
+    const { id, item, text, midAngle, sweepRadians, dl, markColor } = spec;
     const anchor = polarPoint(cx, cy, (innerR + outerR) / 2, midAngle);
     // The leader starts where THIS slice meets the arc, not where the label's
     // final row does: a stub at the label's own y would sit on the circle but
@@ -149,6 +151,7 @@ export function buildPieLabelCandidates(
             mergedStyle.pie.sliceGap / 2,
           ),
         dataLabel: dl,
+        markColor,
         // Decided once, from the bearing alone — an anchor-vs-centre test at
         // emission absorbs the ~1e-16 cos term at midAngle ±π/2 into the
         // absolute cx and lands on the wrong flank (adversarial review F1).

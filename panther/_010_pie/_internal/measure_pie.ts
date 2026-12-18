@@ -22,6 +22,7 @@ import {
   calculateMinLabelSubChartExtent,
   Coordinates,
   CustomFigureStyle,
+  figureBackgroundOf,
   generateResolvedFigureLabelPrimitives,
   getDimensionMembers,
   hostOverflowAxes,
@@ -237,8 +238,12 @@ export function measurePie(
       Math.max(...drawable.map((c) => c.sFloor)),
     )
     : 0;
+  const figureBackground = figureBackgroundOf(
+    chartMeasured.measuredSurrounds.s,
+    mergedStyle.grid,
+  );
   const emitted = drawable.map((c) =>
-    emitOnePie(rc, c, transformedData, mergedStyle, commonS)
+    emitOnePie(rc, c, transformedData, mergedStyle, commonS, figureBackground)
   );
 
   return {
@@ -474,6 +479,7 @@ function emitOnePie(
   data: PieDataTransformed,
   mergedStyle: MergedPieStyle,
   s: number,
+  figureBackground: string,
 ): {
   primitives: Primitive[];
   overflowCauses: (FigureOverflowCause & { where: "slot" })[];
@@ -573,6 +579,7 @@ function emitOnePie(
             i_indicator: indices.i_indicator,
             ...members,
           },
+          figureBackground,
         ),
       );
     }

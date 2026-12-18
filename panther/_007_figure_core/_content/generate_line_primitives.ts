@@ -7,6 +7,7 @@ import {
   type Coordinates,
   lineExtent,
   type Primitive,
+  withDataLabelColor,
   withPaintedHitBounds,
   Z_INDEX,
 } from "../deps.ts";
@@ -88,7 +89,15 @@ export function generateLinePrimitives(
             coordIndex,
             dataLabel: slideOffCategoryAxisEnd(
               makeValueEndDataLabel(
-                label,
+                {
+                  ...label,
+                  mText: withDataLabelColor(
+                    label.mText,
+                    lineStyle.dataLabel,
+                    { color: lineStyle.strokeColor, inside: false },
+                    ctx.figureBackground,
+                  ),
+                },
                 drawn.coords,
                 "end",
                 ctx.orientation,

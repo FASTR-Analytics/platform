@@ -21,6 +21,7 @@ export {
   RECOMMENDED_PALETTES,
 } from "./key_color_themes.ts";
 export {
+  contrastColor,
   generateKeyColorsFromPrimary,
   getColor,
   getColorAsRgb,

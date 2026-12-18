@@ -4,7 +4,7 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import { Color } from "./color_class.ts";
-import { getColor } from "./key_colors.ts";
+import { contrastColor, getColor } from "./key_colors.ts";
 import type { ColorKeyOrString } from "./types.ts";
 
 export type ColorAdjustmentStrategy =
@@ -14,7 +14,7 @@ export type ColorAdjustmentStrategy =
   | ColorAdjustmentStrategyDesaturate
   | ColorAdjustmentStrategyTint
   | ColorAdjustmentStrategyTone
-  | ColorAdjustmentStrategyLightDark
+  | ColorAdjustmentStrategyContrastColor
   | ColorKeyOrString;
 
 type ColorAdjustmentStrategyOpacity = {
@@ -35,9 +35,8 @@ type ColorAdjustmentStrategyTint = {
 type ColorAdjustmentStrategyTone = {
   tone: number;
 };
-type ColorAdjustmentStrategyLightDark = {
-  ifLight: ColorKeyOrString;
-  ifDark: ColorKeyOrString;
+type ColorAdjustmentStrategyContrastColor = {
+  contrastColor: readonly ColorKeyOrString[];
 };
 
 export function getAdjustedColor(
@@ -76,10 +75,14 @@ export function getAdjustedColor(
       .tone((strategy as ColorAdjustmentStrategyTone).tone)
       .css();
   }
-  if ((strategy as ColorAdjustmentStrategyLightDark).ifLight !== undefined) {
-    const s = strategy as ColorAdjustmentStrategyLightDark;
-    const baseColor = new Color(getColor(color));
-    return baseColor.isLight() ? getColor(s.ifLight) : getColor(s.ifDark);
+  if (
+    (strategy as ColorAdjustmentStrategyContrastColor).contrastColor !==
+      undefined
+  ) {
+    return contrastColor(
+      color,
+      (strategy as ColorAdjustmentStrategyContrastColor).contrastColor,
+    );
   }
   return getColor(strategy as ColorKeyOrString);
 }

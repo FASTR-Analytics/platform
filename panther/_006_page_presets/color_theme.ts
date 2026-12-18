@@ -3,7 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import { Color } from "./deps.ts";
+import { Color, contrastColor } from "./deps.ts";
 import {
   type ColorPreset,
   type ColorPresetId,
@@ -44,12 +44,15 @@ export function validateBrandColor(hex: string): BrandColorValidation {
 }
 
 function buildPresetFromCustomColor(primary: string): ColorPreset {
-  const { h } = new Color(primary).hsl();
+  const primaryColor = new Color(primary);
+  const { h } = primaryColor.hsl();
   const baseContent = hsl(h, 30, 15);
   const baseContentMuted = hsl(h, 15, 45);
-  // Contrast-aware on-primary colors (same rule as getKeyColorsFromPrimaryColor):
-  // a light primary needs dark text, otherwise white.
-  const primaryIsLight = new Color(primary).isLight();
+  const primaryContent = contrastColor(primary, [baseContent, "#ffffff"]);
+  // The muted content takes primaryContent's side of the primary, so a title
+  // and its subtitle on one fill are both dark or both light.
+  const contentIsDarker =
+    new Color(primaryContent).luminance() < primaryColor.luminance();
   return {
     id: "custom",
     name: "Custom",
@@ -61,8 +64,8 @@ function buildPresetFromCustomColor(primary: string): ColorPreset {
     baseContent,
     baseContentMuted,
     primary: primary,
-    primaryContent: primaryIsLight ? baseContent : "#ffffff",
-    primaryContentMuted: primaryIsLight ? baseContentMuted : hsl(h, 20, 80),
+    primaryContent,
+    primaryContentMuted: contentIsDarker ? baseContentMuted : hsl(h, 20, 80),
   };
 }
 

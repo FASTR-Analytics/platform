@@ -11,6 +11,7 @@ import {
   type Primitive,
   RectCoordsDims,
   type ResolvedPointStyle,
+  withDataLabelColor,
   withPaintedBounds,
   Z_INDEX,
 } from "../deps.ts";
@@ -69,7 +70,15 @@ export function generatePointPrimitives(
         style: pointStyle,
         dataLabel: label?.owner === "points"
           ? makePointDataLabel(
-            label,
+            {
+              ...label,
+              mText: withDataLabelColor(
+                label.mText,
+                pointStyle.dataLabel,
+                { color: pointStyle.color, inside: false },
+                ctx.figureBackground,
+              ),
+            },
             pointStyle.dataLabelPosition,
             mappedValue.coords,
             ctx.orientation,

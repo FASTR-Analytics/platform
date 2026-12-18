@@ -38,6 +38,7 @@ export type {
 export {
   applyTextColorStrategy,
   CustomFigureStyle,
+  figureBackgroundOf,
 } from "../_003_figure_style/mod.ts";
 export type {
   MergedTableStyle,

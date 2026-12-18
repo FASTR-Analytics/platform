@@ -509,6 +509,22 @@ export class Color {
     return this.luminance() > 0.179;
   }
 
+  contrastRatio(other: ColorOptions): number {
+    const a = this.luminance();
+    const b = new Color(other).luminance();
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  }
+
+  compositeOver(backdrop: ColorOptions): Color {
+    const { r, g, b } = new Color(backdrop).rgb();
+    const a = this._a;
+    return new Color([
+      a * this._r + (1 - a) * r,
+      a * this._g + (1 - a) * g,
+      a * this._b + (1 - a) * b,
+    ]);
+  }
+
   validate(): void {
     assert(typeof this._r === "number" && this._r >= 0 && this._r <= 255);
     assert(typeof this._g === "number" && this._g >= 0 && this._g <= 255);

@@ -13,7 +13,7 @@ import {
   Show,
   Switch,
 } from "solid-js";
-import { Color } from "../deps.ts";
+import { contrastColor } from "../deps.ts";
 import type { PopoverPosition } from "../special_state/popover_menu.tsx";
 import { Field } from "./field.tsx";
 import { Icon } from "../icons/mod.ts";
@@ -279,7 +279,7 @@ function ColorSwatch(p: {
   selected: boolean;
   onClick: (color: string) => void;
 }) {
-  const checkColor = () => new Color(p.color).isLight() ? "#000000" : "#ffffff";
+  const checkColor = () => contrastColor(p.color, ["#000000", "#ffffff"]);
 
   return (
     <button

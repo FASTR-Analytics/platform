@@ -7,7 +7,7 @@ Comprehensive color system with RGB, HSL, and LCH support, color manipulation, a
 Provides a complete color system for data visualization including:
 
 - Color class with multiple color space support (RGB, HSL, LCH)
-- Color adjustment strategies (lightening, darkening, saturation)
+- Color adjustment strategies (opacity, brighten, darken, desaturate, tint, tone, a plain colour, and the candidate of greatest contrast)
 - Pre-defined color palettes and sets
 - Key color management system
 
@@ -17,42 +17,58 @@ Provides a complete color system for data visualization including:
 
 ```typescript
 class Color {
-  // Create from various formats
-  static fromRgb(r: number, g: number, b: number, a?: number): Color;
-  static fromHex(hex: string): Color;
-  static fromHsl(h: number, s: number, l: number, a?: number): Color;
+  // From a CSS string (hex, rgb(), rgba(), oklch() or a named colour), an
+  // { r, g, b, a? }, { h, s, l } or { l, c, h } object, an [r, g, b, a?] array,
+  // or another Color
+  constructor(opts: ColorOptions);
 
-  // Convert to different formats
-  toRgb(): { r: number; g: number; b: number; a: number };
-  toHex(): string;
-  toHsl(): { h: number; s: number; l: number; a: number };
-  toLch(): { l: number; c: number; h: number; a: number };
+  // Read
+  rgb(): ColorRgb;
+  rgba(): ColorRgba;
+  hsl(): ColorHsl;
+  lch(): ColorLch;
+  css(): string; // "#rrggbb", or "rgba(r,g,b,a)" where translucent
+  hexNoHash(): string;
+  luminance(): number; // WCAG 2.1 relative luminance, alpha ignored
+  isLight(): boolean;
+  contrastRatio(other: ColorOptions): number; // WCAG 2.1, from 1 to 21
+  compositeOver(backdrop: ColorOptions): Color; // as seen on the opaque backdrop
 
-  // Color manipulation
-  lighten(amount: number): Color;
-  darken(amount: number): Color;
-  saturate(amount: number): Color;
-  desaturate(amount: number): Color;
-  withAlpha(alpha: number): Color;
+  // Adjust, each into a new Color
+  opacity(opacity: number): Color;
+  lighten(amount0To1: number): Color;
+  darken(amount0To1: number): Color;
+  desaturate(amount0To1: number): Color;
+  tint(amount0To1: number): Color;
+  tone(amount0To1: number): Color;
+  rotateHue(rot360: number): Color;
+  matchHue(colorOpts: ColorOptions): Color;
+
+  // Scales
+  static scale(a: ColorOptions, b: ColorOptions, n: number): string[];
+  static qualScale(a: ColorOptions, n: number, rot360?: number): string[];
 }
 ```
 
-### Color Adjustment (`adjusted_color.ts`)
+### Color Adjustment (`adjusted_color.ts`, `key_colors.ts`)
 
 ```typescript
 type ColorAdjustmentStrategy =
-  | "lighten"
-  | "darken"
-  | "saturate"
-  | "desaturate"
-  | "none";
+  | { opacity: number }
+  | { brighten: number }
+  | { darken: number }
+  | { desaturate: number }
+  | { tint: number }
+  | { tone: number }
+  | { contrastColor: readonly ColorKeyOrString[] }
+  | ColorKeyOrString;
 
-getAdjustedColor(
-  color: Color,
-  strategy: ColorAdjustmentStrategy,
-  amount: number
-): Color
+getAdjustedColor(color: ColorKeyOrString, strategy: ColorAdjustmentStrategy): string
+
+contrastColor(background: ColorKeyOrString, candidates: readonly ColorKeyOrString[]): string
 ```
+
+`getAdjustedColor` resolves the colour and adjusts it by the strategy; a plain colour replaces it, and `{ contrastColor }` picks among its candidates against it through `contrastColor`. `contrastColor`, after CSS `contrast-color()`, returns the resolved candidate with the greatest WCAG 2.1 contrast ratio against the background, the earlier on a tie, each candidate composited onto the background first. A translucent background is read as opaque.
 
 ### Key Colors System (`key_colors.ts`, `key_color_themes.ts`)
 

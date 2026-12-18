@@ -132,6 +132,7 @@ export function generatePaneContentPrimitives<TData>(
         members: membersOf(subChart),
         plotAreaRcd: subChart.plotAreaRcd,
         itemDataDimensions,
+        figureBackground: config.figureBackground,
       }, { lines: onAxis, ...axisOf(valueAxis) })
     );
 
@@ -198,6 +199,7 @@ export function generatePaneContentPrimitives<TData>(
           subChart,
           itemDataDimensions,
           mergedStyle.content.scatterPoints.labelCollision,
+          config.figureBackground,
         ),
       );
       const mappings = scatterValueAxisMappings(subChart);
@@ -369,6 +371,7 @@ export function generatePaneContentPrimitives<TData>(
         orientation: axes.orientation,
         itemDataDimensions,
         contentStyle: mergedStyle.content,
+        figureBackground: config.figureBackground,
       }),
     );
 

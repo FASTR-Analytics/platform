@@ -6,6 +6,7 @@
 import {
   type ChartBarPrimitive,
   type ChartValueAxis,
+  withDataLabelColor,
   withPaintedBounds,
   Z_INDEX,
 } from "../deps.ts";
@@ -110,7 +111,21 @@ export function generateBarPrimitives(
         ? withValueExtentOf(barRcd, subChartRcd, orientation)
         : undefined;
 
-      const label = resolvedValue.label;
+      const resolvedLabel = resolvedValue.label;
+      const label = resolvedLabel?.owner === "bars"
+        ? {
+          ...resolvedLabel,
+          mText: withDataLabelColor(
+            resolvedLabel.mText,
+            barStyle.dataLabel,
+            {
+              color: barStyle.fillColor,
+              inside: resolvedLabel.position !== "outside-end",
+            },
+            ctx.figureBackground,
+          ),
+        }
+        : undefined;
       primitives.push(withPaintedBounds({
         type: "chart-bar",
         key: `bar-${i_pane}-${i_tier}-${i_lane}-${i_series}-${i_value}`,
@@ -133,7 +148,7 @@ export function generateBarPrimitives(
         orientation,
         rcd: barRcd,
         style: { fillColor: barStyle.fillColor },
-        dataLabel: label?.owner !== "bars"
+        dataLabel: label === undefined
           ? undefined
           : label.position === "center"
           ? makeBarCenterDataLabel(label, barRcd, orientation)

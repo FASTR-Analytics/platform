@@ -23,7 +23,6 @@ import { tableColGroups, tableRowGroups } from "../types.ts";
 // the resolved TableHeaderStyle shape.
 const DEFAULT_NONE_STYLE = {
   backgroundColor: "none" as const,
-  textColorStrategy: "none" as const,
   alignH: "center" as const,
   alignV: "top" as const,
 };
@@ -32,6 +31,7 @@ export function getRowHeaderInfos(
   rc: RenderContext,
   resolved: ResolvedTableHeaders,
   s: MergedTableStyle,
+  figureBackground: string,
   maxPossibleWidth: number,
 ): RowHeaderInfo[] {
   const d = resolved.data;
@@ -53,8 +53,8 @@ export function getRowHeaderInfos(
       const headerStyle = s.tableRowHeaders.getStyle(info);
       const textStyle = applyTextColorStrategy(
         s.text.rowGroupHeaders,
-        headerStyle.backgroundColor,
-        headerStyle.textColorStrategy,
+        headerStyle,
+        figureBackground,
       );
       const mText = rc.mText(rowGroup.label, textStyle, maxPossibleWidth);
       rowHeaderInfos.push({
@@ -89,8 +89,8 @@ export function getRowHeaderInfos(
       const headerStyle = s.tableRowHeaders.getStyle(info);
       const textStyle = applyTextColorStrategy(
         s.text.rowHeaders,
-        headerStyle.backgroundColor,
-        headerStyle.textColorStrategy,
+        headerStyle,
+        figureBackground,
       );
       const mText = rc.mText(row.label, textStyle, maxPossibleWidth);
       rowHeaderInfos.push({
@@ -110,6 +110,7 @@ export function getColGroupHeaderInfos(
   rc: RenderContext,
   resolved: ResolvedTableHeaders,
   s: MergedTableStyle,
+  figureBackground: string,
   colGroupStrips: TableColStrip[],
 ): ColGroupHeaderInfo[] {
   const d = resolved.data;
@@ -138,8 +139,8 @@ export function getColGroupHeaderInfos(
     const headerStyle = s.tableColHeaders.getStyle(info);
     const textStyle = applyTextColorStrategy(
       s.text.colGroupHeaders,
-      headerStyle.backgroundColor,
-      headerStyle.textColorStrategy,
+      headerStyle,
+      figureBackground,
     );
     const mText = rc.mText(colGroup.label, textStyle, colGroupContentWidth);
     return { mText, headerStyle };
@@ -150,6 +151,7 @@ export function getColHeaderInfos(
   rc: RenderContext,
   resolved: ResolvedTableHeaders,
   s: MergedTableStyle,
+  figureBackground: string,
   colInnerWidths: number[],
 ): ColHeaderInfo[] {
   const d = resolved.data;
@@ -184,8 +186,8 @@ export function getColHeaderInfos(
     const headerStyle = s.tableColHeaders.getStyle(info);
     const textStyle = applyTextColorStrategy(
       s.text.colHeaders,
-      headerStyle.backgroundColor,
-      headerStyle.textColorStrategy,
+      headerStyle,
+      figureBackground,
     );
     const mText = rc.mText(label, textStyle, maxWidth, rotationOpts);
     return { mText, id, label, index, headerStyle };

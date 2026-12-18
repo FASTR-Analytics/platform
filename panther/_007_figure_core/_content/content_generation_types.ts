@@ -26,7 +26,6 @@ import {
   ALL_CHART_VALUE_AXES,
   Coordinates,
   getAdjustedFont,
-  getColor,
   labelBoxRcd,
   pointExtent,
   RectCoordsDims,
@@ -88,22 +87,17 @@ export function placeSeriesOnValueAxes(
   );
 }
 
-// One home for deriving a data label's text style from its host's base text
-// style + per-label overrides.
+// A label's colour is set where its place is final (`withDataLabelColor`),
+// so it is measured in its base text style's colour.
 export function buildDataLabelTextStyle(
   base: TextInfoUnkeyed,
-  dl: Pick<DataLabelStyle, "color" | "relFontSize" | "font">,
+  dl: Pick<DataLabelStyle, "relFontSize" | "font">,
 ): TextInfoUnkeyed {
-  if (
-    dl.color === undefined &&
-    dl.relFontSize === 1 &&
-    Object.keys(dl.font).length === 0
-  ) {
+  if (dl.relFontSize === 1 && Object.keys(dl.font).length === 0) {
     return base;
   }
   return {
     ...base,
-    ...(dl.color !== undefined ? { color: getColor(dl.color) } : {}),
     fontSize: base.fontSize * dl.relFontSize,
     font: getAdjustedFont(base.font, dl.font),
   };
@@ -141,6 +135,7 @@ export type ContentGenerationContext = {
     areas: Omit<MergedContentStyle["areas"], "getStyle">;
     connectors: Omit<MergedContentStyle["connectors"], "getStyle">;
   };
+  figureBackground: string;
   mappedUncertaintyUb?: MappedValueCoordinate[][];
   mappedUncertaintyLb?: MappedValueCoordinate[][];
 };

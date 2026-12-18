@@ -10,6 +10,7 @@ import {
   type LabelCollisionConfig,
   type Primitive,
   RectCoordsDims,
+  withDataLabelColor,
   withPaintedBounds,
   Z_INDEX,
 } from "../deps.ts";
@@ -79,6 +80,7 @@ export function generateScatterPrimitives(
   subChart: Extract<SubChart, { kind: "value-and-value" }>,
   itemDataDimensions: ChartItemDataDimensions,
   labelCollision: LabelCollisionConfig,
+  figureBackground: string,
 ): Primitive[] {
   const { i_pane, i_tier, i_lane, rcd } = subChart;
   const { x: xMapping, y: yMapping } = scatterValueAxisMappings(subChart);
@@ -156,7 +158,12 @@ export function generateScatterPrimitives(
         indicatorMember: point.info.indicatorMember,
         placement: "inside",
       },
-      mText: label.mText,
+      mText: withDataLabelColor(
+        label.mText,
+        point.style.dataLabel,
+        { color: point.style.color, inside: false },
+        figureBackground,
+      ),
       position: textCentre,
       alignH: "center",
       alignV: "middle",

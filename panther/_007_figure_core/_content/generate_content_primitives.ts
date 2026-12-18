@@ -26,6 +26,7 @@ export function generateContentPrimitives(
     orientation: Orientation;
     itemDataDimensions: ChartItemDataDimensions;
     contentStyle: ContentGenerationContext["contentStyle"];
+    figureBackground: string;
   },
 ): Primitive[] {
   const { content } = subChart;
@@ -46,6 +47,7 @@ export function generateContentPrimitives(
     orientation,
     itemDataDimensions: p.itemDataDimensions,
     contentStyle: p.contentStyle,
+    figureBackground: p.figureBackground,
     mappedUncertaintyUb,
     mappedUncertaintyLb,
   };

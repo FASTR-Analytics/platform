@@ -10,7 +10,12 @@ import type {
   MeasuredText,
   PathSegment,
 } from "../deps.ts";
-import { Coordinates, withPaintedHitBounds, Z_INDEX } from "../deps.ts";
+import {
+  Coordinates,
+  withDataLabelColor,
+  withPaintedHitBounds,
+  Z_INDEX,
+} from "../deps.ts";
 import type {
   ContentGenerationContext,
   ResolvedCascadeArrow,
@@ -206,7 +211,12 @@ function computeCascadeArrow(
     ? undefined
     : slideOffCategoryAxisEnd(
       {
-        mText: label.mText,
+        mText: withDataLabelColor(
+          label.mText,
+          s.dataLabel,
+          { color: s.strokeColor, inside: false },
+          ctx.figureBackground,
+        ),
         position: new Coordinates({ x: midX, y: labelY }),
         alignH: "center",
         alignV: "top",

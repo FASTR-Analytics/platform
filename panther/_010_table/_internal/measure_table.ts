@@ -8,6 +8,7 @@ import {
   CustomFigureStyle,
   type DimensionMember,
   estimateMinSurroundsWidth,
+  figureBackgroundOf,
   generateSurroundsPrimitives,
   measureSurrounds,
   measureWidestWord,
@@ -102,6 +103,7 @@ export function measureTable(
   );
   const extraHeightDueToSurrounds = measuredSurrounds.extraHeightDueToSurrounds;
   const bodyRcd = measuredSurrounds!.bodyRcd;
+  const figureBackground = figureBackgroundOf(measuredSurrounds.s);
 
   const colGroups = tableColGroups(d);
   const rowGroups = tableRowGroups(d);
@@ -114,6 +116,7 @@ export function measureTable(
     rc,
     resolved,
     s,
+    figureBackground,
     maxPossibleRowHeader,
   );
   const hasRowHeaders = rowHeaderInfos.some((cgh) => cgh.mText);
@@ -213,6 +216,7 @@ export function measureTable(
     rc,
     resolved,
     s,
+    figureBackground,
     colGroupStrips,
   );
   const hasColGroupHeaders = colGroupHeaderInfos.some((cgh) => cgh.mText);
@@ -220,7 +224,13 @@ export function measureTable(
     ...colGroupHeaderInfos.map((cgh) => cgh.mText?.dims.h() ?? 0),
   );
 
-  const colHeaderInfos = getColHeaderInfos(rc, resolved, s, colInnerWidths);
+  const colHeaderInfos = getColHeaderInfos(
+    rc,
+    resolved,
+    s,
+    figureBackground,
+    colInnerWidths,
+  );
   const hasColHeaders = colHeaderInfos.some((cgh) => cgh.mText);
   const colHeaderMaxHeight = Math.max(
     ...colHeaderInfos.map((rhi) => rhi.mText?.dims.h() ?? 0),
@@ -277,8 +287,8 @@ export function measureTable(
           const cellStyle = s.tableCells.getStyle(cellInfo);
           const cellTextInfo = applyTextColorStrategy(
             s.text.cells,
-            cellStyle.backgroundColor,
-            cellStyle.textColorStrategy,
+            cellStyle,
+            figureBackground,
           );
           const mText = rc.mText(cellStr, cellTextInfo, cellContentWidth);
           cells.push({ mText, cellStyle, cellInfo });

@@ -17,7 +17,12 @@ export type {
   CalendarType,
   MissingKeyPaths,
 } from "../_000_utils/mod.ts";
-export { Color, getAdjustedColor, getColor } from "../_001_color/mod.ts";
+export {
+  Color,
+  contrastColor,
+  getAdjustedColor,
+  getColor,
+} from "../_001_color/mod.ts";
 export type {
   ColorAdjustmentStrategy,
   ColorKeyOrString,
@@ -63,6 +68,7 @@ export type {
   LineStyle,
   MapAreaInfo,
   MapAreaInfoFunc,
+  MeasuredText,
   PieSliceInfo,
   PieSliceInfoFunc,
   PointStyle,
