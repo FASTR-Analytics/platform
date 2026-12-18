@@ -1,3 +1,8 @@
+[TBD] [user] [fixed] - New survey rounds now correctly inherit each indicator's most recent code
+[TBD] [user] [changed] - Improved text readability on colored cells in visualizations
+[TBD] [user] [changed] - Time-series charts now respect the configured calendar system
+[TBD] [admin] [fixed] - New HFA round now copies each indicator's code from the latest round that had it, not just the most recent round overall
+[TBD] [admin] [changed] - AI cleanup tool uses stricter guidance for deleting unsupported HFA indicators
 [2.23.0] [user] [added] - AI assistant can now reorder HFA indicators
 [2.23.0] [user] [added] - AI assistant can create, rename, reorder, and delete HFA taxonomy entries (categories, sub-categories, service categories, variant groups, and items)
 [2.23.0] [user] [changed] - Verification status now shown as colored badges in the indicators table
