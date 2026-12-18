@@ -1,3 +1,7 @@
+[TBD] [user] [fixed] - Charts now use correct time grouping when switching visualization types
+[TBD] [user] [fixed] - Year-based bar charts now display axis labels correctly
+[TBD] [admin] [fixed] - Correct default time grouping when switching chart types
+[TBD] [admin] [fixed] - Improved axis tick display for yearly bar charts
 [TBD] [user] [fixed] - New survey rounds now correctly inherit each indicator's most recent code
 [TBD] [user] [changed] - Improved text readability on colored cells in visualizations
 [TBD] [user] [changed] - Time-series charts now respect the configured calendar system
