@@ -1,7 +1,8 @@
 // The HFA indicator reviews table, its read, its stamp, the reset at survey
 // import, the boot sweep of its stored before snapshots, the rows the AI's
-// writes record and a person's verification, on a throwaway database built
-// from _main_database.sql on the dev postgres, dropped afterwards.
+// writes record, the basis the copilot's update and create results print, and
+// a person's verification, on a throwaway database built from
+// _main_database.sql on the dev postgres, dropped afterwards.
 //
 //   deno task test:files server/tests/hfa_indicator_reviews_test.ts
 
@@ -13,19 +14,32 @@ import {
 } from "@std/assert";
 import {
   type APIResponseNoData,
+  type APIResponseWithData,
+  checkHfaIndicatorUpdates,
+  formatHfaUpdateResult,
   type HfaIndicator,
   hfaIndicatorBasis,
   type HfaIndicatorConfidence,
   type HfaIndicatorReviewBefore,
+  hfaUpdateSaveEntries,
+  type WriteState,
 } from "lib";
 import type { Sql, TransactionSql } from "postgres";
 import {
   batchUploadHfaIndicators,
   deleteHfaIndicators,
+  getAllHfaIndicatorCode,
+  getAllHfaIndicatorVariantCode,
+  getHfaDictionaryForValidation,
+  getHfaIndicatorCategories,
   getHfaIndicatorCode,
   getHfaIndicatorReviews,
   getHfaIndicators,
+  getHfaIndicatorServiceCategories,
+  getHfaIndicatorSubCategories,
   getHfaIndicatorVariantCode,
+  getHfaIndicatorVariantGroups,
+  getHfaIndicatorVariantItems,
   type HfaIndicatorReviewedEntry,
   resetHfaIndicatorReviewsForTimePoint,
   saveHfaIndicatorFull,
@@ -664,6 +678,202 @@ Deno.test("the AI's writes put each indicator they write at needs human verifica
           await reviews(db),
           rows.filter((r) => r.indicatorId !== "ind002"),
         );
+      },
+    );
+  });
+});
+
+function dataOf<T>(res: APIResponseWithData<T>): T {
+  if (!res.success) throw new Error(res.err);
+  return res.data;
+}
+
+// The state update_hfa_indicators checks against, read fresh through the
+// reads its routes serve.
+async function writeStateOf(db: Sql): Promise<WriteState> {
+  const [
+    indicators,
+    categories,
+    subCategories,
+    serviceCategories,
+    variantGroups,
+    variantItems,
+    code,
+    variantCode,
+    dictionary,
+  ] = await Promise.all([
+    getHfaIndicators(db),
+    getHfaIndicatorCategories(db),
+    getHfaIndicatorSubCategories(db),
+    getHfaIndicatorServiceCategories(db),
+    getHfaIndicatorVariantGroups(db),
+    getHfaIndicatorVariantItems(db),
+    getAllHfaIndicatorCode(db),
+    getAllHfaIndicatorVariantCode(db),
+    getHfaDictionaryForValidation(db),
+  ]);
+  return {
+    indicators: dataOf(indicators),
+    taxonomy: {
+      categories: dataOf(categories),
+      subCategories: dataOf(subCategories),
+      serviceCategories: dataOf(serviceCategories),
+      variantGroups: dataOf(variantGroups),
+      variantItems: dataOf(variantItems),
+    },
+    code,
+    variantCode,
+    dictionary: dataOf(dictionary),
+  };
+}
+
+Deno.test("the copilot's update and create results print each indicator's basis as the save stores it", async (t) => {
+  await withSchemaDb(DB_PREFIX, async (db) => {
+    await db`
+      INSERT INTO hfa_time_points (label, period_id, sort_order)
+      VALUES ('R1', '202401', 0), ('R2', '202501', 1)
+    `;
+    await db`
+      INSERT INTO hfa_variables (time_point, variable_id, variable_label, variable_type)
+      VALUES ('R1', 'wat_01', 'Has water', 'select_one'),
+        ('R1', 'pow_01', 'Has power', 'select_one'),
+        ('R2', 'wat_01', 'Has water', 'select_one'),
+        ('R2', 'pow_01', 'Has power', 'select_one')
+    `;
+    await db`
+      INSERT INTO hfa_indicator_variant_groups (id, label)
+      VALUES ('vg', 'Area'), ('vg_mode', 'Delivery mode')
+    `;
+    await db`
+      INSERT INTO hfa_indicator_variant_items (id, group_id, label)
+      VALUES ('urban', 'vg', 'Urban'), ('campaign', 'vg_mode', 'Campaign')
+    `;
+    await db`
+      INSERT INTO hfa_indicators (indicator_id, type, aggregation, short_label, definition, variant_group_id)
+      VALUES ('ind001', 'binary', 'avg', 'Water', 'Facilities with water', 'vg'),
+        ('ind002', 'binary', 'avg', 'Power', 'Facilities with power', NULL),
+        ('ind003', 'binary', 'avg', '', 'Facilities with both', NULL),
+        ('ind004', 'binary', 'avg', '', 'Facilities with water, again', NULL)
+    `;
+    await db`
+      INSERT INTO hfa_indicator_code (indicator_id, time_point, code, filter_code)
+      VALUES ('ind001', 'R1', 'wat_01 == 1', NULL),
+        ('ind002', 'R1', 'pow_01 == 1', 'wat_01 == 1'),
+        ('ind002', 'R2', 'pow_01 == 1', NULL),
+        ('ind003', 'R1', 'wat_01 == 1 AND pow_01 == 1', NULL),
+        ('ind004', 'R1', 'wat_01 == 1', NULL)
+    `;
+    await db`
+      INSERT INTO hfa_indicator_variant_code (indicator_id, time_point, item_id, code)
+      VALUES ('ind001', 'R1', 'urban', 'wat_01 == 2')
+    `;
+
+    await t.step(
+      "an update leaves each indicator at the basis its result printed: a group change naming no variant code, a cleared round, an edit naming no main code, and an entry recorded right as is",
+      async () => {
+        const ids = ["ind001", "ind002", "ind003", "ind004"];
+        const before = await Promise.all(ids.map((id) => basisOf(db, id)));
+        const review = { confidence: "quick_check" as const, note: "Checked." };
+        const check = checkHfaIndicatorUpdates(
+          [
+            { indicatorId: "ind001", variantGroupId: "vg_mode" },
+            { indicatorId: "ind002", code: [{ timePoint: "R2", code: "" }] },
+            { indicatorId: "ind003", definition: "Facilities with both, open" },
+            { indicatorId: "ind004" },
+          ].map((u, i) => ({ ...u, ...review, basis: before[i] })),
+          await writeStateOf(db),
+        );
+        const res = await saveHfaIndicatorsBatch(
+          db,
+          hfaUpdateSaveEntries(check),
+        );
+        if (!res.success) throw new Error(res.err);
+        assertEquals(
+          dataOf(await getHfaIndicatorVariantCode(db, "ind001")),
+          [],
+        );
+        assertEquals(
+          dataOf(await getHfaIndicatorCode(db, "ind002")).map((c) =>
+            c.timePoint
+          ),
+          ["R1"],
+        );
+        const printed = formatHfaUpdateResult(check).split("\n").flatMap(
+          (line) => {
+            const m =
+              /^(ind\d{3}): (edited|recorded right as is) \(basis ([0-9a-f]{12})\)$/
+                .exec(line);
+            return m === null ? [] : [{ id: m[1], what: m[2], basis: m[3] }];
+          },
+        );
+        assertEquals(printed.map((p) => `${p.id} ${p.what}`), [
+          "ind001 edited",
+          "ind002 edited",
+          "ind003 edited",
+          "ind004 recorded right as is",
+        ]);
+        for (const [i, p] of printed.entries()) {
+          assertEquals(p.basis, await basisOf(db, p.id), p.id);
+          if (p.what === "edited") assertNotEquals(p.basis, before[i], p.id);
+          else assertEquals(p.basis, before[i], p.id);
+        }
+      },
+    );
+
+    await t.step(
+      "a create leaves each indicator it creates at the basis of what it sent",
+      async () => {
+        const sent = {
+          indicators: [
+            { ...indicator("ind010"), variantGroupId: "vg" },
+            indicator("ind011"),
+          ],
+          code: [
+            {
+              indicatorId: "ind010",
+              timePoint: "R1",
+              code: "wat_01 == 1",
+              filterCode: "pow_01 == 1",
+            },
+            { indicatorId: "ind010", timePoint: "R2", code: "" },
+            {
+              indicatorId: "ind011",
+              timePoint: "R1",
+              code: "pow_01 == 1",
+              filterCode: "",
+            },
+          ],
+          variantCode: [{
+            indicatorId: "ind010",
+            timePoint: "R1",
+            itemId: "urban",
+            code: "wat_01 == 2",
+          }],
+        };
+        const res = await batchUploadHfaIndicators(
+          db,
+          sent.indicators,
+          sent.code,
+          sent.variantCode,
+          sent.indicators.map((i) => ({
+            indicatorId: i.indicatorId,
+            confidence: "check_closely",
+            note: "Added.",
+          })),
+        );
+        assertEquals(dataOf(res).createdIndicatorIds, ["ind010", "ind011"]);
+        for (const ind of sent.indicators) {
+          const id = ind.indicatorId;
+          assertEquals(
+            await basisOf(db, id),
+            hfaIndicatorBasis(
+              ind,
+              sent.code.filter((c) => c.indicatorId === id),
+              sent.variantCode.filter((c) => c.indicatorId === id),
+            ),
+            id,
+          );
+        }
       },
     );
   });

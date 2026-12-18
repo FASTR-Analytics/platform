@@ -2,8 +2,11 @@
 // entry with no field and one whose fields equal stored state each save with
 // no edit and read as recorded right as is; a mixed batch saves an edit only
 // for the indicator it changes; the issues of an indicator recorded right as
-// is are left in place; and a row that names an unknown round or item is
-// refused even when it clears, so nothing is saved.
+// is are left in place; a row that names an unknown round or item is refused
+// even when it clears, so nothing is saved; an entry whose basis is not its
+// indicator's refuses the call, naming every such indicator; the save entries
+// carry each entry's given basis; and each result line ends with the
+// indicator's basis with the write applied.
 //
 //   deno test -A server/tests/hfa_write_checks_test.ts
 
@@ -98,12 +101,16 @@ function basisOf(indicatorId: string): string {
   );
 }
 
+// An entry made against its indicator as `state` holds it.
+const fresh = (indicatorId: string) => ({
+  indicatorId,
+  basis: basisOf(indicatorId),
+  ...review,
+});
+
 Deno.test("an entry with no field saves no edit and reads recorded right as is", () => {
-  const check = checkHfaIndicatorUpdates(
-    [{ indicatorId: "ind001", ...review }],
-    state,
-  );
-  assertEquals(hfaUpdateSaveEntries(check, state), [
+  const check = checkHfaIndicatorUpdates([fresh("ind001")], state);
+  assertEquals(hfaUpdateSaveEntries(check), [
     {
       indicatorId: "ind001",
       ...review,
@@ -114,7 +121,7 @@ Deno.test("an entry with no field saves no edit and reads recorded right as is",
   assertEquals(
     formatHfaUpdateResult(check),
     [
-      "ind001: recorded right as is",
+      `ind001: recorded right as is (basis ${basisOf("ind001")})`,
       "Edited: (none). Recorded right as is: ind001. Each needs human verification, with your confidence and note.",
     ].join("\n"),
   );
@@ -123,18 +130,17 @@ Deno.test("an entry with no field saves no edit and reads recorded right as is",
 Deno.test("fields equal to stored state save no edit and report no change", () => {
   const check = checkHfaIndicatorUpdates(
     [{
-      indicatorId: "ind001",
-      ...review,
+      ...fresh("ind001"),
       shortLabel: "Water",
       code: [{ timePoint: "R1", code: "wat_01 == 1" }],
     }],
     state,
   );
-  assertEquals(hfaUpdateSaveEntries(check, state)[0].edit, undefined);
+  assertEquals(hfaUpdateSaveEntries(check)[0].edit, undefined);
   assertEquals(
     formatHfaUpdateResult(check),
     [
-      "ind001: recorded right as is",
+      `ind001: recorded right as is (basis ${basisOf("ind001")})`,
       "  shortLabel: no change",
       "  R1 code: no change",
       "Edited: (none). Recorded right as is: ind001. Each needs human verification, with your confidence and note.",
@@ -145,12 +151,12 @@ Deno.test("fields equal to stored state save no edit and report no change", () =
 Deno.test("a mixed batch saves an edit only for the indicator it changes and leaves the other's issues in place", () => {
   const check = checkHfaIndicatorUpdates(
     [
-      { indicatorId: "ind001", ...review, shortLabel: "Clean water" },
-      { indicatorId: "ind002", ...review },
+      { ...fresh("ind001"), shortLabel: "Clean water" },
+      fresh("ind002"),
     ],
     state,
   );
-  assertEquals(hfaUpdateSaveEntries(check, state), [
+  assertEquals(hfaUpdateSaveEntries(check), [
     {
       indicatorId: "ind001",
       ...review,
@@ -170,9 +176,15 @@ Deno.test("a mixed batch saves an edit only for the indicator it changes and lea
   ]);
   const lines = formatHfaUpdateResult(check).split("\n");
   assertEquals(lines.slice(0, 4), [
-    "ind001: edited",
+    `ind001: edited (basis ${
+      hfaIndicatorBasis(
+        ind("ind001", { shortLabel: "Clean water" }),
+        [{ timePoint: "R1", code: "wat_01 == 1" }],
+        [],
+      )
+    })`,
     '  shortLabel: "Water" → "Clean water"',
-    "ind002: recorded right as is",
+    `ind002: recorded right as is (basis ${basisOf("ind002")})`,
     "Edited: ind001. Recorded right as is: ind002. Each needs human verification, with your confidence and note.",
   ]);
   assertEquals(lines.slice(4, 5), ["Issues left in place:"]);
@@ -191,21 +203,21 @@ Deno.test("a row naming an unknown round or item refuses even when it clears", (
     message: string,
   ) =>
     assertThrows(
-      () => checkHfaIndicatorUpdates([{ ...review, ...entry }], state),
+      () => checkHfaIndicatorUpdates([entry], state),
       AIToolFailure,
       message,
     );
   refuses(
-    { indicatorId: "ind001", code: [{ timePoint: "R9", code: "" }] },
+    { ...fresh("ind001"), code: [{ timePoint: "R9", code: "" }] },
     'time point "R9" is not a round of the dataset',
   );
   refuses(
-    { indicatorId: "ind001", code: [{ timePoint: "r1", filterCode: "" }] },
+    { ...fresh("ind001"), code: [{ timePoint: "r1", filterCode: "" }] },
     'time point "r1" is not a round of the dataset',
   );
   refuses(
     {
-      indicatorId: "ind001",
+      ...fresh("ind001"),
       shortLabel: "Clean water",
       code: [{ timePoint: "R9", code: "" }],
     },
@@ -213,16 +225,80 @@ Deno.test("a row naming an unknown round or item refuses even when it clears", (
   );
   refuses(
     {
-      indicatorId: "ind003",
+      ...fresh("ind003"),
       variantCode: [{ timePoint: "R1", itemId: "zz", code: "" }],
     },
     'variant item "zz" does not exist',
   );
   refuses(
     {
-      indicatorId: "ind001",
+      ...fresh("ind001"),
       variantCode: [{ timePoint: "R1", itemId: "campaign", code: "" }],
     },
     'variant item "campaign" is not in the indicator\'s variant group "(none)"',
+  );
+});
+
+Deno.test("an entry whose basis is not its indicator's refuses the call, naming every such indicator among fresh ones", () => {
+  const stale = (indicatorId: string) => ({
+    ...fresh(indicatorId),
+    basis: hfaIndicatorBasis(ind(indicatorId), [], []),
+  });
+  assertThrows(
+    () =>
+      checkHfaIndicatorUpdates(
+        [
+          { ...stale("ind001"), shortLabel: "Clean water" },
+          fresh("ind002"),
+          stale("ind003"),
+        ],
+        state,
+      ),
+    AIToolFailure,
+    "Nothing was saved: these indicators changed after the read your basis for them comes from: ind001, ind003. Read them again with get_hfa_indicator_details, judge them again and call again with their new basis.",
+  );
+});
+
+Deno.test("each result line ends with the indicator's basis with the write applied", () => {
+  const check = checkHfaIndicatorUpdates(
+    [
+      { ...fresh("ind001"), code: [{ timePoint: "R1", code: "WAT_01 == 2" }] },
+      { ...fresh("ind002"), code: [{ timePoint: "R1", code: "" }] },
+      { ...fresh("ind003"), variantGroupId: null },
+    ],
+    state,
+  );
+  const firstLines = formatHfaUpdateResult(check).split("\n")
+    .filter((l) => /^ind\d{3}: /.test(l));
+  assertEquals(firstLines, [
+    `ind001: edited (basis ${
+      hfaIndicatorBasis(
+        ind("ind001", { shortLabel: "Water" }),
+        [{ timePoint: "R1", code: "wat_01 == 2" }],
+        [],
+      )
+    })`,
+    `ind002: edited (basis ${
+      hfaIndicatorBasis(ind("ind002", { shortLabel: "Power" }), [], [])
+    })`,
+    `ind003: edited (basis ${
+      hfaIndicatorBasis(
+        ind("ind003"),
+        [{ timePoint: "R1", code: "wat_01 == 1" }],
+        [],
+      )
+    })`,
+  ]);
+});
+
+Deno.test("an entry that changes nothing keeps its indicator's basis, its code differing from the stored only in whitespace included", () => {
+  const check = checkHfaIndicatorUpdates(
+    [{ ...fresh("ind001"), code: [{ timePoint: "R1", code: "wat_01 == 1 " }] }],
+    state,
+  );
+  assertEquals(hfaUpdateSaveEntries(check)[0].edit, undefined);
+  assertEquals(
+    formatHfaUpdateResult(check).split("\n")[0],
+    `ind001: recorded right as is (basis ${basisOf("ind001")})`,
   );
 });

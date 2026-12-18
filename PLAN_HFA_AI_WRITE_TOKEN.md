@@ -2,7 +2,7 @@
 
 The copilot's HFA reads print each indicator's basis, each `update_hfa_indicators` entry names the basis its judgement rests on, and an entry whose indicator has changed since then refuses the call. A person's save between the copilot's read and its write is then never overwritten, and never recorded right as is by a copilot that did not read it.
 
-**Next step: Do 1.**
+**Next step: Review.**
 
 Repos: this one. Start when: at any time.
 
@@ -86,3 +86,7 @@ Line numbers are of commit 391800dc8.
 - `delete_hfa_indicators`, `reorder_hfa_indicators`, `update_hfa_taxonomy` and `delete_hfa_taxonomy` (§1).
 
 ## §6 Log
+
+- Step 1: `mergeUpdate`'s basis for an entry that changes nothing is its indicator's basis in `state`, not `hfaIndicatorBasis` over `after`, `code` and `variantCode`, because the save stores nothing of it and a given snippet that differs from the stored one only in whitespace merges to code no save stores (`codeKey` compares trimmed code, the basis does not).
+- Step 1: `hfaUpdateSaveEntries` takes the check alone, since `state` was used only for the basis it no longer reads; `basisIn` takes the indicator, not its id, since the check calls it after the unknown-id check and its own unknown-id throw could not run.
+- Step 1: `SYSTEMS.md` §4.2 counts and lists `lib/_sha256_hex.ts` with the kernel's other files, since it states what `SYSTEM_00_kernel.md` claims.

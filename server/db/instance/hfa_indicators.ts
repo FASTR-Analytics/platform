@@ -1765,7 +1765,7 @@ export async function saveHfaIndicatorsBatch(
       if (changed.length > 0) {
         return {
           success: false,
-          err: `Indicator(s) changed since this call read them: ${
+          err: `Indicator(s) changed after the read their basis comes from: ${
             changed.join(", ")
           }`,
         };

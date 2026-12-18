@@ -2,9 +2,10 @@
 // detail block, the variable listing and the variable details, over one
 // fixture with a variant indicator, a variable absent from a round, one blank
 // in every round, a text choice code, identical rounds folded, and no display
-// rows; the verification states the listing and the detail block print, and
-// none without reviews, and the verification filter; and the record pages
-// the chat reads both listings in, the taxonomy on the first page alone.
+// rows; the verification states and the bases the listing and the detail
+// block print, and neither without reviews, and the verification filter; and
+// the record pages the chat reads both listings in, the taxonomy on the first
+// page alone.
 //
 //   deno test -A server/tests/format_hfa_indicators_for_ai_test.ts
 
@@ -18,6 +19,7 @@ import {
   formatHfaVariableDetailsForAI,
   formatHfaVariableListForAI,
   type HfaIndicator,
+  hfaIndicatorBasis,
   type HfaIndicatorReview,
   type HfaIndicatorsForAIInput,
   hfaIndicatorsStatus,
@@ -416,7 +418,17 @@ const REVIEWS: HfaIndicatorReview[] = [
 
 const reviewed: HfaIndicatorsForAIInput = { ...full, reviews: REVIEWS };
 
-Deno.test("with reviews, each listing line gives the verification state, before the code", () => {
+// The basis of a fixture indicator, over its main and variant code in every
+// round.
+function basisOf(indicatorId: string): string {
+  return hfaIndicatorBasis(
+    full.indicators.find((i) => i.indicatorId === indicatorId)!,
+    full.code.filter((c) => c.indicatorId === indicatorId),
+    full.variantCode.filter((c) => c.indicatorId === indicatorId),
+  );
+}
+
+Deno.test("with reviews, each listing line gives the verification state and the basis, before the code", () => {
   assertEquals(
     formatHfaIndicatorListForAI(reviewed, reviewed.indicators, {
       withIssues: false,
@@ -426,12 +438,21 @@ Deno.test("with reviews, each listing line gives the verification state, before 
     [
       ...TAXONOMY_LINES,
       "",
-      "3 of 3 indicators. Written: indicators 1 to 3 of 3. Each line: id | long label | type, aggregation | category, sub-category, service categories | variant group | rounds with code | round status | consistency across rounds | verification state, with the AI's confidence when a person must verify it | the code, once when every round holds the same.",
-      "ind001 | Long ind001 | binary, avg | category cat_a, sub-category sub_a1, services svc_x | variant group none | code in 2 of 2 rounds | 2 ready | consistent | needs human verification (check closely) | code: wat_01 == 1 [filter: open == 1]",
-      "ind002 | Long ind002 | binary, avg | category none, sub-category none, services none | variant group vg_mode | code in 1 of 2 rounds | 1 ready, 1 error | consistent | needs AI verification | code: ind001 == 1 AND vac IN (1, 2)",
-      "ind003 | Long ind003 | numeric, sum | category cat_a, sub-category none, services svc_x | variant group none | code in 2 of 2 rounds | 1 ready, 1 warning | inconsistent | verified | code: differs by round",
+      "3 of 3 indicators. Written: indicators 1 to 3 of 3. Each line: id | long label | type, aggregation | category, sub-category, service categories | variant group | rounds with code | round status | consistency across rounds | verification state, with the AI's confidence when a person must verify it | basis, which update_hfa_indicators takes | the code, once when every round holds the same.",
+      `ind001 | Long ind001 | binary, avg | category cat_a, sub-category sub_a1, services svc_x | variant group none | code in 2 of 2 rounds | 2 ready | consistent | needs human verification (check closely) | basis ${
+        basisOf("ind001")
+      } | code: wat_01 == 1 [filter: open == 1]`,
+      `ind002 | Long ind002 | binary, avg | category none, sub-category none, services none | variant group vg_mode | code in 1 of 2 rounds | 1 ready, 1 error | consistent | needs AI verification | basis ${
+        basisOf("ind002")
+      } | code: ind001 == 1 AND vac IN (1, 2)`,
+      `ind003 | Long ind003 | numeric, sum | category cat_a, sub-category none, services svc_x | variant group none | code in 2 of 2 rounds | 1 ready, 1 warning | inconsistent | verified | basis ${
+        basisOf("ind003")
+      } | code: differs by round`,
     ].join("\n"),
   );
+  const bases = ["ind001", "ind002", "ind003"].map(basisOf);
+  assert(bases.every((b) => /^[0-9a-f]{12}$/.test(b)), bases.join(", "));
+  assertEquals(new Set(bases).size, 3);
 });
 
 // The lines between the consistency line and the rounds of one indicator's
@@ -448,16 +469,19 @@ function verificationLinesOf(
   );
 }
 
-Deno.test("with reviews, the detail block gives the state, and for needs human verification the confidence and the AI's note", () => {
+Deno.test("with reviews, the detail block gives the state, for needs human verification the confidence and the AI's note, and the basis", () => {
   assertEquals(verificationLinesOf(reviewed, "ind001"), [
     "Verification: needs human verification (check closely)",
     "AI's note: Changed the filter to open facilities.",
+    `Basis: ${basisOf("ind001")}`,
   ]);
   assertEquals(verificationLinesOf(reviewed, "ind002"), [
     "Verification: needs AI verification",
+    `Basis: ${basisOf("ind002")}`,
   ]);
   assertEquals(verificationLinesOf(reviewed, "ind003"), [
     "Verification: verified",
+    `Basis: ${basisOf("ind003")}`,
   ]);
   assertEquals(verificationLinesOf(full, "ind001"), []);
 });

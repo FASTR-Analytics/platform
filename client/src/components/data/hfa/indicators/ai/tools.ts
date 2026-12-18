@@ -21,6 +21,7 @@ import {
   HFA_STRUCTURAL_VARIABLE_IDS,
   type HfaDictionaryForValidation,
   type HfaIndicator,
+  hfaIndicatorBasis,
   hfaIndicatorCodeIdentifiers,
   type HfaIndicatorFields,
   type HfaIndicatorStatus,
@@ -395,7 +396,15 @@ export function buildHfaIndicatorTools() {
         const createdIds = new Set(res.data.createdIndicatorIds);
         return [
           `Created: ${
-            idList(createdIds)
+            idList(
+              created
+                .filter((c) => createdIds.has(c.indicator.indicatorId))
+                .map((c) =>
+                  `${c.indicator.indicatorId} (basis ${
+                    hfaIndicatorBasis(c.indicator, c.code, c.variantCode)
+                  })`
+                ),
+            )
           }. Each needs human verification, with your confidence and note.`,
           ...created
             .filter((c) => !createdIds.has(c.indicator.indicatorId))
@@ -424,7 +433,7 @@ export function buildHfaIndicatorTools() {
         const state = await loadWriteState();
         const check = checkHfaIndicatorUpdates(input.updates, state);
         const res = await serverActions.saveHfaIndicatorsBatch({
-          indicators: hfaUpdateSaveEntries(check, state),
+          indicators: hfaUpdateSaveEntries(check),
         });
         if (!res.success) {
           throw new AIToolFailure(

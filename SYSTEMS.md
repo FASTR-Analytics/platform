@@ -60,9 +60,9 @@ Files where systems genuinely meet inside one file. Rule: ONE owner reviews the 
 
 ## §4.2 Kernel: read but don't own
 
-`SYSTEM_00_kernel.md` claims these six. They are everyone's dependency and no one's system; review them only alongside the consuming system, and any change needs a cross-system check.
+`SYSTEM_00_kernel.md` claims these seven. They are everyone's dependency and no one's system; review them only alongside the consuming system, and any change needs a cross-system check.
 
-`lib/mod.ts`, `lib/types/mod.ts`, `lib/types/instance.ts`, `lib/consts.ts`, `lib/utils.ts`, `server/exposed_env_vars.ts`.
+`lib/mod.ts`, `lib/types/mod.ts`, `lib/types/instance.ts`, `lib/consts.ts`, `lib/utils.ts`, `lib/_sha256_hex.ts`, `server/exposed_env_vars.ts`.
 
 ## §4.3 Cross-cutting audits (tasks, not systems)
 

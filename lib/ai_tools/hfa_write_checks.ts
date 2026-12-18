@@ -38,19 +38,13 @@ export type WriteState = {
   dictionary: HfaDictionaryForValidation;
 };
 
-// The basis a save of the indicator names: the indicator as `state`, which
-// the write was checked against, holds it.
-function basisIn(state: WriteState, indicatorId: string): string {
-  const indicator = state.indicators.find((i) => i.indicatorId === indicatorId);
-  if (indicator === undefined) {
-    throw new AIToolFailure(
-      `Unknown indicator "${indicatorId}". get_hfa_indicators lists the ids.`,
-    );
-  }
+// The indicator's basis in `state`.
+function basisIn(state: WriteState, indicator: HfaIndicatorFields): string {
+  const id = indicator.indicatorId;
   return hfaIndicatorBasis(
     indicator,
-    state.code.filter((c) => c.indicatorId === indicatorId),
-    state.variantCode.filter((c) => c.indicatorId === indicatorId),
+    state.code.filter((c) => c.indicatorId === id),
+    state.variantCode.filter((c) => c.indicatorId === id),
   );
 }
 
@@ -273,7 +267,11 @@ export function refuseDuplicateRows(
 // description states. `writtenFields` keys the fields the entry writes
 // (`round|field|item`), the ones whose errors refuse the call. The entry's
 // code is folded first, as the save will store it, so a change of case alone
-// is no change and the report shows the stored text.
+// is no change and the report shows the stored text. `basis` is the
+// indicator's basis once the save is done. For an entry that changes nothing
+// it is the basis in `state`, because the save stores nothing of it, and a
+// given snippet that differs from the stored one only in whitespace merges to
+// code no save stores.
 function mergeUpdate<T extends HfaIndicatorUpdateInput>(
   given: T,
   before: HfaIndicatorFields,
@@ -411,6 +409,7 @@ function mergeUpdate<T extends HfaIndicatorUpdateInput>(
   }
   const codeChanged = codeKey(code, variantCode) !==
     codeKey(codeBefore, variantCodeBefore);
+  const changed = fieldsChanged || codeChanged;
   return {
     given,
     after,
@@ -418,7 +417,10 @@ function mergeUpdate<T extends HfaIndicatorUpdateInput>(
     variantCode,
     writtenFields,
     report,
-    changed: fieldsChanged || codeChanged,
+    changed,
+    basis: changed
+      ? hfaIndicatorBasis(after, code, variantCode)
+      : hfaIndicatorBasis(before, codeBefore, variantCodeBefore),
     // What the save writes: main or variant code only where the entry wrote
     // it, so an omitted list keeps the stored rows.
     edit: {
@@ -441,19 +443,22 @@ type HfaUpdateCheck<T extends HfaIndicatorUpdateInput> = {
 };
 
 // Every entry merged onto `state` in the order given, `changed` those that
-// change their indicator; an entry that names no field changes nothing. The
-// changed entries must name ids that fit, every entry's rows must name rounds
-// and items that exist, a row it clears included, and no changed entry may
-// write a field the status core finds an error in. Every other issue of an
-// entry's indicator is reported: one in a field a changed entry writes as a
-// warning, the rest, an unchanged entry's included, as left in place.
+// change their indicator; an entry that names no field changes nothing. Every
+// entry's basis must be its indicator's basis in `state`, checked before any
+// merge, so the merge, the report and the error checks all concern the
+// version the copilot judged. The changed entries must name ids that fit,
+// every entry's rows must name rounds and items that exist, a row it clears
+// included, and no changed entry may write a field the status core finds an
+// error in. Every other issue of an entry's indicator is reported: one in a
+// field a changed entry writes as a warning, the rest, an unchanged entry's
+// included, as left in place.
 export function checkHfaIndicatorUpdates<T extends HfaIndicatorUpdateInput>(
   updates: T[],
   state: WriteState,
 ): HfaUpdateCheck<T> {
   const byId = new Map(state.indicators.map((i) => [i.indicatorId, i]));
   const seen = new Set<string>();
-  const merged = updates.map((u) => {
+  const entries = updates.map((u) => {
     const before = byId.get(u.indicatorId);
     if (before === undefined) {
       throw new AIToolFailure(
@@ -466,8 +471,19 @@ export function checkHfaIndicatorUpdates<T extends HfaIndicatorUpdateInput>(
       );
     }
     seen.add(u.indicatorId);
-    return mergeUpdate(u, before, state);
+    return { u, before };
   });
+  const stale = entries
+    .filter(({ u, before }) => u.basis !== basisIn(state, before))
+    .map(({ u }) => u.indicatorId);
+  if (stale.length > 0) {
+    throw new AIToolFailure(
+      `Nothing was saved: these indicators changed after the read your basis for them comes from: ${
+        idList(stale)
+      }. Read them again with get_hfa_indicator_details, judge them again and call again with their new basis.`,
+    );
+  }
+  const merged = entries.map(({ u, before }) => mergeUpdate(u, before, state));
   const changed = merged.filter((m) => m.changed);
   const changedIds = new Set(changed.map((m) => m.after.indicatorId));
   const mergedById = new Map(merged.map((m) => [m.after.indicatorId, m]));
@@ -536,17 +552,18 @@ export function checkHfaIndicatorUpdates<T extends HfaIndicatorUpdateInput>(
 
 // The entries of the update's one saveHfaIndicatorsBatch call: an edit only
 // for the indicators the call changes, so an indicator recorded right as is
-// keeps its `updated_at`.
+// keeps its `updated_at`, and each entry's given basis, so the server refuses
+// the batch when an indicator changed after the read it comes from.
 export function hfaUpdateSaveEntries<
   T extends
     & HfaIndicatorUpdateInput
     & z.infer<typeof hfaIndicatorReviewInputSchema>,
->(check: HfaUpdateCheck<T>, state: WriteState) {
+>(check: HfaUpdateCheck<T>) {
   return check.merged.map((m) => ({
     indicatorId: m.after.indicatorId,
     confidence: m.given.confidence,
     note: m.given.note,
-    basis: basisIn(state, m.after.indicatorId),
+    basis: m.given.basis,
     edit: m.changed ? m.edit : undefined,
   }));
 }
@@ -560,7 +577,7 @@ export function formatHfaUpdateResult<T extends HfaIndicatorUpdateInput>(
     ...check.merged.flatMap((m) => [
       `${m.after.indicatorId}: ${
         m.changed ? "edited" : "recorded right as is"
-      }`,
+      } (basis ${m.basis})`,
       ...m.report.map((line) => `  ${line}`),
     ]),
     `Edited: ${ids(check.changed)}. Recorded right as is: ${

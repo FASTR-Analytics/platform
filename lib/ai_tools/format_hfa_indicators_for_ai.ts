@@ -1,5 +1,6 @@
 import {
   describeHfaFieldIssue,
+  hfaIndicatorBasis,
   hfaIndicatorCodeIdentifiers,
   type HfaIndicatorStatus,
   type HfaRoundStatus,
@@ -46,8 +47,9 @@ export type HfaIndicatorsForAIInput = {
   // Undefined when the user may not view data: the counts and the values
   // present are then left out, with one line saying why.
   displayRows: HfaVariableRow[] | undefined;
-  // The current review rows. Undefined prints no verification: a draft in
-  // the code editor is not what any review is about.
+  // The current review rows. Undefined prints neither the verification nor
+  // the basis: a draft in the code editor is not what any review is about,
+  // nor what any write names.
   reviews: HfaIndicatorReview[] | undefined;
 };
 
@@ -177,14 +179,29 @@ function indexInput(input: HfaIndicatorsForAIInput) {
       return (id: string, timePoint: string) =>
         rows.get(roundKey(id, timePoint));
     })(),
-    reviews: input.reviews === undefined
-      ? undefined
-      : new Map(input.reviews.map((r) => [r.indicatorId, r])),
+    stored: storedLookups(input),
     roundKey,
   };
 }
 
 type Index = ReturnType<typeof indexInput>;
+
+// Undefined for a draft: the input's `reviews` field says why.
+function storedLookups(input: HfaIndicatorsForAIInput) {
+  if (input.reviews === undefined) return undefined;
+  const reviews = new Map(input.reviews.map((r) => [r.indicatorId, r]));
+  const code = Map.groupBy(input.code, (c) => c.indicatorId);
+  const variantCode = Map.groupBy(input.variantCode, (c) => c.indicatorId);
+  return {
+    review: (id: string) => reviews.get(id),
+    basis: (ind: HfaIndicator) =>
+      hfaIndicatorBasis(
+        ind,
+        code.get(ind.indicatorId) ?? [],
+        variantCode.get(ind.indicatorId) ?? [],
+      ),
+  };
+}
 
 function append<T>(map: Map<string, T[]>, key: string, value: T): void {
   const list = map.get(key);
@@ -313,15 +330,15 @@ function sharedCode(
 // The taxonomy, then one line per listed indicator; `withIssues` adds each
 // round's issues under its line, for a listing filtered by status, and
 // `withCode` ends each line with its code. With reviews, the verification
-// state comes before the code, which stays last because its OR may be
-// written `|`. The taxonomy is on the first page alone.
+// state and the basis come before the code, which stays last because its OR
+// may be written `|`. The taxonomy is on the first page alone.
 export function formatHfaIndicatorListForAI(
   input: HfaIndicatorsForAIInput,
   listed: HfaIndicator[],
   options: { withIssues: boolean; withCode: boolean; offset: number },
 ): string {
   const index = indexInput(input);
-  const reviews = index.reviews;
+  const stored = index.stored;
   const page = pageForAI(
     listed,
     options.offset,
@@ -333,9 +350,9 @@ export function formatHfaIndicatorListForAI(
       ? [...taxonomyLines(input.taxonomy, input.indicators, index), ""]
       : []),
     `${listed.length} of ${input.indicators.length} indicators. ${page.summary} Each line: id | long label | type, aggregation | category, sub-category, service categories | variant group | rounds with code | round status | consistency across rounds${
-      reviews === undefined
+      stored === undefined
         ? ""
-        : " | verification state, with the AI's confidence when a person must verify it"
+        : " | verification state, with the AI's confidence when a person must verify it | basis, which update_hfa_indicators takes"
     }${
       options.withCode
         ? " | the code, once when every round holds the same"
@@ -359,9 +376,10 @@ export function formatHfaIndicatorListForAI(
         `code in ${withCode} of ${index.timePoints.length} rounds`,
         roundStatusCounts(status),
         status?.consistent === false ? "inconsistent" : "consistent",
-        ...(reviews === undefined
-          ? []
-          : [verificationText(reviews.get(ind.indicatorId))]),
+        ...(stored === undefined ? [] : [
+          verificationText(stored.review(ind.indicatorId)),
+          `basis ${stored.basis(ind)}`,
+        ]),
         ...(options.withCode
           ? [sharedCode(index, ind.indicatorId, status)]
           : []),
@@ -449,17 +467,15 @@ function variableRoundLines(
   return lines;
 }
 
-function verificationLines(
-  reviews: Map<string, HfaIndicatorReview> | undefined,
-  indicatorId: string,
-): string[] {
-  if (reviews === undefined) return [];
-  const review = reviews.get(indicatorId);
+function verificationLines(ind: HfaIndicator, index: Index): string[] {
+  if (index.stored === undefined) return [];
+  const review = index.stored.review(ind.indicatorId);
   return [
     `Verification: ${verificationText(review)}`,
     ...(review?.state === "needs_human_verification"
       ? [`AI's note: ${review.note}`]
       : []),
+    `Basis: ${index.stored.basis(ind)}`,
   ];
 }
 
@@ -498,7 +514,7 @@ function indicatorBlock(
         items.map((i) => `${i.id} (${i.label})`).join(", ") || "none"
       }`,
     `Consistent across rounds: ${status?.consistent === false ? "no" : "yes"}`,
-    ...verificationLines(index.reviews, ind.indicatorId),
+    ...verificationLines(ind, index),
     "Rounds:",
   ];
   const rounds = (status?.rounds ?? []).map((r): RoundLines => {

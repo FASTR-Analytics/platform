@@ -17,6 +17,7 @@ import {
   parseIndicatorExpression,
 } from "./indicator_expression/mod.ts";
 import type { TranslatableString } from "./translate/types.ts";
+import { sha256Hex } from "./_sha256_hex.ts";
 import {
   createSnippetAnalyser,
   findHfaDependencyCycles,
@@ -218,13 +219,15 @@ export function foldHfaCodeSnippets<
   };
 }
 
-// The indicator as a writer saw it: every field a write replaces and its main
-// and variant code, with a row of blank code counted as no row and a missing
-// filter as an empty one, as a write stores them. A write that names it is
-// refused when the stored indicator gives another, so it never replaces or
-// verifies a version its writer did not see. It reads the content, not
-// `updated_at`, because a time point's carry-forward and its rename change an
-// indicator without moving that.
+// The indicator as a writer saw it, as a hash: the first 12 hex digits of the
+// SHA-256 of every field a write replaces and its main and variant code, with
+// a row of blank code counted as no row and a missing filter as an empty one,
+// as a write stores them. A write that names it is refused when the stored
+// indicator gives another, so it never replaces or verifies a version its
+// writer did not see. It hashes the content, not `updated_at`, because a time
+// point's carry-forward and its rename change an indicator without moving
+// that. It is a short hash so the copilot's reads can print it on every line
+// and its update entries can name it.
 export function hfaIndicatorBasis(
   indicator: HfaIndicatorFields,
   code: { timePoint: string; code: string; filterCode?: string | undefined }[],
@@ -244,7 +247,7 @@ export function hfaIndicatorBasis(
     const i = a.findIndex((v, k) => v !== b[k]);
     return i < 0 ? 0 : a[i] < b[i] ? -1 : 1;
   };
-  return JSON.stringify({
+  return sha256Hex(JSON.stringify({
     fields,
     code: code
       .filter((c) => c.code.trim() !== "")
@@ -254,7 +257,7 @@ export function hfaIndicatorBasis(
       .filter((c) => c.code.trim() !== "")
       .map((c) => [c.timePoint, c.itemId, c.code])
       .toSorted(inOrder),
-  });
+  })).slice(0, 12);
 }
 
 // The language, its names lowercased, minus what HFA code cannot use: calls

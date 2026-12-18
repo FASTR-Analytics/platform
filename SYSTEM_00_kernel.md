@@ -2,6 +2,7 @@
 system: "00"
 name: Kernel (read but don't own)
 globs:
+  - lib/_sha256_hex.ts
   - lib/consts.ts
   - lib/mod.ts
   - lib/types/instance.ts
@@ -13,9 +14,9 @@ docs_absorbed:
 
 # S00: Kernel (read but don't own)
 
-Files every system depends on and none owns: the lib mega-barrel, the multi-domain grab-bags, and the env nexus. S00 exists so these six have a custodian in the lint without pretending they form a subsystem: there is no kernel behavior to document, only shared surface. **Review them only alongside the consuming system; any change needs a cross-system check** (SYSTEMS.md §4.2). Written fresh from code (first review cycle, review-only, no DOC_* absorbed).
+Files every system depends on and none owns: the lib mega-barrel, the multi-domain grab-bags, the env nexus, and a hash two systems share. S00 exists so these seven have a custodian in the lint without pretending they form a subsystem: there is no kernel behavior to document, only shared surface. **Review them only alongside the consuming system; any change needs a cross-system check** (SYSTEMS.md §4.2). Written fresh from code (first review cycle, review-only, no DOC_* absorbed).
 
-## The six files
+## The seven files
 
 **`lib/mod.ts`** is the barrel behind the bare `"lib"` specifier, which both tiers resolve to this file (`deno.json` `imports` for the server; `client/tsconfig.json` `paths` via the `vite-tsconfig-paths` plugin for the client. Note that `"lib"` is NOT in `vite.config.ts`'s manual alias list). ~479 files import it (120 server, 359 client). 24 `export *` lines re-exporting the whole `lib/` surface, including `types/mod.ts` and `api-routes/mod.ts`. Because everything the barrel reaches is compiled into **both** tiers, anything imported here from panther must come from a module both panther barrels (`mod.deno.ts` and `mod.ui.ts`) export, as CLAUDE.md "Boundaries" states.
 
@@ -26,6 +27,8 @@ Files every system depends on and none owns: the lib mega-barrel, the multi-doma
 **`lib/consts.ts`** is the constants grab-bag: `COUNTRY_ISO3_TO_LABEL` + `getCountryLabel` (all tiers); `DEFAULT_ANTHROPIC_MODEL` (S13); `MAX_CONTENT_BLOCKS` + slide word-count targets (S13 AI layout); `FIGURE_EXPORT_WIDTH_PX`, `PAGE_ASPECT`/`PAGE_WIDTH_DU`/`PAGE_HEIGHT_DU`, the single source of slide/page geometry every render and export surface reads (S10/S12); the `TEXT_SIZE_KEYS`/`TEXT_SIZE_REL` semantic text-size scale (S12: stored keys are stable, retune by editing the numbers, no migration); `_DATASET_LIMIT` (server-only, two route files).
 
 **`lib/utils.ts`** holds: `withReplicant` (REPLICANT/RÉPLICANT title substitution, S9/S10 display); `csvCell`, the one CSV cell quoter (S13's metric data, S5's population template, S8's run inputs); the raw CSV header encoding and lookups (`encodeRawCsvHeader`, `decodeRawCsvHeader`, the `findEncodedCsvHeader` family, S6); the HFA core column names and `hfaCorrectionColumnName` (S6/S5); `normaliseEmail` and `EMAIL_REGEX` (S18); `parseJsonOrUndefined`/`parseJsonOrThrow` (everywhere).
+
+**`lib/_sha256_hex.ts`** holds `sha256Hex`, the SHA-256 of a string as hex, written out because `crypto.subtle` is async and both tiers need the hash synchronously. Two systems use it and neither owns it: S12's scope token (`scopeDefinitionHash`, `lib/types/scope.ts`) and S5's indicator basis (`hfaIndicatorBasis`, `lib/hfa_indicator_code.ts`). It is a leaf module with no imports, not part of `lib/utils.ts`: `utils.ts` imports values from `types/mod.ts`, which re-exports `scope.ts`, and `scope.ts` hashes while it loads (`ALL_DATA_DEFINITION_HASH`), so through that cycle `scope.ts` could run before the round constants exist. It stays out of the `lib/mod.ts` barrel, because both of its callers are in `lib/`.
 
 **`server/exposed_env_vars.ts`** is the env nexus: every environment variable is read once here into a `_`-prefixed export, and nothing else may call `Deno.env.get` (zero raw call sites remain outside this file; keep it that way). ~55 server files import it. Required vars fail fast at import time with a named error; optional ones default. The domains it carries: instance identity/language/ calendar, runs + assets paths (S8/S4), Postgres coords (S2), Valkey URL + client origins + port (S3/S1), Anthropic + token limits (S13), SendGrid/status/central-server secrets (S15), DHIS2 tuning + credentials-encryption key (S6/S7), auth flags (S1/S18), deploy metadata, module file-name constants and the four staging-table names (S6/S8). Two import-time **side effects**: `setLanguage(_INSTANCE_LANGUAGE)` (panther's module-level language state) and `setCalendar(_INSTANCE_CALENDAR)` (lib's calendar state in `lib/translate/t-func.ts`). Importing any constant from this file silently configures translation and calendar for the process.
 
