@@ -161,8 +161,10 @@ export function getCfCellTextColorStrategy(
   deckStyle: DeckStyleContext | undefined,
 ) {
   return {
-    ifLight: structuralColor("baseContent", deckStyle),
-    ifDark: structuralColor("base100", deckStyle),
+    contrastColor: [
+      structuralColor("baseContent", deckStyle),
+      structuralColor("base100", deckStyle),
+    ],
   };
 }
 
