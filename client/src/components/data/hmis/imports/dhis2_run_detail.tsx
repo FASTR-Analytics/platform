@@ -33,6 +33,7 @@ import {
   indicatorNameText,
   indicatorsByDataId,
 } from "~/components/data/hmis/_shared/mod.ts";
+import { RunErrorCallout } from "../../_shared/mod.ts";
 import { ImportInformation } from "./import_information";
 import { selectionLabel, statusLabel } from "./dhis2_tab_history";
 import { fetchDatasetHmisVersion } from "./version_info";
@@ -352,18 +353,7 @@ export function Dhis2RunDetail(
           {factRow("DHIS2", p.run.dhis2Url ?? "")}
         </div>
 
-        <Show when={p.run.error}>
-          <Callout
-            intent="danger"
-            title={t3({
-              en: "Run error",
-              fr: "Erreur de l'importation",
-              pt: "Erro da importação",
-            })}
-          >
-            <div class="wrap-break-word">{p.run.error}</div>
-          </Callout>
-        </Show>
+        <RunErrorCallout error={p.run.error} />
 
         <StateHolderWrapper state={detail.state()}>
           {(keyedDetail) => {

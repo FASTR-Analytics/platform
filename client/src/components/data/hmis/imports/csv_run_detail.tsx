@@ -1,7 +1,6 @@
 import { type DatasetHmisImportRunSummary, t3 } from "lib";
 import {
   Button,
-  Callout,
   createQuery,
   EditorComponentProps,
   FrameTop,
@@ -11,6 +10,7 @@ import {
 } from "panther";
 import { Show } from "solid-js";
 import { serverActions } from "~/server_actions";
+import { RunErrorCallout } from "../../_shared/mod.ts";
 import { ImportInformation } from "./import_information";
 import { statusLabel } from "./dhis2_tab_history";
 import { CsvStagingSummary } from "./csv_staging_summary";
@@ -139,18 +139,7 @@ export function CsvRunDetail(
           </div>
         </div>
 
-        <Show when={p.run.error}>
-          <Callout
-            intent="danger"
-            title={t3({
-              en: "Run error",
-              fr: "Erreur de l'importation",
-              pt: "Erro da importação",
-            })}
-          >
-            <div class="wrap-break-word">{p.run.error}</div>
-          </Callout>
-        </Show>
+        <RunErrorCallout error={p.run.error} />
 
         <StateHolderWrapper state={detail.state()}>
           {(keyedDetail) => (

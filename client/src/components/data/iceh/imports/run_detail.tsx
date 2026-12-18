@@ -1,6 +1,7 @@
 import { type IcehImportRunSummary, t3 } from "lib";
-import { Callout, EditorComponentProps, FrameTop, HeadingBar } from "panther";
+import { EditorComponentProps, FrameTop, HeadingBar } from "panther";
 import { Show } from "solid-js";
+import { RunErrorCallout } from "../../_shared/mod.ts";
 import { IcehStagingSummary } from "./staging_summary";
 import { icehRunStatusLabel } from "./run_status_label";
 
@@ -79,18 +80,7 @@ export function IcehRunDetail(
         )}
       </div>
 
-      <Show when={p.run.error}>
-        <Callout
-          intent="danger"
-          title={t3({
-            en: "Run error",
-            fr: "Erreur de l'importation",
-            pt: "Erro da importação",
-          })}
-        >
-          <div class="wrap-break-word">{p.run.error}</div>
-        </Callout>
-      </Show>
+      <RunErrorCallout error={p.run.error} />
 
       <Show when={p.run.diagnostics} keyed>
         {(result) => <IcehStagingSummary result={result} />}

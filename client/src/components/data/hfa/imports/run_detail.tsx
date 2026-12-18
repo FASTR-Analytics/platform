@@ -1,6 +1,7 @@
 import { type HfaImportRunSummary, t3 } from "lib";
-import { Callout, EditorComponentProps, FrameTop, HeadingBar } from "panther";
+import { EditorComponentProps, FrameTop, HeadingBar } from "panther";
 import { Show } from "solid-js";
+import { RunErrorCallout } from "../../_shared/mod.ts";
 import { HfaStagingSummary } from "./staging_summary";
 import { hfaRunStatusLabel } from "./run_status_label";
 
@@ -83,18 +84,7 @@ export function HfaRunDetail(
         )}
       </div>
 
-      <Show when={p.run.error}>
-        <Callout
-          intent="danger"
-          title={t3({
-            en: "Run error",
-            fr: "Erreur de l'importation",
-            pt: "Erro da importação",
-          })}
-        >
-          <div class="wrap-break-word">{p.run.error}</div>
-        </Callout>
-      </Show>
+      <RunErrorCallout error={p.run.error} />
 
       <Show when={p.run.diagnostics} keyed>
         {(result) => <HfaStagingSummary result={result} />}
