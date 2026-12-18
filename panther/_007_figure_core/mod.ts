@@ -24,10 +24,7 @@ export {
   estimateMinYValueAxisWidth,
 } from "./_axes/y_value/measure.ts";
 export { estimateMinYTextAxisWidth } from "./_axes/y_text/measure.ts";
-export {
-  paneCategoryAxisExtent,
-  periodAxisTickPlacement,
-} from "./_axes/slot_layout.ts";
+export { paneCategoryAxisExtent } from "./_axes/slot_layout.ts";
 export {
   estimateTierHeaderAndLabelGapWidth,
   tierHeadersStandAbove,

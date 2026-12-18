@@ -23,11 +23,7 @@ import {
   withPaintedHitBounds,
   Z_INDEX,
 } from "../deps.ts";
-import {
-  gridRcd,
-  periodAxisInsets,
-  valueAxisInsets,
-} from "../_axes/grid_lines.ts";
+import { axisRangeInsets, gridRcd } from "../_axes/grid_lines.ts";
 import type { MeasuredXAxis } from "../_axes/measure_x_axis.ts";
 import { isInOrNearValueRange } from "../_axes/near_value.ts";
 import type { ChartItemDataDimensions } from "../chart_items.ts";
@@ -176,11 +172,11 @@ export function scatterReferenceLineRcds(
   return {
     x: gridRcd(
       subChart,
-      valueAxisInsets(subChart.yValueClearance, "y", gridLineStrokeWidth),
+      axisRangeInsets(subChart.yValueClearance, "y", gridLineStrokeWidth),
     ),
     y: gridRcd(
       subChart,
-      valueAxisInsets(subChart.xValueClearance, "x", gridLineStrokeWidth),
+      axisRangeInsets(subChart.xValueClearance, "x", gridLineStrokeWidth),
     ),
   };
 }
@@ -198,7 +194,7 @@ export function categoryAndValueReferenceLineRcd(
   return gridRcd(
     subChart,
     xAxis.type === "period"
-      ? periodAxisInsets(subChart.slots, gridLineStrokeWidth)
+      ? axisRangeInsets(subChart.slots.clearance, "x", gridLineStrokeWidth)
       : {},
   );
 }

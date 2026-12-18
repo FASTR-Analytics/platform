@@ -14,10 +14,8 @@ import {
 import {
   type CategoryAxisEnd,
   type CategoryAxisReach,
-  type CategoryTickPlacement,
   type EndsMakingRoom,
   type PaneCategoryAxisSlots,
-  periodAxisTickPlacement,
   slotCoord,
   type SlotLayout,
 } from "./_axes/slot_layout.ts";
@@ -79,6 +77,7 @@ import {
   RectCoordsDims,
 } from "./deps.ts";
 import type { ChartItemDataDimensions } from "./chart_items.ts";
+import type { ChartComponentSizes } from "./chart_size_helpers.ts";
 import type { ChartValues } from "./common_data_transform.ts";
 import {
   type AxisSides,
@@ -265,19 +264,27 @@ function subChartPlaces<TData>(
   );
 }
 
-// Where a category axis's ticks stand.
-export function categoryTickPlacement(
+// A pane's category axis as its slots' marking reads it: a horizontal chart's
+// y text axis and a vertical chart's x text axis, each with its ticks where
+// its style stands them, or a vertical chart's period axis, with its ticks at
+// its slots' sides.
+export function categoryAxisOf(
   axes: Extract<ChartAxesConfig, { kind: "category-and-value" }>,
-): CategoryTickPlacement {
+): NonNullable<ChartComponentSizes["categoryAxis"]> {
   if (axes.orientation === "horizontal") {
-    return axes.y.axisStyle.tickPosition;
+    return {
+      axisType: "text",
+      tickPosition: axes.y.axisStyle.tickPosition,
+      along: "height",
+    };
   }
   return axes.x.type === "text"
-    ? axes.x.axisStyle.tickPosition
-    : periodAxisTickPlacement(
-      axes.x.periodType,
-      axes.x.axisStyle.forceSideTicksWhenYear,
-    );
+    ? {
+      axisType: "text",
+      tickPosition: axes.x.axisStyle.tickPosition,
+      along: "width",
+    }
+    : { axisType: "period", tickPosition: "sides", along: "width" };
 }
 
 // Each sub-chart's content, resolved before its category axis is measured,
@@ -517,7 +524,7 @@ export function buildSubCharts<TData>(
       "A category-and-value pane's sub-charts need its resolved content",
     );
   }
-  const tickPlacement = categoryTickPlacement(config.chart.axes);
+  const { tickPosition } = categoryAxisOf(config.chart.axes);
   const clearanceGroupOf = (subChart: { i_tier: number; i_lane: number }) =>
     axes.orientation === "horizontal" ? subChart.i_lane : subChart.i_tier;
 
@@ -564,7 +571,7 @@ export function buildSubCharts<TData>(
       clearance: layout.clearances[ordinal],
       nSlots: unplaced.nSlots,
       slotExtent: layout.slotExtent,
-      tickPlacement,
+      tickPosition,
       strokeReserves: categoryAxis.slots.tiersOrLanes[ordinal].strokeReserves,
     };
     return { ...unplaced, rcd: g.rcd, axisSides: g.axisSides, slots };

@@ -30,7 +30,7 @@ import {
 import type { AxisSides } from "../dimension_helpers.ts";
 import type { SubChart } from "../sub_charts.ts";
 import type { OverhangClearance } from "../types.ts";
-import { gridRcd, periodAxisInsets, valueAxisInsets } from "./grid_lines.ts";
+import { axisRangeInsets, gridRcd } from "./grid_lines.ts";
 import type { MeasuredXAxis } from "./measure_x_axis.ts";
 import type { MeasuredYAxis } from "./measure_y_axis.ts";
 import {
@@ -38,17 +38,11 @@ import {
   type FlushEnds,
   slotCoord,
   type SlotLayout,
+  tickLabelDistance,
 } from "./slot_layout.ts";
 import { getValueAxisTickPositions } from "./value_axis_tick_positions.ts";
-import {
-  getLargePeriodLabel,
-  getSmallPeriodLabelIfAny,
-  isLargePeriod,
-  labelFitsSpan,
-  pickLargeLabelForm,
-  shouldLabelYear,
-} from "./x_period/helpers.ts";
-import { measureYearCenteredLabel } from "./x_period/measure.ts";
+import { yearLabelsOffset } from "./x_period/measure.ts";
+import type { PeriodAxisTickLabel } from "./x_period/types.ts";
 import { measureXTextTickLabel } from "./x_text/measure.ts";
 
 // The side of the sub-charts a value axis stands on: its tick labels stand
@@ -111,7 +105,7 @@ export function generateXTextAxisPrimitive(
   const ticks: ChartAxisPrimitive["ticks"] = [];
 
   const tickY = mx.xAxisRcd.y() + sg.axisStrokeWidth;
-  const centered = slots.tickPlacement === "center";
+  const labelY = tickY + tickLabelDistance(sx, mx.tickLabelsPastTicks);
   const tickAt = categoryTickAt(
     slots,
     { start: axisSides.left, end: axisSides.right },
@@ -137,12 +131,7 @@ export function generateXTextAxisPrimitive(
         mx.verticalTickLabelMaxHeight,
         slots.slotExtent,
       ),
-      position: new Coordinates([
-        slotCoord(slots, ordinal + 0.5),
-        centered
-          ? tickY + sx.tickLength + sx.tickLabelGap
-          : tickY + sx.tickLabelGap,
-      ]),
+      position: new Coordinates([slotCoord(slots, ordinal + 0.5), labelY]),
       alignH: "center",
       alignV: "top",
     };
@@ -158,7 +147,7 @@ export function generateXTextAxisPrimitive(
     });
   }
 
-  if (!centered) {
+  if (slots.tickPosition !== "center") {
     ticks.push({ ...xTick(tickAt(subChart.nSlots)), value: "" });
   }
 
@@ -190,7 +179,7 @@ function categoryTickAt(
   sg: MergedGridStyle,
 ): (position: number) => CategoryTick {
   return (position) => {
-    if (slots.tickPlacement === "center") {
+    if (slots.tickPosition === "center") {
       return {
         at: slotCoord(slots, position + 0.5),
         width: centeredLineWidth(slots, sg.gridLineStrokeWidth),
@@ -208,13 +197,11 @@ function categoryTickAt(
   };
 }
 
-// How far a tick reaches each way along its axis from where it stands.
-function halfWidthOf(tick: CategoryTick, sg: MergedGridStyle): number {
-  return (tick.width.strokeWidth ?? sg.gridLineStrokeWidth) / 2;
-}
-
+// A period axis's ticks stand at the slot edges its measure chose, and its
+// labels in their rows, each centred where its measure placed it along the
+// axis. A month, a quarter and an annual axis's year names its period; a year
+// over months or quarters names none.
 export function generateXPeriodAxisPrimitive(
-  rc: RenderContext,
   subChart: Extract<SubChart, { kind: "category-and-value" }>,
   xAxis: Extract<MeasuredXAxis, { type: "period" }>,
   gridStyle: MergedGridStyle,
@@ -223,7 +210,7 @@ export function generateXPeriodAxisPrimitive(
   const mx = xAxis.info;
   const sx = xAxis.config.axisStyle;
   const sg = gridStyle;
-  const { periodType, fiscalYear, timeMin, nTimePoints } = xAxis.config;
+  const { periodType, timeMin, nTimePoints, dimension } = xAxis.config;
   const { rcd, slots, axisSides } = subChart;
   const identity = xAxisIdentity(
     itemDataDimensions,
@@ -232,238 +219,75 @@ export function generateXPeriodAxisPrimitive(
   );
 
   const axisY = mx.xAxisRcd.y() + sg.axisStrokeWidth / 2;
-  const ticks: ChartAxisPrimitive["ticks"] = [];
   const tickY = mx.xAxisRcd.y() + sg.axisStrokeWidth;
-  // Every time point that gets a label gets a tick in the same iteration, so
-  // the label goes to the most recent tick, the tick at its period.
-  const labelLastTick = (label: TickLabel, periodId: number) => {
-    ticks[ticks.length - 1] = {
-      ...ticks[ticks.length - 1],
-      label,
-      ...tickIdentity(
-        identity.coordinates,
-        periodCoordinate(xAxis.config.dimension, periodId),
-        label,
-      ),
-    };
-  };
-
   const tickAt = categoryTickAt(
     slots,
     { start: axisSides.left, end: axisSides.right },
     [rcd.x(), rcd.rightX()],
     sg,
   );
-  const periodTick = (
-    tick: CategoryTick,
-    toY: number,
-    value: number | "",
-  ): ChartAxisPrimitive["ticks"][number] => ({
-    position: new Coordinates([tick.at, tickY]),
-    tickLine: {
-      start: new Coordinates([tick.at, tickY]),
-      end: new Coordinates([tick.at, toY]),
-      ...tick.width,
-    },
-    value,
+  const ticks = mx.tickSlotEdges.map((edge) => {
+    const tick = tickAt(edge);
+    return {
+      position: new Coordinates([tick.at, tickY]),
+      tickLine: {
+        start: new Coordinates([tick.at, tickY]),
+        end: new Coordinates([tick.at, tickY + sx.tickLength]),
+        ...tick.width,
+      },
+      value: edge === nTimePoints
+        ? ""
+        : getPeriodIdFromTime(timeMin + edge, periodType),
+    };
   });
 
-  // Full-height ticks bound the year-label spans, each span running from one
-  // tick's edge to the next's. With boundaryTicksEveryYear every year start
-  // gets one and spans are single years (labelled every Nth); otherwise only
-  // labelled starts get one and each span covers N years. The axis's far end
-  // gets one too, where its far-end grid line stands.
-  let prevLargeTick:
-    | { from: number; periodId: number; i_value: number }
-    | undefined = undefined;
-  const yearSpans: {
-    from: number;
-    to: number;
-    periodId: number;
-    nPoints: number;
-  }[] = [];
-
-  // Loop through time points
-  for (let i_value = 0; i_value < nTimePoints; i_value++) {
-    const time = timeMin + i_value;
-    const periodId = getPeriodIdFromTime(time, periodType);
-    const centerX = slotCoord(slots, i_value + 0.5);
-    const isYearStart = mx.periodAxisType !== "year-centered" &&
-      (i_value === 0 || isLargePeriod(periodId, periodType, sx.calendar));
-    const isLargeTick = isYearStart &&
-      (i_value === 0 || mx.boundaryTicksEveryYear ||
-        shouldLabelYear(
-          periodId,
-          periodType,
-          mx.yearSkipInterval,
-          sx.calendar,
-        ));
-
-    if (isLargeTick) {
-      // Large tick (year boundary) - full height
-      const tick = tickAt(i_value);
-      ticks.push(periodTick(tick, mx.xAxisRcd.bottomY(), periodId));
-      if (prevLargeTick !== undefined) {
-        yearSpans.push({
-          from: prevLargeTick.from,
-          to: tick.at - halfWidthOf(tick, sg),
-          periodId: prevLargeTick.periodId,
-          nPoints: i_value - prevLargeTick.i_value,
-        });
-      }
-      prevLargeTick = {
-        from: tick.at + halfWidthOf(tick, sg),
-        periodId,
-        i_value,
-      };
-    } else if (
-      mx.periodAxisSmallTickH !== "none" &&
-      (mx.periodAxisType !== "year-centered" ||
-        i_value % mx.yearSkipInterval === 0)
-    ) {
-      // Small tick (month/quarter), or year-centered: centered ticks
-      ticks.push(
-        periodTick(
-          tickAt(i_value),
-          tickY + mx.periodAxisSmallTickH,
-          periodId,
-        ),
-      );
-    }
-
-    // Small period labels (months/quarters) - render for ALL periods
-    const smallLabel = getSmallPeriodLabelIfAny(
-      periodId,
-      mx.periodAxisType,
-      sx.calendar,
-    );
-    if (smallLabel && mx.periodAxisSmallTickH !== "none") {
-      if (mx.periodAxisType !== "year-centered") {
-        const mText = rc.mText(
-          smallLabel,
-          sx.text.xPeriodAxisTickLabels,
-          slots.slotExtent,
-        );
-        const labelPos = new Coordinates([
-          centerX,
-          tickY + sx.periodLabelSmallTopPadding,
-        ]);
-        labelLastTick({
-          mText,
-          position: labelPos,
-          alignH: "center",
-          alignV: "top",
-        }, periodId);
-      } else {
-        // Year-centered: label every Nth
-        if (i_value % mx.yearSkipInterval === 0) {
-          const labelPos = new Coordinates([
-            centerX,
-            tickY + mx.periodAxisSmallTickH + sx.periodLabelSmallTopPadding,
-          ]);
-          labelLastTick({
-            mText: measureYearCenteredLabel(rc, mx, xAxis.config, periodId),
-            position: labelPos,
-            alignH: "center",
-            alignV: "top",
-          }, periodId);
-        }
-      }
-    }
-  }
-
-  if (mx.periodAxisType !== "year-centered") {
-    const farEnd = tickAt(nTimePoints);
-    ticks.push(periodTick(farEnd, mx.xAxisRcd.bottomY(), ""));
-    if (prevLargeTick !== undefined) {
-      yearSpans.push({
-        from: prevLargeTick.from,
-        to: farEnd.at - halfWidthOf(farEnd, sg),
-        periodId: prevLargeTick.periodId,
-        nPoints: nTimePoints - prevLargeTick.i_value,
-      });
-    }
-  }
-
-  // Year labels, one per labelled span, starting labelGap right of the span's
-  // boundary tick: the tick marks the instant the year begins and the label
-  // reads onward from it. Under boundaryTicksEveryYear only every Nth year is
-  // labelled; otherwise every span is (its left tick was placed on label
-  // parity, except the axis start, which keeps its label as the reader's
-  // anchor). One form serves the whole axis: the widest that fits every span
-  // able to take at least the shortest form. A span too narrow even for that,
-  // a sliver of a partial year at either edge, goes unlabelled rather than
-  // dragging the form down.
-  const shortestFormW = mx.largeLabelForms[mx.largeLabelForms.length - 1].w;
-  const labelledYearSpans = yearSpans
-    .map((yearSpan) => ({
-      ...yearSpan,
-      labelX: yearSpan.from + mx.labelGap,
-      roomW: yearSpan.to - yearSpan.from - mx.labelGap,
-    }))
-    .filter((yearSpan) =>
-      (!mx.boundaryTicksEveryYear ||
-        shouldLabelYear(
-          yearSpan.periodId,
-          periodType,
-          mx.yearSkipInterval,
-          sx.calendar,
-        )) &&
-      labelFitsSpan(shortestFormW, yearSpan.roomW)
-    );
-  const form = pickLargeLabelForm(
-    mx.labelSpan,
-    Math.min(...labelledYearSpans.map((yearSpan) => yearSpan.roomW)),
-    mx.labelGap,
-    mx.largeLabelForms,
-  );
-  for (const yearSpan of labelledYearSpans) {
-    const mText = rc.mText(
-      getLargePeriodLabel(yearSpan.periodId, form, periodType, fiscalYear),
-      sx.text.xPeriodAxisTickLabels,
-      Number.POSITIVE_INFINITY,
-    );
-    if (!labelFitsSpan(mText.dims.w(), yearSpan.roomW)) {
-      continue;
-    }
-    const labelPos = new Coordinates([
-      yearSpan.labelX,
-      mx.xAxisRcd.bottomY() - mText.dims.h(),
-    ]);
-    const label: TickLabel = {
-      mText,
-      position: labelPos,
-      alignH: "left",
+  const firstRowY = tickY + tickLabelDistance(sx, mx.tickLabelsPastTicks);
+  const labelled = (
+    label: PeriodAxisTickLabel,
+    y: number,
+    namesPeriod: boolean,
+  ): ChartAxisPrimitive["ticks"][number] => {
+    const tickLabel: TickLabel = {
+      mText: label.mText,
+      position: new Coordinates([slotCoord(slots, label.position), y]),
+      alignH: "center",
       alignV: "top",
     };
-    // Pseudo-tick carrying the label (no tick line). A span of one annual
-    // time point names that year; any other span spans several time points
-    // and names none.
-    ticks.push({
-      position: labelPos,
-      label,
-      value: yearSpan.periodId,
-      ...(periodType === "year" && yearSpan.nPoints === 1
+    return {
+      position: tickLabel.position,
+      label: tickLabel,
+      value: label.periodId,
+      ...(namesPeriod
         ? tickIdentity(
           identity.coordinates,
-          periodCoordinate(xAxis.config.dimension, yearSpan.periodId),
-          label,
+          periodCoordinate(dimension, label.periodId),
+          tickLabel,
         )
         : {}),
-    });
-  }
+    };
+  };
+  const smallPeriodLabels = mx.labelledSmallPeriods?.labels;
+  const yearRowY = firstRowY + yearLabelsOffset(sx, smallPeriodLabels);
 
   return withPaintedBounds({
     type: "chart-axis",
     key: `x-period-axis-${subChart.i_pane}-${subChart.i_lane}`,
     item: buildItem(identity.coordinates),
     meta: { axisType: "x-period", ...identity.meta },
-    ticks,
+    ticks: [
+      ...ticks,
+      ...(smallPeriodLabels ?? []).map((label) =>
+        labelled(label, firstRowY, true)
+      ),
+      ...mx.yearLabels.map((label) =>
+        labelled(label, yearRowY, periodType === "year")
+      ),
+    ],
     axisLine: xAxisLine(
       axisY,
       gridRcd(
         subChart,
-        periodAxisInsets(slots, sg.gridLineStrokeWidth),
+        axisRangeInsets(slots.clearance, "x", sg.gridLineStrokeWidth),
       ),
       axisSides,
       sg,
@@ -658,7 +482,7 @@ export function generateYValueAxisPrimitive(
       axisX,
       gridRcd(
         subChart,
-        valueAxisInsets(clearance, "y", sg.gridLineStrokeWidth),
+        axisRangeInsets(clearance, "y", sg.gridLineStrokeWidth),
       ),
       axisSides,
       sg,
@@ -778,7 +602,7 @@ export function generateXValueAxisPrimitive(
       axisY,
       gridRcd(
         subChart,
-        valueAxisInsets(clearance, "x", sg.gridLineStrokeWidth),
+        axisRangeInsets(clearance, "x", sg.gridLineStrokeWidth),
       ),
       axisSides,
       sg,
@@ -809,6 +633,7 @@ export function generateYTextAxisPrimitive(
   const ticks: ChartAxisPrimitive["ticks"] = [];
 
   const tickX = yAxisRcd.rightX() - sg.axisStrokeWidth;
+  const labelX = tickX - tickLabelDistance(sy, yAxis.info.tickLabelsPastTicks);
   const tickAt = categoryTickAt(
     slots,
     { start: axisSides.top, end: axisSides.bottom },
@@ -832,10 +657,7 @@ export function generateYTextAxisPrimitive(
         sy.text.yTextAxisTickLabels,
         yAxis.info.maxTickLabelW,
       ),
-      position: new Coordinates([
-        tickX - sy.tickLength - sy.tickLabelGap,
-        slotCoord(slots, ordinal + 0.5),
-      ]),
+      position: new Coordinates([labelX, slotCoord(slots, ordinal + 0.5)]),
       alignH: "right",
       alignV: "middle",
     };
@@ -851,7 +673,7 @@ export function generateYTextAxisPrimitive(
     });
   }
 
-  if (slots.tickPlacement !== "center") {
+  if (slots.tickPosition !== "center") {
     ticks.push({ ...yTick(tickAt(subChart.nSlots)), value: "" });
   }
 

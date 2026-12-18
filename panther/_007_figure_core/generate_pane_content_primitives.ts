@@ -4,13 +4,12 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
+  axisRangeInsets,
   calculateValueAndValueGridLines,
   calculateXAxisGridLines,
   calculateYAxisGridLines,
   type GridInsets,
   gridRcd,
-  periodAxisInsets,
-  valueAxisInsets,
 } from "./_axes/grid_lines.ts";
 import {
   generateXPeriodAxisPrimitive,
@@ -146,12 +145,12 @@ export function generatePaneContentPrimitives<TData>(
         gridPrimitive(
           subChart,
           {
-            ...valueAxisInsets(
+            ...axisRangeInsets(
               subChart.xValueClearance,
               "x",
               gridLineStrokeWidth,
             ),
-            ...valueAxisInsets(
+            ...axisRangeInsets(
               subChart.yValueClearance,
               "y",
               gridLineStrokeWidth,
@@ -229,13 +228,17 @@ export function generatePaneContentPrimitives<TData>(
       gridPrimitive(
         subChart,
         {
-          ...valueAxisInsets(
+          ...axisRangeInsets(
             subChart.valueClearance,
             axes.orientation === "vertical" ? "y" : "x",
             gridLineStrokeWidth,
           ),
           ...(axes.x.type === "period"
-            ? periodAxisInsets(subChart.slots, gridLineStrokeWidth)
+            ? axisRangeInsets(
+              subChart.slots.clearance,
+              "x",
+              gridLineStrokeWidth,
+            )
             : {}),
         },
         calculateYAxisGridLines(subChart, axes.y, gridLineStrokeWidth),
@@ -348,7 +351,6 @@ export function generatePaneContentPrimitives<TData>(
           case "period":
             allPrimitives.push(
               generateXPeriodAxisPrimitive(
-                rc,
                 subChart,
                 axes.x,
                 mergedStyle.grid,

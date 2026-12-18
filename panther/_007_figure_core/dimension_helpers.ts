@@ -13,10 +13,7 @@ import {
   type TextInfoUnkeyed,
 } from "./deps.ts";
 import type { ChartComponentSizes } from "./chart_size_helpers.ts";
-import type {
-  CategoryAxisMarking,
-  CategoryTickPlacement,
-} from "./_axes/slot_layout.ts";
+import type { CategoryAxisMarking } from "./_axes/slot_layout.ts";
 
 // Strings measured in place of real content when sizing before data is laid
 // out: wide enough to stand in for the typical case, not the worst.
@@ -118,13 +115,15 @@ export function paneAxisSides(
 // last one's end are flush where those sides are, and each tier's or lane's
 // right end or top end makes room where it is not flush.
 export function categoryAxisMarking(
-  tickPlacement: CategoryTickPlacement,
+  { axisType, tickPosition, along }: NonNullable<
+    ChartComponentSizes["categoryAxis"]
+  >,
   grid: Pick<MergedGridStyle, "gridLineStrokeWidth">,
   sides: AxisSides,
-  along: "width" | "height",
 ): CategoryAxisMarking {
   return {
-    tickPlacement,
+    axisType,
+    tickPosition,
     gridLineStrokeWidth: grid.gridLineStrokeWidth,
     flush: along === "width"
       ? { start: sides.left, end: sides.right }

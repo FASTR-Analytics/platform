@@ -26,7 +26,6 @@ import type { PaneLayout } from "./measure_types.ts";
 import {
   categoryAxisExtentHolding,
   type CategoryAxisMarking,
-  type CategoryTickPlacement,
   paneCategoryAxisExtent,
   slotExtentHolding,
   strokeReservesOf,
@@ -131,10 +130,10 @@ export type ChartComponentSizes = {
   // (`paneAxisSides`), which decide the stroke reserves and what the category
   // axis keeps at its ends.
   axisSides: AxisSides;
-  // A chart with a category axis: where its ticks stand, and whether it runs
-  // along each pane's width or its height.
-  categoryAxis?: {
-    tickPlacement: CategoryTickPlacement;
+  // A chart with a category axis: whether it is a text or a period axis,
+  // where its ticks stand, and whether it runs along each pane's width or its
+  // height.
+  categoryAxis?: Pick<CategoryAxisMarking, "axisType" | "tickPosition"> & {
     along: "width" | "height";
   };
   // Proportional tier-or-lane layout only: the per-slot minimum along the
@@ -151,10 +150,9 @@ export function categoryAxisMarkingOf(
     throw new Error("A chart with no category axis marks no slots");
   }
   return categoryAxisMarking(
-    info.categoryAxis.tickPlacement,
+    info.categoryAxis,
     info.mergedStyle.grid,
     info.axisSides,
-    info.categoryAxis.along,
   );
 }
 

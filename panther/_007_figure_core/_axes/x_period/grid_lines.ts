@@ -4,58 +4,28 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import { getPeriodIdFromTime } from "../../deps.ts";
-import type {
-  CalendarType,
-  ChartGridPrimitive,
-  PeriodType,
-} from "../../deps.ts";
-import {
-  centeredLineWidth,
-  type FlushEnds,
-  slotCoord,
-  type SlotLayout,
-} from "../slot_layout.ts";
-import { isLargePeriod } from "./helpers.ts";
-import type { XPeriodAxisMeasuredInfo } from "./types.ts";
+import type { ChartGridPrimitive, PeriodType } from "../../deps.ts";
+import { type FlushEnds, slotCoord, type SlotLayout } from "../slot_layout.ts";
 
-// A year-centred axis draws its lines at the centres of every so many of its
-// slots, each no wider than its slot. Every other period axis draws its year
-// lines on their boundaries and a line at its far end, but none at a flush
-// end, where the axis line standing there marks the end.
+// A period axis draws a grid line where each labelled year starts, and none
+// at another year's boundary, so its lines mark the years its labels name. It
+// draws a line at each end, but none at a flush end, where the axis line
+// standing there marks the end.
 export function calculateVerticalGridLinesForLaneXPeriod(
   slots: SlotLayout,
   flush: FlushEnds,
-  gridLineStrokeWidth: number,
-  xPeriodAxisMeasuredInfo: XPeriodAxisMeasuredInfo,
+  labelledYearBoundaries: number[],
   periodType: PeriodType,
   timeMin: number,
   nTimePoints: number,
-  showEveryNthTick: number,
-  calendar: CalendarType,
 ): ChartGridPrimitive["verticalLines"] {
-  const mx = xPeriodAxisMeasuredInfo;
-  if (mx.periodAxisType === "year-centered") {
-    const width = centeredLineWidth(slots, gridLineStrokeWidth);
-    return Array.from({ length: nTimePoints }, (_, i_value) => i_value)
-      .filter((i_value) => i_value % showEveryNthTick === 0)
-      .map((i_value) => ({
-        x: slotCoord(slots, i_value + 0.5),
-        tickValue: getPeriodIdFromTime(timeMin + i_value, periodType),
-        ...width,
-      }));
-  }
-  const yearLines = Array.from({ length: nTimePoints }, (_, i_value) => ({
-    i_value,
-    period: getPeriodIdFromTime(timeMin + i_value, periodType),
-  }))
-    .filter(({ i_value, period }) =>
-      i_value === 0 ? !flush.start : isLargePeriod(period, periodType, calendar)
-    )
-    .map(({ i_value, period }) => ({
-      x: slotCoord(slots, i_value),
-      tickValue: period,
-    }));
-  return flush.end
-    ? yearLines
-    : [...yearLines, { x: slotCoord(slots, nTimePoints) }];
+  const lineAt = (slotEdge: number) => ({
+    x: slotCoord(slots, slotEdge),
+    tickValue: getPeriodIdFromTime(timeMin + slotEdge, periodType),
+  });
+  return [
+    ...(flush.start ? [] : [lineAt(0)]),
+    ...labelledYearBoundaries.map(lineAt),
+    ...(flush.end ? [] : [{ x: slotCoord(slots, nTimePoints) }]),
+  ];
 }

@@ -57,7 +57,6 @@ export {
   measureChart,
   measureChartWithAutofit,
   paneAxisSides,
-  periodAxisTickPlacement,
   referenceLinesOn,
   resolveChartStyleAndData,
   resolveDefaultLegend,

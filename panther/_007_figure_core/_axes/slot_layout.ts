@@ -3,28 +3,42 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import type { PeriodType } from "../deps.ts";
 import type { OverhangClearance } from "../types.ts";
 
-// Where a category axis's ticks stand, which decides what it keeps along its
-// slots for its grid line strokes: at the slots' centres, keeping none
-// ("center", as a text axis's tickPosition names it); at their edges, keeping
-// a stroke between each pair of slots and one at each end that is not flush
-// ("sides"); or at their edges, keeping none, each line centred on its
-// boundary behind the marks ("boundaries"), as a month or a quarter axis
-// draws its year lines. A text axis's ticks stand by its tickPosition.
-export type CategoryTickPlacement = "center" | "sides" | "boundaries";
+// A category axis's tick labels stand beside its ticks, which run alongside
+// them, where the ticks stand at the slots' edges, and past the ticks' ends
+// where a tick stands at a label's centre or a label is longer along the
+// axis than the room it is centred in and so would cross the ticks at its
+// edges: the whole row moves, so it stays straight.
+export function tickLabelsStandPastTicks(
+  tickPosition: CategoryAxisMarking["tickPosition"],
+  aLabelCrossesATick: boolean,
+): boolean {
+  return tickPosition === "center" || aLabelCrossesATick;
+}
 
-// An annual axis's ticks stand at its slots' centres unless they are forced
-// to their sides, and a month or a quarter axis's on its boundaries.
-export function periodAxisTickPlacement(
-  periodType: PeriodType,
-  forceSideTicksWhenYear: boolean,
-): CategoryTickPlacement {
-  if (periodType !== "year") {
-    return "boundaries";
-  }
-  return forceSideTicksWhenYear ? "sides" : "center";
+// How far a category axis's tick labels stand from its axis line: the tick
+// label gap, past the ticks' ends where they stand there.
+export function tickLabelDistance(
+  axisStyle: { tickLength: number; tickLabelGap: number },
+  tickLabelsPastTicks: boolean,
+): number {
+  return axisStyle.tickLabelGap +
+    (tickLabelsPastTicks ? axisStyle.tickLength : 0);
+}
+
+// Across a category axis from its axis line its ticks run their length and
+// its tick labels, `labelsExtent` across, stand at their distance, beside the
+// ticks or past them, so together they take the longer of the two.
+export function ticksAndTickLabelsExtent(
+  axisStyle: { tickLength: number; tickLabelGap: number },
+  tickLabelsPastTicks: boolean,
+  labelsExtent: number,
+): number {
+  return Math.max(
+    axisStyle.tickLength,
+    tickLabelDistance(axisStyle, tickLabelsPastTicks) + labelsExtent,
+  );
 }
 
 // An end of a tier's or a lane's slots: its start, the sub-chart's left on a
@@ -44,13 +58,16 @@ export type EndsMakingRoom = Record<CategoryAxisEnd, boolean>;
 // and after the last.
 export type StrokeReserves = { start: number; between: number; end: number };
 
-// What a pane's category axis draws to mark its slots: where its ticks stand,
-// the grid line's width, whether the start of its first tier
-// or lane and the end of its last are flush, and the end of each tier's or
-// lane's slots that makes room where it is not flush, a vertical chart's right
-// and a horizontal chart's top.
+// What a pane's category axis draws to mark its slots: whether it is a text
+// or a period axis, where its ticks stand, at its slots' centres or at their
+// sides, the grid line's width, whether the start of its first tier or lane
+// and the end of its last are flush, and the end of each tier's or lane's
+// slots that makes room where it is not flush, a vertical chart's right and a
+// horizontal chart's top. A text axis's ticks stand where its tickPosition
+// puts them, and a period axis's at its slots' sides.
 export type CategoryAxisMarking = {
-  tickPlacement: CategoryTickPlacement;
+  axisType: "text" | "period";
+  tickPosition: "center" | "sides";
   gridLineStrokeWidth: number;
   flush: FlushEnds;
   roomEnd: CategoryAxisEnd;
@@ -65,7 +82,7 @@ export type SlotLayout = {
   clearance: OverhangClearance;
   nSlots: number;
   slotExtent: number;
-  tickPlacement: CategoryTickPlacement;
+  tickPosition: CategoryAxisMarking["tickPosition"];
   strokeReserves: StrokeReserves;
 };
 
@@ -73,11 +90,20 @@ export const NO_CATEGORY_CLEARANCE: OverhangClearance = { start: 0, end: 0 };
 
 const NO_STROKE_RESERVES: StrokeReserves = { start: 0, between: 0, end: 0 };
 
+// A text axis whose ticks stand at its slots' sides keeps a grid line stroke
+// between each pair of slots and one at each end that is not flush. One whose
+// ticks stand at its slots' centres keeps none, and neither does a period
+// axis: it draws lines only at its year boundaries, and reserves there alone
+// would make its periods unequal, so each line stands centred on its boundary,
+// behind the marks.
 export function strokeReservesOf(
-  marking: Pick<CategoryAxisMarking, "tickPlacement" | "gridLineStrokeWidth">,
+  marking: Pick<
+    CategoryAxisMarking,
+    "axisType" | "tickPosition" | "gridLineStrokeWidth"
+  >,
   flush: FlushEnds,
 ): StrokeReserves {
-  if (marking.tickPlacement !== "sides") {
+  if (marking.axisType === "period" || marking.tickPosition === "center") {
     return NO_STROKE_RESERVES;
   }
   const stroke = marking.gridLineStrokeWidth;
@@ -108,7 +134,7 @@ export function tierOrLaneFlushEnds(
 // the centre beside it in proportion, so a place moves with the slot extent
 // at its own count of slots.
 export function slotCoord(
-  slots: Omit<SlotLayout, "tickPlacement">,
+  slots: Omit<SlotLayout, "tickPosition">,
   position: number,
 ): number {
   const { nSlots, slotExtent, strokeReserves: { start, between, end } } = slots;
@@ -167,9 +193,9 @@ export type CategoryAxisReach = {
 
 // A tier's or a lane's slots along the category axis: their count, their
 // stroke reserves, the reaches of what the axis draws at each end that is not
-// flush (its end line's grid line and tick, and its end slot's tick label),
-// placed by layout alone, the reaches of the labels and marks its sub-charts
-// draw, and the ends that make room for them.
+// flush (its end line's grid line and tick, and the tick labels nearest that
+// end), placed by layout alone, the reaches of the labels and marks its
+// sub-charts draw, and the ends that make room for them.
 export type CategoryAxisSlots = {
   nSlots: number;
   strokeReserves: StrokeReserves;
@@ -200,7 +226,7 @@ export function tierOrLaneSlots(
   return counts.map((nSlots, ordinal) => {
     const flush = tierOrLaneFlushEnds(marking.flush, ordinal, counts.length);
     const endLine = (end: CategoryAxisEnd): CategoryAxisReach[] =>
-      marking.tickPlacement === "center" || flush[end] ? [] : [{
+      marking.tickPosition === "center" || flush[end] ? [] : [{
         position: end === "start" ? 0 : nSlots,
         offset: 0,
         startExtent: end === "start" ? halfLine : 0,
@@ -219,27 +245,27 @@ export function tierOrLaneSlots(
   });
 }
 
-// A tick label centred on its slot, `ordinal` slots from the axis's start,
-// reaching `halfExtent` each way along the axis.
-export type SlotTickLabel = { ordinal: number; halfExtent: number };
+// A tick label centred on the place `position` slots from the axis's start,
+// slot k's centre at k + 0.5, reaching `halfExtent` each way along the axis.
+export type CenteredTickLabel = { position: number; halfExtent: number };
 
 // The reaches of the tick labels at the ends of a tier's or a lane's slots,
 // each toward its own end, at an end that is not flush: a flush end's corner
 // holds its tick label.
 export function endTickLabelReaches(
   flush: FlushEnds,
-  first: SlotTickLabel | undefined,
-  last: SlotTickLabel | undefined,
+  first: CenteredTickLabel | undefined,
+  last: CenteredTickLabel | undefined,
 ): CategoryAxisReach[] {
   return [
     ...(flush.start || first === undefined ? [] : [{
-      position: first.ordinal + 0.5,
+      position: first.position,
       offset: 0,
       startExtent: first.halfExtent,
       endExtent: 0,
     }]),
     ...(flush.end || last === undefined ? [] : [{
-      position: last.ordinal + 0.5,
+      position: last.position,
       offset: 0,
       startExtent: 0,
       endExtent: last.halfExtent,

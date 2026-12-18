@@ -92,6 +92,7 @@ export function measureYCategoryAxis(
   gridStyle: MergedGridStyle,
   innerRcd: RectCoordsDims,
   tierHeaderAndLabelGapWidth: number,
+  slotExtent: number,
 ): Extract<MeasuredYAxis, { type: "text" }> {
   return {
     type: "text",
@@ -103,6 +104,7 @@ export function measureYCategoryAxis(
       gridStyle,
       innerRcd,
       tierHeaderAndLabelGapWidth,
+      slotExtent,
     ),
   };
 }

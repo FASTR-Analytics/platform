@@ -7,5 +7,7 @@ import type { YAxisWidthInfoBase } from "../../types.ts";
 
 export type YTextAxisWidthInfo = YAxisWidthInfoBase & {
   maxTickLabelW: number;
+  maxTickLabelH: number;
+  tickLabelsPastTicks: boolean;
   nIndicators: number;
 };

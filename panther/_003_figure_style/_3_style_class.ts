@@ -991,15 +991,10 @@ export class CustomFigureStyle {
           baseText,
         ),
       },
-      forceSideTicksWhenYear: m(
-        c.xPeriodAxis?.forceSideTicksWhenYear,
-        g.xPeriodAxis?.forceSideTicksWhenYear,
-        d.xPeriodAxis.forceSideTicksWhenYear,
-      ),
-      showEveryNthTick: m(
-        c.xPeriodAxis?.showEveryNthTick,
-        g.xPeriodAxis?.showEveryNthTick,
-        d.xPeriodAxis.showEveryNthTick,
+      minYearLabelInterval: m(
+        c.xPeriodAxis?.minYearLabelInterval,
+        g.xPeriodAxis?.minYearLabelInterval,
+        d.xPeriodAxis.minYearLabelInterval,
       ),
       tickLength: ms(
         sf,
@@ -1007,17 +1002,17 @@ export class CustomFigureStyle {
         g.xPeriodAxis?.tickLength,
         d.xPeriodAxis.tickLength,
       ),
-      periodLabelSmallTopPadding: ms(
+      tickLabelGap: ms(
         sf,
-        c.xPeriodAxis?.periodLabelSmallTopPadding,
-        g.xPeriodAxis?.periodLabelSmallTopPadding,
-        d.xPeriodAxis.periodLabelSmallTopPadding,
+        c.xPeriodAxis?.tickLabelGap,
+        g.xPeriodAxis?.tickLabelGap,
+        d.xPeriodAxis.tickLabelGap,
       ),
-      periodLabelLargeTopPadding: ms(
+      yearLabelGap: ms(
         sf,
-        c.xPeriodAxis?.periodLabelLargeTopPadding,
-        g.xPeriodAxis?.periodLabelLargeTopPadding,
-        d.xPeriodAxis.periodLabelLargeTopPadding,
+        c.xPeriodAxis?.yearLabelGap,
+        g.xPeriodAxis?.yearLabelGap,
+        d.xPeriodAxis.yearLabelGap,
       ),
       calendar: m(
         c.xPeriodAxis?.calendar,

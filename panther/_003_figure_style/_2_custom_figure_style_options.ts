@@ -148,11 +148,10 @@ export type CustomFigureStyleOptions = {
     exactAxisY?: "none" | number;
   };
   xPeriodAxis?: {
-    forceSideTicksWhenYear?: boolean;
-    showEveryNthTick?: number;
+    minYearLabelInterval?: number;
     tickLength?: number;
-    periodLabelSmallTopPadding?: number;
-    periodLabelLargeTopPadding?: number;
+    tickLabelGap?: number;
+    yearLabelGap?: number;
     calendar?: CalendarType;
   };
   yTextAxis?: {

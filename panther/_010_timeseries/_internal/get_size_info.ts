@@ -17,7 +17,6 @@ import {
   estimateXPeriodAxisTickLabelHeight,
   getDimensionMembers,
   paneAxisSides,
-  periodAxisTickPlacement,
   type RenderContext,
   resolveChartStyleAndData,
   resolveDefaultLegend,
@@ -112,12 +111,6 @@ export function getTimeseriesComponentSizes(
       axes,
       tierHeadersStandAbove(ms, data.tier, data.lane),
     ),
-    categoryAxis: {
-      tickPlacement: periodAxisTickPlacement(
-        data.period.periodType,
-        ms.xPeriodAxis.forceSideTicksWhenYear,
-      ),
-      along: "width",
-    },
+    categoryAxis: { axisType: "period", tickPosition: "sides", along: "width" },
   };
 }

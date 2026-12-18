@@ -14,11 +14,7 @@ import type {
   XCategoryAxisConfig,
   XValueAxisConfig,
 } from "./axis_configs.ts";
-import type {
-  CategoryAxisReach,
-  CategoryTickPlacement,
-  FlushEnds,
-} from "./slot_layout.ts";
+import type { CategoryAxisReach, FlushEnds } from "./slot_layout.ts";
 import {
   measureXPeriodAxis,
   xPeriodAxisEndTickLabels,
@@ -55,15 +51,15 @@ export type MeasuredXAxis =
   };
 
 // The axis is measured at the slot extent its pane's lanes share. A text
-// axis's labels wrap to its height at the slot extent the lanes would share if
-// each showed every member, so the axis takes one height in every pane.
+// axis's labels wrap to its height, and it decides whether they stand past its
+// ticks, at the narrowest slot extent any pane draws, so the axis takes one
+// height in every pane.
 export function measureXCategoryAxis(
   rc: RenderContext,
   innerRcd: RectCoordsDims,
   yAxisWidthInfo: YAxisWidthInfoBase,
   slotExtent: number,
-  allMembersSlotExtent: number,
-  tickPlacement: CategoryTickPlacement,
+  narrowestSlotExtent: number,
   config: XCategoryAxisConfig,
   gridStyle: MergedGridStyle,
 ): Extract<MeasuredXAxis, { type: "text" | "period" }> {
@@ -77,7 +73,7 @@ export function measureXCategoryAxis(
           innerRcd,
           yAxisWidthInfo,
           slotExtent,
-          allMembersSlotExtent,
+          narrowestSlotExtent,
           config.indicatorMembers,
           config.axisStyle,
           gridStyle,
@@ -92,10 +88,7 @@ export function measureXCategoryAxis(
           innerRcd,
           yAxisWidthInfo,
           slotExtent,
-          tickPlacement,
-          config.periodType,
-          config.fiscalYear,
-          config.axisStyle,
+          config,
           gridStyle,
         ),
       };
@@ -104,16 +97,13 @@ export function measureXCategoryAxis(
 
 // The reaches of the tick labels a vertical chart's category axis draws at
 // the ends of a lane's slots, in its slot order, as the axis is measured at a
-// slot extent: a text axis's labels and an annual axis's years centred on
-// their slots. A month or a quarter axis keeps its labels within their slots
-// and its years within their spans, and an annual axis forced to its slots'
-// sides its years within their slots, so none reaches past an end.
+// slot extent: a text axis's labels centred on their slots, and the first and
+// the last label of each of a period axis's rows.
 export function xCategoryAxisEndTickLabels(
   rc: RenderContext,
   innerRcd: RectCoordsDims,
   yAxisWidthInfo: YAxisWidthInfoBase,
   slotExtent: number,
-  tickPlacement: CategoryTickPlacement,
   config: XCategoryAxisConfig,
   gridStyle: MergedGridStyle,
 ): (slotOrder: number[], flush: FlushEnds) => CategoryAxisReach[] {
@@ -134,14 +124,10 @@ export function xCategoryAxisEndTickLabels(
         innerRcd,
         yAxisWidthInfo,
         slotExtent,
-        tickPlacement,
-        config.periodType,
-        config.fiscalYear,
-        config.axisStyle,
+        config,
         gridStyle,
       );
-      return (_slotOrder, flush) =>
-        xPeriodAxisEndTickLabels(rc, mx, config, flush);
+      return (_slotOrder, flush) => xPeriodAxisEndTickLabels(mx, flush);
     }
   }
 }

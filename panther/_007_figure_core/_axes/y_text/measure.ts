@@ -15,6 +15,8 @@ import {
   type CategoryAxisReach,
   endTickLabelReaches,
   type FlushEnds,
+  tickLabelsStandPastTicks,
+  ticksAndTickLabelsExtent,
 } from "../slot_layout.ts";
 import type { YTextAxisWidthInfo } from "./types.ts";
 
@@ -22,12 +24,16 @@ function measureYTextAxisWidth(
   sy: MergedYTextAxisStyle,
   sg: MergedGridStyle,
   tickLabelW: number,
+  tickLabelsPastTicks: boolean,
   tierHeaderAndLabelGapWidth: number,
 ): number {
-  return tierHeaderAndLabelGapWidth + tickLabelW + sy.tickLabelGap +
-    sy.tickLength + sg.axisStrokeWidth;
+  return tierHeaderAndLabelGapWidth +
+    ticksAndTickLabelsExtent(sy, tickLabelsPastTicks, tickLabelW) +
+    sg.axisStrokeWidth;
 }
 
+// At the floor each slot is as tall as its tallest wrapped label, so no label
+// crosses a tick.
 export function estimateMinYTextAxisWidth(
   rc: RenderContext,
   sy: MergedYTextAxisStyle,
@@ -43,10 +49,14 @@ export function estimateMinYTextAxisWidth(
     sy,
     sg,
     sample.dims.w(),
+    tickLabelsStandPastTicks(sy.tickPosition, false),
     tierHeaderAndLabelGapWidth,
   );
 }
 
+// Whether the labels stand past the ticks is decided at `slotExtent`, the
+// narrowest slot extent any pane's tiers take, which the axis's width helps
+// decide.
 export function measureYTextAxisWidthInfo(
   rc: RenderContext,
   indicatorMembers: DimensionMember[],
@@ -54,24 +64,31 @@ export function measureYTextAxisWidthInfo(
   sg: MergedGridStyle,
   innerRcd: RectCoordsDims,
   tierHeaderAndLabelGapWidth: number,
+  slotExtent: number,
 ): YTextAxisWidthInfo {
   const maxWidth = innerRcd.w() * sy.maxTickLabelWidthFractionOfPane;
-  const maxTickLabelW = Math.max(
-    0,
-    ...indicatorMembers.map((h) =>
-      rc.mText(h.label, sy.text.yTextAxisTickLabels, maxWidth).dims.w()
-    ),
+  const tickLabelDims = indicatorMembers.map((h) =>
+    rc.mText(h.label, sy.text.yTextAxisTickLabels, maxWidth).dims
+  );
+  const maxTickLabelW = Math.max(0, ...tickLabelDims.map((dims) => dims.w()));
+  const maxTickLabelH = Math.max(0, ...tickLabelDims.map((dims) => dims.h()));
+  const tickLabelsPastTicks = tickLabelsStandPastTicks(
+    sy.tickPosition,
+    maxTickLabelH > slotExtent,
   );
   const widthIncludingYAxisStrokeWidth = measureYTextAxisWidth(
     sy,
     sg,
     maxTickLabelW,
+    tickLabelsPastTicks,
     tierHeaderAndLabelGapWidth,
   );
 
   return {
     widthIncludingYAxisStrokeWidth,
     maxTickLabelW,
+    maxTickLabelH,
+    tickLabelsPastTicks,
     nIndicators: indicatorMembers.length,
   };
 }
@@ -88,7 +105,7 @@ export function yTextAxisEndTickLabels(
   const labelAt = (ordinal: number) => {
     const member = members[ordinal];
     return member === undefined ? undefined : {
-      ordinal,
+      position: ordinal + 0.5,
       halfExtent: rc.mText(
         member.label,
         sy.text.yTextAxisTickLabels,

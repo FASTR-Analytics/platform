@@ -42,9 +42,11 @@ export function gridRcd(
   });
 }
 
-// A value axis's range ends at the outer edge of the end grid line marking
-// each of its ends, half a grid line past its value.
-export function valueAxisInsets(
+// An axis that measures a range, a value axis or a period axis, stands each
+// end of its range its clearance in from the sub-chart's side and marks it
+// with a line centred on it, so the range ends at that line's outer edge,
+// half a grid line past the end.
+export function axisRangeInsets(
   clearance: OverhangClearance,
   along: "x" | "y",
   gridLineStrokeWidth: number,
@@ -54,25 +56,6 @@ export function valueAxisInsets(
   return along === "x"
     ? { left: start, right: end }
     : { bottom: start, top: end };
-}
-
-// A period axis's range runs from its first period's start to its last
-// period's end, which its category clearance stands in from each side, and
-// ends at the outer edge of the line marking each: half a grid line past it
-// where the line is centred on its boundary, and at the edge of its stroke
-// reserve where it stands in one. Where the ticks stand at the slots' centres
-// no line stands there, and the range ends at the end slot's outer edge.
-export function periodAxisInsets(
-  slots: Pick<SlotLayout, "clearance" | "tickPlacement">,
-  gridLineStrokeWidth: number,
-): GridInsets {
-  const halfLine = slots.tickPlacement === "boundaries"
-    ? gridLineStrokeWidth / 2
-    : 0;
-  return {
-    left: slots.clearance.start - halfLine,
-    right: slots.clearance.end - halfLine,
-  };
 }
 
 export function calculateValueAndValueGridLines(
@@ -187,13 +170,10 @@ function verticalCategoryGridLines(
       return calculateVerticalGridLinesForLaneXPeriod(
         subChart.slots,
         flush,
-        gridLineStrokeWidth,
-        xAxis.info,
+        xAxis.info.labelledYearBoundaries,
         xAxis.config.periodType,
         xAxis.config.timeMin,
         xAxis.config.nTimePoints,
-        xAxis.config.axisStyle.showEveryNthTick,
-        xAxis.config.axisStyle.calendar,
       );
   }
 }
@@ -205,7 +185,7 @@ function categoryGridLines(
   flush: FlushEnds,
   gridLineStrokeWidth: number,
 ): { at: number; strokeWidth?: number }[] {
-  if (slots.tickPlacement === "center") {
+  if (slots.tickPosition === "center") {
     const width = centeredLineWidth(slots, gridLineStrokeWidth);
     return Array.from({ length: slots.nSlots }, (_, k) => ({
       at: slotCoord(slots, k + 0.5),

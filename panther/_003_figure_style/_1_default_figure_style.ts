@@ -201,8 +201,8 @@ const _DS = {
   xTextAxis: {
     verticalTickLabels: false,
     tickPosition: typed<"sides" | "center">("sides"),
-    tickLength: 10,
-    tickLabelGap: 10,
+    tickLength: 5,
+    tickLabelGap: 5,
     maxTickLabelHeightFractionOfPane: 0.5,
   },
   xValueAxis: {
@@ -213,7 +213,7 @@ const _DS = {
       "auto-zero",
     ),
     axisLabelGap: 10,
-    tickLength: 10,
+    tickLength: 5,
     tickLabelGap: 5,
     tickLabelFormatter: typed<"auto-number" | "auto-percent">("auto-percent"),
     tickLabelAlignment: typed<"center" | "inset">("center"),
@@ -222,11 +222,10 @@ const _DS = {
     exactAxisY: typed<"none" | number>("none"),
   },
   xPeriodAxis: {
-    forceSideTicksWhenYear: false,
-    showEveryNthTick: 1,
-    tickLength: 10,
-    periodLabelSmallTopPadding: 5,
-    periodLabelLargeTopPadding: 5,
+    minYearLabelInterval: 1,
+    tickLength: 5,
+    tickLabelGap: 5,
+    yearLabelGap: 5,
     calendar: typed<CalendarType>("gregorian"),
   },
   // Y Axis

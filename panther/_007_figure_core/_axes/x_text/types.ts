@@ -11,5 +11,8 @@ export type XTextAxisMeasuredInfo = {
   // vertical extent, i.e. axis thickness). Only meaningful when
   // verticalTickLabels is true; mirrors yTextAxis.maxTickLabelW.
   verticalTickLabelMaxHeight: number;
+  // Decided once, at the narrowest slot extent any pane draws, so every pane
+  // stands its labels at one distance.
+  tickLabelsPastTicks: boolean;
   xAxisRcd: RectCoordsDims;
 };

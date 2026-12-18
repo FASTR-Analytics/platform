@@ -449,11 +449,10 @@ export type MergedXPeriodAxisStyle = {
   text: {
     xPeriodAxisTickLabels: TextInfoUnkeyed;
   };
-  forceSideTicksWhenYear: boolean;
-  showEveryNthTick: number;
+  minYearLabelInterval: number;
   tickLength: number;
-  periodLabelSmallTopPadding: number;
-  periodLabelLargeTopPadding: number;
+  tickLabelGap: number;
+  yearLabelGap: number;
   calendar: CalendarType;
 };
 

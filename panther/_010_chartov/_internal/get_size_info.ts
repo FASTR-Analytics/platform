@@ -108,15 +108,11 @@ export function getChartOVComponentSizes(
     tierHeadersStandAbove(ms, data.tier, data.lane),
   );
   const categoryAxis = {
-    tickPlacement: ms.xTextAxis.tickPosition,
+    axisType: "text",
+    tickPosition: ms.xTextAxis.tickPosition,
     along: "width",
   } as const;
-  const marking = categoryAxisMarking(
-    categoryAxis.tickPlacement,
-    ms.grid,
-    axisSides,
-    categoryAxis.along,
-  );
+  const marking = categoryAxisMarking(categoryAxis, ms.grid, axisSides);
   // The width floor is the fullest pane's TOTAL, its lanes' slots at the
   // column width, their stroke reserves and what the axis draws at their
   // ends, expressed per lane so the uniform decomposition (× nLanes) recovers

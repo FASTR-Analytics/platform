@@ -3,36 +3,35 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import type { RectCoordsDims } from "../../deps.ts";
-import type { LargeLabelForm } from "./helpers.ts";
+import type { MeasuredText, RectCoordsDims } from "../../deps.ts";
 
-// Small periods are either labelled (three-letter months, Q1..Q4) or absent:
-// year boundary ticks and year labels only. Unlabelled small ticks are noise
-// the reader cannot decode.
-export type PeriodAxisType =
-  | "month-three-year"
-  | "quarter-two-year"
-  | "year-side"
-  | "year-centered";
+// A period axis's tick label, naming the period `periodId` or the year it
+// starts, centred on the place `position` slots from the axis's start.
+export type PeriodAxisTickLabel = {
+  periodId: number;
+  position: number;
+  mText: MeasuredText;
+};
 
 export type XPeriodAxisMeasuredInfo = {
-  slotExtent: number;
   xAxisRcd: RectCoordsDims;
-  periodAxisSmallTickH: number | "none";
-  periodAxisType: PeriodAxisType;
-  // The large-label fallback ladder, widest form first, each with its measured
-  // exemplar width. The axis picks the widest form that fits every labelled
-  // span.
-  largeLabelForms: { form: LargeLabelForm; w: number }[];
-  // Label every Nth year (year-centered: tick + label every Nth year).
-  yearSkipInterval: number;
-  // Centre-to-centre distance between labelled years (N * year width).
-  labelSpan: number;
-  // Minimum air between neighbouring year labels and the inset between a
-  // boundary tick and the label that starts at it, em-based (scales with fit).
-  labelGap: number;
-  // Non-year-centered only. True: a full-height tick at every year start and
-  // year labels sit inside their own year. False (label wider than a year):
-  // full-height ticks only at labelled starts, label starts at the span's tick.
-  boundaryTicksEveryYear: boolean;
+  // The slot edges its ticks stand at, each a count of slots from its start:
+  // its two ends and its year boundaries, or, where a year is narrower than
+  // the least gap between two tick labels, its labelled years' starts.
+  tickSlotEdges: number[];
+  // The year boundaries at which its labelled years start, each a count of
+  // slots from its start.
+  labelledYearBoundaries: number[];
+  // Its months or its quarters, where it labels them: every `step`th from its
+  // year's first, each centred on its slot in a row above its years.
+  labelledSmallPeriods:
+    | { step: number; labels: PeriodAxisTickLabel[] }
+    | undefined;
+  // Its years: under its months or quarters each centred under its year's
+  // first labelled one, and alone each centred in the part of its year on the
+  // axis.
+  yearLabels: PeriodAxisTickLabel[];
+  // Decided where its height is measured, so it draws its labels at the
+  // distance its strip holds.
+  tickLabelsPastTicks: boolean;
 };

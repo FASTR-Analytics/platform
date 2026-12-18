@@ -120,15 +120,11 @@ export function getChartOHComponentSizes(
     tierHeadersStandAbove(ms, data.tier, data.lane),
   );
   const categoryAxis = {
-    tickPlacement: ms.yTextAxis.tickPosition,
+    axisType: "text",
+    tickPosition: ms.yTextAxis.tickPosition,
     along: "height",
   } as const;
-  const marking = categoryAxisMarking(
-    categoryAxis.tickPlacement,
-    ms.grid,
-    axisSides,
-    categoryAxis.along,
-  );
+  const marking = categoryAxisMarking(categoryAxis, ms.grid, axisSides);
   // The height floor is the fullest pane's TOTAL, its tiers' slots at the
   // label height, their stroke reserves and what the axis draws at their
   // ends, expressed per tier so the uniform decomposition (× nTiers) recovers

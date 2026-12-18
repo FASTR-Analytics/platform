@@ -17,9 +17,13 @@ import {
   type CategoryAxisReach,
   endTickLabelReaches,
   type FlushEnds,
+  tickLabelsStandPastTicks,
+  ticksAndTickLabelsExtent,
 } from "../slot_layout.ts";
 import type { XTextAxisMeasuredInfo } from "./types.ts";
 
+// At the floor each slot is as wide as its widest word, or its line where the
+// labels are vertical, so no label crosses a tick.
 export function estimateMinXTextAxisHeight(
   rc: RenderContext,
   sx: MergedXTextAxisStyle,
@@ -30,6 +34,7 @@ export function estimateMinXTextAxisHeight(
     sg,
     rc.mText(SIZING_SAMPLE.textTick, sx.text.xTextAxisTickLabels, Infinity)
       .dims.h(),
+    tickLabelsStandPastTicks(sx.tickPosition, false),
   );
 }
 
@@ -76,7 +81,7 @@ export function xTextAxisEndTickLabels(
   const labelAt = (ordinal: number) => {
     const member = members[ordinal];
     return member === undefined ? undefined : {
-      ordinal,
+      position: ordinal + 0.5,
       halfExtent: measureXTextTickLabel(
         rc,
         member.label,
@@ -90,17 +95,18 @@ export function xTextAxisEndTickLabels(
 }
 
 // The tick labels wrap at the slot extent the pane's lanes share. The axis's
-// height is measured from every member at the slot extent the lanes would
-// share if each showed every member: a pane showing a subset (under
-// unbalanced membership) or a permutation (under a value sort) takes the
-// height every pane takes, so the panes' sub-charts align along the value
-// axis, and a subset at wider slots never wraps taller.
+// height, and whether its labels stand past its ticks, are measured from
+// every member at the narrowest slot extent any pane draws: a pane showing a
+// subset (under unbalanced membership) or a permutation (under a value sort)
+// takes the height every pane takes and stands its labels where every pane
+// does, so the panes' sub-charts align along the value axis, and a pane at
+// wider slots never wraps taller.
 export function measureXTextAxis(
   rc: RenderContext,
   innerRcd: RectCoordsDims,
   yAxisWidthInfo: YAxisWidthInfoBase,
   slotExtent: number,
-  allMembersSlotExtent: number,
+  narrowestSlotExtent: number,
   indicatorMembers: DimensionMember[],
   axisStyle: MergedXTextAxisStyle,
   gridStyle: MergedGridStyle,
@@ -117,23 +123,25 @@ export function measureXTextAxis(
     sx,
   );
 
-  const maxIndicatorTickLabelHeight = Math.max(
-    0,
-    ...indicatorMembers.map((indicatorMember) =>
-      measureXTextTickLabel(
-        rc,
-        indicatorMember.label,
-        sx,
-        verticalTickLabelMaxHeight,
-        allMembersSlotExtent,
-      ).dims.h()
-    ),
+  const tickLabelDims = indicatorMembers.map((indicatorMember) =>
+    measureXTextTickLabel(
+      rc,
+      indicatorMember.label,
+      sx,
+      verticalTickLabelMaxHeight,
+      narrowestSlotExtent,
+    ).dims
+  );
+  const tickLabelsPastTicks = tickLabelsStandPastTicks(
+    sx.tickPosition,
+    tickLabelDims.some((dims) => dims.w() > narrowestSlotExtent),
   );
 
   const heightIncludingXAxisStrokeWidth = measureXTextAxisHeight(
     sx,
     gridStyle,
-    maxIndicatorTickLabelHeight,
+    Math.max(0, ...tickLabelDims.map((dims) => dims.h())),
+    tickLabelsPastTicks,
   );
 
   const xAxisRcd = innerRcd.getAdjusted((prev) => ({
@@ -146,20 +154,17 @@ export function measureXTextAxis(
   return {
     slotExtent,
     verticalTickLabelMaxHeight,
+    tickLabelsPastTicks,
     xAxisRcd,
   };
 }
 
-// Below the axis line, a centred tick runs its length and its label starts
-// the label gap past it; a tick at a slot's side runs its length beside the
-// label, which starts the label gap below the axis line.
 function measureXTextAxisHeight(
   sx: MergedXTextAxisStyle,
   sg: MergedGridStyle,
   tickLabelHeight: number,
+  tickLabelsPastTicks: boolean,
 ): number {
-  return sx.tickPosition === "center"
-    ? sg.axisStrokeWidth + sx.tickLength + sx.tickLabelGap + tickLabelHeight
-    : sg.axisStrokeWidth +
-      Math.max(sx.tickLength, sx.tickLabelGap + tickLabelHeight);
+  return sg.axisStrokeWidth +
+    ticksAndTickLabelsExtent(sx, tickLabelsPastTicks, tickLabelHeight);
 }

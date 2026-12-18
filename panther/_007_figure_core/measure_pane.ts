@@ -60,8 +60,8 @@ import {
 import { generatePaneContentPrimitives } from "./generate_pane_content_primitives.ts";
 import {
   buildSubCharts,
+  categoryAxisOf,
   categoryAxisReachesOf,
-  categoryTickPlacement,
   type ProportionalTiersOrLanes,
   resolvePaneContent,
   type UnplacedSubChartWithContent,
@@ -93,29 +93,59 @@ function resolveTierHeaderPosition(
     : "above-sub-chart";
 }
 
-function proportionalTiersOrLanes(
+type ChartMasks = MeasurePaneConfig<unknown>["chart"]["masks"];
+
+// Unbalanced tier or lane membership: the subset a pane shows, in global
+// indices; otherwise every tier or lane.
+function shownTiersOrLanes(
+  masks: ChartMasks,
+  i_pane: number,
   tierOrLaneDimension: "tier" | "lane",
-  tierOrLaneIndices: number[],
-  tierOrLaneMasks: number[][],
-): ProportionalTiersOrLanes {
+  allTiersOrLanes: number[],
+): number[] {
+  return (tierOrLaneDimension === "tier"
+    ? masks?.visibleTiersByPane
+    : masks?.visibleLanesByPane)?.[i_pane] ?? allTiersOrLanes;
+}
+
+// Proportional tier-or-lane layout: the tiers or lanes a pane shows, each
+// with its own visible indicators, dropping those with none in the pane
+// (empty tier-or-lane policy — legitimate data, never asserted).
+function proportionalTiersOrLanes(
+  masks: ChartMasks,
+  i_pane: number,
+  tierOrLaneDimension: "tier" | "lane",
+  allTiersOrLanes: number[],
+): ProportionalTiersOrLanes | undefined {
+  const byTierOrLane = masks?.visibleIndicatorsByPaneTierOrLane?.[i_pane];
+  if (byTierOrLane === undefined) {
+    return undefined;
+  }
+  const tierOrLaneIndices = shownTiersOrLanes(
+    masks,
+    i_pane,
+    tierOrLaneDimension,
+    allTiersOrLanes,
+  ).filter((b) => (byTierOrLane[b]?.length ?? 0) > 0);
   return {
     tierOrLaneDimension,
     tierOrLaneIndices,
-    visibleIndicators: tierOrLaneIndices.map((b) => tierOrLaneMasks[b] ?? []),
+    visibleIndicators: tierOrLaneIndices.map((b) => byTierOrLane[b] ?? []),
   };
 }
 
 // A pane's sub-charts' content; its category axis's slots, which the floor
 // and the panes' shared slot extent read; its tiers or lanes laid out along
 // it, each its slots, its stroke reserves and its category clearances at the
-// one slot extent they share; and the slot extent its tiers or lanes would
-// share if each showed every member, at which a text axis's labels wrap to
-// the height its axis takes in every pane.
+// one slot extent they share; and the narrowest slot extent any pane draws,
+// at which a text axis decides whether its labels stand past its ticks, and
+// an x text axis's labels wrap to the height its axis takes, alike in every
+// pane.
 export type PaneCategoryAxis = {
   subCharts: UnplacedSubChartWithContent[];
   slots: PaneCategoryAxisSlots;
   layout: PaneTierOrLaneLayout;
-  allMembersSlotExtent: number;
+  narrowestSlotExtent: number;
 };
 
 // Whether tier headers stand above a pane's sub-charts, between a second x
@@ -164,23 +194,16 @@ export function measurePane<TData>(
   const visibleTiers = masks?.visibleTiersByPane?.[i_pane];
   const visibleLanes = masks?.visibleLanesByPane?.[i_pane];
 
-  // Proportional tier-or-lane layout: this pane's per-(tier or lane) visible indicator
-  // masks. The tier-or-lane iteration list drops tiers or lanes with no visible indicators
-  // in this pane (empty tier-or-lane policy — legitimate data, never asserted).
-  const tierOrLaneMasks = masks?.visibleIndicatorsByPaneTierOrLane?.[i_pane];
-  const proportionalTierIndices = tierOrLaneMasks && yTextAxisConfig
-    ? (visibleTiers ?? allTiers).filter((t) =>
-      (tierOrLaneMasks[t]?.length ?? 0) > 0
-    )
+  const proportionalTiers = yTextAxisConfig
+    ? proportionalTiersOrLanes(masks, i_pane, "tier", allTiers)
     : undefined;
-  const proportionalLaneIndices = tierOrLaneMasks && xTextAxisConfig
-    ? (visibleLanes ?? allLanes).filter((l) =>
-      (tierOrLaneMasks[l]?.length ?? 0) > 0
-    )
+  const proportionalLanes = xTextAxisConfig
+    ? proportionalTiersOrLanes(masks, i_pane, "lane", allLanes)
     : undefined;
+  const proportional = proportionalLanes ?? proportionalTiers;
 
-  const nLaidOutTiers = proportionalTierIndices
-    ? Math.max(1, proportionalTierIndices.length)
+  const nLaidOutTiers = proportionalTiers
+    ? Math.max(1, proportionalTiers.tierOrLaneIndices.length)
     : visibleTiers
     ? Math.max(1, visibleTiers.length)
     : nTiers;
@@ -213,8 +236,8 @@ export function measurePane<TData>(
     : 0;
 
   const nLanes = allLanes.length;
-  const nLaidOutLanes = proportionalLaneIndices
-    ? Math.max(1, proportionalLaneIndices.length)
+  const nLaidOutLanes = proportionalLanes
+    ? Math.max(1, proportionalLanes.tierOrLaneIndices.length)
     : visibleLanes
     ? Math.max(1, visibleLanes.length)
     : nLanes;
@@ -229,11 +252,6 @@ export function measurePane<TData>(
         subChartOuterInsets.right)) /
       Math.max(1, nLaidOutLanes);
   };
-
-  // This pane's indicator order (a subset under unbalanced membership, a
-  // permutation under a value sort): its slot layout goes per pane, while a
-  // text axis's extent stays global.
-  const visibleIndicators = masks?.visibleIndicatorsByPane?.[i_pane];
 
   const itemDataDimensions: ChartItemDataDimensions = {
     pane,
@@ -251,14 +269,6 @@ export function measurePane<TData>(
       : undefined,
   };
 
-  const proportionalLanes = proportionalLaneIndices && tierOrLaneMasks
-    ? proportionalTiersOrLanes("lane", proportionalLaneIndices, tierOrLaneMasks)
-    : undefined;
-  const proportionalTiers = proportionalTierIndices && tierOrLaneMasks
-    ? proportionalTiersOrLanes("tier", proportionalTierIndices, tierOrLaneMasks)
-    : undefined;
-  const proportional = proportionalLanes ?? proportionalTiers;
-
   // The pane's sub-charts' content and its tiers or lanes laid out along its
   // category axis, known before the axis is measured, since they decide the
   // slot extent it is measured at. A pane has one slot extent, and each tier
@@ -273,10 +283,14 @@ export function measurePane<TData>(
   // a vertical bar's label or a tick label wraps no wider, so the clearances
   // still hold them. Under a slot extent the chart shares across its panes
   // the clearances are the ones its content needs at that slot extent.
+  // `tierOrLaneSpacing` is what each tier or lane after the first takes along
+  // the axis besides its sub-chart: the gap before it, and on a horizontal
+  // chart the tier header above it.
   const resolveCategoryAxis = (
     axesConfig: Extract<typeof axes, { kind: "category-and-value" }>,
     valueAxes: Parameters<typeof resolvePaneContent>[2],
     uniformExtent: number,
+    tierOrLaneSpacing: number,
     endTickLabelsAt: (
       slotExtent: number,
     ) => (slotOrder: number[], flush: FlushEnds) => CategoryAxisReach[],
@@ -287,32 +301,50 @@ export function measurePane<TData>(
       ? axesConfig.x.indicatorMembers.length
       : axesConfig.x.nTimePoints;
     const allMembers = Array.from({ length: nMembers }, (_, i) => i);
+    const tierOrLaneDimension = axesConfig.orientation === "horizontal"
+      ? "tier"
+      : "lane";
+    const allTiersOrLanes = tierOrLaneDimension === "tier"
+      ? allTiers
+      : allLanes;
     // Each tier or lane shows its own indicators under proportional layout,
-    // and the pane's otherwise.
-    const uniformIndices = axesConfig.orientation === "horizontal"
-      ? visibleTiers ?? allTiers
-      : visibleLanes ?? allLanes;
-    const tiersOrLanes: Pick<
-      PaneTierOrLaneLayout,
-      "tierOrLaneDimension" | "tierOrLaneIndices" | "visibleIndicators"
-    > = proportional ?? {
-      tierOrLaneDimension: axesConfig.orientation === "horizontal"
-        ? "tier"
-        : "lane",
-      tierOrLaneIndices: uniformIndices,
-      visibleIndicators: uniformIndices.map(() =>
-        visibleIndicators ?? allMembers
-      ),
+    // and otherwise the pane's, in its order: a subset under unbalanced
+    // membership, a permutation under a value sort.
+    const tiersOrLanesOf = (i: number): ProportionalTiersOrLanes => {
+      const shown = shownTiersOrLanes(
+        masks,
+        i,
+        tierOrLaneDimension,
+        allTiersOrLanes,
+      );
+      const members = masks?.visibleIndicatorsByPane?.[i] ?? allMembers;
+      return proportionalTiersOrLanes(
+        masks,
+        i,
+        tierOrLaneDimension,
+        allTiersOrLanes,
+      ) ?? {
+        tierOrLaneDimension,
+        tierOrLaneIndices: shown,
+        visibleIndicators: shown.map(() => members),
+      };
     };
+    const tiersOrLanes = tiersOrLanesOf(i_pane);
     const counts = tiersOrLanes.visibleIndicators.map((v) => v.length);
     const freeExtent = uniformExtent * counts.length;
-    const marking = categoryAxisMarking(
-      categoryTickPlacement(axesConfig),
-      mergedStyle.grid,
-      axisSides,
-      axesConfig.orientation === "vertical" ? "width" : "height",
-    );
+    const axis = categoryAxisOf(axesConfig);
+    const marking = categoryAxisMarking(axis, mergedStyle.grid, axisSides);
     const byLayout = tierOrLaneSlots(marking, counts);
+    const slotExtentByLayout = (
+      slots: CategoryAxisSlots[],
+      extent: number,
+    ) =>
+      layOutTiersOrLanes(
+        slots,
+        measureCategoryClearance(slots, extent),
+        extent,
+        undefined,
+      ).slotExtent;
     const resolveAt = (slotExtent: number) =>
       resolvePaneContent(
         rc,
@@ -340,7 +372,7 @@ export function measurePane<TData>(
           ],
           reaches: reaches[ordinal] ?? [],
         })),
-        along: axesConfig.orientation === "vertical" ? "width" : "height",
+        along: axis.along,
       };
     };
     const sharedSlotExtent = config.slotExtent;
@@ -348,12 +380,7 @@ export function measurePane<TData>(
     // the slots the two slot extents are equal and the content is resolved
     // once, not again at a slot extent apart from this one by rounding alone.
     const unclearedSlotExtent = sharedSlotExtent ??
-      layOutTiersOrLanes(
-        byLayout,
-        measureCategoryClearance(byLayout, freeExtent),
-        freeExtent,
-        undefined,
-      ).slotExtent;
+      slotExtentByLayout(byLayout, freeExtent);
     const uncleared = resolveAt(unclearedSlotExtent);
     const unclearedSlots = slotsAt(uncleared, unclearedSlotExtent);
     const clearances = sharedSlotExtent === undefined
@@ -373,20 +400,39 @@ export function measurePane<TData>(
       tierOrLaneExtents: extents,
       clearances,
     };
-    const allMembersSlotExtent = proportional === undefined
-      ? layOutTiersOrLanes(
-        tierOrLaneSlots(marking, counts.map(() => nMembers)),
-        clearances,
-        freeExtent,
-        undefined,
-      ).slotExtent
-      : slotExtent;
+    // The narrowest slot extent any pane draws. Each pane's tiers or lanes,
+    // with the members each shows, are laid out by what the axis draws at
+    // their ends in this pane's extent, less the spacing of each tier or lane
+    // past this pane's count, so every pane finds the same slot extents. This
+    // pane's own stands among them: what its content reaches past its ends
+    // can narrow it further, and its tick labels wrap at it.
+    const nLaidOut = Math.max(1, counts.length);
+    const paneSlotCounts = new Map(
+      getDimensionMembers(pane).map((_, i) => {
+        const slotCounts = tiersOrLanesOf(i).visibleIndicators.map((v) =>
+          v.length
+        );
+        return [slotCounts.join(), slotCounts];
+      }),
+    );
+    const narrowestSlotExtent = sharedSlotExtent ?? Math.min(
+      slotExtent,
+      ...[...paneSlotCounts.values()]
+        .filter((slotCounts) => slotCounts.some((n) => n > 0))
+        .map((slotCounts) =>
+          slotExtentByLayout(
+            tierOrLaneSlots(marking, slotCounts),
+            uniformExtent * nLaidOut -
+              (slotCounts.length - nLaidOut) * tierOrLaneSpacing,
+          )
+        ),
+    );
     if (slotExtent === unclearedSlotExtent) {
       return {
         subCharts: uncleared,
         slots: unclearedSlots,
         layout,
-        allMembersSlotExtent,
+        narrowestSlotExtent,
       };
     }
     const subCharts = resolveAt(slotExtent);
@@ -394,11 +440,14 @@ export function measurePane<TData>(
       subCharts,
       slots: slotsAt(subCharts, slotExtent),
       layout,
-      allMembersSlotExtent,
+      narrowestSlotExtent,
     };
   };
 
-  const measureAxes = (yValueAxisLabelSubChartHeight: number): {
+  const measureAxes = (
+    yValueAxisLabelSubChartHeight: number,
+    yTextAxisSlotExtent: number,
+  ): {
     measuredAxes: MeasuredAxes;
     yAxisWidth: number;
     secondYAxisWidth: number;
@@ -484,7 +533,6 @@ export function measurePane<TData>(
         const innerRcdLeftOfSecondYAxis = config.geometry.innerRcd.getAdjusted(
           (prev) => ({ w: prev.w() - secondYAxisWidth }),
         );
-        const tickPlacement = categoryTickPlacement(axes);
         const categoryAxis = resolveCategoryAxis(
           axes,
           {
@@ -493,13 +541,13 @@ export function measurePane<TData>(
             second: secondY && yValueAxisReading(secondY),
           },
           uniformSubChartWidth,
+          lanes.gapX,
           (slotExtent) =>
             xCategoryAxisEndTickLabels(
               rc,
               innerRcdLeftOfSecondYAxis,
               y.info,
               slotExtent,
-              tickPlacement,
               axes.x,
               mergedStyle.grid,
             ),
@@ -509,8 +557,7 @@ export function measurePane<TData>(
           innerRcdLeftOfSecondYAxis,
           y.info,
           categoryAxis.layout.slotExtent,
-          categoryAxis.allMembersSlotExtent,
-          tickPlacement,
+          categoryAxis.narrowestSlotExtent,
           axes.x,
           mergedStyle.grid,
         );
@@ -536,6 +583,7 @@ export function measurePane<TData>(
           mergedStyle.grid,
           config.geometry.innerRcd,
           tierHeaderAndLabelGapWidth,
+          yTextAxisSlotExtent,
         );
         const yAxisWidth = y.info.widthIncludingYAxisStrokeWidth;
         const uniformSubChartWidth = uniformSubChartWidthFor(yAxisWidth);
@@ -563,7 +611,10 @@ export function measurePane<TData>(
       }
     }
   };
-  const measureAxesAndLaneHeaders = (yValueAxisLabelSubChartHeight: number) => {
+  const measureAxesAndLaneHeaders = (
+    yValueAxisLabelSubChartHeight: number,
+    yTextAxisSlotExtent: number,
+  ) => {
     const {
       measuredAxes: measuredAxesBeforeLaneHeaders,
       yAxisWidth,
@@ -571,7 +622,7 @@ export function measurePane<TData>(
       uniformSubChartWidth,
       laneLayout,
       categoryAxis,
-    } = measureAxes(yValueAxisLabelSubChartHeight);
+    } = measureAxes(yValueAxisLabelSubChartHeight, yTextAxisSlotExtent);
     const xAxisRcd = measuredAxesBeforeLaneHeaders.kind === "none"
       ? measuredAxesBeforeLaneHeaders.xAxisRcd
       : measuredAxesBeforeLaneHeaders.x.info.xAxisRcd;
@@ -656,18 +707,70 @@ export function measurePane<TData>(
   // pass leaves until every label fits it or holds a word longer than it. The
   // height a label wraps at only falls, so no pass takes a line away, and a
   // pass that adds none leaves the axes' widths and the height as they were,
-  // which ends the passes: they end within the labels' word count.
-  let yValueAxisLabelSubChartHeight = Number.POSITIVE_INFINITY;
-  let pass = measureAxesAndLaneHeaders(yValueAxisLabelSubChartHeight);
-  while (
-    pass.uniformSubChartHeight < yValueAxisLabelSubChartHeight &&
-    yValueAxisLabelsOf(pass.measuredAxes).some((mAxisLabel) =>
-      mAxisLabel.dims.h() > pass.uniformSubChartHeight
-    )
-  ) {
-    yValueAxisLabelSubChartHeight = pass.uniformSubChartHeight;
-    pass = measureAxesAndLaneHeaders(yValueAxisLabelSubChartHeight);
-  }
+  // which ends the passes: they end within the labels' word count. A
+  // horizontal chart's category axis runs along its tiers, whose height the
+  // passes leave.
+  const measureAxesAt = (yTextAxisSlotExtent: number) => {
+    let yValueAxisLabelSubChartHeight = Number.POSITIVE_INFINITY;
+    let pass = measureAxesAndLaneHeaders(
+      yValueAxisLabelSubChartHeight,
+      yTextAxisSlotExtent,
+    );
+    while (
+      pass.uniformSubChartHeight < yValueAxisLabelSubChartHeight &&
+      yValueAxisLabelsOf(pass.measuredAxes).some((mAxisLabel) =>
+        mAxisLabel.dims.h() > pass.uniformSubChartHeight
+      )
+    ) {
+      yValueAxisLabelSubChartHeight = pass.uniformSubChartHeight;
+      pass = measureAxesAndLaneHeaders(
+        yValueAxisLabelSubChartHeight,
+        yTextAxisSlotExtent,
+      );
+    }
+    const { measuredAxes } = pass;
+    const categoryAxis = axes.kind === "category-and-value" &&
+        measuredAxes.kind === "category-and-value" &&
+        measuredAxes.orientation === "horizontal"
+      ? resolveCategoryAxis(
+        axes,
+        {
+          orientation: "horizontal",
+          first: xValueAxisReading(measuredAxes.x),
+          second: measuredAxes.secondX &&
+            xValueAxisReading(measuredAxes.secondX),
+        },
+        pass.uniformSubChartHeight,
+        mergedStyle.tiers.gapY + tierHeaderAndLabelGapHeight,
+        () => (slotOrder, flush) =>
+          yTextAxisEndTickLabels(
+            rc,
+            slotOrder.map((i) => measuredAxes.y.config.indicatorMembers[i]),
+            measuredAxes.y.config.axisStyle,
+            measuredAxes.y.info.maxTickLabelW,
+            flush,
+          ),
+      )
+      : pass.categoryAxis;
+    return { ...pass, categoryAxis };
+  };
+
+  // A y text axis decides whether its labels stand past its ticks at the
+  // narrowest slot extent any pane's tiers take, as an x text axis does, so
+  // every pane stands its labels at one distance and its y axis at one width;
+  // its own width helps decide that slot extent. Proportional panes give it
+  // beforehand. Otherwise the pane is measured with the labels beside the
+  // ticks, and where a label is taller than that slot extent as that measure
+  // resolves it, measured again with them past the ticks: the wider y axis
+  // leaves the x value axis's label and the lane headers no more width to
+  // wrap in, so the tiers' slots are no taller and the labels still cross.
+  const firstMeasure = measureAxesAt(
+    config.slotExtent ?? Number.POSITIVE_INFINITY,
+  );
+  const yTextTickLabelsCrossAt = slotExtentWhereYTextTickLabelsCross(
+    firstMeasure.measuredAxes,
+    firstMeasure.categoryAxis,
+  );
   const {
     measuredAxes,
     yAxisWidth,
@@ -680,31 +783,10 @@ export function measurePane<TData>(
     topHeightForLaneHeaders,
     yAxisRcd,
     uniformSubChartHeight,
-  } = pass;
-
-  // A horizontal chart's category axis runs along its tiers, whose height
-  // the passes leave.
-  const categoryAxis = axes.kind === "category-and-value" &&
-      measuredAxes.kind === "category-and-value" &&
-      measuredAxes.orientation === "horizontal"
-    ? resolveCategoryAxis(
-      axes,
-      {
-        orientation: "horizontal",
-        first: xValueAxisReading(measuredAxes.x),
-        second: measuredAxes.secondX && xValueAxisReading(measuredAxes.secondX),
-      },
-      uniformSubChartHeight,
-      () => (slotOrder, flush) =>
-        yTextAxisEndTickLabels(
-          rc,
-          slotOrder.map((i) => measuredAxes.y.config.indicatorMembers[i]),
-          measuredAxes.y.config.axisStyle,
-          measuredAxes.y.info.maxTickLabelW,
-          flush,
-        ),
-    )
-    : pass.categoryAxis;
+    categoryAxis,
+  } = yTextTickLabelsCrossAt === undefined
+    ? firstMeasure
+    : measureAxesAt(yTextTickLabelsCrossAt);
   const tierLayout = laneLayout === undefined
     ? categoryAxis?.layout
     : undefined;
@@ -845,6 +927,26 @@ export function measurePane<TData>(
     ],
     layout,
   };
+}
+
+// The narrowest slot extent any pane of a horizontal chart draws, where its y
+// text axis stood its labels beside its ticks and one is taller than it.
+function slotExtentWhereYTextTickLabelsCross(
+  measuredAxes: MeasuredAxes,
+  categoryAxis: PaneCategoryAxis | undefined,
+): number | undefined {
+  if (
+    measuredAxes.kind !== "category-and-value" ||
+    measuredAxes.orientation !== "horizontal" ||
+    categoryAxis === undefined ||
+    measuredAxes.y.info.tickLabelsPastTicks
+  ) {
+    return undefined;
+  }
+  const { narrowestSlotExtent } = categoryAxis;
+  return measuredAxes.y.info.maxTickLabelH > narrowestSlotExtent
+    ? narrowestSlotExtent
+    : undefined;
 }
 
 function yValueAxisLabelsOf(measuredAxes: MeasuredAxes): MeasuredText[] {

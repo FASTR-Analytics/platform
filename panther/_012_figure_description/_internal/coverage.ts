@@ -579,10 +579,9 @@ export const FIGURE_INPUTS_BASE_COVERAGE: Coverage<
     stated: "timeseries under the Ethiopian calendar",
   },
   "style.xPeriodAxis.tickLength": LOOK,
-  "style.xPeriodAxis.forceSideTicksWhenYear": LOOK,
-  "style.xPeriodAxis.showEveryNthTick": LOOK,
-  "style.xPeriodAxis.periodLabelSmallTopPadding": LOOK,
-  "style.xPeriodAxis.periodLabelLargeTopPadding": LOOK,
+  "style.xPeriodAxis.minYearLabelInterval": LOOK,
+  "style.xPeriodAxis.tickLabelGap": LOOK,
+  "style.xPeriodAxis.yearLabelGap": LOOK,
   "style.content.dataLabel": {
     notStated:
       "the look of value labels and whether they are drawn; the values are stated either way",
