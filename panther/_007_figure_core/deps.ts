@@ -29,7 +29,6 @@ export {
 } from "../_000_utils/mod.ts";
 export type {
   CalendarType,
-  FiscalYearForm,
   FiscalYearRule,
   JsonArray,
   JsonArrayRow,

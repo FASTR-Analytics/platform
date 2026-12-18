@@ -13,7 +13,6 @@ import {
 } from "../../deps.ts";
 import type {
   CalendarType,
-  FiscalYearForm,
   FiscalYearRule,
   MergedXPeriodAxisStyle,
   PeriodType,
@@ -38,15 +37,14 @@ export function isFiscalYearQuarterAxis(
 // the first label the row draws.
 export type YearLabelForm = (year: number, firstDrawn: boolean) => string;
 
-// A period axis's year forms, in the order it tries them, each writing most
-// years shorter than the one before. The anchored forms, last, write the
-// first label drawn whole, and a Gregorian year at a century, so the years
-// shortened after it read from it:
-//   Gregorian:  2019 2020 2021  ->  2019 20 21  (1999 2000 01 at a century)
-//   fiscal:     FY2025/26 FY2026/27  ->  FY25/26 FY26/27  ->  FY2025/26 26/27
-// A fiscal year is written by the one writer of a fiscal year's label, under
-// the rule of the axis's fiscal values or, on a gregorian-fy-july quarter
-// axis, July's.
+// A period axis's year forms, in the order it tries them. A Gregorian year is
+// written in four digits, then anchored: the first label drawn and a year at a
+// century whole, so the years shortened after it read from it:
+//   2019 2020 2021  ->  2019 20 21  (1999 2000 01 at a century)
+// A fiscal year is always compact, FY25/26, whatever the room, so only the
+// interval thins its labels. It is written by the one writer of a fiscal
+// year's label, under the rule of the axis's fiscal values or, on a
+// gregorian-fy-july quarter axis, July's.
 export function getYearLabelForms(
   periodType: PeriodType,
   calendar: CalendarType,
@@ -61,13 +59,7 @@ export function getYearLabelForms(
         firstDrawn || year % 100 === 0 ? String(year) : String(year).slice(-2),
     ];
   }
-  const fiscal = (form: FiscalYearForm) => (year: number) =>
-    formatFiscalYear(year, rule, form, getLanguage());
-  return [
-    fiscal("fy-full"),
-    fiscal("fy-compact"),
-    (year, firstDrawn) => fiscal(firstDrawn ? "fy-full" : "fy-short")(year),
-  ];
+  return [(year) => formatFiscalYear(year, rule, "fy-compact", getLanguage())];
 }
 
 // The number of the year a period falls in on its axis: its calendar year, a
@@ -123,11 +115,29 @@ export function periodIndexInYear(
 // the axis.
 const _MIN_GAP_BETWEEN_TICK_LABELS_EM = 0.6;
 
+// The least space between two neighbouring months or quarters where the axis
+// chooses their step, wider than the gap between other tick labels: on a long
+// series a row that only just keeps that gap, "Jan Jul" under every year, reads
+// worse than the years alone, and a wide enough axis still labels its months.
+const _MIN_GAP_BETWEEN_SMALL_PERIOD_LABELS_EM = 2;
+
 export function getMinGapBetweenTickLabels(
   axisStyle: MergedXPeriodAxisStyle,
 ): number {
-  return _MIN_GAP_BETWEEN_TICK_LABELS_EM *
-    axisStyle.text.xPeriodAxisTickLabels.fontSize;
+  return inTickLabelEms(_MIN_GAP_BETWEEN_TICK_LABELS_EM, axisStyle);
+}
+
+export function getMinGapBetweenSmallPeriodLabels(
+  axisStyle: MergedXPeriodAxisStyle,
+): number {
+  return inTickLabelEms(_MIN_GAP_BETWEEN_SMALL_PERIOD_LABELS_EM, axisStyle);
+}
+
+function inTickLabelEms(
+  ems: number,
+  axisStyle: MergedXPeriodAxisStyle,
+): number {
+  return ems * axisStyle.text.xPeriodAxisTickLabels.fontSize;
 }
 
 // How many periods apart a month's or a quarter's labels may stand, least

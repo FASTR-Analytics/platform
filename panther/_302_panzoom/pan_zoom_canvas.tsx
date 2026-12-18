@@ -4,6 +4,7 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
+  CANVAS_INHERITED_TEXT_RESET,
   createEffect,
   createSignal,
   getDevicePixelRatio,
@@ -102,6 +103,7 @@ export function PanZoomCanvas(p: PanZoomCanvasProps) {
       ref={canvasEl!}
       class={p.class}
       style={{
+        ...CANVAS_INHERITED_TEXT_RESET,
         display: "block",
         width: "100%",
         height: "100%",

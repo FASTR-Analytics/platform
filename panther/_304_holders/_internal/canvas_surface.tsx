@@ -15,6 +15,7 @@ import {
   Show,
 } from "solid-js";
 import {
+  CANVAS_INHERITED_TEXT_RESET,
   CanvasRenderContext,
   createCanvasBrowser,
   getDevicePixelRatio,
@@ -499,7 +500,7 @@ export function createCanvasSurface<I, M, H>(
         ref={c.ref}
         class={c.class}
         id={config.canvasElementId()}
-        style={{ cursor: config.cursor?.() }}
+        style={{ ...CANVAS_INHERITED_TEXT_RESET, cursor: config.cursor?.() }}
         onPointerEnter={listenPointer("enter")}
         onPointerMove={listenPointer("move")}
         onPointerLeave={listenPointer("leave")}
@@ -589,7 +590,11 @@ export function createCanvasSurface<I, M, H>(
               />
             }
           >
-            <canvas ref={mainCanvas} class={mainCanvasClass()} />
+            <canvas
+              ref={mainCanvas}
+              class={mainCanvasClass()}
+              style={CANVAS_INHERITED_TEXT_RESET}
+            />
             <PointerCanvas
               ref={(el) => (overlayCanvas = el)}
               class="absolute inset-0 h-full w-full"

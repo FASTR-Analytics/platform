@@ -76,6 +76,26 @@ export type PaneTierOrLaneLayout = {
   clearances: OverhangClearance[];
 };
 
+// A pane's tiers or lanes laid out by their own slot counts, before their
+// slot extent is known.
+export type ProportionalTiersOrLanes = Pick<
+  PaneTierOrLaneLayout,
+  "tierOrLaneDimension" | "tierOrLaneIndices" | "visibleIndicators"
+>;
+
+// A chart's tiers or lanes along its category axis, worked out once for each
+// measure of the chart and not in each pane's measure: each pane's; each
+// distinct list of the slot counts a pane's tiers or lanes show, where they
+// show a slot; and the narrowest slot extent those lists take in the extent a
+// pane lays its tiers or lanes out in, keyed by its uniform sub-chart extent,
+// its count of tiers or lanes and their spacing, so the panes laid out in one
+// extent lay each list out once. Empty on a chart with no category axis.
+export type ChartTiersOrLanes = {
+  byPane: ProportionalTiersOrLanes[];
+  distinctSlotCounts: number[][];
+  narrowestSlotExtents: Map<string, number>;
+};
+
 export type SimplifiedChartConfig<
   TData,
   TStyle extends MergedChartStyleBase,
@@ -132,6 +152,7 @@ export type MeasurePaneConfig<TData> = {
   // pass 2. Absent = measurePane solves its own per-pane slotExtent locally
   // (tiers-or-lanes mode, and every pass-1/layoutOnly probe).
   slotExtent?: number;
+  chartTiersOrLanes: ChartTiersOrLanes;
   figureBackground: string;
   chart: SimplifiedChartConfig<TData, MergedChartStyleBase>;
 };

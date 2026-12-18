@@ -14,7 +14,7 @@ import {
   type RenderContext,
 } from "./deps.ts";
 import { resolveDefaultLegend } from "./_legend/utils.ts";
-import { measurePane } from "./measure_pane.ts";
+import { chartTiersOrLanesOf, measurePane } from "./measure_pane.ts";
 import type {
   MeasuredChartBase,
   SimplifiedChartConfig,
@@ -104,6 +104,7 @@ export function measureChart<
   );
 
   const panePadding = new Padding(mergedStyle.panes.padding);
+  const chartTiersOrLanes = chartTiersOrLanesOf(config);
 
   const measureOnePane = (
     pane: PaneGridLayout["panes"][number],
@@ -126,6 +127,7 @@ export function measureChart<
       },
       paneHeader: headers.mPaneHeaders.at(pane.i_pane),
       slotExtent,
+      chartTiersOrLanes,
       figureBackground,
       chart: config,
     }, lo);

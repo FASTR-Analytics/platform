@@ -88,6 +88,7 @@ import type {
   MeasuredAxes,
   MeasurePaneConfig,
   PaneTierOrLaneLayout,
+  ProportionalTiersOrLanes,
 } from "./measure_types.ts";
 import { getSubChartMembers } from "./sub_chart_members.ts";
 import {
@@ -204,13 +205,6 @@ export function xValueAxisReading(
     rangeOf: (subChart) => getXValueAxisValueRange(xAxis, subChart.i_lane),
   };
 }
-
-// A pane's tiers or lanes laid out by their own slot counts, before their
-// slot extent is known.
-export type ProportionalTiersOrLanes = Pick<
-  PaneTierOrLaneLayout,
-  "tierOrLaneDimension" | "tierOrLaneIndices" | "visibleIndicators"
->;
 
 type SubChartPlace = {
   i_tier: number;

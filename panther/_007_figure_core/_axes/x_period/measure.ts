@@ -24,6 +24,7 @@ import {
   ticksAndTickLabelsExtent,
 } from "../slot_layout.ts";
 import {
+  getMinGapBetweenSmallPeriodLabels,
   getMinGapBetweenTickLabels,
   getSmallPeriodLabel,
   getSmallPeriodSteps,
@@ -114,9 +115,10 @@ export function measureXPeriodAxis(
   const sx = config.axisStyle;
   const { periodType } = config;
   const minGapBetweenTickLabels = getMinGapBetweenTickLabels(sx);
-  const keepsGap: KeepsGap = (a, b) =>
+  const keepsGapOf = (gap: number): KeepsGap => (a, b) =>
     (b.position - a.position) * slotExtent -
-        (a.mText.dims.w() + b.mText.dims.w()) / 2 >= minGapBetweenTickLabels;
+        (a.mText.dims.w() + b.mText.dims.w()) / 2 >= gap;
+  const keepsGap = keepsGapOf(minGapBetweenTickLabels);
 
   const yearNumber = (periodId: number) =>
     yearNumberOf(periodId, periodType, sx.calendar);
@@ -143,7 +145,7 @@ export function measureXPeriodAxis(
       periodType,
       periods,
       slotExtent,
-      keepsGap,
+      keepsGapOf(getMinGapBetweenSmallPeriodLabels(sx)),
       (places) =>
         firstHolding(
           forms,
@@ -319,16 +321,17 @@ function measuredOnce(
 }
 
 // A month or a quarter axis labels its periods at the least step at which it
-// labels one, every two neighbouring labels keep the gap, and its years below
-// them, in some form, keep it too, and else none: an axis shorter than a step
-// may hold none of that step's labelled periods.
+// labels one, every two neighbouring labels keep the wider gap between months
+// or quarters, and its years below them, in some form, keep the gap between
+// tick labels, and else none: an axis shorter than a step may hold none of
+// that step's labelled periods.
 function labelSmallPeriods(
   rc: RenderContext,
   config: XPeriodAxisConfig,
   periodType: SmallPeriodType,
   periods: PeriodOnAxis[],
   slotExtent: number,
-  keepsGap: KeepsGap,
+  smallPeriodsKeepGap: KeepsGap,
   yearLabelsUnder: (
     places: YearLabelPlace[],
   ) => PeriodAxisTickLabel[] | undefined,
@@ -347,7 +350,8 @@ function labelSmallPeriods(
       stepped,
       step * slotExtent,
     );
-    const yearLabels = labels.length > 0 && keepGapThroughout(labels, keepsGap)
+    const yearLabels = labels.length > 0 &&
+        keepGapThroughout(labels, smallPeriodsKeepGap)
       ? yearLabelsUnder(
         stepped.filter((period, k) => k === 0 || period.indexInYear === 0),
       )

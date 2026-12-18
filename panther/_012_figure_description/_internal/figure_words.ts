@@ -380,7 +380,7 @@ const FISCAL_QUARTER: L<(q: number, fiscalYear: string) => string> = {
   th: (q, fiscalYear) => `ไตรมาส ${q} ${fiscalYear}`,
 };
 
-// A fiscal value's year is written as the period axis writes it.
+// A fiscal value's year is written in full, as `formatPeriod` writes it.
 export function periodName(period: Period): TranslatableString {
   const { fiscalYear } = period;
   const write = (language: Language): string => {

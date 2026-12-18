@@ -55,6 +55,7 @@ export type {
   PageInputs,
 } from "../_121_page/mod.ts";
 export {
+  CANVAS_INHERITED_TEXT_RESET,
   createCanvasBrowser,
   getDevicePixelRatio,
   releaseCanvasGPUMemory,

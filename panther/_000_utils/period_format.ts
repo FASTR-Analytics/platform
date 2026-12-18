@@ -17,8 +17,8 @@ export type CalendarType =
   | "ethiopian-to-gregorian"
   | "gregorian-fy-july";
 
-// Widest first: "FY2025/26", "FY25/26", "25/26".
-export type FiscalYearForm = "fy-full" | "fy-compact" | "fy-short";
+// Widest first: "FY2025/26", "FY25/26".
+export type FiscalYearForm = "fy-full" | "fy-compact";
 
 // Under a fiscal-year rule a quarter or a year is a fiscal value, its year the
 // named fiscal year and its quarter the fiscal quarter.
@@ -68,8 +68,6 @@ export function formatFiscalYear(
       return FY_PREFIX_BY_LANG[language] + span(String(startYear));
     case "fy-compact":
       return FY_PREFIX_BY_LANG[language] + span(twoDigitYear(startYear));
-    case "fy-short":
-      return span(twoDigitYear(startYear));
     default:
       return assertNever(form);
   }

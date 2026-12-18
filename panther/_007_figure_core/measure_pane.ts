@@ -27,6 +27,7 @@ import {
   tierOrLaneSlots,
 } from "./_axes/slot_layout.ts";
 import { yTextAxisEndTickLabels } from "./_axes/y_text/measure.ts";
+import { memoized } from "./_content/content_style_memo.ts";
 import type {
   ChartHeaderPrimitive,
   DataDimension,
@@ -46,10 +47,12 @@ import {
   Z_INDEX,
 } from "./deps.ts";
 import type {
+  ChartTiersOrLanes,
   MeasuredAxes,
   MeasurePaneConfig,
   PaneLayout,
   PaneTierOrLaneLayout,
+  ProportionalTiersOrLanes,
 } from "./measure_types.ts";
 import type { ChartItemDataDimensions } from "./chart_items.ts";
 import {
@@ -62,7 +65,6 @@ import {
   buildSubCharts,
   categoryAxisOf,
   categoryAxisReachesOf,
-  type ProportionalTiersOrLanes,
   resolvePaneContent,
   type UnplacedSubChartWithContent,
   xValueAxisReading,
@@ -158,6 +160,72 @@ export function tierHeadersStandAbove(
   return !style.tiers.hideHeaders && tier !== undefined &&
     tier.members.length >= 2 &&
     resolveTierHeaderPosition(style.tiers.headerPosition, lane) !== "left";
+}
+
+export function chartTiersOrLanesOf(
+  chart: MeasurePaneConfig<unknown>["chart"],
+): ChartTiersOrLanes {
+  const { axes, masks, dataDimensions } = chart;
+  if (axes.kind !== "category-and-value") {
+    return {
+      byPane: [],
+      distinctSlotCounts: [],
+      narrowestSlotExtents: new Map(),
+    };
+  }
+  const nMembers = axes.orientation === "horizontal"
+    ? axes.y.indicatorMembers.length
+    : axes.x.type === "text"
+    ? axes.x.indicatorMembers.length
+    : axes.x.nTimePoints;
+  const allMembers = Array.from({ length: nMembers }, (_, i) => i);
+  const tierOrLaneDimension = axes.orientation === "horizontal"
+    ? "tier"
+    : "lane";
+  const allTiersOrLanes = getDimensionMembers(
+    tierOrLaneDimension === "tier" ? dataDimensions.tier : dataDimensions.lane,
+  ).map((_, i) => i);
+  // Each tier or lane shows its own indicators under proportional layout,
+  // and otherwise the pane's, in its order: a subset under unbalanced
+  // membership, a permutation under a value sort.
+  const byPane = getDimensionMembers(dataDimensions.pane).map(
+    (_, i_pane): ProportionalTiersOrLanes => {
+      const proportional = proportionalTiersOrLanes(
+        masks,
+        i_pane,
+        tierOrLaneDimension,
+        allTiersOrLanes,
+      );
+      if (proportional !== undefined) {
+        return proportional;
+      }
+      const shown = shownTiersOrLanes(
+        masks,
+        i_pane,
+        tierOrLaneDimension,
+        allTiersOrLanes,
+      );
+      const members = masks?.visibleIndicatorsByPane?.[i_pane] ?? allMembers;
+      return {
+        tierOrLaneDimension,
+        tierOrLaneIndices: shown,
+        visibleIndicators: shown.map(() => members),
+      };
+    },
+  );
+  const slotCountsByKey = new Map(
+    byPane.map(({ visibleIndicators }) => {
+      const slotCounts = visibleIndicators.map((v) => v.length);
+      return [slotCounts.join(), slotCounts];
+    }),
+  );
+  return {
+    byPane,
+    distinctSlotCounts: [...slotCountsByKey.values()].filter((slotCounts) =>
+      slotCounts.some((n) => n > 0)
+    ),
+    narrowestSlotExtents: new Map(),
+  };
 }
 
 // layoutOnly skips primitive generation. Used by getIdealHeight/fitReport
@@ -295,41 +363,9 @@ export function measurePane<TData>(
       slotExtent: number,
     ) => (slotOrder: number[], flush: FlushEnds) => CategoryAxisReach[],
   ): PaneCategoryAxis => {
-    const nMembers = axesConfig.orientation === "horizontal"
-      ? axesConfig.y.indicatorMembers.length
-      : axesConfig.x.type === "text"
-      ? axesConfig.x.indicatorMembers.length
-      : axesConfig.x.nTimePoints;
-    const allMembers = Array.from({ length: nMembers }, (_, i) => i);
-    const tierOrLaneDimension = axesConfig.orientation === "horizontal"
-      ? "tier"
-      : "lane";
-    const allTiersOrLanes = tierOrLaneDimension === "tier"
-      ? allTiers
-      : allLanes;
-    // Each tier or lane shows its own indicators under proportional layout,
-    // and otherwise the pane's, in its order: a subset under unbalanced
-    // membership, a permutation under a value sort.
-    const tiersOrLanesOf = (i: number): ProportionalTiersOrLanes => {
-      const shown = shownTiersOrLanes(
-        masks,
-        i,
-        tierOrLaneDimension,
-        allTiersOrLanes,
-      );
-      const members = masks?.visibleIndicatorsByPane?.[i] ?? allMembers;
-      return proportionalTiersOrLanes(
-        masks,
-        i,
-        tierOrLaneDimension,
-        allTiersOrLanes,
-      ) ?? {
-        tierOrLaneDimension,
-        tierOrLaneIndices: shown,
-        visibleIndicators: shown.map(() => members),
-      };
-    };
-    const tiersOrLanes = tiersOrLanesOf(i_pane);
+    const { byPane, distinctSlotCounts, narrowestSlotExtents } =
+      config.chartTiersOrLanes;
+    const tiersOrLanes = byPane[i_pane];
     const counts = tiersOrLanes.visibleIndicators.map((v) => v.length);
     const freeExtent = uniformExtent * counts.length;
     const axis = categoryAxisOf(axesConfig);
@@ -407,25 +443,22 @@ export function measurePane<TData>(
     // pane's own stands among them: what its content reaches past its ends
     // can narrow it further, and its tick labels wrap at it.
     const nLaidOut = Math.max(1, counts.length);
-    const paneSlotCounts = new Map(
-      getDimensionMembers(pane).map((_, i) => {
-        const slotCounts = tiersOrLanesOf(i).visibleIndicators.map((v) =>
-          v.length
-        );
-        return [slotCounts.join(), slotCounts];
-      }),
-    );
     const narrowestSlotExtent = sharedSlotExtent ?? Math.min(
       slotExtent,
-      ...[...paneSlotCounts.values()]
-        .filter((slotCounts) => slotCounts.some((n) => n > 0))
-        .map((slotCounts) =>
-          slotExtentByLayout(
-            tierOrLaneSlots(marking, slotCounts),
-            uniformExtent * nLaidOut -
-              (slotCounts.length - nLaidOut) * tierOrLaneSpacing,
-          )
-        ),
+      memoized(
+        narrowestSlotExtents,
+        [uniformExtent, nLaidOut, tierOrLaneSpacing].join(),
+        () =>
+          Math.min(
+            ...distinctSlotCounts.map((slotCounts) =>
+              slotExtentByLayout(
+                tierOrLaneSlots(marking, slotCounts),
+                uniformExtent * nLaidOut -
+                  (slotCounts.length - nLaidOut) * tierOrLaneSpacing,
+              )
+            ),
+          ),
+      ),
     );
     if (slotExtent === unclearedSlotExtent) {
       return {
