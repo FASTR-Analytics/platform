@@ -813,7 +813,10 @@ export type SlideEditResult = {
   head: number;
 };
 
-type VisibleChar = { ch: string; src: number; style: SlideCharStyle };
+/** A drawn char as an edit is verified against: `line` keys the drawn line
+ *  it sits on (each unit starts one, each break another), before wrapping. */
+type InkChar = { ch: string; style: SlideCharStyle; line: number };
+type VisibleChar = InkChar & { src: number };
 
 function normQuote(c: string): string {
   if (c === "‘" || c === "’") return "'";
@@ -821,16 +824,25 @@ function normQuote(c: string): string {
   return c;
 }
 
+const isSpace = (c: { ch: string }) => /\s/.test(c.ch);
+
 /** Every drawn char, in rendered order (breaks excluded). */
 function visibleSeq(an: SlideTextAnalysis): VisibleChar[] {
   const out: VisibleChar[] = [];
+  let line = -1;
   for (const u of an.units) {
+    line++;
     for (let k = 0; k < u.text.length; k++) {
-      if (u.text[k] === "\n" || u.toSrc[k] < 0) continue;
+      if (u.text[k] === "\n") {
+        line++;
+        continue;
+      }
+      if (u.toSrc[k] < 0) continue;
       out.push({
         ch: normQuote(u.text[k]),
         src: u.toSrc[k],
         style: u.styles[k],
+        line,
       });
     }
   }
@@ -864,7 +876,7 @@ function wholeDocChange(before: string, after: string): SlideTextEdit[] {
  *  item structure too. */
 function firstVerified(
   candidates: string[],
-  expected: { ch: string; style: SlideCharStyle }[],
+  expected: InkChar[],
   units?: string[],
 ): { next: string; seq: VisibleChar[] } | undefined {
   const seen = new Set<string>();
@@ -882,22 +894,22 @@ function firstVerified(
   return undefined;
 }
 
-// Compared as ink: every non-space char with its style, and whether a space
-// separates it from the one before. Whitespace's own emphasis, and the
-// whitespace markdown trims at item edges, draw nothing.
-function sameInk(
-  a: { ch: string; style: SlideCharStyle }[],
-  b: { ch: string; style: SlideCharStyle }[],
-): boolean {
-  const ink = (seq: { ch: string; style: SlideCharStyle }[]) => {
-    const out: { ch: string; style: SlideCharStyle; gap: boolean }[] = [];
+// Compared as ink: every non-space char with its style, whether it starts a
+// line, and whether a space separates it from the one before it on its line.
+// Whitespace's own emphasis, and whitespace at a line's edge, which markdown
+// trims and panther does not draw, draw nothing.
+function sameInk(a: InkChar[], b: InkChar[]): boolean {
+  const ink = (seq: InkChar[]) => {
+    const out: (InkChar & { newLine: boolean; gap: boolean })[] = [];
     let gap = false;
     for (const c of seq) {
-      if (/\s/.test(c.ch)) {
+      if (isSpace(c)) {
         gap = true;
         continue;
       }
-      out.push({ ch: c.ch, style: c.style, gap: out.length > 0 && gap });
+      const prev = out.at(-1);
+      const newLine = prev !== undefined && prev.line !== c.line;
+      out.push({ ...c, newLine, gap: gap && prev !== undefined && !newLine });
       gap = false;
     }
     return out;
@@ -906,7 +918,10 @@ function sameInk(
   const y = ink(b);
   if (x.length !== y.length) return false;
   for (let i = 0; i < x.length; i++) {
-    if (x[i].ch !== y[i].ch || x[i].gap !== y[i].gap) return false;
+    if (
+      x[i].ch !== y[i].ch || x[i].newLine !== y[i].newLine ||
+      x[i].gap !== y[i].gap
+    ) return false;
     if (!sameStyle(x[i].style, y[i].style)) return false;
   }
   return true;
@@ -1141,6 +1156,18 @@ function hasStructure(
   return false;
 }
 
+// Whether a drawn line ends in [from, to): a break inside an item, or a
+// source line ending between items.
+function endsLine(an: SlideTextAnalysis, from: number, to: number): boolean {
+  for (let i = from; i < to; i++) {
+    if (
+      an.kind[i] === SRC_BREAK ||
+      (an.kind[i] === SRC_BLOCK && an.src[i] === "\n")
+    ) return true;
+  }
+  return false;
+}
+
 function prevVisible(an: SlideTextAnalysis, pos: number): number {
   for (let i = pos - 1; i >= 0; i--) if (an.kind[i] === SRC_VISIBLE) return i;
   return -1;
@@ -1153,19 +1180,47 @@ function nextVisible(an: SlideTextAnalysis, pos: number): number {
   return -1;
 }
 
-/** Where the caret lands after an edit: after the visible char that preceded
- *  the edit point (keeping its formatting for typing), or before the next one
- *  when the edit point starts a line. */
-function caretAfterEdit(
+/** Where the caret lands after a deletion: after the last char kept before
+ *  it (keeping its formatting for typing), or before the first one kept after
+ *  it when the deletion starts a line. `seq` draws `expected` char for char
+ *  unless a kept space left at a line's edge draws nothing; then their ink
+ *  pairs up in order, and the caret passes such a space in the source beside
+ *  its ink. */
+function caretAfterDelete(
+  next: string,
   seq: VisibleChar[],
+  expected: InkChar[],
   keptBefore: number,
   attachRight: boolean,
-  nextLen: number,
 ): number {
-  if (attachRight || keptBefore === 0) {
-    return keptBefore < seq.length ? seq[keptBefore].src : nextLen;
+  const right = attachRight || keptBefore === 0;
+  if (
+    seq.length === expected.length &&
+    seq.every((c, i) => c.ch === expected[i].ch)
+  ) {
+    if (!right) return seq[keptBefore - 1].src + 1;
+    return keptBefore < seq.length ? seq[keptBefore].src : next.length;
   }
-  return seq[keptBefore - 1].src + 1;
+  const ink = seq.filter((c) => !isSpace(c));
+  const kept = expected.slice(0, keptBefore);
+  const inkBefore = kept.filter((c) => !isSpace(c)).length;
+  if (!right && inkBefore > 0 && ink.length > 0) {
+    const spaces = keptBefore - 1 - kept.findLastIndex((c) => !isSpace(c));
+    let at = ink[Math.min(inkBefore, ink.length) - 1].src + 1;
+    for (let n = 0; n < spaces && at < next.length && next[at] !== "\n"; at++) {
+      if (/\s/.test(next[at])) n++;
+    }
+    return at;
+  }
+  if (inkBefore >= ink.length) return next.length;
+  const after = expected.slice(keptBefore);
+  const spaces = after.findIndex((c) => !isSpace(c));
+  let at = ink[inkBefore].src;
+  for (let n = 0; n < spaces && at > 0 && next[at - 1] !== "\n";) {
+    at--;
+    if (/\s/.test(next[at])) n++;
+  }
+  return at;
 }
 
 /** Delete [from, to) like a word processor: text, breaks and block structure
@@ -1182,10 +1237,20 @@ export function slideDeleteRange(
     return { changes: wholeDocChange(src, ""), anchor: 0, head: 0 };
   }
   const before = visibleSeq(an);
-  const expected = before.filter((c) => c.src < from || c.src >= to);
+  const remaining = before.filter((c) => c.src < from || c.src >= to);
   const keptBefore = before.filter((c) => c.src < from).length;
   const pv = prevVisible(an, from);
   const attachRight = pv < 0 || hasStructure(an, pv + 1, from);
+  // The deletion joins the line it starts on to the line it ends on, unless
+  // a line ending it keeps still parts them.
+  const left = remaining[keptBefore - 1];
+  const right = remaining[keptBefore];
+  const expected = left && right && !endsLine(an, left.src + 1, from) &&
+      !endsLine(an, to, right.src)
+    ? remaining.map((c) =>
+      c.line === right.line ? { ...c, line: left.line } : c
+    )
+    : remaining;
 
   // Candidate 1: drop everything but the inline syntax inside the range.
   let kept = "";
@@ -1218,12 +1283,7 @@ export function slideDeleteRange(
   const hit = firstVerified(candidates, expected);
   const next = hit?.next ?? keptDoc;
   const seq = hit?.seq ?? visibleSeq(analyzeSlideMarkdown(next));
-  const caret = caretAfterEdit(
-    seq,
-    Math.min(keptBefore, seq.length),
-    attachRight,
-    next.length,
-  );
+  const caret = caretAfterDelete(next, seq, expected, keptBefore, attachRight);
   return { changes: wholeDocChange(src, next), anchor: caret, head: caret };
 }
 
@@ -1410,11 +1470,16 @@ export function slideInsertText(
     }
     return false;
   };
-  const inherited: SlideCharStyle = pv >= 0 && !separated(pv + 1, pos)
-    ? an.srcStyle[pv] ?? plain
+  const before = visibleSeq(an);
+  const k = before.filter((c) => c.src < pos).length;
+  // The char the typed text joins on its line: the one before it, or the one
+  // after it at a line's start. before[k - 1] is pv and before[k] is nv.
+  const joins = pv >= 0 && !separated(pv + 1, pos)
+    ? before[k - 1]
     : nv >= 0 && !separated(pos, nv)
-    ? an.srcStyle[nv] ?? plain
-    : plain;
+    ? before[k]
+    : undefined;
+  const inherited = joins?.style ?? plain;
   const inherit: SlideCharStyle = want === undefined || inherited.code
     ? inherited
     : { ...inherited, ...want };
@@ -1427,8 +1492,6 @@ export function slideInsertText(
   let a = pos;
   while (a > 0 && kind[a - 1] === SRC_INLINE_SYNTAX) a--;
 
-  const before = visibleSeq(an);
-  const k = before.filter((c) => c.src < pos).length;
   // Whitespace markdown trimmed before the caret (a trailing space) is drawn
   // once text follows it.
   const lead =
@@ -1436,14 +1499,20 @@ export function slideInsertText(
       !separated(pv + 1, pos)
       ? " "
       : "";
-  const added = [...(lead + typed)].filter((c) => c !== "\n").map((ch) => ({
-    ch: normQuote(ch),
-    style: inherit,
-  }));
+  // Each typed break starts a line, keyed below every drawn line's key, and
+  // the rest of the caret's line moves down to the last one.
+  let freshLine = -1;
+  const caretLine = joins?.line ?? freshLine--;
+  let line = caretLine;
+  const added: InkChar[] = [];
+  for (const ch of lead + typed) {
+    if (ch === "\n") line = freshLine--;
+    else added.push({ ch: normQuote(ch), style: inherit, line });
+  }
   const expected = [
-    ...before.slice(0, k).map((c) => ({ ch: c.ch, style: c.style })),
+    ...before.slice(0, k),
     ...added,
-    ...before.slice(k).map((c) => ({ ch: c.ch, style: c.style })),
+    ...before.slice(k).map((c) => c.line === caretLine ? { ...c, line } : c),
   ];
 
   const positions = [pos, b, a].filter((p, i, arr) => arr.indexOf(p) === i);
@@ -1525,7 +1594,7 @@ export function slideToggleStyle(
   const restyle = (s: number, style: SlideCharStyle): SlideCharStyle =>
     inRange(s) && !style.code ? { ...style, [prop]: on } : style;
   const expected = before.map((c) => ({
-    ch: c.ch,
+    ...c,
     style: restyle(c.src, c.style),
   }));
   const pick = (i: number) =>

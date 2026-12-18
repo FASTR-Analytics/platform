@@ -189,6 +189,46 @@ Deno.test("backspace and delete behave like a word processor", () => {
   assertEquals(del("ab\ncd", 2), "abcd");
 });
 
+Deno.test("a deletion that leaves a space at a line's edge draws no markers, and the caret stays beside the space", () => {
+  const withCaret = (src: string, r: SlideEditResult) => {
+    const doc = apply(src, r)!;
+    return doc.slice(0, r.anchor) + "|" + doc.slice(r.anchor);
+  };
+  const del = (src: string, word: string) => {
+    const from = src.indexOf(word);
+    const an = analyzeSlideMarkdown(src);
+    return withCaret(src, slideDeleteRange(an, from, from + word.length));
+  };
+  // Markdown trims the kept space before the break, so it draws nothing.
+  assertEquals(
+    del("- Coverage **rose**\n- Next", "rose"),
+    "- Coverage |\n- Next",
+  );
+  assertEquals(del("Coverage *rose*\nNext", "rose"), "Coverage |\nNext");
+  assertEquals(del("# Coverage **rose**\nNext", "rose"), "# Coverage |\nNext");
+  assertEquals(del("x **k**\n\ny", "k"), "x |\n\ny");
+  assertEquals(del("> x **k**\n> y", "k"), "> x |\n> y");
+  assertEquals(
+    withCaret(
+      "x **k**\n\ny",
+      slideBackspace(analyzeSlideMarkdown("x **k**\n\ny"), 5)!,
+    ),
+    "x |\n\ny",
+  );
+  // At a line's start the caret goes before the kept space.
+  assertEquals(del("- a\n- **k** rest", "k"), "- a\n- | rest");
+  // With no markers to leave, the caret still stays on the deletion's line.
+  assertEquals(del("- Coverage rose\n- Next", "rose"), "- Coverage |\n- Next");
+  // Typing at that caret types after the space.
+  const src = "- Coverage rose\n- Next";
+  const r = slideDeleteRange(analyzeSlideMarkdown(src), 11, 15);
+  const doc = apply(src, r)!;
+  assertEquals(
+    apply(doc, slideInsertText(analyzeSlideMarkdown(doc), r.anchor, "x")),
+    "- Coverage x\n- Next",
+  );
+});
+
 Deno.test("bold and italic toggles are verified serializations", () => {
   const t = (src: string, from: number, to: number, prop: "bold" | "italic") =>
     apply(src, slideToggleStyle(analyzeSlideMarkdown(src), from, to, prop));
@@ -260,6 +300,8 @@ Deno.test("typing continues the formatting it is typed into, validly", () => {
   // A space at the end of a bold span goes after the closing delimiters.
   const sp = typeAt("**hello**", 7, " ");
   assertEquals(sp.doc, "**hello** ");
+  // Also where another line follows, which trims the space before its break.
+  assertEquals(typeAt("**hello**\nnext", 7, " ").doc, "**hello** \nnext");
   // The next letter joins the bold again.
   const w = typeAt(sp.doc, sp.caret, "w");
   assertEquals(w.doc, "**hello w**");
