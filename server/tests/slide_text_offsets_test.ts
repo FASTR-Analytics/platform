@@ -189,6 +189,11 @@ Deno.test("backspace and delete behave like a word processor", () => {
   assertEquals(bs("one\n\ntwo", 5), "onetwo"); // paragraphs join
   const r = slideBackspace(analyzeSlideMarkdown("**bold** tail"), 8)!;
   assertEquals([r.anchor, r.head], [5, 5]); // still inside the bold
+  // A line emptied after a hard break goes with the break, so the caret stays
+  // at the end of the line before, not in the next paragraph.
+  const hb = slideBackspace(analyzeSlideMarkdown("`g`\\\n__j__\n\n_f_"), 8)!;
+  assertEquals(apply("`g`\\\n__j__\n\n_f_", hb), "`g`\n\n_f_");
+  assertEquals([hb.anchor, hb.head], [2, 2]);
 
   const del = (src: string, caret: number) =>
     apply(src, slideDeleteForward(analyzeSlideMarkdown(src), caret));

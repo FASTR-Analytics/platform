@@ -1278,7 +1278,6 @@ export function slideDeleteRange(
   const remaining = before.filter((c) => c.src < from || c.src >= to);
   const keptBefore = before.filter((c) => c.src < from).length;
   const pv = prevVisible(an, from);
-  const attachRight = pv < 0 || hasStructure(an, pv + 1, from);
   // The deletion joins the line it starts on to the line it ends on, unless
   // a line ending it keeps still parts them.
   const left = remaining[keptBefore - 1];
@@ -1316,15 +1315,22 @@ export function slideDeleteRange(
   // Cleaned first: an invisible leftover (`[](url)` renders nothing) would
   // verify too, and is junk.
   const candidates = [
-    cleanedDoc,
-    keptDoc,
+    { doc: cleanedDoc, start: from },
+    { doc: keptDoc, start: from },
     ...starts.flatMap((start) =>
-      ["*", "_"].map((em) => serializeRegion(an, start, to, pick, em))
+      ["*", "_"].map((em) => ({
+        doc: serializeRegion(an, start, to, pick, em),
+        start,
+      }))
     ),
   ];
-  const hit = firstVerified(an, candidates, expected);
+  const hit = firstVerified(an, candidates.map((c) => c.doc), expected);
   const next = hit?.next ?? keptDoc;
   const seq = hit?.seq ?? visibleSeq(analyzeSlideMarkdown(next));
+  // The deletion as applied starts a line when structure stands between the
+  // char before it and its start; a rebuild from that char took the structure.
+  const start = candidates.find((c) => c.doc === next)!.start;
+  const attachRight = pv < 0 || hasStructure(an, pv + 1, start);
   const caret = caretAfterDelete(next, seq, expected, keptBefore, attachRight);
   return { changes: wholeDocChange(src, next), anchor: caret, head: caret };
 }
