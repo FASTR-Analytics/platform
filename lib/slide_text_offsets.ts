@@ -870,21 +870,39 @@ function wholeDocChange(before: string, after: string): SlideTextEdit[] {
   }];
 }
 
+// Drawn chars the analysis maps to no source. visibleSeq leaves them out, so
+// they are counted instead: a `\` left before `&nbsp;` draws the entity's
+// name as such chars.
+function unsourcedChars(an: SlideTextAnalysis): number {
+  let n = 0;
+  for (const u of an.units) {
+    for (let k = 0; k < u.text.length; k++) {
+      const c = u.text[k];
+      if (u.toSrc[k] < 0 && c !== "\n" && c !== SLIDE_EMPTY_ITEM_PLACEHOLDER) {
+        n++;
+      }
+    }
+  }
+  return n;
+}
+
 /** The first candidate whose render matches `expected` exactly: the same
  *  chars with the same styles (whitespace's own emphasis is not compared: a
- *  space outside `**` draws the same), and when `units` is given, the same
- *  item structure too. */
+ *  space outside `**` draws the same), no more chars without a source than
+ *  `an` draws, and when `units` is given, the same item structure too. */
 function firstVerified(
+  an: SlideTextAnalysis,
   candidates: string[],
   expected: InkChar[],
   units?: string[],
 ): { next: string; seq: VisibleChar[] } | undefined {
+  const unsourced = unsourcedChars(an);
   const seen = new Set<string>();
   for (const next of candidates) {
     if (seen.has(next)) continue;
     seen.add(next);
     const after = analyzeSlideMarkdown(next);
-    if (!after.editable) continue;
+    if (!after.editable || unsourcedChars(after) > unsourced) continue;
     if (units && unitTexts(after).join("\u0000") !== units.join("\u0000")) {
       continue;
     }
@@ -1267,20 +1285,24 @@ export function slideDeleteRange(
   while (b < src.length && kind[b] === SRC_INLINE_SYNTAX) b++;
   const cleanedDoc = src.slice(0, a) +
     cleanSyntaxRun(src.slice(a, from) + kept + src.slice(to, b)) + src.slice(b);
-  // Candidates 3-4: the touched lines rebuilt from their remaining text.
+  // Candidates 3-6: the touched lines rebuilt from their remaining text, then
+  // rebuilt from the char before the range, which also takes the line ending
+  // before a line the deletion empties (a `\` hard break left last draws).
   const pick = (i: number) =>
     i >= from && i < to
       ? undefined
       : an.srcStyle[i] ?? { bold: false, italic: false, code: false };
+  const starts = pv < 0 ? [from] : [from, pv + 1];
   // Cleaned first: an invisible leftover (`[](url)` renders nothing) would
   // verify too, and is junk.
   const candidates = [
     cleanedDoc,
     keptDoc,
-    serializeRegion(an, from, to, pick, "*"),
-    serializeRegion(an, from, to, pick, "_"),
+    ...starts.flatMap((start) =>
+      ["*", "_"].map((em) => serializeRegion(an, start, to, pick, em))
+    ),
   ];
-  const hit = firstVerified(candidates, expected);
+  const hit = firstVerified(an, candidates, expected);
   const next = hit?.next ?? keptDoc;
   const seq = hit?.seq ?? visibleSeq(analyzeSlideMarkdown(next));
   const caret = caretAfterDelete(next, seq, expected, keptBefore, attachRight);
@@ -1528,7 +1550,7 @@ export function slideInsertText(
   const rebuilt = ["*", "_"].map((em) =>
     serializeLines(base, from, basePos + ins.length, pick, em)
   );
-  const hit = firstVerified([...simple, ...rebuilt], expected);
+  const hit = firstVerified(an, [...simple, ...rebuilt], expected);
   if (!hit) {
     const raw = rawInsert(src, pos, ins);
     return raw === undefined ? { changes: [], anchor: pos, head: pos } : {
@@ -1600,6 +1622,7 @@ export function slideToggleStyle(
   const pick = (i: number) =>
     restyle(i, an.srcStyle[i] ?? { bold: false, italic: false, code: false });
   const hit = firstVerified(
+    an,
     [
       serializeLines(an, from, to, pick, "*"),
       serializeLines(an, from, to, pick, "_"),

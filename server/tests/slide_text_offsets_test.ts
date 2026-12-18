@@ -148,6 +148,13 @@ Deno.test("deletions keep the formatting of what remains", () => {
     ["**x** y", 2, 3, " y"],
     ["ab\ncd", 3, 4, "ab\nd"],
     ["x [link](u) y", 3, 7, "x  y"],
+    // Deleting the line break joins the lines.
+    ["**a**\n**b**", 5, 6, "**ab**"],
+    // A `\` hard break before an emptied line goes with it.
+    ["Coverage\\\n**rose**\nNext", 12, 16, "Coverage\nNext"],
+    ["para **one**\\\ntwo", 14, 17, "para **one**"],
+    // A kept `\` before `&nbsp;` would draw the entity's name.
+    ["h\\\nk&nbsp;\nz", 1, 4, "h\u00A0\nz"],
   ];
   for (const [src, from, to, want] of cases) {
     const got = apply(
@@ -302,6 +309,8 @@ Deno.test("typing continues the formatting it is typed into, validly", () => {
   assertEquals(sp.doc, "**hello** ");
   // Also where another line follows, which trims the space before its break.
   assertEquals(typeAt("**hello**\nnext", 7, " ").doc, "**hello** \nnext");
+  // Enter before a bold word goes before its opener.
+  assertEquals(typeAt("say **hello**", 6, "\n").doc, "say \n**hello**");
   // The next letter joins the bold again.
   const w = typeAt(sp.doc, sp.caret, "w");
   assertEquals(w.doc, "**hello w**");
