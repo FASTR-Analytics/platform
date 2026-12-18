@@ -36,7 +36,8 @@ export function resolveChartOVStyleAndData(
   return resolveChartStyleAndData(
     inputs,
     (cs) => cs.getMergedChartOVStyle(),
-    getChartOVDataTransformed,
+    (d, ms) =>
+      getChartOVDataTransformed(d, ms.content.bars.stacking === "stacked"),
     fitScale,
     data,
   );

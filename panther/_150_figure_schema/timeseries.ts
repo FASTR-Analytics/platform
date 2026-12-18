@@ -20,6 +20,7 @@ import {
   zChartValueAxisLimits,
   zChartValues,
   zDataDimension,
+  zFiscalYearRule,
   zJsonArray,
   zMemberSortConfig,
   zPeriodType,
@@ -36,6 +37,7 @@ export const zTimeseriesJsonDataConfig = z.object({
   valueProp: z.string(),
   periodProp: z.string(),
   periodType: zPeriodType,
+  fiscalYear: zFiscalYearRule.optional(),
   seriesProp: z.string().optional(),
   laneProp: z.string().optional(),
   tierProp: z.string().optional(),
@@ -74,6 +76,7 @@ const zTimeseriesDataTransformedObject = z.object({
   period: z.object({
     name: z.string(),
     periodType: zPeriodType,
+    fiscalYear: zFiscalYearRule.optional(),
     timeMin: z.number(),
     nTimePoints: z.number(),
     nBlankRows: z.number(),

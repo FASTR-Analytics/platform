@@ -34,7 +34,12 @@ export function resolveTimeseriesStyleAndData(
   return resolveChartStyleAndData(
     inputs,
     (cs) => cs.getMergedTimeseriesStyle(),
-    getTimeseriesDataTransformed,
+    (d, ms) =>
+      getTimeseriesDataTransformed(
+        d,
+        ms.content.bars.stacking === "stacked",
+        ms.xPeriodAxis.calendar,
+      ),
     fitScale,
     data,
   );

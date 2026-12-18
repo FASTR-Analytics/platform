@@ -12,7 +12,6 @@ export {
 export {
   zDescribedColumn,
   zDimensionValuesResult,
-  zFiscalYearRule,
   zItemsResult,
   zLongTableAggregate,
   zLongTableColumn,

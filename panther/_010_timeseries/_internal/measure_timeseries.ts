@@ -58,6 +58,7 @@ export function measureTimeseries(
         type: "period",
         dimension: transformedData.period.name,
         periodType: transformedData.period.periodType,
+        fiscalYear: transformedData.period.fiscalYear,
         nTimePoints: transformedData.period.nTimePoints,
         timeMin: transformedData.period.timeMin,
         axisStyle: mergedStyle.xPeriodAxis,

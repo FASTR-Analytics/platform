@@ -232,6 +232,8 @@ const CHART_OH_COVERAGE: FigureCoverage<"chart-oh"> = {
 const TIMESERIES_LISTED =
   "timeseries listed, with a period that holds no value";
 
+const TIMESERIES_FISCAL = "timeseries of fiscal quarters";
+
 const TIMESERIES_COVERAGE: FigureCoverage<"timeseries"> = {
   ...CHART_DATA_COVERAGE,
   figureType: { stated: TIMESERIES_LISTED },
@@ -241,6 +243,8 @@ const TIMESERIES_COVERAGE: FigureCoverage<"timeseries"> = {
       "the column the periods come from; the periods are stated by their kind and span",
   },
   "data.period.periodType": { stated: TIMESERIES_LISTED },
+  "data.period.fiscalYear.startMonth": { stated: TIMESERIES_FISCAL },
+  "data.period.fiscalYear.namedBy": { stated: TIMESERIES_FISCAL },
   "data.period.timeMin": { stated: TIMESERIES_LISTED },
   "data.period.nTimePoints": { stated: TIMESERIES_LISTED },
   "data.period.nBlankRows": BLANK_ROWS,

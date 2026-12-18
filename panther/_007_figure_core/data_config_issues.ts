@@ -42,7 +42,9 @@ export type DataConfigIssueCode =
   | "every-row-blank"
   | "two-rows-one-value"
   | "proportional-conflict"
-  | "every-series-on-second-value-axis";
+  | "every-series-on-second-value-axis"
+  | "fiscal-year-on-month"
+  | "not-a-fiscal-start-month";
 
 export type DataConfigIssue = {
   code: DataConfigIssueCode;

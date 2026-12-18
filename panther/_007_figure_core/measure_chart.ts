@@ -31,7 +31,7 @@ export function resolveChartStyleAndData<
 >(
   inputs: TInputs,
   getMergedStyle: (customFigureStyle: CustomFigureStyle) => TStyle,
-  getDataTransformed: (data: TInputs["data"], stacked: boolean) => TData,
+  getDataTransformed: (data: TInputs["data"], mergedStyle: TStyle) => TData,
   fitScale?: number,
   transformedData?: TData,
 ): {
@@ -48,10 +48,8 @@ export function resolveChartStyleAndData<
   return {
     customFigureStyle,
     mergedStyle,
-    transformedData: transformedData ?? getDataTransformed(
-      inputs.data,
-      mergedStyle.content.bars.stacking === "stacked",
-    ),
+    transformedData: transformedData ??
+      getDataTransformed(inputs.data, mergedStyle),
   };
 }
 

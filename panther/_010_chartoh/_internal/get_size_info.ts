@@ -35,7 +35,8 @@ export function resolveChartOHStyleAndData(
   return resolveChartStyleAndData(
     inputs,
     (cs) => cs.getMergedChartOHStyle(),
-    getChartOHDataTransformed,
+    (d, ms) =>
+      getChartOHDataTransformed(d, ms.content.bars.stacking === "stacked"),
     fitScale,
     data,
   );

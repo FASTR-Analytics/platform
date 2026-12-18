@@ -15,6 +15,7 @@ import type {
   DataDimension,
   DimensionMember,
   DimensionMembership,
+  FiscalYearRule,
   JsonArray,
   JsonArrayCell,
   JsonArrayRow,
@@ -206,6 +207,15 @@ export const zChartOHProportional = z.strictObject({
 export const zPeriodType = z.enum(["year-month", "year-quarter", "year"]);
 const _zPeriodTypeConforms: Conforms<z.infer<typeof zPeriodType>, PeriodType> =
   true;
+
+export const zFiscalYearRule = z.strictObject({
+  startMonth: z.number(),
+  namedBy: z.enum(["start", "end"]),
+});
+const _zFiscalYearRuleConforms: ConformsExactly<
+  z.infer<typeof zFiscalYearRule>,
+  FiscalYearRule
+> = true;
 
 const _zColorKeyConforms: ConformsExactly<
   z.infer<typeof zColorKey>,

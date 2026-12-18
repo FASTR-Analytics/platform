@@ -9,6 +9,7 @@ import type {
   ChartValues,
   DataDimension,
   FigureInputsBase,
+  FiscalYearRule,
   JsonArray,
   MeasuredChartBase,
   MemberSortConfig,
@@ -45,6 +46,9 @@ export type TimeseriesJsonDataConfig = {
   valueProp: string;
   periodProp: string;
   periodType: PeriodType;
+  // The rule the periods are fiscal values under: quarters or years whose
+  // year is the named fiscal year and whose quarter is the fiscal quarter.
+  fiscalYear?: FiscalYearRule;
   seriesProp?: string;
   laneProp?: string;
   tierProp?: string;
@@ -76,6 +80,7 @@ export type TimeseriesDataTransformed = {
   period: {
     name: string;
     periodType: PeriodType;
+    fiscalYear?: FiscalYearRule;
     timeMin: number;
     nTimePoints: number;
     nBlankRows: number; // rows left off the plot because their period is blank

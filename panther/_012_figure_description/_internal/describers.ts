@@ -90,6 +90,7 @@ function timeseriesSpec(inputs: TimeseriesInputs): ChartSpec {
   const data = getTimeseriesDataTransformed(
     inputs.data,
     style.content.bars.stacking === "stacked",
+    style.xPeriodAxis.calendar,
   );
   return {
     kind: "timeseries",
@@ -99,6 +100,7 @@ function timeseriesSpec(inputs: TimeseriesInputs): ChartSpec {
       kind: "periods",
       name: data.period.name,
       periodType: data.period.periodType,
+      fiscalYear: data.period.fiscalYear,
       timeMin: data.period.timeMin,
       nTimePoints: data.period.nTimePoints,
       ethiopian: style.xPeriodAxis.calendar === "ethiopian",

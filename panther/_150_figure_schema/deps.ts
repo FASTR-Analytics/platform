@@ -4,6 +4,7 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 export type {
+  FiscalYearRule,
   JsonArray,
   JsonArrayCell,
   JsonArrayRow,

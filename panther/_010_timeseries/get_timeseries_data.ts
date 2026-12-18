@@ -5,9 +5,11 @@
 
 import {
   assert,
+  assertFiscalValuesAllowed,
   buildDataDimension,
   buildValuesAndUncertaintyValues,
   calculateChartValueAxes,
+  type CalendarType,
   type DataDimensions,
   getDimensionMembers,
   getReadRowsOrThrow,
@@ -24,32 +26,27 @@ import {
   hasBlankPeriod,
 } from "./timeseries_data_config_issues.ts";
 import {
-  isTimeseriesDataJson,
   isTimeseriesDataTransformed,
   type TimeseriesData,
   type TimeseriesDataTransformed,
   type TimeseriesJsonDataConfig,
 } from "./types.ts";
 
+// The calendar is the period axis's, and gregorian-fy-july cannot draw fiscal
+// values. The refusal follows the transform, so the issues of JSON data's
+// config arrive together in its DataConfigError first.
 export function getTimeseriesDataTransformed(
   d: TimeseriesData,
   stacked: boolean,
+  calendar: CalendarType,
 ): TimeseriesDataTransformed {
-  if (isTimeseriesDataTransformed(d)) {
-    return d;
+  const transformed = isTimeseriesDataTransformed(d)
+    ? d
+    : getTimeseriesDataJsonTransformed(d.jsonArray, d.jsonDataConfig, stacked);
+  if (transformed.period.fiscalYear !== undefined) {
+    assertFiscalValuesAllowed(transformed.period.periodType, calendar);
   }
-
-  if (isTimeseriesDataJson(d)) {
-    return getTimeseriesDataJsonTransformed(
-      d.jsonArray,
-      d.jsonDataConfig,
-      stacked,
-    );
-  }
-
-  // TypeScript exhaustiveness check
-  const _exhaustive: never = d;
-  throw new Error(`Unhandled timeseries data type: ${_exhaustive}`);
+  return transformed;
 }
 
 export function getTimeseriesDataJsonTransformed(
@@ -61,6 +58,7 @@ export function getTimeseriesDataJsonTransformed(
     valueProp,
     periodProp,
     periodType,
+    fiscalYear,
     seriesProp,
     laneProp,
     tierProp,
@@ -137,6 +135,7 @@ export function getTimeseriesDataJsonTransformed(
     period: {
       name: periodProp,
       periodType,
+      ...(fiscalYear === undefined ? {} : { fiscalYear }),
       timeMin,
       nTimePoints,
       nBlankRows,

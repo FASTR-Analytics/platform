@@ -4,7 +4,6 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 export type {
-  FiscalYearRule,
   FullPeriodUnit,
   PeriodBounds,
   PeriodUnit,
@@ -34,6 +33,10 @@ export type {
   SqlColumn,
   SqlRowsResult,
 } from "../_014_long_table/mod.ts";
-export { zJsonArrayRow, zPeriodType } from "../_150_figure_schema/mod.ts";
+export {
+  zFiscalYearRule,
+  zJsonArrayRow,
+  zPeriodType,
+} from "../_150_figure_schema/mod.ts";
 export type { ConformsExactly } from "../_150_figure_schema/mod.ts";
 export { z } from "zod";

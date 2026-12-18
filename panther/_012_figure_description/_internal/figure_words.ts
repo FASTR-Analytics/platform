@@ -3,8 +3,10 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
+import { formatFiscalYear } from "../deps.ts";
 import type {
   FigureType,
+  FiscalYearRule,
   Language,
   PeriodType,
   TranslatableString,
@@ -58,7 +60,12 @@ export type Where =
 
 export type ListWhat = "values" | "totals" | "slices" | "areas";
 
-export type Period = { id: number; type: PeriodType; ethiopian: boolean };
+export type Period = {
+  id: number;
+  type: PeriodType;
+  fiscalYear?: FiscalYearRule;
+  ethiopian: boolean;
+};
 
 export type PointPhrase = {
   name: string;
@@ -364,13 +371,34 @@ const QUARTER: L<(q: number, year: number) => string> = {
   th: (q, year) => `ไตรมาส ${q} ปี ${year}`,
 };
 
+// A fiscal year's label carries its own prefix, so no word for a year is set
+// before it.
+const FISCAL_QUARTER: L<(q: number, fiscalYear: string) => string> = {
+  en: (q, fiscalYear) => `Q${q} ${fiscalYear}`,
+  fr: (q, fiscalYear) => `T${q} ${fiscalYear}`,
+  pt: (q, fiscalYear) => `T${q} ${fiscalYear}`,
+  th: (q, fiscalYear) => `ไตรมาส ${q} ${fiscalYear}`,
+};
+
+// A fiscal value's year is written as the period axis writes it.
 export function periodName(period: Period): TranslatableString {
+  const { fiscalYear } = period;
   const write = (language: Language): string => {
     switch (period.type) {
       case "year":
-        return String(period.id);
-      case "year-quarter":
-        return QUARTER[language](period.id % 10, Math.floor(period.id / 10));
+        return fiscalYear === undefined
+          ? String(period.id)
+          : formatFiscalYear(period.id, fiscalYear, "fy-full", language);
+      case "year-quarter": {
+        const q = period.id % 10;
+        const year = Math.floor(period.id / 10);
+        return fiscalYear === undefined
+          ? QUARTER[language](q, year)
+          : FISCAL_QUARTER[language](
+            q,
+            formatFiscalYear(year, fiscalYear, "fy-full", language),
+          );
+      }
       case "year-month": {
         const year = Math.floor(period.id / 100);
         const months = period.ethiopian ? ETHIOPIAN_MONTHS : MONTHS[language];
@@ -402,6 +430,21 @@ const BY_PERIOD: L<Readonly<Record<PeriodType, string>>> = {
   },
   th: { "year-month": "รายเดือน", "year-quarter": "รายไตรมาส", year: "รายปี" },
 };
+
+const BY_FISCAL_PERIOD: L<
+  Readonly<Record<Exclude<PeriodType, "year-month">, string>>
+> = {
+  en: { "year-quarter": "by fiscal quarter", year: "by fiscal year" },
+  fr: { "year-quarter": "par trimestre fiscal", year: "par exercice fiscal" },
+  pt: { "year-quarter": "por trimestre fiscal", year: "por ano fiscal" },
+  th: { "year-quarter": "รายไตรมาสของปีงบประมาณ", year: "รายปีงบประมาณ" },
+};
+
+function byPeriod(language: Language, period: Period): string {
+  return period.fiscalYear === undefined || period.type === "year-month"
+    ? BY_PERIOD[language][period.type]
+    : BY_FISCAL_PERIOD[language][period.type];
+}
 
 const SEPARATOR: L<string> = { en: "; ", fr: " ; ", pt: "; ", th: "; " };
 
@@ -1337,22 +1380,24 @@ export const NOTE: Words<{ text: string; where: Where }> = {
 ////////////////////////////////////////////////////////////////////////////////
 
 // A period axis under the Ethiopian calendar names its months in it, which a
-// reader numbers only when told the calendar.
+// reader numbers only when told the calendar. Fiscal values are stated as
+// fiscal quarters or fiscal years, since a reader told only of quarters or
+// years would read them as calendar ones.
 export const TIME_SPAN: Words<{ first: Period; last: Period }> = {
   en: ({ first, last }, f) =>
-    `It shows the data ${BY_PERIOD.en[first.type]}${
+    `It shows the data ${byPeriod("en", first)}${
       first.ethiopian ? " of the Ethiopian calendar" : ""
     }, from ${f.name(periodName(first))} to ${f.name(periodName(last))}.`,
   fr: ({ first, last }, f) =>
-    `Il présente les données ${BY_PERIOD.fr[first.type]}${
+    `Il présente les données ${byPeriod("fr", first)}${
       first.ethiopian ? " du calendrier éthiopien" : ""
     }, de ${f.name(periodName(first))} à ${f.name(periodName(last))}.`,
   pt: ({ first, last }, f) =>
-    `Apresenta os dados ${BY_PERIOD.pt[first.type]}${
+    `Apresenta os dados ${byPeriod("pt", first)}${
       first.ethiopian ? " do calendário etíope" : ""
     }, de ${f.name(periodName(first))} a ${f.name(periodName(last))}.`,
   th: ({ first, last }, f) =>
-    `แสดงข้อมูล${BY_PERIOD.th[first.type]}${
+    `แสดงข้อมูล${byPeriod("th", first)}${
       first.ethiopian ? "ตามปฏิทินเอธิโอเปีย" : ""
     } ตั้งแต่ ${f.name(periodName(first))} ถึง ${f.name(periodName(last))}`,
 };

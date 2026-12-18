@@ -223,7 +223,7 @@ export function generateXPeriodAxisPrimitive(
   const mx = xAxis.info;
   const sx = xAxis.config.axisStyle;
   const sg = gridStyle;
-  const { periodType, timeMin, nTimePoints } = xAxis.config;
+  const { periodType, fiscalYear, timeMin, nTimePoints } = xAxis.config;
   const { rcd, slots, axisSides } = subChart;
   const identity = xAxisIdentity(
     itemDataDimensions,
@@ -362,7 +362,7 @@ export function generateXPeriodAxisPrimitive(
             tickY + mx.periodAxisSmallTickH + sx.periodLabelSmallTopPadding,
           ]);
           labelLastTick({
-            mText: measureYearCenteredLabel(rc, mx, sx, periodId),
+            mText: measureYearCenteredLabel(rc, mx, xAxis.config, periodId),
             position: labelPos,
             alignH: "center",
             alignV: "top",
@@ -419,7 +419,7 @@ export function generateXPeriodAxisPrimitive(
   );
   for (const yearSpan of labelledYearSpans) {
     const mText = rc.mText(
-      getLargePeriodLabel(yearSpan.periodId, form),
+      getLargePeriodLabel(yearSpan.periodId, form, periodType, fiscalYear),
       sx.text.xPeriodAxisTickLabels,
       Number.POSITIVE_INFINITY,
     );

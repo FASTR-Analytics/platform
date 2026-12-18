@@ -14,6 +14,7 @@ import {
   type DataDimension,
   type DimensionMember,
   type FigureInputsBase,
+  type FiscalYearRule,
   getDimensionMembers,
   getPeriodIdFromTime,
   getSubChartMembers,
@@ -99,6 +100,7 @@ export type ChartAlong =
     kind: "periods";
     name: string;
     periodType: PeriodType;
+    fiscalYear?: FiscalYearRule;
     timeMin: number;
     nTimePoints: number;
     ethiopian: boolean;
@@ -200,6 +202,7 @@ function periodAt(along: Extract<ChartAlong, { kind: "periods" }>, i: number) {
   return {
     id: getPeriodIdFromTime(along.timeMin + i, along.periodType),
     type: along.periodType,
+    fiscalYear: along.fiscalYear,
     ethiopian: along.ethiopian,
   } satisfies Period;
 }

@@ -94,6 +94,7 @@ export function measureXCategoryAxis(
           slotExtent,
           tickPlacement,
           config.periodType,
+          config.fiscalYear,
           config.axisStyle,
           gridStyle,
         ),
@@ -135,6 +136,7 @@ export function xCategoryAxisEndTickLabels(
         slotExtent,
         tickPlacement,
         config.periodType,
+        config.fiscalYear,
         config.axisStyle,
         gridStyle,
       );

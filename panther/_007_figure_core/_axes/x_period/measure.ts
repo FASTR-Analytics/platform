@@ -4,6 +4,7 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import type {
+  FiscalYearRule,
   MeasuredText,
   MergedGridStyle,
   MergedXPeriodAxisStyle,
@@ -62,6 +63,7 @@ export function measureXPeriodAxis(
   slotExtent: number,
   tickPlacement: CategoryTickPlacement,
   periodType: "year-month" | "year-quarter" | "year",
+  fiscalYear: FiscalYearRule | undefined,
   axisStyle: MergedXPeriodAxisStyle,
   gridStyle: MergedGridStyle,
 ): XPeriodAxisMeasuredInfo {
@@ -88,13 +90,15 @@ export function measureXPeriodAxis(
     h: heightIncludingXAxisStrokeWidth,
   }));
 
-  const largeLabelForms = getLargeLabelForms(periodType, sx.calendar).map((
-    form,
-  ) => ({
+  const largeLabelForms = getLargeLabelForms(
+    periodType,
+    sx.calendar,
+    fiscalYear,
+  ).map((form) => ({
     form,
     w: rc
       .mText(
-        getLargeLabelExemplar(form),
+        getLargeLabelExemplar(form, fiscalYear),
         sx.text.xPeriodAxisTickLabels,
         Number.POSITIVE_INFINITY,
       )
@@ -144,7 +148,7 @@ export function measureXPeriodAxis(
 export function measureYearCenteredLabel(
   rc: RenderContext,
   mx: XPeriodAxisMeasuredInfo,
-  sx: MergedXPeriodAxisStyle,
+  config: Extract<XAxisConfig, { type: "period" }>,
   periodId: number,
 ): MeasuredText {
   const form = pickLargeLabelForm(
@@ -154,8 +158,8 @@ export function measureYearCenteredLabel(
     mx.largeLabelForms,
   );
   return rc.mText(
-    getLargePeriodLabel(periodId, form),
-    sx.text.xPeriodAxisTickLabels,
+    getLargePeriodLabel(periodId, form, config.periodType, config.fiscalYear),
+    config.axisStyle.text.xPeriodAxisTickLabels,
     mx.slotExtent * mx.yearSkipInterval,
   );
 }
@@ -178,7 +182,7 @@ export function xPeriodAxisEndTickLabels(
     halfExtent: measureYearCenteredLabel(
       rc,
       mx,
-      config.axisStyle,
+      config,
       getPeriodIdFromTime(config.timeMin + ordinal, config.periodType),
     ).dims.w() / 2,
   });

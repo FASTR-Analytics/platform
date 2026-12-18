@@ -10,6 +10,8 @@ export {
   buildAutoFormatter,
   createArray,
   decodePeriod,
+  formatFiscalYear,
+  formatPeriodComponent,
   getFiscalQuarter,
   getFiscalYear,
   getLanguage,
@@ -27,10 +29,10 @@ export {
 } from "../_000_utils/mod.ts";
 export type {
   CalendarType,
+  FiscalYearForm,
   FiscalYearRule,
   JsonArray,
   JsonArrayRow,
-  Language,
   PeriodType,
 } from "../_000_utils/mod.ts";
 export { getColor } from "../_001_color/mod.ts";

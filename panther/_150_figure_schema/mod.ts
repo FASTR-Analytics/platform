@@ -10,6 +10,7 @@ export {
   zDataDimension,
   zDimensionMember,
   zDimensionMembers,
+  zFiscalYearRule,
   zJsonArray,
   zJsonArrayCell,
   zJsonArrayRow,

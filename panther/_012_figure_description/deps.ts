@@ -4,11 +4,13 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 export {
+  formatFiscalYear,
   getIntlLocale,
   getPeriodIdFromTime,
   resolveTS,
 } from "../_000_utils/mod.ts";
 export type {
+  FiscalYearRule,
   KeyPaths,
   Language,
   PeriodType,

@@ -5,10 +5,18 @@
 
 export {
   assert,
+  assertFiscalValuesAllowed,
   getTimeFromPeriodId,
   isBlankValue,
+  isFiscalYearStartMonth,
 } from "../_000_utils/mod.ts";
-export type { JsonArray, JsonArrayRow, PeriodType } from "../_000_utils/mod.ts";
+export type {
+  CalendarType,
+  FiscalYearRule,
+  JsonArray,
+  JsonArrayRow,
+  PeriodType,
+} from "../_000_utils/mod.ts";
 export { RectCoordsDims } from "../_001_geometry/mod.ts";
 export { getDimensionMembers } from "../_001_render_system/mod.ts";
 export type {

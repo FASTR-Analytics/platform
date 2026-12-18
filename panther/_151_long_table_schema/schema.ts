@@ -7,6 +7,7 @@ import {
   ALL_LONG_TABLE_AGGREGATES,
   VALUE_COLUMN_AGGREGATES,
   z,
+  zFiscalYearRule,
   zJsonArrayRow,
   zPeriodType,
 } from "./deps.ts";
@@ -14,7 +15,6 @@ import type {
   ConformsExactly,
   DescribedColumn,
   DimensionValuesResult,
-  FiscalYearRule,
   FullPeriodUnit,
   ItemsResult,
   LongTableAggregate,
@@ -49,15 +49,6 @@ import {
 // Every object is strict: a query is written by hand, often by an AI, and a
 // misspelled key that a lenient parser stripped would be intent silently
 // ignored.
-
-export const zFiscalYearRule = z.strictObject({
-  startMonth: z.number(),
-  namedBy: z.enum(["start", "end"]),
-});
-const _zFiscalYearRuleConforms: ConformsExactly<
-  z.infer<typeof zFiscalYearRule>,
-  FiscalYearRule
-> = true;
 
 export const zLongTableColumnType = z.enum(["text", "integer", "number"]);
 

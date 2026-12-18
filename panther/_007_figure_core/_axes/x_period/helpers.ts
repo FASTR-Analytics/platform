@@ -5,115 +5,21 @@
 
 import {
   decodePeriod,
+  formatFiscalYear,
+  formatPeriodComponent,
   getFiscalQuarter,
   getFiscalYear,
   getLanguage,
 } from "../../deps.ts";
 import type {
   CalendarType,
+  FiscalYearForm,
   FiscalYearRule,
-  Language,
   MergedXPeriodAxisStyle,
   PeriodType,
   RenderContext,
 } from "../../deps.ts";
 import type { PeriodAxisType } from "./types.ts";
-
-////////////////////////////////////////////////////////////////////////////////
-//                                                                            //
-//                          Period Label Functions                            //
-//                                                                            //
-////////////////////////////////////////////////////////////////////////////////
-
-const MONTHS_THREE_CHARS_BY_LANG: Record<Language, string[]> = {
-  en: [
-    "Jan",
-    "Feb",
-    "Mar",
-    "Apr",
-    "May",
-    "Jun",
-    "Jul",
-    "Aug",
-    "Sep",
-    "Oct",
-    "Nov",
-    "Dec",
-  ],
-  fr: [
-    "Janv",
-    "Févr",
-    "Mars",
-    "Avr",
-    "Mai",
-    "Juin",
-    "Juil",
-    "Août",
-    "Sept",
-    "Oct",
-    "Nov",
-    "Déc",
-  ],
-  pt: [
-    "Jan",
-    "Fev",
-    "Mar",
-    "Abr",
-    "Mai",
-    "Jun",
-    "Jul",
-    "Ago",
-    "Set",
-    "Out",
-    "Nov",
-    "Dez",
-  ],
-  th: [
-    "ม.ค.",
-    "ก.พ.",
-    "มี.ค.",
-    "เม.ย.",
-    "พ.ค.",
-    "มิ.ย.",
-    "ก.ค.",
-    "ส.ค.",
-    "ก.ย.",
-    "ต.ค.",
-    "พ.ย.",
-    "ธ.ค.",
-  ],
-};
-
-export function get_MONTHS_THREE_CHARS(calendar?: CalendarType) {
-  if (calendar === "ethiopian") {
-    return [
-      "Mes",
-      "Tik",
-      "Hid",
-      "Tah",
-      "Tir",
-      "Yek",
-      "Meg",
-      "Mia",
-      "Gin",
-      "Sen",
-      "Ham",
-      "Neh",
-    ];
-  }
-  return MONTHS_THREE_CHARS_BY_LANG[getLanguage()];
-}
-
-const QUARTERS_TWO_CHARS_BY_LANG: Record<Language, string[]> = {
-  en: ["Q1", "Q2", "Q3", "Q4"],
-  fr: ["T1", "T2", "T3", "T4"],
-  pt: ["T1", "T2", "T3", "T4"],
-  th: ["Q1", "Q2", "Q3", "Q4"],
-};
-
-export function get_QUARTERS_TWO_CHARS() {
-  return QUARTERS_TWO_CHARS_BY_LANG[getLanguage()];
-}
 
 ////////////////////////////////////////////////////////////////////////////////
 //                                                                            //
@@ -128,19 +34,12 @@ export function get_QUARTERS_TWO_CHARS() {
 const _FY_JULY: FiscalYearRule = { startMonth: 7, namedBy: "start" };
 const _FY_JULY_START_QUARTER = 3;
 
-// Representative quarter id (2025 Q3 = the start of FY2025/26), used to size
-// label exemplars so the width budget always tracks the real label format.
-const _FY_EXEMPLAR_PERIOD_ID = 20253;
+// The fiscal year a fiscal form's exemplar names (FY2025/26 under July), so
+// the width budget always tracks the real label format.
+const _FY_EXEMPLAR_NAMED_YEAR = 2025;
 
 const _YEAR_EXEMPLAR_FOUR_DIGIT = "2022";
 const _YEAR_EXEMPLAR_TWO_DIGIT = "22";
-
-const FY_PREFIX_BY_LANG: Record<Language, string> = {
-  en: "FY",
-  fr: "EF",
-  pt: "AF",
-  th: "FY",
-};
 
 export function isFiscalYearQuarterAxis(
   periodType: PeriodType,
@@ -149,37 +48,46 @@ export function isFiscalYearQuarterAxis(
   return calendar === "gregorian-fy-july" && periodType === "year-quarter";
 }
 
-// The large-label fallback ladder. A form fully determines both what the label
+// The large-label fallback ladder. A form, with the axis's period type and the
+// rule its periods are fiscal values under, determines both what the label
 // says and how the period is decoded, so rendering needs nothing else.
-//   gregorian:  2022        -> 22
-//   FY:         FY2025/26   -> FY25/26   -> 25/26
-export type LargeLabelForm =
-  | "year-four"
-  | "year-two"
-  | "fy-full"
-  | "fy-compact"
-  | "fy-short";
+//   gregorian:     2022        -> 22
+//   fiscal years:  FY2025/26   -> FY25/26   -> 25/26
+export type LargeLabelForm = "year-four" | "year-two" | FiscalYearForm;
 
 export function getLargeLabelForms(
   periodType: PeriodType,
   calendar: CalendarType,
+  fiscalYear: FiscalYearRule | undefined,
 ): LargeLabelForm[] {
-  if (isFiscalYearQuarterAxis(periodType, calendar)) {
+  if (
+    fiscalYear !== undefined || isFiscalYearQuarterAxis(periodType, calendar)
+  ) {
     return ["fy-full", "fy-compact", "fy-short"];
   }
   return ["year-four", "year-two"];
 }
 
-// The exemplar a form's width budget is measured against. FY forms go through
-// the real formatter so the localized prefix is never out of step.
-export function getLargeLabelExemplar(form: LargeLabelForm): string {
+// The exemplar a form's width budget is measured against. Fiscal forms go
+// through the one writer of a fiscal year's label, under the rule of the
+// axis's fiscal values or, on a gregorian-fy-july axis, July's, so the
+// localized prefix is never out of step.
+export function getLargeLabelExemplar(
+  form: LargeLabelForm,
+  fiscalYear: FiscalYearRule | undefined,
+): string {
   if (form === "year-four") {
     return _YEAR_EXEMPLAR_FOUR_DIGIT;
   }
   if (form === "year-two") {
     return _YEAR_EXEMPLAR_TWO_DIGIT;
   }
-  return getLargePeriodLabel(_FY_EXEMPLAR_PERIOD_ID, form);
+  return formatFiscalYear(
+    _FY_EXEMPLAR_NAMED_YEAR,
+    fiscalYear ?? _FY_JULY,
+    form,
+    getLanguage(),
+  );
 }
 
 export function getSmallPeriodLabelIfAny(
@@ -189,13 +97,13 @@ export function getSmallPeriodLabelIfAny(
 ): string | undefined {
   if (periodAxisType === "month-three-year") {
     const { subPeriod } = decodePeriod(v, "year-month");
-    return get_MONTHS_THREE_CHARS(calendar)[subPeriod - 1] ?? "?";
+    return formatPeriodComponent(subPeriod, "month", calendar);
   }
   if (periodAxisType === "quarter-two-year") {
     const q = calendar === "gregorian-fy-july"
       ? getFiscalQuarter(v, "year-quarter", _FY_JULY)
       : decodePeriod(v, "year-quarter").subPeriod;
-    return get_QUARTERS_TWO_CHARS()[q - 1] ?? "?";
+    return formatPeriodComponent(q, "quarter", calendar);
   }
   if (periodAxisType === "year-side") {
     return undefined;
@@ -206,9 +114,13 @@ export function getSmallPeriodLabelIfAny(
   throw new Error("Should not be possible");
 }
 
+// A fiscal value holds its fiscal year, and a gregorian-fy-july quarter falls
+// in the July fiscal year of its calendar quarter.
 export function getLargePeriodLabel(
   v: number | string,
   form: LargeLabelForm,
+  periodType: PeriodType,
+  fiscalYear: FiscalYearRule | undefined,
 ): string {
   if (form === "year-four") {
     return String(v).slice(0, 4);
@@ -216,17 +128,19 @@ export function getLargePeriodLabel(
   if (form === "year-two") {
     return String(v).slice(2, 4);
   }
-  const startYear = getFiscalYear(v, "year-quarter", _FY_JULY);
-  const startFour = String(startYear);
-  const endTwo = String(startYear + 1).slice(2, 4);
-  if (form === "fy-short") {
-    return startFour.slice(2, 4) + "/" + endTwo;
-  }
-  const prefix = FY_PREFIX_BY_LANG[getLanguage()];
-  if (form === "fy-compact") {
-    return prefix + startFour.slice(2, 4) + "/" + endTwo;
-  }
-  return prefix + startFour + "/" + endTwo;
+  return fiscalYear === undefined
+    ? formatFiscalYear(
+      getFiscalYear(v, "year-quarter", _FY_JULY),
+      _FY_JULY,
+      form,
+      getLanguage(),
+    )
+    : formatFiscalYear(
+      decodePeriod(v, periodType).year,
+      fiscalYear,
+      form,
+      getLanguage(),
+    );
 }
 
 export function isLargePeriod(
@@ -297,10 +211,8 @@ export function getPeriodAxisInfo(
   ////////////////
 
   if (periodType === "year-month") {
-    const _MONTHS_THREE_CHARS = get_MONTHS_THREE_CHARS(axisStyle.calendar);
     if (
-      getMaxWidthWord(rc, axisStyle, _MONTHS_THREE_CHARS) + labelGap <
-        slotExtent
+      getWidestComponentLabelW(rc, axisStyle, "month") + labelGap < slotExtent
     ) {
       const periodAxisSmallTickH = axisStyle.periodLabelSmallTopPadding +
         smallLabelH;
@@ -329,9 +241,8 @@ export function getPeriodAxisInfo(
   ///////////////////
 
   if (periodType === "year-quarter") {
-    const _QUARTERS_TWO_CHARS = get_QUARTERS_TWO_CHARS();
     if (
-      getMaxWidthWord(rc, axisStyle, _QUARTERS_TWO_CHARS) + labelGap <
+      getWidestComponentLabelW(rc, axisStyle, "quarter") + labelGap <
         slotExtent
     ) {
       const periodAxisSmallTickH = axisStyle.periodLabelSmallTopPadding +
@@ -384,23 +295,20 @@ export function getPeriodAxisInfo(
   throw new Error("Should not be possible");
 }
 
-function getMaxWidthWord(
+function getWidestComponentLabelW(
   rc: RenderContext,
   axisStyle: MergedXPeriodAxisStyle,
-  words: string[],
+  component: "month" | "quarter",
 ): number {
-  let maxWidth = 0;
-  for (const word of words) {
-    const mText = rc.mText(
-      word,
-      axisStyle.text.xPeriodAxisTickLabels,
-      Number.POSITIVE_INFINITY,
-    );
-    if (mText.dims.w() > maxWidth) {
-      maxWidth = mText.dims.w();
-    }
-  }
-  return maxWidth;
+  const n = component === "month" ? 12 : 4;
+  return Math.max(
+    ...Array.from({ length: n }, (_, i) =>
+      rc.mText(
+        formatPeriodComponent(i + 1, component, axisStyle.calendar),
+        axisStyle.text.xPeriodAxisTickLabels,
+        Number.POSITIVE_INFINITY,
+      ).dims.w()),
+  );
 }
 
 // Year-label density and placement (non-year-centered rungs). A year label

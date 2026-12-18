@@ -68,6 +68,24 @@ export function getFiscalYear(
   }
 }
 
+// A fiscal year starting in January would be a calendar year, running across
+// one calendar year where every fiscal year runs across two.
+export function isFiscalYearStartMonth(month: number): boolean {
+  return Number.isInteger(month) && month >= 2 && month <= 12;
+}
+
+export function getFiscalYearCalendarYears(
+  namedYear: number,
+  rule: FiscalYearRule,
+): { startYear: number; endYear: number } {
+  assert(
+    isFiscalYearStartMonth(rule.startMonth),
+    `Fiscal year start month ${rule.startMonth} must be an integer from 2 to 12, since a fiscal year starting in January is a calendar year, which takes no rule`,
+  );
+  const startYear = namedYear - getNamedYearOffset(rule);
+  return { startYear, endYear: startYear + 1 };
+}
+
 export function getMonthComponent(periodId: number | string): number {
   return decodePeriod(periodId, "year-month").subPeriod;
 }

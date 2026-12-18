@@ -6,6 +6,7 @@
 import {
   type DataConfigField,
   type DataConfigIssue,
+  type FiscalYearRule,
   getEveryRowBlankIssues,
   getEverySeriesOnSecondValueAxisIssues,
   getFromNotAPeriodIssues,
@@ -15,6 +16,7 @@ import {
   getRowColumns,
   getValuePropDataConfigIssues,
   isBlankValue,
+  isFiscalYearStartMonth,
   isPeriodCell,
   type JsonArrayRow,
   type ReadRows,
@@ -85,10 +87,39 @@ function getTimeseriesIssues(
       (row) => isPeriodCell(row[periodProp], periodType),
     ),
     ...periodIssues,
+    ...getFiscalYearOnMonthIssues(config),
+    ...getNotAFiscalStartMonthIssues(config.fiscalYear),
     ...getEverySeriesOnSecondValueAxisIssues(
       rows.filter(({ row }) => !hasBlankPeriod(row, periodProp)),
       config.seriesProp,
       config.secondValueAxis,
     ),
   ];
+}
+
+function getFiscalYearOnMonthIssues(
+  config: TimeseriesJsonDataConfig,
+): DataConfigIssue[] {
+  return config.fiscalYear !== undefined && config.periodType === "year-month"
+    ? [{
+      code: "fiscal-year-on-month",
+      path: ["fiscalYear"],
+      message:
+        `fiscalYear says the periods are fiscal values, and periodType is "year-month": a month is always a calendar month, never a fiscal value.`,
+    }]
+    : [];
+}
+
+function getNotAFiscalStartMonthIssues(
+  fiscalYear: FiscalYearRule | undefined,
+): DataConfigIssue[] {
+  return fiscalYear === undefined ||
+      isFiscalYearStartMonth(fiscalYear.startMonth)
+    ? []
+    : [{
+      code: "not-a-fiscal-start-month",
+      path: ["fiscalYear", "startMonth"],
+      message:
+        `fiscalYear.startMonth is ${fiscalYear.startMonth}, which is not a whole number from 2 to 12: a fiscal year starting in January is a calendar year, which takes no fiscalYear.`,
+    }];
 }

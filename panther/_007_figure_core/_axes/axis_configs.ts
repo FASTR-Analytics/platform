@@ -7,6 +7,7 @@ import type {
   ChartValueAxis,
   DataDimension,
   DimensionMember,
+  FiscalYearRule,
   MergedXPeriodAxisStyle,
   MergedXTextAxisStyle,
   MergedXValueAxisStyle,
@@ -32,6 +33,9 @@ export type XAxisConfig =
     // The period's dimension, which names the items of its time points.
     dimension: string;
     periodType: PeriodType;
+    // The rule its periods are fiscal values under, which writes its years as
+    // fiscal years.
+    fiscalYear?: FiscalYearRule;
     nTimePoints: number;
     timeMin: number;
     axisStyle: MergedXPeriodAxisStyle;
