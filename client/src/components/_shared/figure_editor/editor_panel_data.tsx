@@ -63,7 +63,7 @@ export function PresentationObjectEditorPanelData(p: Props) {
       <PresentationTypeSummary
         tempConfig={p.tempConfig}
         setTempConfig={p.setTempConfig}
-        disaggregationOptions={p.metric.disaggregationOptions}
+        metric={p.metric}
       />
 
       <Filters

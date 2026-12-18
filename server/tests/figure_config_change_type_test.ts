@@ -244,11 +244,7 @@ Deno.test({
         }
         const today = converted(
           item.metric,
-          convertVisualizationType(
-            item.config,
-            type,
-            item.metric.disaggregationOptions,
-          ),
+          convertVisualizationType(item.config, type, item.metric),
         );
         if (today.ok && laidOut(today.config) !== laidOut(next)) {
           failures.push(

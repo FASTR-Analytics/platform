@@ -50,29 +50,9 @@ export function applyFigureConfigPatch(
   source: ResultsValue,
   dataBounds: PeriodBounds | undefined,
 ): PresentationObjectConfig {
-  let base = config;
-  if (patch.type !== undefined && patch.type !== config.d.type) {
-    base = convertVisualizationType(
-      config,
-      patch.type,
-      source.disaggregationOptions,
-    );
-    if (patch.type === "timeseries") {
-      // convertVisualizationType defaults the grouping to "period_id" without
-      // consulting the metric; on a year-granularity metric that pushes a
-      // column that isn't in the results file into groupBys. The metric's own
-      // granularity is the correct default. (The human dropdown drops the
-      // converted grouping on the floor, so this default is AI-path-only.)
-      base = {
-        ...base,
-        d: {
-          ...base.d,
-          timeseriesGrouping: config.d.timeseriesGrouping ??
-            source.mostGranularTimePeriodColumnInResultsFile,
-        },
-      };
-    }
-  }
+  const base = patch.type !== undefined && patch.type !== config.d.type
+    ? convertVisualizationType(config, patch.type, source)
+    : config;
 
   const d = { ...base.d };
   const t = { ...base.t };

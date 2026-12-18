@@ -8,7 +8,7 @@ import type { ResultsValue } from "./types/modules.ts";
 export function convertVisualizationType(
   config: PresentationObjectConfig,
   newType: PresentationOption,
-  disaggregationOptions: ResultsValue["disaggregationOptions"],
+  resultsValue: ResultsValue,
 ): PresentationObjectConfig {
   if (config.d.type === newType) return config;
 
@@ -17,7 +17,7 @@ export function convertVisualizationType(
 
   // Remove disaggregations not allowed for the new type
   const allowedDisaggregateBy = config.d.disaggregateBy.filter((entry) => {
-    const disOptDef = disaggregationOptions.find((d) =>
+    const disOptDef = resultsValue.disaggregationOptions.find((d) =>
       d.value === entry.disOpt
     );
     if (
@@ -61,7 +61,7 @@ export function convertVisualizationType(
   });
 
   // Add required disaggregations that are allowed for the new type but missing
-  for (const disOpt of disaggregationOptions) {
+  for (const disOpt of resultsValue.disaggregationOptions) {
     if (
       disOpt.isRequired &&
       (!disOpt.allowedPresentationOptions ||
@@ -81,9 +81,9 @@ export function convertVisualizationType(
       type: newType,
       valuesDisDisplayOpt: typeConfig.defaultValuesDisDisplayOpt,
       disaggregateBy: newDisaggregateBy,
-      // Set default timeseriesGrouping when converting to timeseries
       timeseriesGrouping: newType === "timeseries"
-        ? (config.d.timeseriesGrouping ?? "period_id")
+        ? (config.d.timeseriesGrouping ??
+          resultsValue.mostGranularTimePeriodColumnInResultsFile)
         : config.d.timeseriesGrouping,
     },
     s: {

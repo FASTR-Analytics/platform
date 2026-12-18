@@ -78,13 +78,15 @@ function extractStyleOverrides(
 type PresentationTypeSummaryProps = {
   tempConfig: PresentationObjectConfig;
   setTempConfig: SetStoreFunction<PresentationObjectConfig>;
-  disaggregationOptions: ResultsValue["disaggregationOptions"];
+  metric: ResultsValue;
 };
 
 export function PresentationTypeSummary(p: PresentationTypeSummaryProps) {
   const cache = new Map<PresentationOption, TypeSpecificCache>();
 
-  const allowedTypes = get_PRESENTATION_SELECT_OPTIONS(p.disaggregationOptions);
+  const allowedTypes = get_PRESENTATION_SELECT_OPTIONS(
+    p.metric.disaggregationOptions,
+  );
 
   return (
     <div class="">
@@ -133,10 +135,15 @@ export function PresentationTypeSummary(p: PresentationTypeSummaryProps) {
               const converted = convertVisualizationType(
                 p.tempConfig,
                 newType,
-                p.disaggregationOptions,
+                p.metric,
               );
               batch(() => {
                 p.setTempConfig("d", "type", converted.d.type);
+                p.setTempConfig(
+                  "d",
+                  "timeseriesGrouping",
+                  converted.d.timeseriesGrouping,
+                );
                 p.setTempConfig(
                   "d",
                   "valuesDisDisplayOpt",
