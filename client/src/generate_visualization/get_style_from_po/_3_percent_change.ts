@@ -37,7 +37,7 @@ export function buildPercentChangeChartStyle(
     seriesColorFunc: getStandardSeriesColorFunc(config, chartPalette),
     text: getTextStyle(config, deckStyle, chartPalette),
     panes: { nCols: config.s.nColsInCellDisplay },
-    xPeriodAxis: { forceSideTicksWhenYear: true, calendar },
+    xPeriodAxis: { calendar },
     yValueAxis: {
       allowIndividualTierLimits: config.s.allowIndividualRowLimits,
       max: config.s.forceYMax1 && formatAs === "percent" ? 1 : undefined,

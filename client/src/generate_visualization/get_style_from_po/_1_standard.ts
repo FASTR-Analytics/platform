@@ -103,10 +103,7 @@ export function buildStandardStyle(
         ? "center"
         : undefined,
     },
-    xPeriodAxis: {
-      forceSideTicksWhenYear: config.s.content === "bars",
-      calendar,
-    },
+    xPeriodAxis: { calendar },
     yValueAxis: {
       allowIndividualTierLimits: config.s.allowIndividualRowLimits,
       max: scaleMax,
