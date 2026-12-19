@@ -259,6 +259,48 @@ Deno.test("numbers on a nested list keep it nested, each list counting from 1", 
     assertEquals(drawn(numbered), shape, numbered);
     assertEquals(apply(numbered, bullets), bulleted, numbered);
   }
+  // A line that becomes an item keeps its own indentation, so it does not
+  // nest under the item it continued.
+  const both = apply("- a\n  b", numbers);
+  assertEquals(both, "1. a\n  2. b");
+  assertEquals(drawn(both), "numbered0 numbered0");
+});
+
+Deno.test("the first item a numbered list keeps after one that leaves or moves is written as 1, so it still starts a list", () => {
+  const off = apply("1. a\n2. b\n3. c", numbers, caret(0));
+  assertEquals(off, "a\n1. b\n2. c");
+  assertEquals(drawn(off), "p numbered0 numbered0");
+  const bulleted = apply("1. a\n2. b\n3. c", bullets, caret(6));
+  assertEquals(bulleted, "1. a\n- b\n1. c");
+  assertEquals(drawn(bulleted), "numbered0 bullet0 numbered0");
+  const lifted = apply("1. a\n   1. b\n   2. c\n2. d", outdent, caret(12));
+  assertEquals(lifted, "1. a\n2. b\n   1. c\n3. d");
+  assertEquals(drawn(lifted), "numbered0 numbered0 numbered1 numbered0");
+});
+
+Deno.test("list commands read a marker with nothing after it, two markers on one line and an item's text column as CommonMark does", () => {
+  assertEquals(enter("1. a\n2.", 4), { text: "1. a\n2. \n3.", caret: 8 });
+  // A line's first marker is its item's: Shift-Tab moves the bullet out.
+  assertEquals(apply("- a\n  - 1. b", outdent, caret(12)), "- a\n- 1. b");
+  // A list whose item shares its line with another item's marker keeps its
+  // numbers, since only the line's first marker is read.
+  assertEquals(apply("- 1. a\n  - b", numbers, caret(12)), "- 1. a\n  1. b");
+  // The text column: after up to four spaces, else one; one after an empty
+  // marker.
+  for (
+    const [above, nested] of [
+      ["-   a", "    - b"],
+      ["-   ", "  - b"],
+      ["-     a", "  - b"],
+    ]
+  ) {
+    assertEquals(
+      apply(`${above}\n- b`, indent, caret(above.length + 4)),
+      `${above}\n${nested}`,
+      above,
+    );
+  }
+  assertEquals(drawn("-   a\n    - b"), "bullet0 bullet1");
 });
 
 Deno.test("Enter in a list item starts the next item, numbered after it", () => {

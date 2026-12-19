@@ -86,7 +86,7 @@ export type SlideTextAnalysis = {
 
 // ── Tokens (the parts of markdown-it's token we read) ────────────────────────
 
-type MdToken = {
+export type MdToken = {
   type: string;
   tag: string;
   level: number;
@@ -550,7 +550,9 @@ export function slideSourceFromRender(render: string): string {
 
 export type SlideTableOrImage = { kind: "table" | "image"; line: number };
 
-function slideTokens(src: string): MdToken[] {
+/** markdown-it's tokens of what panther draws for a slide text block, from
+ *  the parse that placed its empty items' placeholders when there was one. */
+export function slideTokens(src: string): MdToken[] {
   const { markdown, tokens } = slideRender(src);
   return tokens ?? mdTokens(markdown);
 }

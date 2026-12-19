@@ -9,18 +9,19 @@
 // The list commands read the lists as markdown-it reads the drawn text. When
 // an item's marker changes, the lines inside the item move with its text, so
 // its nested lists stay nested. Every ordered list a command changes numbers
-// on from its first item, and an item a command numbers or moves is written
-// as 1 first, so a list it starts counts from 1: an ordered item numbered
-// other than 1 cannot start a list after a paragraph, so `1. a\n   2. b` draws
+// on from its first item. An item a command numbers or moves, and the first
+// item an ordered list keeps after ones that leave or move, are written as 1
+// first, so a list they start counts from 1: an ordered item numbered other
+// than 1 cannot start a list after a paragraph, so `1. a\n   2. b` draws
 // "2. b" as text of `a`.
 
-import { createMarkdownIt } from "@timroberton/panther";
 import {
+  type MdToken,
   SLIDE_EMPTY_ITEM_PLACEHOLDER,
   SLIDE_LIST_MARKER,
   slideQuotePrefix,
-  slideRenderMarkdown,
   type SlideTextEdit,
+  slideTokens,
 } from "./slide_text_offsets.ts";
 
 /** The list, heading and quote a source line opens with. */
@@ -78,8 +79,6 @@ type MarkerWrite = { marker: string; indent?: number };
  *  `line`, `fromEnd` chars before their end, which renumbering leaves alone. */
 type Caret = { line: number; fromEnd: number };
 
-type MdToken = { type: string; map: [number, number] | null };
-
 const INDENT = /^\s*/;
 const LIST_LINE = new RegExp(`^\\s*(${SLIDE_LIST_MARKER.source})\\s`);
 const ITEM_MARKER = new RegExp(
@@ -125,9 +124,9 @@ export function slideToggleList(
     return m !== undefined && isOrdered(m.marker) === ordered;
   });
   const marker = allOn ? "" : ordered ? "1." : "-";
-  return finish(
+  return markerEdit(
     doc,
-    rewriteMarkers(doc, new Map(lines.map((i) => [i, { marker }]))),
+    new Map(lines.map((i) => [i, { marker }])),
   );
 }
 
@@ -195,9 +194,7 @@ export function slideIndentList(
   const i = lineAt(doc.lines, sel.head);
   const item = doc.items.get(i);
   const write = item && (out ? liftOut(doc, item) : nestUnder(doc, item));
-  return write
-    ? finish(doc, rewriteMarkers(doc, new Map([[i, write]])))
-    : { changes: [] };
+  return write ? markerEdit(doc, new Map([[i, write]])) : { changes: [] };
 }
 
 /** Enter in a list item, or undefined where Enter is a plain line break (no
@@ -222,10 +219,7 @@ export function slideEnterListItem(
   if (isBlank(l.body.slice(m.text))) {
     const lifted = liftOut(doc, item);
     if (lifted) {
-      return finish(doc, rewriteMarkers(doc, new Map([[i, lifted]])), {
-        line: i,
-        fromEnd: 0,
-      });
+      return markerEdit(doc, new Map([[i, lifted]]), { line: i, fromEnd: 0 });
     }
     const gap = l.quote.trimEnd();
     const before = i > 0 && doc.lines[i - 1].body.trim() !== "";
@@ -255,11 +249,7 @@ function readDoc(text: string): SourceDoc {
   const lists: List[] = [];
   const openLists: List[] = [];
   const openItems: ListItem[] = [];
-  const tokens = createMarkdownIt({ html: true }).parse(
-    slideRenderMarkdown(text),
-    {},
-  ) as unknown as MdToken[];
-  for (const t of tokens) {
+  for (const t of slideTokens(text)) {
     if (
       (t.type === "bullet_list_open" || t.type === "ordered_list_open") &&
       t.map
@@ -302,14 +292,36 @@ function liftOut(doc: SourceDoc, item: ListItem): MarkerWrite | undefined {
     moveTo(doc, item, itemMarker(doc.lines[parent.line].body)!.indent);
 }
 
-// A moved ordered item is written as 1, the one number that can start a
-// list after a paragraph; finish then numbers its list.
 function moveTo(doc: SourceDoc, item: ListItem, indent: number): MarkerWrite {
   const m = itemMarker(doc.lines[item.line].body)!;
   return {
     indent,
     marker: isOrdered(m.marker) ? `1${m.marker.slice(-1)}` : m.marker,
   };
+}
+
+/** A command's marker writes as changes, after a 1 on the first item each
+ *  ordered list keeps after items the writes change. */
+function markerEdit(
+  doc: SourceDoc,
+  writes: Map<number, MarkerWrite>,
+  caret?: Caret,
+): SlideLineEdit {
+  const all = new Map(writes);
+  for (const list of doc.lists) {
+    if (!list.ordered) continue;
+    list.items.forEach((it, k) => {
+      const prev = list.items[k - 1];
+      if (
+        prev && writes.has(prev.line) && !writes.has(it.line) &&
+        doc.items.get(it.line) === it
+      ) {
+        const m = itemMarker(doc.lines[it.line].body)!;
+        all.set(it.line, { marker: `1${m.marker.slice(-1)}` });
+      }
+    });
+  }
+  return finish(doc, rewriteMarkers(doc, all), caret);
 }
 
 /** The lines with each line of `writes` given its new marker and
@@ -326,11 +338,14 @@ function rewriteMarkers(
     const m = itemMarker(body);
     const lead = m ? m.indent : INDENT.exec(body)![0].length;
     const indent = w.indent ?? lead;
-    const head = w.marker ? `${w.marker} ` : "";
+    const bare = m !== undefined && m.indent + m.marker.length === body.length;
+    const head = w.marker ? `${w.marker}${bare ? "" : " "}` : "";
     bodies[i] = " ".repeat(indent) + head + body.slice(m ? m.text : lead);
     const item = doc.items.get(i);
     if (!item || !m) continue;
-    const delta = indent + head.length - contentColumn(body, m);
+    const now = itemMarker(bodies[i]);
+    const delta = (now ? contentColumn(bodies[i], now) : indent) -
+      contentColumn(body, m);
     for (let j = i + 1; j < item.end; j++) shift[j] += delta;
   }
   return bodies.map((b, j) =>
@@ -341,7 +356,9 @@ function rewriteMarkers(
 
 /** The changes from `doc` to `entries` (the text replacing each source
  *  line), after numbering on from its first item every ordered list that
- *  holds a changed line or that held one before. */
+ *  holds a changed line. A list with an item that shares its marker's line
+ *  with another item (`- 1. a`) is left as written: itemMarker reads the
+ *  line's first marker. */
 function finish(
   doc: SourceDoc,
   entries: string[],
@@ -352,23 +369,13 @@ function finish(
   );
   if (changed.size === 0) return { changes: [] };
   const owner = entries.flatMap((e, i) => e.split("\n").map(() => i));
-  const first = entries.map(() => -1);
-  owner.forEach((i, j) => {
-    if (first[i] < 0) first[i] = j;
-  });
   const next = readDoc(entries.join("\n"));
-  const held = new Set(
-    doc.lists
-      .filter((list) => spans(list, (i) => changed.has(i)))
-      .flatMap((list) => list.items.map((it) => first[it.line])),
-  );
   const writes = new Map<number, MarkerWrite>();
   for (const list of next.lists) {
     if (
       !list.ordered ||
       list.items.some((it) => next.items.get(it.line) !== it) ||
-      !(spans(list, (j) => changed.has(owner[j])) ||
-        list.items.some((it) => held.has(it.line)))
+      !spans(list, (j) => changed.has(owner[j]))
     ) continue;
     const start = parseInt(
       itemMarker(next.lines[list.items[0].line].body)!.marker,
