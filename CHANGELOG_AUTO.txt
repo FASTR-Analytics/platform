@@ -1,3 +1,4 @@
+[TBD] [admin] [changed] - Allowed AI beta features now stay in sync automatically with platform updates
 [TBD] [user] [changed] - Import error messages now display consistently across all data sources
 [TBD] [user] [fixed] - Slide editor list, heading, and quote formatting now works correctly inside quoted blocks
 [TBD] [user] [fixed] - Pressing Enter in a quoted list item now properly continues the list
