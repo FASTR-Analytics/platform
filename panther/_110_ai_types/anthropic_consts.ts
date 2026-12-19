@@ -13,15 +13,18 @@ import type {
 // BETA HEADERS
 ////////////////////////////////////////////////////////////////////////////////
 
-// Only betas actually sent by the request paths. WEB_FETCH is needed only
-// for the basic web_fetch_20250910 variant on pre-4.6 models; the _20260209
-// web tools, plain tool use and documents by file_id (the Files API is GA)
-// need no beta header. CONTEXT_MANAGEMENT rides every chat request, on every
-// model, for its tool result clearing edit (resolveContextManagement). A
-// proxy that filters betas must forward both.
+// Every beta the request paths send, and only those, so a proxy that filters
+// betas forwards every value here. WEB_FETCH is needed only for the basic
+// web_fetch_20250910 variant on pre-4.6 models; the _20260209 web tools, plain
+// tool use and documents by file_id (the Files API is GA) need no beta header.
+// CONTEXT_MANAGEMENT rides every chat request, on every model, for its tool
+// result clearing edit (resolveContextManagement). STRUCTURED_OUTPUTS rides
+// every callAIStructured request: `beta.messages.parse` sends it, and the
+// streaming request that stands in for parse has to send it too.
 export const BETA_HEADERS = {
   WEB_FETCH: "web-fetch-2025-09-10",
   CONTEXT_MANAGEMENT: "context-management-2025-06-27",
+  STRUCTURED_OUTPUTS: "structured-outputs-2025-12-15",
 } as const;
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -49,6 +52,7 @@ export const BUILTIN_TOOL_TYPES = {
 // dropdown and custom model names used with proxy backends (the AnthropicModel
 // union is deliberately open).
 export const RETIRED_MODEL_IDS: string[] = [
+  "claude-sonnet-4-5-20250929",
   "claude-opus-4-1-20250805",
   "claude-sonnet-4-20250514",
   "claude-opus-4-20250514",
@@ -77,7 +81,6 @@ export const MODEL_OPTIONS: { value: AnthropicModel; label: string }[] = [
   { value: "claude-haiku-5-5", label: "Claude Haiku 5.5" },
   { value: "claude-haiku-4-5", label: "Claude Haiku 4.5" },
   { value: "claude-opus-4-5-20251101", label: "Claude Opus 4.5" },
-  { value: "claude-sonnet-4-5-20250929", label: "Claude Sonnet 4.5" },
 ];
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -124,7 +127,6 @@ export const MAX_OUTPUT_TOKENS = {
 export const MODEL_MAX_OUTPUT_TOKENS: Record<string, number> = {
   "claude-haiku-4-5": 64_000,
   "claude-opus-4-5": 64_000,
-  "claude-sonnet-4-5": 64_000,
   "claude-opus-4-1": 32_000,
 };
 

@@ -196,7 +196,6 @@ export type AnthropicModel =
   | "claude-opus-4-5-20251101"
   | "claude-haiku-4-5"
   | "claude-haiku-4-5-20251001"
-  | "claude-sonnet-4-5-20250929"
   | string;
 
 // Effort (GA, no beta header) controls thinking depth and overall token

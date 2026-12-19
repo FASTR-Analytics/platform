@@ -13,6 +13,7 @@ import type {
   zType,
 } from "./deps.ts";
 import {
+  BETA_HEADERS,
   betaZodOutputFormat,
   fillEmptyReplies,
   renderOutgoingMessages,
@@ -20,10 +21,6 @@ import {
   resolveOutputConfig,
   resolveThinkingConfig,
 } from "./deps.ts";
-
-// `beta.messages.parse` sends this beta with every structured request; the
-// streaming request that stands in for it has to send it too.
-const STRUCTURED_OUTPUTS_BETA = "structured-outputs-2025-12-15";
 
 ////////////////////////////////////////////////////////////////////////////////
 // TYPES
@@ -97,7 +94,7 @@ export async function callAIStructured<T>(
     output_config: { ...effortConfig, format },
     messages: wire,
     system: config.system?.(),
-    betas: [STRUCTURED_OUTPUTS_BETA],
+    betas: [BETA_HEADERS.STRUCTURED_OUTPUTS],
   }, { signal: options?.signal }).finalMessage();
 
   const content = res.content as ContentBlock[];

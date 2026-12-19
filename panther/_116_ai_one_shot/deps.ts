@@ -5,6 +5,7 @@
 
 export {
   assembleTurnSections,
+  BETA_HEADERS,
   decideViewGate,
   fillEmptyReplies,
   limitToolDisplayStructured,
