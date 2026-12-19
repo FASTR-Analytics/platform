@@ -191,3 +191,13 @@ export function resolveBetas(
   );
   return carriesBasicWebFetch ? [BETA_HEADERS.WEB_FETCH] : undefined;
 }
+
+export function resolveChatBetas(
+  builtInTools: BuiltInToolsConfig | undefined,
+  model: AnthropicModel,
+): string[] {
+  return [
+    ...(resolveBetas(builtInTools, model) ?? []),
+    BETA_HEADERS.CONTEXT_MANAGEMENT,
+  ];
+}

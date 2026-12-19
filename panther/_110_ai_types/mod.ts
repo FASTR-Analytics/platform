@@ -145,6 +145,7 @@ export {
   getBetaHeaders,
   resolveBetas,
   resolveBuiltInTools,
+  resolveChatBetas,
 } from "./builtin_tools.ts";
 
 export type {

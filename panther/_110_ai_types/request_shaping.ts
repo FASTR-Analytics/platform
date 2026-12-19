@@ -28,8 +28,7 @@ import {
 export const TOOL_RESULT_CLEARING = {
   // The API's default, half of Haiku 4.5's 200,000-token window, the
   // smallest among MODEL_OPTIONS: each time a request's prompt passes it,
-  // the API clears all but KEEP_CALLS of the reads so far, so the model
-  // reads about this much at most.
+  // the API clears all but KEEP_CALLS of the reads so far.
   TRIGGER_INPUT_TOKENS: 100_000,
   // Keeps whole the reads of one piece of work, such as a list, its details
   // and its variables before a write.

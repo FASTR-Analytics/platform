@@ -25,7 +25,6 @@ import {
   APPROVAL_DECLINED_MESSAGE,
   APPROVAL_STALE_MESSAGE,
   assembleTurnSections,
-  BETA_HEADERS,
   buildApprovalViewExitMessage,
   buildCancelledToolResults,
   buildToolResultUserMessage,
@@ -43,8 +42,8 @@ import {
   releaseUnansweredCarriers,
   renderOutgoingMessages,
   repairStrandedToolUse,
-  resolveBetas,
   resolveBuiltInTools,
+  resolveChatBetas,
   resolveContextManagement,
   resolveModelConfig,
   resolveOutputConfig,
@@ -176,8 +175,7 @@ type TurnTool =
 // The model, system text and tools a turn reads once after the store's
 // hydration, so every request of the turn sends one prefix (the built-in
 // web tool variants and their beta header are tied to the model, so a model
-// switched mid-turn through updateConfig takes effect at the next turn),
-// with the names of the tools whose results tool result clearing may clear.
+// switched mid-turn through updateConfig takes effect at the next turn).
 type TurnPrefix = {
   model: AnthropicModel;
   system: SystemParam;
@@ -1698,10 +1696,7 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
         allTools.map((tool) => tool.name),
         prefix.clearableToolNames,
       ),
-      betas: [
-        ...(resolveBetas(config.builtInTools, model) ?? []),
-        BETA_HEADERS.CONTEXT_MANAGEMENT,
-      ],
+      betas: resolveChatBetas(config.builtInTools, model),
     });
     turn.activeStream = stream;
     turn.runAhead = [];

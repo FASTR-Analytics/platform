@@ -38,7 +38,6 @@ export type ToolResultClearingEdit = {
   exclude_tools: string[];
 };
 
-// What resolveContextManagement sends as context_management.
 export type ContextManagementParam = { edits: [ToolResultClearingEdit] };
 
 export type ThinkingBlock = {
