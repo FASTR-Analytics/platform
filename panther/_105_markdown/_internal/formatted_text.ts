@@ -53,7 +53,7 @@ export function measureFormattedText(
     linkColor,
     text.codeStyle,
   );
-  const lines = wrapIntoLines(measuredChunks, maxWidth, linkUnderline);
+  const lines = wrapIntoLines(rc, measuredChunks, maxWidth, linkUnderline);
   const lineHeight = formattedLineHeight(text.baseStyle);
   assignYPositions(lines, lineHeight);
 
@@ -117,6 +117,7 @@ type BackgroundBox = {
 };
 
 type MeasuredChunk = {
+  text: string;
   mText: MeasuredText;
   ti: TextInfoUnkeyed;
   link?: { url: string };
@@ -129,6 +130,12 @@ type MeasuredChunk = {
   // The measurer breaks the chunk's word after it, so a line may end here
   // with no space after it.
   breakAfter: boolean;
+  // The next chunk is the next piece of this chunk's word in the same run, so
+  // on one line the two are one text.
+  joinsNext: boolean;
+  // The chunks a joined chunk was made from, each but the last ending where
+  // a line may end.
+  pieces?: MeasuredChunk[];
 };
 
 type StyledRun = {
@@ -141,7 +148,10 @@ type StyledRun = {
 type RunPart = { run: StyledRun; text: string };
 
 type RunChunk =
-  & Pick<MeasuredChunk, "mText" | "isSpace" | "isBreak" | "breakAfter">
+  & Pick<
+    MeasuredChunk,
+    "text" | "mText" | "isSpace" | "isBreak" | "breakAfter" | "joinsNext"
+  >
   & { run: StyledRun };
 
 // Inline code background box, in em of the code font size (padding mirrors
@@ -333,19 +343,23 @@ function cutGroup(rc: RenderContext, group: RunPart[]): RunChunk[] {
   if (text === "\n") {
     return [{
       run,
+      text: "",
       mText: rc.mText("", run.ti, 99999),
       isSpace: false,
       isBreak: true,
       breakAfter: false,
+      joinsNext: false,
     }];
   }
   if (!isWord(text)) {
     return [{
       run,
+      text: " ",
       mText: run.spaceMText,
       isSpace: true,
       isBreak: false,
       breakAfter: false,
+      joinsNext: false,
     }];
   }
   return cutWord(rc, group);
@@ -356,7 +370,8 @@ function cutGroup(rc: RenderContext, group: RunPart[]): RunChunk[] {
 // does. The measurer breaks at a joint whatever the font, so a word over
 // several runs is measured whole in its first run's style, and each run's
 // part is cut where a line ends inside it or at its end. A word in one run on
-// one line keeps that measure, which is its measure on one line.
+// one line keeps that measure, which is its measure on one line. The pieces
+// of a run's part that land on one line are joined again (joinPieces).
 function cutWord(rc: RenderContext, parts: RunPart[]): RunChunk[] {
   const word = rc.mText(
     parts.map((part) => part.text).join(""),
@@ -366,10 +381,12 @@ function cutWord(rc: RenderContext, parts: RunPart[]): RunChunk[] {
   if (parts.length === 1 && word.lines.length === 1) {
     return [{
       run: parts[0].run,
+      text: parts[0].text,
       mText: word,
       isSpace: false,
       isBreak: false,
       breakAfter: false,
+      joinsNext: false,
     }];
   }
   const lineEnds = endOffsets(word.lines.map((line) => line.text)).slice(
@@ -386,17 +403,18 @@ function cutWord(rc: RenderContext, parts: RunPart[]): RunChunk[] {
       ...lineEnds.filter((e) => e > start && e < end),
       end,
     ];
-    return bounds.slice(1).map((pieceEnd, j): RunChunk => ({
-      run,
-      mText: rc.mText(
-        text.slice(bounds[j] - start, pieceEnd - start),
-        run.ti,
-        99999,
-      ),
-      isSpace: false,
-      isBreak: false,
-      breakAfter: isLineEnd.has(pieceEnd),
-    }));
+    return bounds.slice(1).map((pieceEnd, j): RunChunk => {
+      const piece = text.slice(bounds[j] - start, pieceEnd - start);
+      return {
+        run,
+        text: piece,
+        mText: rc.mText(piece, run.ti, 99999),
+        isSpace: false,
+        isBreak: false,
+        breakAfter: isLineEnd.has(pieceEnd),
+        joinsNext: pieceEnd < end,
+      };
+    });
   });
 }
 
@@ -415,7 +433,7 @@ function buildMeasuredChunk(
 ): MeasuredChunk {
   const { ti, link, codeBackgroundColor } = run;
   if (codeBackgroundColor === undefined || chunk.isBreak) {
-    return { ...chunk, ti, link, width: chunk.mText.dims.w() };
+    return { ...chunk, ti, link, width: chunkWidth(chunk.mText, undefined) };
   }
   // A code span splits into chunks like any run; its outer padding sits on
   // its first and last chunk only, so a span wrapped across lines reads as
@@ -432,17 +450,74 @@ function buildMeasuredChunk(
     ...chunk,
     ti,
     link,
-    width: chunk.mText.dims.w() + background.paddingLeft +
-      background.paddingRight,
+    width: chunkWidth(chunk.mText, background),
     background,
   };
+}
+
+function chunkWidth(
+  mText: MeasuredText,
+  background: MeasuredChunk["background"],
+): number {
+  return mText.dims.w() + (background?.paddingLeft ?? 0) +
+    (background?.paddingRight ?? 0);
+}
+
+// A word is cut only so a line may end inside it, so the pieces of one run's
+// part that share a line are one text, measured and drawn whole: the line is
+// set as it is with the word uncut, kerned across each cut.
+function joinPieces(rc: RenderContext, pieces: MeasuredChunk[]): MeasuredChunk {
+  if (pieces.length === 1) {
+    return pieces[0];
+  }
+  const first = pieces[0];
+  const last = pieces[pieces.length - 1];
+  const text = pieces.map((piece) => piece.text).join("");
+  const mText = rc.mText(text, first.ti, 99999);
+  const background = first.background && last.background && {
+    ...first.background,
+    paddingRight: last.background.paddingRight,
+  };
+  return {
+    ...last,
+    text,
+    mText,
+    width: chunkWidth(mText, background),
+    background,
+    pieces,
+  };
+}
+
+// A line that overflows ends after the last space or cut it holds, and the
+// chunks glued after it move to the next line. A joined chunk holds a cut
+// after each of its pieces but the last.
+function splitAtLastBreak(
+  rc: RenderContext,
+  line: MeasuredChunk[],
+): { kept: MeasuredChunk[]; moved: MeasuredChunk[] } | undefined {
+  for (let i = line.length - 1; i >= 0; i--) {
+    const { isSpace, breakAfter, pieces } = line[i];
+    if (isSpace || breakAfter) {
+      return { kept: line.slice(0, i + 1), moved: line.slice(i + 1) };
+    }
+    if (pieces) {
+      return {
+        kept: [...line.slice(0, i), joinPieces(rc, pieces.slice(0, -1))],
+        moved: [pieces[pieces.length - 1], ...line.slice(i + 1)],
+      };
+    }
+  }
+  return undefined;
 }
 
 // A line breaks only after a space or a chunk the measurer breaks its word
 // after (`breakAfter`): chunks glued by a style boundary (`x`. or
 // **bold**tail) move to the next line together, and a glued run wider than
-// the line overflows like any single long word.
+// the line overflows like any single long word. A chunk that continues the
+// line's last chunk's word in its run joins it, and the line's width counts
+// the joined text.
 function wrapIntoLines(
+  rc: RenderContext,
   chunks: MeasuredChunk[],
   maxWidth: number,
   linkUnderline: boolean,
@@ -463,27 +538,35 @@ function wrapIntoLines(
       continue;
     }
 
-    if (lineWidth + chunk.width > maxWidth && current.length > 0) {
+    const last = current.at(-1);
+    const joined = last?.joinsNext
+      ? joinPieces(rc, [...(last.pieces ?? [last]), chunk])
+      : undefined;
+    const widthWith = last && joined
+      ? lineWidth - last.width + joined.width
+      : lineWidth + chunk.width;
+
+    if (widthWith > maxWidth && current.length > 0) {
       if (chunk.isSpace) {
         flush();
         continue;
       }
-      const lastBreak = current.map((c) => c.isSpace || c.breakAfter)
-        .lastIndexOf(true);
-      if (lastBreak === current.length - 1) {
+      const split = splitAtLastBreak(rc, current);
+      if (split) {
+        current = split.kept;
         flush();
-      } else if (lastBreak >= 0) {
-        const glued = current.slice(lastBreak + 1);
-        current = current.slice(0, lastBreak + 1);
-        flush();
-        current = glued;
-        lineWidth = glued.reduce((w, c) => w + c.width, 0);
+        current = [...split.moved, chunk];
+        lineWidth = current.reduce((w, c) => w + c.width, 0);
+        continue;
       }
     }
 
-    if (!chunk.isSpace || current.length > 0) {
+    if (joined) {
+      current[current.length - 1] = joined;
+      lineWidth = widthWith;
+    } else if (!chunk.isSpace || current.length > 0) {
       current.push(chunk);
-      lineWidth += chunk.width;
+      lineWidth = widthWith;
     }
   }
 

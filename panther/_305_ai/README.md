@@ -62,6 +62,36 @@ async function handOver(chat: AIChatInstance, channel: BroadcastChannel) {
 }
 ```
 
+`getEphemeralContext` gives the next message context of the app's own beside what the user typed: one block, or several, each its own section, so a block that holds is sent once and only the one that changed again. The engine calls it with `"send"` when it reads it for a message it sends, and with `"preview"` from `getNextTurnPreview()`. A hook with no side effect ignores the argument. A hook that empties a buffer does so on `"send"` only, so a prompt panel's preview leaves the buffer for the send; the ops awareness tracker reads its buffer both ways:
+
+```typescript
+const tracker = createOpAwarenessTracker({ source, connection });
+
+<AIChatProvider
+  config={{
+    sdkClient: anthropic,
+    system,
+    getEphemeralContext: (use) => {
+      const digest = use === "send" ? tracker.drain() : tracker.peek();
+      return digest === null
+        ? null
+        : `What changed since your last turn:\n${digest}`;
+    },
+  }}
+>
+  <AIChat />
+</AIChatProvider>;
+```
+
+Every page with a chat holds `globalThis.__aiChat`, the console object: getters that read the newest engine when called, for a person at the page's console or an agent driving the page. An app writes no code for it: `createAIChat` installs it, with no flag, and the engine's disposal removes it unless a newer engine's has replaced it. Its getters are `messages()` (the stored history, each user message's sections its typed `ephemeralSections`), `displayItems()`, `nextTurn()` (`getNextTurnPreview()`, which calls `getEphemeralContext` with `"preview"`), `tools()` (each registered tool's `{ name, description, inputSchema }`), `config()` (the model config), `view()` (`{ id, label, params }` of the controller's current view, or null without one), `conversationId()` and `isLoading()`. It writes nothing and records nothing: an agent acts through the page and reads what each action left.
+
+```js
+const chat = globalThis.__aiChat;
+chat.view(); // { id: "figure", label: "Figure a1", params: { id: "a1" } }
+chat.messages().at(-1); // the engine's own array: copy it before sorting or reversing
+chat.nextTurn().sections; // what the next message would carry
+```
+
 ## One-Shot Requests
 
 `callAI`, `callAIStructured` and the one-shot types live in `_116_ai_one_shot`, which loads in Deno, so a server imports them from `mod.deno.ts`. `_305_ai` re-exports them, so a browser import is unchanged. `createSDKClient` stays here; a server builds its client with the SDK's own constructor.

@@ -119,16 +119,20 @@ function argsOf(r: OpProvenanceRecord): string {
   }`;
 }
 
-// The client half: buffers change-driven fetches so a SYNCHRONOUS drain can
+// The client half: buffers change-driven fetches so a SYNCHRONOUS read can
 // hand the chat engine its per-send digest (the _305 getEphemeralContext
 // seam is sync by design). Pokes on the events connection trigger fetches;
-// the cursor advances as records arrive; drain() empties the buffer.
+// the cursor advances as records arrive. drain() returns the pending digest
+// and empties the buffer, for a send; peek() returns the same digest and
+// leaves the buffer as it is, for a preview of the next message.
 // Baseline on first connect: cursor = the newest existing record — a fresh
 // surface starts aware of the future, not the past (the past is a read
 // away; that is visibility).
 export type OpAwarenessTracker = {
-  // The pending digest, cursor-consumed: null when nothing happened.
+  // The pending digest, the buffer emptied: null when nothing happened.
   drain: () => string | null;
+  // The digest drain() would return now, the buffer left as it is.
+  peek: () => string | null;
   close: () => void;
 };
 
@@ -178,18 +182,19 @@ export function createOpAwarenessTracker(config: {
     onEvent: () => void pull(),
   });
 
+  const peek = () =>
+    digestOpRecords(buffer, {
+      exclude: config.exclude,
+      maxLines: config.maxLines,
+    });
+
   return {
     drain: () => {
-      if (buffer.length === 0) {
-        return null;
-      }
-      const digest = digestOpRecords(buffer, {
-        exclude: config.exclude,
-        maxLines: config.maxLines,
-      });
+      const digest = peek();
       buffer = [];
       return digest;
     },
+    peek,
     close: () => {
       closed = true;
       unlisten();

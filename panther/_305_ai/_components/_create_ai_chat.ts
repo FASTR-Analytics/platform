@@ -106,6 +106,7 @@ import type {
 import { ProposalPreviewBody } from "./_renderers/approval.tsx";
 import type { AIChatConfig, DisplayItem } from "../_core/types.ts";
 import type { AIChatSettingsValues } from "./ai_chat_settings_panel.tsx";
+import { installConsoleObject } from "./_console_object.ts";
 import { ConversationsContext } from "./use_conversations.ts";
 
 const SETTINGS_KEY_PREFIX = "panther-ai-settings";
@@ -685,14 +686,15 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
     });
   }
 
-  const readConsumerBlocks = () => config.getEphemeralContext?.() ?? null;
+  const readConsumerBlocks = (use: "preview" | "send") =>
+    config.getEphemeralContext?.(use) ?? null;
 
   // The tool results are already owed to the model when a typed message
   // joins them, so a throwing hook loses its blocks for that message and the
   // results still land; at turn creation a throw fails the turn instead.
   const readConsumerBlocksForToolResults = () => {
     try {
-      return readConsumerBlocks();
+      return readConsumerBlocks("send");
     } catch (err) {
       console.error(
         "getEphemeralContext threw while a typed message joined the tool results; sending it without the consumer blocks.",
@@ -864,7 +866,7 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
       const turnSections = buildTurnSections(
         directSend,
         turn.conversationId,
-        readConsumerBlocks,
+        () => readConsumerBlocks("send"),
       );
       turn.viewReference = turnSections.reference;
       attachSections(turn, firstMsg, turnSections, tMessages());
@@ -2037,10 +2039,10 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
 
   // The system text and the sections the next message would carry, for a
   // consumer's prompt panel: the controller's parts, the interaction log
-  // peeked (its cursor stays), and the consumer hook, which a preview calls
-  // like a send does, so a hook with side effects must not be previewed.
-  // The sections are selected against the active conversation's history,
-  // as the send would select them.
+  // peeked (its cursor stays), and the consumer hook called with "preview",
+  // so a hook that empties a buffer on "send" leaves it as it is. The
+  // sections are selected against the active conversation's history, as
+  // the send would select them.
   function getNextTurnPreview(): {
     system: string;
     sections: EphemeralSection[];
@@ -2050,7 +2052,7 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
       ? system
       : system.map((block) => block.text).join("\n\n");
     const vc = config.viewController;
-    const consumer = readConsumerBlocks();
+    const consumer = readConsumerBlocks("preview");
     const candidates = vc
       ? assembleTurnSections({
         ...vc._turnSectionParts(),
@@ -2077,6 +2079,29 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
     return new Promise<void>((resolve) => turn.resolveOnFinish.push(resolve))
       .then(whenIdle);
   }
+
+  installConsoleObject({
+    messages,
+    displayItems,
+    nextTurn: getNextTurnPreview,
+    tools: () =>
+      toolRegistry.getSDKTools().map((tool) => ({
+        name: tool.name,
+        description: tool.description,
+        inputSchema: tool.input_schema,
+      })),
+    config: getConfig,
+    view: () => {
+      const vc = config.viewController;
+      if (!vc) {
+        return null;
+      }
+      const { id, params } = vc.current();
+      return { id: String(id), label: vc.currentLabel(), params };
+    },
+    conversationId,
+    isLoading,
+  });
 
   return {
     updateConfig,

@@ -226,8 +226,11 @@ export type AIChatConfig = {
 
   // Free-form context for the next message: one block, or several, each its
   // own consumer section. Split what changes from what holds, so that a
-  // block that holds is sent once and only the changed one again.
-  getEphemeralContext?: () => string | string[] | null;
+  // block that holds is sent once and only the changed one again. The
+  // engine passes "send" when it reads the hook for a message it sends and
+  // "preview" from getNextTurnPreview(). A hook with no side effect ignores
+  // it; a hook with one, such as emptying a buffer, acts on "send" only.
+  getEphemeralContext?: (use: "preview" | "send") => string | string[] | null;
 
   // Debug: when true, a new user message's display text is the exact text
   // sent to the model (its context block, then what was typed).
