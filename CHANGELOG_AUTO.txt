@@ -1,3 +1,13 @@
+[TBD] [user] [changed] - Import error messages now display consistently across all data sources
+[TBD] [user] [fixed] - Slide editor list, heading, and quote formatting now works correctly inside quoted blocks
+[TBD] [user] [fixed] - Pressing Enter in a quoted list item now properly continues the list
+[TBD] [user] [fixed] - Tab and Shift-Tab now correctly nest and un-nest items in quoted lists
+[TBD] [user] [fixed] - Deleting text near line edges in slides no longer leaves stray formatting markers
+[TBD] [user] [fixed] - Backspace on an empty quoted list item now behaves like a word processor
+[TBD] [user] [fixed] - Empty list items inside quotes now display correctly with their bullet
+[TBD] [admin] [changed] - AI assistant now tracks indicator versions to prevent overwriting concurrent edits
+[TBD] [admin] [improved] - Slide text editor handles lists, headings, and quotes more reliably inside block quotes
+[TBD] [admin] [fixed] - Import error messages now display consistently across HFA, HMIS, and iCEH imports
 [TBD] [user] [fixed] - Charts now use correct time grouping when switching visualization types
 [TBD] [user] [fixed] - Year-based bar charts now display axis labels correctly
 [TBD] [admin] [fixed] - Correct default time grouping when switching chart types
