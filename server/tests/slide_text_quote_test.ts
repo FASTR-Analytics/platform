@@ -144,10 +144,35 @@ Deno.test("an empty item markdown-it reads as code gets no placeholder", () => {
       "```\n> ```\n> - \n```",
       // A quoted fence ends where its quote ends.
       "> ```\n> - \n",
+      // Indented code blocks.
+      "a\n\n    - ",
+      "> a\n>\n>     - ",
     ]
   ) {
     const src = code + "\n> - a\n> - ";
     assertEquals(slideRenderMarkdown(src), src + P, src);
+  }
+});
+
+Deno.test("an empty item is code or not as markdown-it reads it with the placeholders in", () => {
+  // Read without them, the last line is a setext underline, then an indented
+  // code block twice.
+  for (const src of ["a\n- \n    - ", "- \n\n    - ", "> - \n>\n>     - "]) {
+    assertEquals(
+      slideRenderMarkdown(src),
+      src.split("\n").map((l) => /- $/.test(l) ? l + P : l).join("\n"),
+      src,
+    );
+  }
+  // `-     ` with its placeholder holds an indented code block, so it gets
+  // none; without one it is an empty item, after which `    - ` is code too.
+  assertEquals(slideRenderMarkdown("-     \n\n    - "), "-     \n\n    - ");
+});
+
+Deno.test("a zero-width space pasted after a bullet comes back from what panther draws", () => {
+  for (const src of ["- " + P, "> - " + P, "> - a\n> - " + P + P]) {
+    assertEquals(slideRenderMarkdown(src), src + P, src);
+    assertEquals(slideSourceFromRender(src + P), src, src);
   }
 });
 

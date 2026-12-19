@@ -448,29 +448,58 @@ export function slideQuotePrefix(line: string): string {
 /** What slideRenderMarkdown puts in an empty list item: a zero-width space. */
 export const SLIDE_EMPTY_ITEM_PLACEHOLDER = "\u200B";
 
-const EMPTY_LIST_LINE = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+$/;
+// A line already ending in placeholder chars counts as empty too, so it gets
+// one more and slideSourceFromRender gives the source back: `- `, and `- `
+// with a pasted zero-width space after it, would otherwise draw from the same
+// markdown.
+const EMPTY_LIST_LINE = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+\u200B*$/;
 
 function isEmptyItemLine(line: string): boolean {
   return EMPTY_LIST_LINE.test(line.slice(slideQuotePrefix(line).length));
 }
 
-/** Source offsets where slideRenderMarkdown inserts a placeholder: the end of
- *  every empty list item line (`- `, `2. `, `> - `) that markdown-it does not
- *  read as code. Its tokens decide, because a line alone cannot tell: a fence
- *  in a quote or a list item ends where they end, and a quoted fence line
- *  inside a fence outside the quote is code. */
-function emptyItemOffsets(src: string): number[] {
-  const lines = src.split("\n");
-  const empty = lines.flatMap((line, i) => isEmptyItemLine(line) ? [i] : []);
-  if (!empty.length) return [];
-  const code = new Set<number>();
-  for (const t of mdTokens(src)) {
+type SlideRender = {
+  markdown: string;
+  /** The source offset of each placeholder, ascending. */
+  at: number[];
+  /** markdown-it's tokens of `markdown`, when placing the placeholders
+   *  parsed it. */
+  tokens?: MdToken[];
+};
+
+function codeLines(tokens: MdToken[]): Set<number> {
+  const out = new Set<number>();
+  for (const t of tokens) {
     if ((t.type === "fence" || t.type === "code_block") && t.map) {
-      for (let l = t.map[0]; l < t.map[1]; l++) code.add(l);
+      for (let l = t.map[0]; l < t.map[1]; l++) out.add(l);
     }
   }
+  return out;
+}
+
+/** The text panther draws: a placeholder at the end of every empty list item
+ *  line (`- `, `2. `, `> - `) that markdown-it does not read as code. The
+ *  text is read with the placeholders in, because a line alone cannot tell
+ *  (a fence in a quote or a list item ends where they end) and the text
+ *  without them reads differently: there the last line of `a\n- \n    - `
+ *  underlines a setext heading, and that of `- \n\n    - ` is an indented
+ *  code block. A placeholder that is code is dropped and the text read again
+ *  until none is: dropping one can change how the lines after it read, as
+ *  `-     ` with its placeholder holds an indented code block and without it
+ *  is an empty item. */
+function slideRender(src: string): SlideRender {
+  const lines = src.split("\n");
+  let kept = lines.flatMap((line, i) => isEmptyItemLine(line) ? [i] : []);
+  if (!kept.length) return { markdown: src, at: [] };
   const starts = lineStartsOf(src);
-  return empty.flatMap((i) => code.has(i) ? [] : [starts[i] + lines[i].length]);
+  while (true) {
+    const at = kept.map((i) => starts[i] + lines[i].length);
+    const markdown = withPlaceholders(src, at);
+    const tokens = mdTokens(markdown);
+    const code = codeLines(tokens);
+    if (!kept.some((i) => code.has(i))) return { markdown, at, tokens };
+    kept = kept.filter((i) => !code.has(i));
+  }
 }
 
 function withPlaceholders(src: string, at: number[]): string {
@@ -489,10 +518,13 @@ function withPlaceholders(src: string, at: number[]): string {
  *  empty `  - ` even turned the item above into a setext heading). A
  *  zero-width char makes the item real without drawing anything. */
 export function slideRenderMarkdown(src: string): string {
-  return withPlaceholders(src, emptyItemOffsets(src));
+  return slideRender(src).markdown;
 }
 
-/** The source of a slideRenderMarkdown result (its inverse). */
+/** The source of a slideRenderMarkdown result: its inverse, except on a code
+ *  line shaped as an empty item that ends in a zero-width space, which gets
+ *  no placeholder and loses that space here; code makes a block one the
+ *  canvas does not edit. */
 export function slideSourceFromRender(render: string): string {
   if (!render.includes(SLIDE_EMPTY_ITEM_PLACEHOLDER)) return render;
   return render.split("\n").map((line) =>
@@ -506,7 +538,8 @@ export function slideSourceFromRender(render: string): string {
 export type SlideTableOrImage = { kind: "table" | "image"; line: number };
 
 function slideTokens(src: string): MdToken[] {
-  return mdTokens(slideRenderMarkdown(src));
+  const { markdown, tokens } = slideRender(src);
+  return tokens ?? mdTokens(markdown);
 }
 
 // Every table and image in what panther draws for a slide text block, in
@@ -581,9 +614,9 @@ export function findUndrawableSlideTextBlock(
  *  for it (slideRenderMarkdown): offsets are the source's, and each empty
  *  list item is a unit of its own (see SlideTextUnit.emptyAt). */
 export function analyzeSlideMarkdown(src: string): SlideTextAnalysis {
-  const at = emptyItemOffsets(src);
-  if (!at.length) return analyzeRendered(src);
-  const r = analyzeRendered(withPlaceholders(src, at));
+  const { markdown, at, tokens } = slideRender(src);
+  if (!at.length) return analyzeRendered(src, tokens);
+  const r = analyzeRendered(markdown, tokens);
   // Rendered offset -> source offset; a placeholder maps to -(1 + its
   // source offset).
   const back = new Int32Array(r.src.length);
@@ -621,7 +654,10 @@ export function analyzeSlideMarkdown(src: string): SlideTextAnalysis {
   };
 }
 
-function analyzeRendered(src: string): SlideTextAnalysis {
+function analyzeRendered(
+  src: string,
+  tokens = mdTokens(src),
+): SlideTextAnalysis {
   const kind = new Uint8Array(src.length);
   const srcStyle = new Array<SlideCharStyle | undefined>(src.length);
   const srcChar = new Array<string | undefined>(src.length);
@@ -708,7 +744,6 @@ function analyzeRendered(src: string): SlideTextAnalysis {
     return true;
   };
 
-  const tokens = mdTokens(src);
   if (
     !mapItems(
       parseMarkdown(src).items,
