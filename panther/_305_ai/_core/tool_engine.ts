@@ -11,7 +11,8 @@ import {
   limitToolDisplayStructured,
   SERVER_TOOL_LABELS,
 } from "../deps.ts";
-import type { DisplayItem } from "./types.ts";
+import type { AIChatConfig, DisplayItem } from "./types.ts";
+import { parseStoredToolInput } from "./display_items.ts";
 import {
   buildToolResultContent,
   runAIToolWithView,
@@ -73,11 +74,8 @@ export function buildToolDisplay(
 }
 
 type ToolCallOutcome =
-  | { block: ToolUseBlock; run: AIToolRun }
-  | {
-    block: ToolUseBlock;
-    error: { content: string; fullError: string; expected: boolean };
-  };
+  | { run: AIToolRun }
+  | { error: { content: string; fullError: string; expected: boolean } };
 
 export class ToolRegistry {
   private tools = new Map<string, AIToolWithMetadata>();
@@ -97,10 +95,8 @@ export class ToolRegistry {
   // undefined = unbound (standalone registry).
   private boundPolicy: ApprovalPolicy | null | undefined = undefined;
 
-  // Called by createAIChat before tools register, so both construction-time
-  // registration and post-construction register() calls run the same
-  // availableIn validation (a bad tool fails the app's boot or its smoke
-  // test, never a live conversation).
+  private reservedNames: ReadonlySet<string> = new Set();
+
   bindViewController(
     controller: { _viewIds(): string[]; _registry(): unknown } | null,
   ): void {
@@ -116,14 +112,22 @@ export class ToolRegistry {
     }
   }
 
-  // Same contract as bindViewController: bound before registration by
-  // createAIChat/validateAIChatConfig, and re-validated on every dynamic
-  // register() — a write tool without approval can never slip in after boot.
   bindApprovalPolicy(policy: ApprovalPolicy | null): void {
     this.boundPolicy = policy;
     for (const tool of this.tools.values()) {
       this.validateApprovalPolicy(tool);
     }
+  }
+
+  // A reserved tool name is a built-in tool's, which the loop runs in place
+  // of a tool registered under it, so that tool's handler and gate would
+  // never run.
+  bindReservedNames(names: readonly string[]): void {
+    const reserved = new Set(names);
+    for (const name of this.tools.keys()) {
+      assertNameNotReserved(reserved, name);
+    }
+    this.reservedNames = reserved;
   }
 
   private validateApprovalPolicy<TInput>(
@@ -202,6 +206,7 @@ export class ToolRegistry {
         `Duplicate tool name "${name}" — a second registration would silently shadow the first. Tool names must be unique per chat.`,
       );
     }
+    assertNameNotReserved(this.reservedNames, name);
     this.validateAvailableIn(tool);
     this.validateApprovalPolicy(tool);
     // Stored type-erased; execution goes through sdkTool.run, which
@@ -232,6 +237,29 @@ export class ToolRegistry {
   clear(): void {
     this.tools.clear();
   }
+}
+
+// The chat's registry, bound before its tools register, so a tool registered
+// later is checked as one given at construction is, and a bad config fails
+// the app's boot or its smoke test, never a live conversation. One builder
+// for createAIChat and validateAIChatConfig, so passing the one means the
+// other cannot throw.
+export function buildToolRegistry(
+  config: Pick<
+    AIChatConfig,
+    "tools" | "viewController" | "textEditorHandler" | "approvalPolicy"
+  >,
+): ToolRegistry {
+  const registry = new ToolRegistry();
+  registry.bindViewController(config.viewController ?? null);
+  registry.bindApprovalPolicy(config.approvalPolicy ?? null);
+  registry.bindReservedNames(
+    config.textEditorHandler ? ["str_replace_based_edit_tool"] : [],
+  );
+  for (const tool of config.tools ?? []) {
+    registry.register(tool);
+  }
+  return registry;
 }
 
 // Soft gating: every tool is always
@@ -277,18 +305,23 @@ export function checkViewGate(
 // to the fallback, never reject the loop (a rejection there escapes with no
 // tool_result appended and the finally-only save persists a dangling
 // tool_use) — and in the transcript's render, which a throw would break.
+// A callback is typed by the input its tool's schema gives, so it is called
+// with that input, and not at all where the schema refuses it; the parse
+// sits inside the try, since a schema's transform can throw.
 function safeLabel<TFallback extends string | undefined>(
   source: string | ((input: unknown) => string) | undefined,
+  metadata: ToolUIMetadata | undefined,
   input: unknown,
   fallback: TFallback,
 ): string | TFallback {
-  if (source === undefined) return fallback;
+  if (source === undefined || metadata === undefined) return fallback;
   if (typeof source === "string") return source;
   try {
-    return source(input);
+    const parsed = parseStoredToolInput(metadata, input);
+    return parsed ? source(parsed.input) : fallback;
   } catch (err) {
     console.error(
-      "AI tool label callback threw; using the default label. A label callback must never fail a turn.",
+      "AI tool label threw, in its callback or its input schema's parse; using the default label. A label must never fail a turn.",
       err,
     );
     return fallback;
@@ -305,6 +338,7 @@ export function resolveSuccessMessage(
 ): string {
   return safeLabel(
     metadata?.successMessage ?? metadata?.completionMessage,
+    metadata,
     input,
     `Tool success: ${toolName}`,
   );
@@ -315,7 +349,12 @@ export function resolveErrorMessage(
   toolName: string,
   input: unknown,
 ): string {
-  return safeLabel(metadata?.errorMessage, input, `Tool feedback: ${toolName}`);
+  return safeLabel(
+    metadata?.errorMessage,
+    metadata,
+    input,
+    `Tool feedback: ${toolName}`,
+  );
 }
 
 // One call's in-progress card, from its complete input: the card a completed
@@ -328,6 +367,7 @@ export function buildInProgressItem(
   const metadata = toolRegistry.getMetadata(block.name);
   const label = safeLabel(
     metadata?.inProgressLabel,
+    metadata,
     block.input,
     // Fall back to built-in tool labels
     SERVER_TOOL_LABELS[block.name],
@@ -342,133 +382,121 @@ export function buildInProgressItem(
   };
 }
 
-export async function processToolUses(
-  content: ContentBlock[],
+export async function processToolUse(
+  block: ToolUseBlock,
   toolRegistry: ToolRegistry,
-  // Live view accessor from the chat's controller, injected into every
-  // handler at execution (undefined for a chat with no view controller).
-  // Handlers see a snapshot: createAITool calls it once, at handler entry.
+  // Live view accessor from the chat's controller, injected into the handler
+  // at execution (undefined for a chat with no view controller). The
+  // handler sees a snapshot: createAITool calls it once, at handler entry.
   getView: (() => unknown) | undefined,
   // The call's abort signal, which Stop aborts, as does, for a call run
-  // ahead, the end of its reply that drops it; each handler gets it in its
+  // ahead, the end of its reply that drops it; the handler gets it in its
   // context with the id of the call it answers.
   signal: AbortSignal,
-  // The view the calls run in, the snapshot the gate admitted, stored with
-  // each card.
+  // The view the call runs in, the snapshot the gate admitted, stored with
+  // its card.
   view: AIViewSnapshot | undefined,
-  // The conversation's earlier calls, read from its cards before these run.
+  // The conversation's earlier calls, read from its cards before this one
+  // runs.
   earlierCalls: readonly AIToolEarlierCall[],
-): Promise<{
-  results: ToolResult[];
-  errorItems: DisplayItem[];
-  successItems: DisplayItem[];
-  displayItems: DisplayItem[];
-}> {
-  const toolUseBlocks = content.filter(
-    (block): block is ToolUseBlock => block.type === "tool_use",
+): Promise<{ result: ToolResult; item: DisplayItem }> {
+  const outcome = await runToolUse(
+    block,
+    toolRegistry,
+    getView,
+    signal,
+    earlierCalls,
   );
+  const metadata = toolRegistry.getMetadata(block.name);
 
-  const outcomes = await Promise.all(
-    toolUseBlocks.map(async (block): Promise<ToolCallOutcome> => {
-      const toolWithMetadata = toolRegistry.get(block.name);
-
-      if (!toolWithMetadata) {
-        console.error(`Unknown tool: ${block.name}`);
-        const errorMsg = `Unknown tool "${block.name}"`;
-        return {
-          block,
-          error: { content: errorMsg, fullError: errorMsg, expected: false },
-        };
-      }
-
-      try {
-        const run = await runAIToolWithView(
-          toolWithMetadata.sdkTool,
-          block.input,
-          getView,
-          { toolUseId: block.id, signal, earlierCalls },
-        );
-        return { block, run };
-      } catch (error) {
-        return { block, error: toolThrowToResultParts(error) };
-      }
-    }),
-  );
-
-  // A call whose tool draws a card adds it, and its result is the card's
-  // content, which ends with the bound's notice when there is one.
-  const displays = outcomes.map((outcome) =>
-    "run" in outcome &&
-      toolRegistry.getMetadata(outcome.block.name)?.displayComponent
-      ? buildToolDisplay(
-        outcome.block.name,
-        outcome.block.input,
-        view,
-        outcome.run,
-      )
-      : null
-  );
-
-  const results: ToolResult[] = outcomes.map((outcome, i) =>
-    "run" in outcome
-      ? {
+  if ("error" in outcome) {
+    const { error } = outcome;
+    return {
+      result: {
         type: "tool_result",
-        tool_use_id: outcome.block.id,
-        content: displays[i]?.content ??
-          buildToolResultContent(outcome.run.output),
-      }
-      : {
-        type: "tool_result",
-        tool_use_id: outcome.block.id,
-        content: outcome.error.content,
+        tool_use_id: block.id,
+        content: error.content,
         is_error: true,
-      }
-  );
+      },
+      item: {
+        type: "tool_error",
+        toolName: block.name,
+        errorMessage: resolveErrorMessage(metadata, block.name, block.input),
+        errorDetails: error.content,
+        errorStack: error.fullError !== error.content
+          ? error.fullError
+          : undefined,
+        expected: error.expected || undefined,
+        toolInput: block.input,
+      },
+    };
+  }
 
-  const errorItems: DisplayItem[] = outcomes.flatMap((outcome) => {
-    if ("run" in outcome) {
-      return [];
-    }
-    const { block, error } = outcome;
-    return [{
-      type: "tool_error" as const,
-      toolName: block.name,
-      errorMessage: resolveErrorMessage(
-        toolRegistry.getMetadata(block.name),
-        block.name,
-        block.input,
-      ),
-      errorDetails: error.content,
-      errorStack: error.fullError !== error.content
-        ? error.fullError
-        : undefined,
-      expected: error.expected || undefined,
-      toolInput: block.input,
-    }];
-  });
+  if (metadata?.displayComponent) {
+    const { item, content } = buildToolDisplay(
+      block.name,
+      block.input,
+      view,
+      outcome.run,
+    );
+    return {
+      result: { type: "tool_result", tool_use_id: block.id, content },
+      item,
+    };
+  }
 
-  const successItems: DisplayItem[] = outcomes.flatMap((outcome) => {
-    if (!("run" in outcome)) {
-      return [];
-    }
-    const { block, run } = outcome;
-    const metadata = toolRegistry.getMetadata(block.name);
-    if (metadata?.displayComponent) {
-      return [];
-    }
-    return [{
-      type: "tool_success" as const,
+  return {
+    result: {
+      type: "tool_result",
+      tool_use_id: block.id,
+      content: buildToolResultContent(outcome.run.output),
+    },
+    item: {
+      type: "tool_success",
       toolName: block.name,
       toolInput: block.input,
       message: resolveSuccessMessage(metadata, block.name, block.input),
-      result: run.output.text,
-    }];
-  });
-
-  return {
-    results,
-    errorItems,
-    successItems,
-    displayItems: displays.flatMap((display) => display ? [display.item] : []),
+      result: outcome.run.output.text,
+    },
   };
+}
+
+async function runToolUse(
+  block: ToolUseBlock,
+  toolRegistry: ToolRegistry,
+  getView: (() => unknown) | undefined,
+  signal: AbortSignal,
+  earlierCalls: readonly AIToolEarlierCall[],
+): Promise<ToolCallOutcome> {
+  const toolWithMetadata = toolRegistry.get(block.name);
+  if (!toolWithMetadata) {
+    console.error(`Unknown tool: ${block.name}`);
+    const errorMsg = `Unknown tool "${block.name}"`;
+    return {
+      error: { content: errorMsg, fullError: errorMsg, expected: false },
+    };
+  }
+  try {
+    return {
+      run: await runAIToolWithView(
+        toolWithMetadata.sdkTool,
+        block.input,
+        getView,
+        { toolUseId: block.id, signal, earlierCalls },
+      ),
+    };
+  } catch (error) {
+    return { error: toolThrowToResultParts(error) };
+  }
+}
+
+function assertNameNotReserved(
+  reserved: ReadonlySet<string>,
+  name: string,
+): void {
+  if (reserved.has(name)) {
+    throw new Error(
+      `Tool name "${name}" is reserved by a built-in tool of this chat, so the registered tool would never run. Rename the custom tool.`,
+    );
+  }
 }

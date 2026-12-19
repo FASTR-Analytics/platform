@@ -3,7 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import { For, type JSX, Show } from "solid-js";
+import { createUniqueId, For, type JSX, Show } from "solid-js";
 import type { ListItem } from "../list_selection/list_item_types.ts";
 import type { Intent } from "../types.ts";
 import { type DataAttrs, splitDataAttrs } from "../data_attrs.ts";
@@ -59,9 +59,17 @@ export function ButtonGroup<T extends string, M = never>(
   p: ButtonGroupProps<T, M>,
 ) {
   const [dataAttrs] = splitDataAttrs(p);
+  const labelId = createUniqueId();
   return (
-    <Field {...dataAttrs} label={p.label} fullWidth={p.fullWidth}>
+    <Field
+      {...dataAttrs}
+      label={p.label}
+      labelId={labelId}
+      fullWidth={p.fullWidth}
+    >
       <div
+        role="group"
+        aria-labelledby={p.label ? labelId : undefined}
         class="inline-grid auto-cols-fr grid-flow-col data-[width=true]:w-full"
         data-width={p.fullWidth}
       >

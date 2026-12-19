@@ -21,7 +21,10 @@ import type { JSX } from "solid-js";
 // the child's font size; :nth-child(n) outranks the element rules that would
 // give a child a margin. A list is padded by its level's text indent less its
 // parent list's (--md-list-x, handed down as --md-parent-x), as the model
-// measures every level's indent from the outermost list's edge.
+// measures every level's indent from the outermost list's edge. markdown-it
+// writes a loose list's item text in a <p>, where the model draws every item's
+// text alike, so li>p, which outranks the p rules, takes the list's text style
+// and no margin.
 const MARKDOWN_BASE_STYLES = `
   [--md-base:1em]
   px-[var(--md-pad-x,1rem)]
@@ -74,6 +77,7 @@ const MARKDOWN_BASE_STYLES = `
   [&_li>ul]:mt-[var(--md-bullet-gap)] [&_li>ul]:mb-0
   [&_ul_li]:mt-[var(--md-bullet-gap)]
   [&_ul>li:first-child]:mt-0
+  [&_ul>li>*+p]:mt-[var(--md-bullet-gap)]
 
   [&_ol]:[font-family:var(--md-list-family)] [&_ol]:[font-weight:var(--md-list-weight)]
   [&_ol]:[font-style:var(--md-list-style)]
@@ -83,6 +87,12 @@ const MARKDOWN_BASE_STYLES = `
   [&_li>ol]:mt-[var(--md-numbered-gap)] [&_li>ol]:mb-0
   [&_ol_li]:mt-[var(--md-numbered-gap)]
   [&_ol>li:first-child]:mt-0
+  [&_ol>li>*+p]:mt-[var(--md-numbered-gap)]
+
+  [&_li>p]:[font-family:var(--md-list-family)] [&_li>p]:[font-weight:var(--md-list-weight)]
+  [&_li>p]:[font-style:var(--md-list-style)]
+  [&_li>p]:text-[color:var(--md-list-color)] [&_li>p]:leading-[var(--md-list-lh)]
+  [&_li>p]:my-0
 
   [&_ul]:[--md-list-x:var(--md-bullet-indent)]
   [&_li>ul]:[--md-list-x:var(--md-bullet-indent-1)]

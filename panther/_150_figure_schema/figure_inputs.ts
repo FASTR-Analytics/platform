@@ -27,7 +27,11 @@ import type {
   TableInputs,
   TimeseriesInputs,
 } from "./deps.ts";
-import { type Conforms, zAnyPresentObject } from "./shared.ts";
+import {
+  type Conforms,
+  type ConformsExactly,
+  zAnyPresentObject,
+} from "./shared.ts";
 import { zColorKeyOrString } from "./leaves.ts";
 import { zChartOHData } from "./chartoh.ts";
 import { zChartOVData } from "./chartov.ts";
@@ -111,9 +115,9 @@ export const zLegendInput: z.ZodType<LegendInput> = z.union([
 const zFigureAutofitOptions = z.object({
   minScale: z.number().optional(),
   maxScale: z.number().optional(),
-  minFontSizeDu: z.number().optional(),
+  minFontSize: z.number().optional(),
 });
-const _zFigureAutofitOptionsConforms: Conforms<
+const _zFigureAutofitOptionsConforms: ConformsExactly<
   z.infer<typeof zFigureAutofitOptions>,
   FigureAutofitOptions
 > = true;

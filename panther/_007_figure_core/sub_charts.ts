@@ -79,7 +79,10 @@ import {
 } from "./deps.ts";
 import type { ChartItemDataDimensions } from "./chart_items.ts";
 import type { ChartComponentSizes } from "./chart_size_helpers.ts";
-import type { ChartValues } from "./common_data_transform.ts";
+import type {
+  ChartValues,
+  ChartValuesAndUncertainty,
+} from "./common_data_transform.ts";
 import {
   type AxisSides,
   subChartAxisSides,
@@ -149,14 +152,6 @@ export type SubChart =
     plotAreaRcd: RectCoordsDims;
     axisSides: AxisSides;
   };
-
-type ChartValuesAndUncertainty = {
-  values: ChartValues;
-  uncertaintyValues?: {
-    ub: ChartValues;
-    lb: ChartValues;
-  };
-};
 
 export function chartValuesAndUncertainty<TData>(
   config: MeasurePaneConfig<TData>,

@@ -47,7 +47,7 @@ export function generateErrorBarPrimitives(
   const orientation = ctx.orientation;
   const { i_pane, i_tier, i_lane } = ctx.subChart;
   const anchors = new Map<string, Anchor>();
-  const valueKey = (v: ChartValueInfo) => `${v.i_series}-${v.i_value}`;
+  const valueKey = (info: ChartValueInfo) => `${info.i_series}-${info.i_value}`;
   for (const p of marks) {
     if (p.type === "chart-bar") {
       anchors.set(valueKey(p.meta.value), {

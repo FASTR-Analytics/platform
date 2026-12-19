@@ -130,7 +130,7 @@ export function legendSentences(
   if (scale === undefined) {
     return [];
   }
-  const write = scale.labelFormatter ?? ((v: number) => String(v));
+  const write = scale.labelFormatter ?? ((value: number) => String(value));
   return [say(LEGEND, {
     legend: scale.type === "gradient"
       ? { kind: "ticks", ticks: scale.ticks.map(write) }

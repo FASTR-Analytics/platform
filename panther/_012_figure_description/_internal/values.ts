@@ -29,7 +29,7 @@ export function percentText(share: number): string {
 // A value written as its value axis writes its ticks.
 export function axisWriter(
   option: TickLabelFormatterOption,
-): (v: number) => string {
+): (value: number) => string {
   return typeof option === "function"
     ? option
     : option === "auto-percent"
@@ -78,7 +78,7 @@ export function isListed(nValues: number, options: ResolvedOptions): boolean {
 }
 
 export function rankOf(value: number, values: readonly number[]): number {
-  return 1 + values.filter((v) => v > value).length;
+  return 1 + values.filter((otherValue) => otherValue > value).length;
 }
 
 // Each always-stated value of a group gets its rank among the group's values.
@@ -87,21 +87,21 @@ export function withRanks(
   options: ResolvedOptions,
   inColumn = false,
 ): GroupValue[] {
-  const numbers = values.map((v) => v.value);
-  return values.map((v) =>
-    isAlwaysStated(v.item, options)
+  const numbers = values.map((groupValue) => groupValue.value);
+  return values.map((groupValue) =>
+    isAlwaysStated(groupValue.item, options)
       ? {
-        ...v,
+        ...groupValue,
         phrase: {
-          ...v.phrase,
+          ...groupValue.phrase,
           rank: {
-            rank: rankOf(v.value, numbers),
+            rank: rankOf(groupValue.value, numbers),
             of: numbers.length,
             inColumn,
           },
         },
       }
-      : v
+      : groupValue
   );
 }
 

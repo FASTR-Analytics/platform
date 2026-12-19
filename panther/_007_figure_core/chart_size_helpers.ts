@@ -610,7 +610,7 @@ export function measureChartWithAutofit<
     bounds.h(),
     {
       ...autofitOpts,
-      baseFontSizeDu: getSizes(1.0).customFigureStyle.baseFontSize,
+      baseFontSize: getSizes(1.0).customFigureStyle.baseFontSize,
     },
     probed.floorAt,
     (scale, width) => {
@@ -679,7 +679,6 @@ function probeChartSizes(
   probeSizing: ChartProbeSizing,
 ): {
   gridAt: (scale: number) => PaneGrid;
-  probeAt: (scale: number) => (probeH: number) => PaneLayout[];
   floorAt: (scale: number) => { minWidth: number; idealHeight: number };
   floorMembersAt: (
     scale: number,
@@ -753,7 +752,6 @@ function probeChartSizes(
   });
   return {
     gridAt: getGrid,
-    probeAt,
     floorAt,
     floorMembersAt: memoizeByScale(
       (
@@ -860,7 +858,8 @@ function computeChartIdealHeightByMeasure(
 // A chart's size constraints, inverted through real
 // probes with the probe sizing its measure passes to measureChartWithAutofit:
 // idealH is the natural height, minH the floor the fit decision checks, at the
-// floor scale, and minW the floor's settled minimum width.
+// floor scale, minW the floor's settled minimum width, and minComfortableWidth
+// the settled minimum width of the floor at scale 1.
 export function getChartSizeConstraintsByMeasure<
   TInputs extends FigureInputsBase,
 >(
@@ -883,11 +882,14 @@ export function getChartSizeConstraintsByMeasure<
     );
   const probed = probedAt(width);
   const idealH = probed.naturalHeight();
-
-  const minComfortableWidth = chartMinWidthFromLayouts(
-    getSizes(1.0),
-    probed.probeAt(1.0)(idealH),
+  const settledMinWidthAt = memoizeByScale((scale: number) =>
+    settleMinWidth(
+      width,
+      (w) => (w === width ? probed : probedAt(w)).floorAt(scale).minWidth,
+    )
   );
+
+  const minComfortableWidth = settledMinWidthAt(1.0);
   const neededScalingToFitWidth = width >= minComfortableWidth
     ? 1.0
     : width / minComfortableWidth;
@@ -906,10 +908,7 @@ export function getChartSizeConstraintsByMeasure<
     minH: probed.floorAt(floorScale).idealHeight,
     idealH,
     maxH,
-    minW: settleMinWidth(
-      width,
-      (w) => (w === width ? probed : probedAt(w)).floorAt(floorScale).minWidth,
-    ),
+    minW: settledMinWidthAt(floorScale),
     neededScalingToFitWidth,
     minComfortableWidth,
   };

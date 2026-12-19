@@ -2595,7 +2595,11 @@ export const ALT_TABLE_EXTREMES: Words<
         ...(bottom === undefined
           ? []
           : [`the lowest is ${cellAtText("en", bottom)}`]),
-        ...alwaysAt(always, (at, v) => `the value ${at} is ${v}`, "en"),
+        ...alwaysAt(
+          always,
+          (at, value) => `the value ${at} is ${value}`,
+          "en",
+        ),
       ], "and")
     }.`,
   fr: ({ top, bottom, always }) =>
@@ -2607,7 +2611,11 @@ export const ALT_TABLE_EXTREMES: Words<
         ...(bottom === undefined
           ? []
           : [`la plus basse est ${cellAtText("fr", bottom)}`]),
-        ...alwaysAt(always, (at, v) => `la valeur ${at} est ${v}`, "fr"),
+        ...alwaysAt(
+          always,
+          (at, value) => `la valeur ${at} est ${value}`,
+          "fr",
+        ),
       ], "et")
     }.`,
   pt: ({ top, bottom, always }) =>
@@ -2619,7 +2627,7 @@ export const ALT_TABLE_EXTREMES: Words<
         ...(bottom === undefined
           ? []
           : [`o mais baixo é ${cellAtText("pt", bottom)}`]),
-        ...alwaysAt(always, (at, v) => `o valor ${at} é ${v}`, "pt"),
+        ...alwaysAt(always, (at, value) => `o valor ${at} é ${value}`, "pt"),
       ], "e")
     }.`,
   th: ({ top, bottom, always }) =>
@@ -2628,7 +2636,7 @@ export const ALT_TABLE_EXTREMES: Words<
         ? `ค่าเดียวคือ ${cellAtText("th", top)}`
         : `ค่าสูงสุดคือ ${cellAtText("th", top)}`,
       ...(bottom === undefined ? [] : [`ค่าต่ำสุดคือ ${cellAtText("th", bottom)}`]),
-      ...alwaysAt(always, (at, v) => `ค่า${at} คือ ${v}`, "th"),
+      ...alwaysAt(always, (at, value) => `ค่า${at} คือ ${value}`, "th"),
     ], "และ"),
 };
 

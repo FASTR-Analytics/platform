@@ -3,7 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import { Show } from "solid-js";
+import { createUniqueId, Show } from "solid-js";
 import type { Intent } from "../types.ts";
 import { type DataAttrs, splitDataAttrs } from "../data_attrs.ts";
 import { t3 } from "../deps.ts";
@@ -34,6 +34,7 @@ type Props = {
 
 export function Input(p: Props) {
   const [dataAttrs] = splitDataAttrs(p);
+  const id = createUniqueId();
   let inputEl: HTMLInputElement | undefined;
 
   const showClear = () => !!p.clearable && p.value !== "" && !p.disabled;
@@ -47,6 +48,7 @@ export function Input(p: Props) {
     <Field
       {...dataAttrs}
       label={p.searchIcon ? undefined : p.label}
+      labelFor={id}
       intent={p.intent}
       invalidMsg={p.invalidMsg}
       width="w-[200px]"
@@ -71,6 +73,7 @@ export function Input(p: Props) {
               inputEl = el;
               useAutoFocus(el, p.autoFocus);
             }}
+            id={id}
             class={getInputClasses(p.size, !!p.outline, p.intent)}
             data-mono={p.mono}
             data-invalid={!!p.invalidMsg}

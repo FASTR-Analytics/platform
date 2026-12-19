@@ -14,7 +14,7 @@ import {
   type LaidOutRowGroup,
   NO_VALUE_CELL_TEXT,
   type PrimitiveItem,
-  resolveFormattedCellString,
+  resolveTableCellText,
   resolveTableHeaders,
   tableColGroups,
   type TableDataTransformed,
@@ -138,10 +138,10 @@ function tableOf(inputs: TableInputs) {
             value: info.valueAsNumber,
             phrase: holdsNoValue(cell) ? { name, value: undefined } : {
               name,
-              value: resolveFormattedCellString(
+              value: resolveTableCellText(
                 info,
                 style.tableCells.textFormatter,
-              ) ?? String(info.value),
+              ),
             },
             group: style.tableCells.getStyle(info).annotationGroup,
           };

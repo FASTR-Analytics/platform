@@ -305,7 +305,7 @@ const system = () => `${basePrompt}\n\n${buildToolCatalog(allTools)}`;
 <AIChatProvider config={{ ..., tools: [updateSlide, deleteSlide, navTool], viewController: vc }}>
 ```
 
-Run `validateAIChatConfig(config)` in a committed smoke test — it performs all construction-time validation (duplicate names, availableIn ids, approval policy) without mounting anything.
+Run `validateAIChatConfig(config)` in a committed smoke test — it performs all construction-time validation (duplicate names, the text editor's reserved tool name, availableIn ids, approval policy) without mounting anything.
 
 A headless template shared with a server (an MCP surface) binds to the view per call with `bindAIToolToView`: `resolve` receives the view snapshot the engine read for the call's gate and returns the inner tool for it, and `availableIn` gates a template that declares none.
 

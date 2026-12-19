@@ -3,7 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import { For, type JSX, Match, Switch } from "solid-js";
+import { createUniqueId, For, type JSX, Match, Switch } from "solid-js";
 import { Field } from "./field.tsx";
 import { Select } from "./select.tsx";
 import type { SelectOption } from "./types.ts";
@@ -20,6 +20,7 @@ type RadioGroupProps<T extends string> = {
 };
 
 export function RadioGroup<T extends string>(p: RadioGroupProps<T>) {
+  const labelId = createUniqueId();
   const useSelect = () =>
     p.convertToSelectThreshold !== undefined &&
     p.options.length > p.convertToSelectThreshold;
@@ -37,8 +38,10 @@ export function RadioGroup<T extends string>(p: RadioGroupProps<T>) {
         />
       </Match>
       <Match when={!useSelect()}>
-        <Field label={p.label}>
+        <Field label={p.label} labelId={labelId}>
           <div
+            role="radiogroup"
+            aria-labelledby={p.label ? labelId : undefined}
             class="data-[horizontal=true]:ui-gap-sm data-[horizontal=true]:flex data-[horizontal=true]:items-center data-[horizontal=false]:space-y-1"
             data-horizontal={!!p.horizontal}
           >

@@ -75,41 +75,60 @@ contrastColor(background: ColorKeyOrString, candidates: readonly ColorKeyOrStrin
 Manage a global palette of named colors:
 
 ```typescript
-setKeyColors(colors: Partial<KeyColors> | KeyColorThemeName): void
-getColor(key: string): Color
-getColorAsRgb(key: string): string
+setKeyColors(
+  kc: Partial<KeyColors> | KeyColorThemeName,
+  dark?: Partial<KeyColors> | KeyColorThemeName,
+  options?: { remapNearBlackOnDark?: boolean },
+): void
+getDarkKeyColors(): KeyColors
+getColor(colorKey: ColorKeyOrString): string
+getColorAsRgb(colorKey: ColorKeyOrString): ColorRgb
+runWithKeyColors<T>(colors: KeyColors, fn: () => T, options?: { remapNearBlack?: boolean }): T
+runWithDarkKeyColors<T>(fn: () => T): T
+getKeyColorsFromPrimaryColor(primary: ColorOptions): KeyColors
 generateKeyColorsFromPrimary(primary: ColorOptions, mode: "light" | "dark"): KeyColors
 KEY_COLOR_THEMES: Record<KeyColorThemeName, KeyColorTheme>
 KEY_COLOR_THEME_OPTIONS: KeyColorThemeOption[]
-RECOMMENDED_PALETTES: Record<KeyColorThemeName, { qualitative; sequential; diverging }>
+RECOMMENDED_PALETTES: Record<KeyColorThemeName, { qualitative: PaletteName; sequential: PaletteName; diverging: PaletteName }>
 ```
+
+A `ColorKeyOrString` is a colour string or a `{ key }` naming one of the `KeyColors`. `setKeyColors` sets the key colours once, and throws if called again: `kc` merges over the `panther-default` theme, and `dark` over the `panther-default-dark` companion that `getDarkKeyColors` returns. `getColor` resolves a `{ key }` to its key colour, and returns a hex colour, `"none"` and `"transparent"` as given and any other colour as its `css()`; `getColorAsRgb` resolves the same way to a `ColorRgb`, and throws on `"none"`. `runWithKeyColors` resolves keys from `colors` for the synchronous run of `fn`, and with `remapNearBlack` resolves a near-black colour string to `colors.baseContent`; `runWithDarkKeyColors` runs `fn` with the dark key colours, remapping near-black colour strings when `setKeyColors` was given `remapNearBlackOnDark`. `getKeyColorsFromPrimaryColor` builds light key colours on the primary colour's hue, and `generateKeyColorsFromPrimary` light or dark ones from scales between it and white and between it and black.
 
 ### Pre-defined Colors (`tim_colors.ts`)
 
 ```typescript
-PANTHER_COLORS: Record<string, string>;
+PANTHER_COLORS: {
+  DarkBlue: string;
+  Black: string;
+  White: string;
+  UWABlue: string;
+  UWAGold: string;
+  UWAYellow: string;
+  UWAOrange: string;
+  UWATeal: string;
+}
 ```
 
 ## Usage Example
 
 ```typescript
-import { Color, getColor, PANTHER_COLORS } from "@timroberton/panther";
+import { Color, getColor, PANTHER_COLORS } from "./mod.ts";
 
 // Create colors
-const red = Color.fromRgb(255, 0, 0);
-const blue = Color.fromHex("#0000FF");
+const red = new Color("#ff0000");
+const blue = new Color("#0000ff");
 
-// Manipulate colors
+// Adjust colors, each into a new Color
 const lightBlue = blue.lighten(0.2);
-const transparent = blue.withAlpha(0.5);
+const translucentBlue = blue.opacity(0.5);
 
 // Use pre-defined colors
-const primary = PANTHER_COLORS.teal;
+const teal = new Color(PANTHER_COLORS.UWATeal);
 
 // Use key colors
-const brandColor = getColor("primary");
+const primary = getColor({ key: "primary" });
 ```
 
 ## Module Dependencies
 
-None - pure color manipulation with no external dependencies.
+- `_000_utils`: `assert`, `assertNumberBetween0And1`, `clamp`, `createArray`, `divideOrZero`, `normalizeTo01`

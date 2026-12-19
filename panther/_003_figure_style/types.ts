@@ -13,6 +13,6 @@ export type LegendPosition =
   | "none";
 
 export type TickLabelFormatterOption =
-  | ((v: number) => string)
+  | ((value: number) => string)
   | "auto-number"
   | "auto-percent";

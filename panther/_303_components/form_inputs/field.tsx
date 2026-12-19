@@ -9,9 +9,11 @@ import { type DataAttrs, splitDataAttrs } from "../data_attrs.ts";
 
 type FieldProps = {
   label?: string | JSX.Element;
-  // Ties the label to a control by id. Most kit controls omit it: their
-  // label is visual only and sits above the control, not around it.
+  // A label's `for` names one element, so a control of one element passes
+  // its id as labelFor, and a control of several passes labelId and names the
+  // group element that holds them by it (aria-labelledby).
   labelFor?: string;
+  labelId?: string;
   intent?: Intent;
   invalidMsg?: string;
   // Width class of the field at rest (a control's natural width). Omitted for
@@ -39,7 +41,12 @@ export function Field(p: FieldProps) {
     >
       <Show when={p.label}>
         <div class="[contain:inline-size]">
-          <label class="ui-label" for={p.labelFor} data-intent={p.intent}>
+          <label
+            id={p.labelId}
+            class="ui-label"
+            for={p.labelFor}
+            data-intent={p.intent}
+          >
             {p.label}
           </label>
         </div>

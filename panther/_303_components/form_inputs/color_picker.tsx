@@ -339,8 +339,9 @@ export function ColorPicker(p: ColorPickerProps) {
     p.size === "sm" ? "ui-form-text-size-sm" : "ui-form-text-size";
 
   return (
-    <Field label={p.label}>
+    <Field label={p.label} labelFor={id}>
       <button
+        id={id}
         type="button"
         class={`cursor-pointer select-none hover:border-base-content rounded border ${padClass()}`}
         classList={{ "w-full": p.fullWidth, block: !!p.label }}

@@ -170,9 +170,9 @@ function applyGroupSmallSlices(
         for (let k = 0; k < nIndicators; k++) {
           let sum: number | undefined;
           for (const i of groupedIdx) {
-            const v = lane[i][k];
-            if (v !== undefined) {
-              sum = (sum ?? 0) + v;
+            const value = lane[i][k];
+            if (value !== undefined) {
+              sum = (sum ?? 0) + value;
             }
           }
           groupedRow.push(sum);
@@ -226,8 +226,8 @@ function sumSeriesGlobally(
     for (const pane of values) {
       for (const tier of pane) {
         for (const lane of tier) {
-          for (const v of lane[i_series]) {
-            if (v !== undefined) total += v;
+          for (const value of lane[i_series]) {
+            if (value !== undefined) total += value;
           }
         }
       }

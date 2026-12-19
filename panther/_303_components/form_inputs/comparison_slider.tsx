@@ -3,7 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import { createMemo, type JSX } from "solid-js";
+import { createMemo, createUniqueId, type JSX } from "solid-js";
 import { toPct3 } from "../deps.ts";
 import { Field } from "./field.tsx";
 import { sliderLabel } from "./slider.tsx";
@@ -30,6 +30,7 @@ type ComparisonSliderProps = {
 };
 
 export function ComparisonSlider(p: ComparisonSliderProps) {
+  const labelId = createUniqueId();
   const min = () => p.min ?? 0;
   const max = () => p.max ?? 100;
   const step = () => p.step ?? 1;
@@ -60,8 +61,15 @@ export function ComparisonSlider(p: ComparisonSliderProps) {
   });
 
   return (
-    <Field label={sliderLabel(p)} width="w-[200px]" fullWidth={p.fullWidth}>
+    <Field
+      label={sliderLabel(p)}
+      labelId={labelId}
+      width="w-[200px]"
+      fullWidth={p.fullWidth}
+    >
       <div
+        role="group"
+        aria-labelledby={p.label ? labelId : undefined}
         class="ui-doubleslider relative leading-none"
         classList={{
           "pb-0": !!p.ticks && !p.ticks.showLabels,
@@ -90,10 +98,8 @@ export function ComparisonSlider(p: ComparisonSliderProps) {
           max={max()}
           step={step()}
           value={p.value}
-          onInput={(e) =>
-            p.onChange(Number(e.currentTarget.value))}
-          onChange={(e) =>
-            p.onRelease?.(Number(e.currentTarget.value))}
+          onInput={(e) => p.onChange(Number(e.currentTarget.value))}
+          onChange={(e) => p.onRelease?.(Number(e.currentTarget.value))}
           disabled={p.disabled}
         />
       </div>

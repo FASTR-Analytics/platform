@@ -6,12 +6,10 @@
 import { computeFloorScale, DEFAULT_MIN_FONT_SIZE_DU } from "./deps.ts";
 import type { FigureAutofitOptions } from "./types.ts";
 
-const DEFAULT_FIGURE_MIN_SCALE = 0.5;
-
 export type ResolvedFigureAutofitOptions = {
   minScale: number;
   maxScale: number;
-  minFontSizeDu: number;
+  minFontSize: number;
 };
 
 // shrink-to-fit is the default: undefined / true both enable it. An explicit
@@ -24,20 +22,20 @@ export function resolveFigureAutofitOptions(
     return {
       minScale: 1,
       maxScale: 1,
-      minFontSizeDu: DEFAULT_MIN_FONT_SIZE_DU,
+      minFontSize: DEFAULT_MIN_FONT_SIZE_DU,
     };
   }
   if (autofit === undefined || autofit === true) {
     return {
       minScale: DEFAULT_FIGURE_MIN_SCALE,
       maxScale: 1.0,
-      minFontSizeDu: DEFAULT_MIN_FONT_SIZE_DU,
+      minFontSize: DEFAULT_MIN_FONT_SIZE_DU,
     };
   }
   return {
     minScale: autofit.minScale ?? DEFAULT_FIGURE_MIN_SCALE,
     maxScale: Math.min(autofit.maxScale ?? 1.0, 1.0),
-    minFontSizeDu: autofit.minFontSizeDu ?? DEFAULT_MIN_FONT_SIZE_DU,
+    minFontSize: autofit.minFontSize ?? DEFAULT_MIN_FONT_SIZE_DU,
   };
 }
 
@@ -47,10 +45,12 @@ export function resolveFigureAutofitOptions(
 // can give up without overlapping.
 export function resolveFigureFloorScale(
   autofit: boolean | FigureAutofitOptions | undefined,
-  baseFontSizeDu: number,
+  baseFontSize: number,
 ): number {
   return computeFloorScale({
     ...resolveFigureAutofitOptions(autofit),
-    baseFontSizeDu,
+    baseFontSize,
   });
 }
+
+const DEFAULT_FIGURE_MIN_SCALE = 0.5;

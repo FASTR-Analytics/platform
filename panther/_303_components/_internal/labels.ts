@@ -9,3 +9,10 @@ export const CLOSE_LABEL = {
   pt: "Fechar",
   th: "ปิด",
 };
+
+export const SEARCH_LABEL = {
+  en: "Search",
+  fr: "Rechercher",
+  pt: "Pesquisar",
+  th: "ค้นหา",
+};

@@ -5,13 +5,13 @@
 
 import {
   type Canvas,
-  CustomPageStyle,
   getExportDevicePxPerDu,
+  getFontsForPage,
   type PageInputs,
   PageRenderer,
   type SlideExportSizeOptions,
 } from "./deps.ts";
-import { registerFontWithSkiaIfNeeded } from "./register_font.ts";
+import { registerFontsWithSkiaIfNeeded } from "./register_font.ts";
 import { createCanvasRenderContext, writeCanvas } from "./utils.ts";
 
 export async function writeSlide(
@@ -64,11 +64,7 @@ async function getSlideAsCanvas(
   pageHeightDu: number,
   slideNumber?: number,
 ): Promise<Canvas> {
-  // Register fonts
-  const fonts = new CustomPageStyle(inputs.style).getFontsToRegister();
-  for (const font of fonts) {
-    await registerFontWithSkiaIfNeeded(font);
-  }
+  await registerFontsWithSkiaIfNeeded(getFontsForPage(inputs));
 
   const { canvas, rc, rcd } = createCanvasRenderContext(
     pageWidthDu,

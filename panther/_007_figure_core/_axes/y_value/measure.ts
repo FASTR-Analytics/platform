@@ -249,7 +249,7 @@ function completeYValueAxisWidthInfo(
   tierHeaderAndLabelGapWidth: number,
 ): YValueAxisWidthInfo {
   const formatterOption = sy.tickLabelFormatter;
-  const tickLabelFormatter: (v: number) => string =
+  const tickLabelFormatter: (value: number) => string =
     typeof formatterOption === "function"
       ? formatterOption
       : formatterOption === "auto-percent"

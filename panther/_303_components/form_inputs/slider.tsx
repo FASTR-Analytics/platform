@@ -3,7 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import type { JSX } from "solid-js";
+import { createUniqueId, type JSX } from "solid-js";
 import { type DataAttrs, splitDataAttrs } from "../data_attrs.ts";
 import { Field } from "./field.tsx";
 import {
@@ -44,6 +44,7 @@ export function sliderLabel(p: {
 
 export function Slider(p: SliderProps) {
   const [dataAttrs] = splitDataAttrs(p);
+  const id = createUniqueId();
   const min = () => p.min ?? 0;
   const max = () => p.max ?? 100;
 
@@ -51,6 +52,7 @@ export function Slider(p: SliderProps) {
     <Field
       {...dataAttrs}
       label={sliderLabel(p)}
+      labelFor={id}
       width="w-[200px]"
       fullWidth={p.fullWidth}
     >
@@ -63,6 +65,7 @@ export function Slider(p: SliderProps) {
       >
         <SliderTicks ticks={p.ticks} min={min()} max={max()} />
         <input
+          id={id}
           type="range"
           value={p.value}
           onInput={(e) => p.onChange(Number(e.currentTarget.value))}

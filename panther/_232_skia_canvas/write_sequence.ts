@@ -13,7 +13,7 @@ import {
   resolveSequence,
 } from "./deps.ts";
 import type { MeasuredFigure, SequenceInputs } from "./deps.ts";
-import { registerFontWithSkiaIfNeeded } from "./register_font.ts";
+import { registerFontsWithSkiaIfNeeded } from "./register_font.ts";
 import { createCanvasRenderContext, writeCanvas } from "./utils.ts";
 
 export type SequenceExportOptions = { fps: number; outputWidthPx: number };
@@ -30,12 +30,11 @@ export async function writeSequenceFrames(
   opts: SequenceExportOptions,
 ): Promise<{ frames: TimedFrame[]; measured: MeasuredFigure[] }> {
   const resolved = resolveSequence(sequence);
-  for (const entry of resolved.entries) {
-    const style = new CustomFigureStyle(entry.figure.style);
-    for (const font of style.getFontsToRegister()) {
-      await registerFontWithSkiaIfNeeded(font);
-    }
-  }
+  await registerFontsWithSkiaIfNeeded(
+    resolved.entries.flatMap((entry) =>
+      new CustomFigureStyle(entry.figure.style).getFontsToRegister()
+    ),
+  );
   const { w, h } = sequence.frame;
   const { canvas, rc } = createCanvasRenderContext(
     w,

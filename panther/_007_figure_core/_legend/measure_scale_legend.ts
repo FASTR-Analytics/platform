@@ -4,6 +4,7 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
+  assertNever,
   Dimensions,
   type MeasuredText,
   type MergedScaleLegendStyle,
@@ -53,9 +54,34 @@ export function measureScaleLegend(
   return measureStepped(rc, config, s, availableWidth);
 }
 
+// The width a scale legend takes with its bar, or its blocks, the narrowest
+// its labels fit beneath, which a bottom scale legend's figure holds at its
+// floor.
+export function measureNarrowestScaleLegendWidth(
+  rc: RenderContext,
+  config: ConcreteScaleLegendConfig,
+  s: MergedScaleLegendStyle,
+): number {
+  const parts = measureWidthParts(rc, config, s);
+  return widthWithBar(parts, parts.narrowestBarWidth);
+}
+
+// A scale legend's width is its bar's, or its blocks', and what stands beside
+// it: the overhang of its first and last labels past the bar's ends and the
+// no-data part, its gap, its swatch and its label.
+type ScaleLegendWidthParts = {
+  labelMeasurements: MeasuredText[];
+  maxLabelH: number;
+  leftOverhang: number;
+  rightOverhang: number;
+  noDataMeasurement: MeasuredText | undefined;
+  noDataWidth: number;
+  narrowestBarWidth: number;
+};
+
 function formatLabel(
   value: number,
-  formatter: ((v: number) => string) | undefined,
+  formatter: ((value: number) => string) | undefined,
 ): string {
   if (formatter) return formatter(value);
   return String(value);
@@ -67,60 +93,23 @@ function measureGradient(
   s: MergedScaleLegendStyle,
   availableWidth?: number,
 ): MeasuredScaleLegendGradient {
-  const tickMeasurements = config.ticks.map((tick) =>
-    rc.mText(
-      formatLabel(tick, config.labelFormatter),
-      s.text,
-      Number.POSITIVE_INFINITY,
-    )
+  const parts = measureWidthParts(rc, config, s);
+  const barWidth = barWidthIn(
+    parts,
+    Math.max(parts.narrowestBarWidth, s.minBarWidth),
+    availableWidth,
   );
-
-  const maxTickLabelW = tickMeasurements.reduce(
-    (max, m) => Math.max(max, m.dims.w()),
-    0,
-  );
-  const maxTickLabelH = tickMeasurements.reduce(
-    (max, m) => Math.max(max, m.dims.h()),
-    0,
-  );
-
-  const firstLabelW = tickMeasurements.length > 0
-    ? tickMeasurements[0].dims.w()
-    : 0;
-  const lastLabelW = tickMeasurements.length > 0
-    ? tickMeasurements[tickMeasurements.length - 1].dims.w()
-    : 0;
-  const leftOverhang = firstLabelW / 2;
-  const rightOverhang = lastLabelW / 2;
-
-  const minBarWidth = Math.max(
-    (config.ticks.length - 1) * (maxTickLabelW + s.labelGap),
-    s.minBarWidth,
-  );
-  const barWidth = availableWidth !== undefined
-    ? Math.min(availableWidth - leftOverhang - rightOverhang, minBarWidth)
-    : minBarWidth;
-
-  const noDataMeasurement = config.noData
-    ? rc.mText(config.noData.label, s.text, Number.POSITIVE_INFINITY)
-    : undefined;
-
-  let totalW = leftOverhang + barWidth + rightOverhang;
-  if (noDataMeasurement) {
-    totalW += s.noDataGap + s.noDataSwatchWidth + s.labelGap +
-      noDataMeasurement.dims.w();
-  }
-
-  const totalH = s.barHeight + s.tickLength + s.labelGap + maxTickLabelH;
-
   return {
     type: "gradient",
-    dimensions: new Dimensions({ w: totalW, h: totalH }),
+    dimensions: new Dimensions({
+      w: widthWithBar(parts, barWidth),
+      h: s.barHeight + s.tickLength + s.labelGap + parts.maxLabelH,
+    }),
     config,
     barWidth,
-    leftOverhang,
-    tickMeasurements,
-    noDataMeasurement,
+    leftOverhang: parts.leftOverhang,
+    tickMeasurements: parts.labelMeasurements,
+    noDataMeasurement: parts.noDataMeasurement,
     s,
   };
 }
@@ -131,73 +120,119 @@ function measureStepped(
   s: MergedScaleLegendStyle,
   availableWidth?: number,
 ): MeasuredScaleLegendStepped {
-  const boundaries: number[] = [];
-  for (const step of config.steps) {
-    if (
-      boundaries.length === 0 || boundaries[boundaries.length - 1] !== step.min
-    ) {
-      boundaries.push(step.min);
-    }
-    boundaries.push(step.max);
-  }
+  const parts = measureWidthParts(rc, config, s);
+  const totalBlocksWidth = barWidthIn(
+    parts,
+    parts.narrowestBarWidth,
+    availableWidth,
+  );
+  return {
+    type: "stepped",
+    dimensions: new Dimensions({
+      w: widthWithBar(parts, totalBlocksWidth),
+      h: s.barHeight + s.labelGap + parts.maxLabelH,
+    }),
+    config,
+    totalBlocksWidth,
+    leftOverhang: parts.leftOverhang,
+    labelMeasurements: parts.labelMeasurements,
+    noDataMeasurement: parts.noDataMeasurement,
+    s,
+  };
+}
 
-  const labelMeasurements = boundaries.map((value) =>
+function measureWidthParts(
+  rc: RenderContext,
+  config: ConcreteScaleLegendConfig,
+  s: MergedScaleLegendStyle,
+): ScaleLegendWidthParts {
+  const labelMeasurements = labelValuesOf(config).map((value) =>
     rc.mText(
       formatLabel(value, config.labelFormatter),
       s.text,
       Number.POSITIVE_INFINITY,
     )
   );
-
-  const maxLabelW = labelMeasurements.reduce(
-    (max, m) => Math.max(max, m.dims.w()),
-    0,
-  );
-  const maxLabelH = labelMeasurements.reduce(
-    (max, m) => Math.max(max, m.dims.h()),
-    0,
-  );
-
-  const firstLabelW = labelMeasurements.length > 0
-    ? labelMeasurements[0].dims.w()
-    : 0;
-  const lastLabelW = labelMeasurements.length > 0
-    ? labelMeasurements[labelMeasurements.length - 1].dims.w()
-    : 0;
-  const leftOverhang = firstLabelW / 2;
-  const rightOverhang = lastLabelW / 2;
-
-  const nSteps = config.steps.length;
-  const minBlockWidth = maxLabelW + s.labelGap;
-  const minTotalBlocksWidth = nSteps * minBlockWidth +
-    (nSteps - 1) * s.blockGap;
-  const totalBlocksWidth = availableWidth !== undefined
-    ? Math.min(
-      availableWidth - leftOverhang - rightOverhang,
-      minTotalBlocksWidth,
-    )
-    : minTotalBlocksWidth;
-
   const noDataMeasurement = config.noData
     ? rc.mText(config.noData.label, s.text, Number.POSITIVE_INFINITY)
     : undefined;
-
-  let totalW = leftOverhang + totalBlocksWidth + rightOverhang;
-  if (noDataMeasurement) {
-    totalW += s.noDataGap + s.noDataSwatchWidth + s.labelGap +
-      noDataMeasurement.dims.w();
-  }
-
-  const totalH = s.barHeight + s.labelGap + maxLabelH;
-
   return {
-    type: "stepped",
-    dimensions: new Dimensions({ w: totalW, h: totalH }),
-    config,
-    totalBlocksWidth,
-    leftOverhang,
     labelMeasurements,
+    maxLabelH: Math.max(0, ...labelMeasurements.map((m) => m.dims.h())),
+    leftOverhang: (labelMeasurements.at(0)?.dims.w() ?? 0) / 2,
+    rightOverhang: (labelMeasurements.at(-1)?.dims.w() ?? 0) / 2,
     noDataMeasurement,
-    s,
+    noDataWidth: noDataMeasurement === undefined
+      ? 0
+      : s.noDataGap + s.noDataSwatchWidth + s.labelGap +
+        noDataMeasurement.dims.w(),
+    narrowestBarWidth: narrowestBarWidth(
+      config,
+      Math.max(0, ...labelMeasurements.map((m) => m.dims.w())),
+      s,
+    ),
   };
+}
+
+function labelValuesOf(config: ConcreteScaleLegendConfig): number[] {
+  switch (config.type) {
+    case "gradient":
+      return config.ticks;
+    case "stepped":
+      return config.steps.flatMap((step, i) =>
+        i > 0 && config.steps[i - 1].max === step.min
+          ? [step.max]
+          : [step.min, step.max]
+      );
+    default:
+      return assertNever(config);
+  }
+}
+
+// Every two neighbouring labels stand at least the widest label and the label
+// gap apart.
+function narrowestBarWidth(
+  config: ConcreteScaleLegendConfig,
+  maxLabelW: number,
+  s: MergedScaleLegendStyle,
+): number {
+  const labelSpacing = maxLabelW + s.labelGap;
+  switch (config.type) {
+    case "gradient":
+      return Math.max(0, (config.ticks.length - 1) * labelSpacing);
+    case "stepped":
+      return Math.max(
+        0,
+        config.steps.length * labelSpacing +
+          (config.steps.length - 1) * s.blockGap,
+      );
+    default:
+      return assertNever(config);
+  }
+}
+
+// The overhangs and the no-data part come off the room first, so a legend
+// whose bar is capped is its room's width wherever the room leaves the bar
+// any.
+function barWidthIn(
+  parts: ScaleLegendWidthParts,
+  naturalBarWidth: number,
+  availableWidth: number | undefined,
+): number {
+  if (availableWidth === undefined) {
+    return naturalBarWidth;
+  }
+  return Math.min(
+    Math.max(
+      0,
+      availableWidth - parts.leftOverhang - parts.rightOverhang -
+        parts.noDataWidth,
+    ),
+    naturalBarWidth,
+  );
+}
+
+function widthWithBar(parts: ScaleLegendWidthParts, barWidth: number): number {
+  return parts.leftOverhang + barWidth + parts.rightOverhang +
+    parts.noDataWidth;
 }

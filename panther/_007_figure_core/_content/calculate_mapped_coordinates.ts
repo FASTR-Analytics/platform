@@ -113,10 +113,12 @@ export function calculateMappedCoordinates(
         return undefined;
       }
       const cat = slotCoord(slots, i_pos + 0.5);
-      const v = valueAxisCoord(value, m);
+      const valueCoord = valueAxisCoord(value, m);
       return {
         coords: new Coordinates(
-          orientation === "horizontal" ? { x: v, y: cat } : { x: cat, y: v },
+          orientation === "horizontal"
+            ? { x: valueCoord, y: cat }
+            : { x: cat, y: valueCoord },
         ),
         value,
       };

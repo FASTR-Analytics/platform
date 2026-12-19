@@ -125,9 +125,11 @@ export type FontInfoOptions = Partial<FontInfo>;
 
 export function getAdjustedFont(
   base: FontInfo,
-  override?: FontInfoOptions | "same-as-base",
+  override?: FontInfoOptions,
 ): FontInfo {
-  if (!override || override === "same-as-base") return base;
+  if (!override) {
+    return base;
+  }
 
   return {
     fontFamily: override.fontFamily ?? base.fontFamily,

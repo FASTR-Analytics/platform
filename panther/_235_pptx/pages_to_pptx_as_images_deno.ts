@@ -8,15 +8,16 @@ import {
   join,
   type PageInputs,
   pagesToPdfDeno,
+  pixelsToInches,
   type PptxGenJSInstance,
   savePdf,
+  type SlideExportSizeOptions,
 } from "./deps.ts";
-import { pdfToPptxAsImagesDeno } from "./pdf_to_pptx_as_images_deno.ts";
+import { buildPptxAsImagesFromPdf } from "./pdf_to_pptx_as_images_deno.ts";
 
 export async function pagesToPptxAsImagesDeno(
   pages: PageInputs[],
-  pdfDimensions: { width: number; height: number },
-  imageWidth?: number,
+  opts: SlideExportSizeOptions,
 ): Promise<PptxGenJSInstance> {
   if (!pages || pages.length === 0) {
     throw new Error("At least one page is required");
@@ -30,14 +31,16 @@ export async function pagesToPptxAsImagesDeno(
     const pdfPath = join(tempDir, "source.pdf");
     const pdf = await pagesToPdfDeno(
       pages,
-      pdfDimensions.width,
-      pdfDimensions.height,
+      opts.pageWidthDu,
+      opts.pageHeightDu,
     );
     savePdf(pdfPath, pdf);
 
-    return await pdfToPptxAsImagesDeno(
+    return await buildPptxAsImagesFromPdf(
       pdfPath,
-      imageWidth ?? pdfDimensions.width,
+      opts.outputWidthPx,
+      pixelsToInches(opts.pageWidthDu),
+      pixelsToInches(opts.pageHeightDu),
     );
   } finally {
     await defaultTempManager.cleanup(tempDir);

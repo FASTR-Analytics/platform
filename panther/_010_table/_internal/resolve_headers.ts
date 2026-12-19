@@ -26,8 +26,10 @@ type SliceCell = { value: number | undefined; excluded: boolean };
 // null (JSON round-trip of undefined; zValueCell accepts it) and hand-authored
 // data can carry NaN/Infinity — none of which may reach a digest or a
 // TableCellInfo.sampleN typed `number`.
-export function normalizeN(v: unknown): number | undefined {
-  return typeof v === "number" && Number.isFinite(v) ? v : undefined;
+export function normalizeN(sampleN: unknown): number | undefined {
+  return typeof sampleN === "number" && Number.isFinite(sampleN)
+    ? sampleN
+    : undefined;
 }
 
 function digestSlice(cells: SliceCell[]): TableHeaderSampleN | undefined {
@@ -42,9 +44,9 @@ function digestSlice(cells: SliceCell[]): TableHeaderSampleN | undefined {
   }
   let min = included[0];
   let max = included[0];
-  for (const v of included) {
-    min = Math.min(min, v);
-    max = Math.max(max, v);
+  for (const sampleN of included) {
+    min = Math.min(min, sampleN);
+    max = Math.max(max, sampleN);
   }
   return {
     first: included[0],

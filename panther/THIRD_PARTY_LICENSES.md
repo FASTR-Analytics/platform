@@ -24,7 +24,7 @@ This document lists all third-party dependencies used in the timroberton-panther
 
 ### UI Framework
 
-10. **solid-js** - `npm:solid-js@^1.8.0` (includes web and store subpaths)
+10. **solid-js** - `npm:solid-js@^1.9.2` (includes web and store subpaths)
 11. **@solidjs/router** - `npm:@solidjs/router@^0.13.0`
 12. **sortablejs** - `npm:sortablejs@^1.15.0`
 

@@ -17,7 +17,6 @@ export {
 } from "../_002_canvas/mod.ts";
 export type { CreateCanvas, GfxCanvasImage } from "../_002_canvas/mod.ts";
 export { CustomFigureStyle } from "../_003_figure_style/mod.ts";
-export { CustomPageStyle } from "../_005_page_style/mod.ts";
 export { CustomStyle } from "../_006_style/mod.ts";
 export {
   FigureRenderer,

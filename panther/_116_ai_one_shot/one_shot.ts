@@ -22,23 +22,19 @@ import {
   resolveAIToolCallContext,
   resolveBetas,
   resolveBuiltInTools,
+  resolveMaxTurnContinuations,
   resolveModelConfig,
   resolveOutputConfig,
   resolveThinkingConfig,
   runAIToolWithView,
+  ToolError,
+  toolThrowToResultParts,
 } from "./deps.ts";
 import type {
   CallAIOptions,
   CallAIResult,
   CallAIStructuredConfig,
 } from "./one_shot_structured.ts";
-
-// Safety cap on the SDK tool runner's requests so a pathological tool loop
-// can't run unbounded. Every request counts: a client tool round and a
-// pause_turn the runner resumes alike. When hit, the runner stops with tools
-// still requested; the pending tool_use blocks are resolved with synthetic
-// error results so the returned history stays API-valid.
-const MAX_TOOL_RUNNER_REQUESTS = 24;
 
 ////////////////////////////////////////////////////////////////////////////////
 // TYPES
@@ -47,6 +43,11 @@ const MAX_TOOL_RUNNER_REQUESTS = 24;
 export type CallAIConfig = CallAIStructuredConfig & {
   tools?: AnyAITool[];
   builtInTools?: BuiltInToolsConfig;
+  // The most continuations one call may run, as AIChatConfig's caps a chat
+  // turn: client tool rounds and pause_turn resumes share the one count. A
+  // positive integer; omit it for MAX_TURN_CONTINUATIONS. callAI throws on
+  // anything else.
+  maxTurnContinuations?: number;
 };
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -95,6 +96,9 @@ export async function callAI(
       }
     }
   }
+  const maxTurnContinuations = resolveMaxTurnContinuations(
+    config.maxTurnContinuations,
+  );
   const modelConfig = resolveModelConfig(config.modelConfig);
   const { model, max_tokens } = modelConfig;
   const resolvedBuiltInTools = resolveBuiltInTools(config.builtInTools, model);
@@ -116,7 +120,9 @@ export async function callAI(
   const earlierCalls: AIToolEarlierCall[] = [];
   const allTools = hasTools
     ? [
-      ...(config.tools?.map((t) => withEarlierCalls(t, earlierCalls)) ?? []),
+      ...(config.tools?.map((t) =>
+        withChatErrorWording(withEarlierCalls(t, earlierCalls))
+      ) ?? []),
       ...resolvedBuiltInTools,
     ]
     : undefined;
@@ -156,7 +162,9 @@ export async function callAI(
     tools: allTools,
     system: config.system?.(),
     betas,
-    max_iterations: MAX_TOOL_RUNNER_REQUESTS,
+    // max_iterations counts requests, and every request after the first is a
+    // continuation.
+    max_iterations: maxTurnContinuations + 1,
     // The whole history rides every request, as on every other panther
     // request, instead of a conversation the server holds.
     thread: false,
@@ -184,12 +192,14 @@ export async function callAI(
   }
 
   // The runner holds the full conversation: the tool_use turns, the tool
-  // results and the final reply. If the request cap stopped the runner while
-  // tools were still being requested, the history ends stranded; the
-  // returned messages must stay sendable.
+  // results and the final reply. It runs a reply's calls only when the reply
+  // stops on tool_use, so a reply that stops on max_tokens, a refusal or the
+  // context window leaves any call it holds unanswered, which the API refuses
+  // in a later request; each such call is answered so the returned messages
+  // stay sendable.
   const messagesOut = fillEmptyReplies(repairStrandedToolUse(
     [...runner.params.messages] as MessageParam[],
-    "Tool execution stopped: too many tool calls in one call",
+    "Tool execution stopped: the reply ended before this call ran",
   ));
 
   return {
@@ -252,4 +262,38 @@ function withEarlierCalls(
       return buildToolResultContent(run.output);
     },
   };
+}
+
+// The runner answers a throw from a tool's parse or run with "Error:
+// <message>", and a ToolError with its content as it is, so each throw is
+// rethrown as a ToolError worded as the chat words a failed call.
+function withChatErrorWording(
+  sdkTool: AnyAITool["sdkTool"],
+): AnyAITool["sdkTool"] {
+  const { parse, run } = sdkTool;
+  return {
+    ...sdkTool,
+    ...(parse
+      ? {
+        parse: (content: unknown) => {
+          try {
+            return parse(content);
+          } catch (e) {
+            throw toChatToolError(e);
+          }
+        },
+      }
+      : {}),
+    run: async (input: unknown, context?: SDKToolRunContext) => {
+      try {
+        return await run(input, context);
+      } catch (e) {
+        throw toChatToolError(e);
+      }
+    },
+  };
+}
+
+function toChatToolError(e: unknown): ToolError {
+  return new ToolError(toolThrowToResultParts(e).content);
 }

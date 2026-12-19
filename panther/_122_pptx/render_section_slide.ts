@@ -4,18 +4,12 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
-  type AlignH,
   type AlignV,
   getBackgroundBaseColor,
   getColor,
   isPatternConfig,
-  type Padding,
 } from "./deps.ts";
-import type {
-  MeasuredSectionPage,
-  MeasuredText,
-  RenderContext,
-} from "./deps.ts";
+import type { MeasuredSectionPage, RenderContext } from "./deps.ts";
 import {
   imageToDataUrl,
   pixelsToInches,
@@ -24,6 +18,7 @@ import {
   rcdToSlidePosition,
 } from "./pptx_units.ts";
 import { mapFontForPptx } from "./font_mapping.ts";
+import { addMeasuredTextToSlide } from "./text_to_pptx.ts";
 import type {
   CreateCanvasRenderContext,
   PptxGenJSInstance,
@@ -97,7 +92,7 @@ export function renderSectionSlide(
   }
 
   // Calculate total height and position based on alignment
-  const padding = s.padding;
+  const paddedBounds = bounds.getPadded(s.padding);
   const sectionTitleH = measured.mSectionTitle
     ? measured.mSectionTitle.dims.h()
     : 0;
@@ -109,17 +104,17 @@ export function renderSectionSlide(
     ? s.sectionTitleBottomPadding
     : 0;
   const totalH = sectionTitleH + titleGap + sectionSubtitleH;
-  let currentY = getStartY(bounds.getPadded(padding), s.alignV, totalH);
+  let currentY = getStartY(paddedBounds, s.alignV, totalH);
 
   // Render each text element at its measured position
   if (measured.mSectionTitle && sectionTitleH > 0) {
     addMeasuredTextToSlide(
       slide,
       measured.mSectionTitle,
-      bounds,
-      padding,
-      s.alignH,
+      paddedBounds.x(),
       currentY,
+      paddedBounds.w(),
+      s.alignH,
     );
     currentY += sectionTitleH + titleGap;
   }
@@ -128,10 +123,10 @@ export function renderSectionSlide(
     addMeasuredTextToSlide(
       slide,
       measured.mSectionSubtitle,
-      bounds,
-      padding,
-      s.alignH,
+      paddedBounds.x(),
       currentY,
+      paddedBounds.w(),
+      s.alignH,
     );
   }
 
@@ -153,54 +148,6 @@ export function renderSectionSlide(
   }
 
   return slide;
-}
-
-function addMeasuredTextToSlide(
-  slide: PptxSlide,
-  mText: MeasuredText,
-  bounds: import("./deps.ts").RectCoordsDims,
-  padding: Padding,
-  alignH: AlignH,
-  y: number,
-): void {
-  const text = mText.lines.map((line) => line.text).join("\n");
-  if (!text.trim()) return;
-
-  const ti = mText.ti;
-  const h = mText.dims.h();
-  const textMaxWidth = bounds.w() - padding.totalPx();
-
-  let charSpacing: number | undefined;
-  if (ti.letterSpacing.includes("em")) {
-    const multiplier = Number(ti.letterSpacing.replaceAll("em", ""));
-    if (!isNaN(multiplier) && multiplier !== 0) {
-      charSpacing = pixelsToPoints(ti.fontSize * multiplier);
-    }
-  }
-  const lineSpacingMultiple = ti.lineHeight / 1.2;
-
-  const x = alignH === "left"
-    ? bounds.x() + padding.pl()
-    : alignH === "right"
-    ? bounds.x() + bounds.w() - padding.pr() - textMaxWidth
-    : bounds.x() + padding.pl();
-
-  slide.addText(text, {
-    x: pixelsToInches(x),
-    y: pixelsToInches(y),
-    w: pixelsToInches(textMaxWidth),
-    h: pixelsToInches(h),
-    fontFace: mapFontForPptx(ti.font.fontFamily),
-    fontSize: pixelsToPoints(ti.fontSize),
-    ...pptxColor(ti.color),
-    bold: ti.font.weight >= 700,
-    italic: ti.font.italic ?? false,
-    align: alignH,
-    valign: "top",
-    margin: 0,
-    lineSpacingMultiple,
-    ...(charSpacing !== undefined ? { charSpacing } : {}),
-  });
 }
 
 function getStartY(

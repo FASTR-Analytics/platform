@@ -6,6 +6,7 @@
 import {
   createMemo,
   createSignal,
+  createUniqueId,
   For,
   type JSX,
   Match,
@@ -57,6 +58,7 @@ function asLeaf<T extends string>(
 export function NestedMultiSelect<T extends string>(
   p: NestedMultiSelectProps<T>,
 ) {
+  const labelId = createUniqueId();
   const allLeafValues = createMemo(() => getAllLeafValues(p.nodes));
   const valuesSet = createMemo(() => new Set(p.values));
 
@@ -220,8 +222,12 @@ export function NestedMultiSelect<T extends string>(
   }
 
   return (
-    <Field label={p.label}>
-      <div class="space-y-1">
+    <Field label={p.label} labelId={labelId}>
+      <div
+        role="group"
+        aria-labelledby={p.label ? labelId : undefined}
+        class="space-y-1"
+      >
         <Show
           when={p.showSelectAll &&
             allLeafValues().length >=

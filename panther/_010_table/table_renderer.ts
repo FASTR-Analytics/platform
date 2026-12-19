@@ -36,7 +36,7 @@ function measure(
   inputs: TableInputs,
 ): MeasuredTable {
   const autofitOpts = resolveFigureAutofitOptions(inputs.autofit);
-  const baseFontSizeDu = new CustomFigureStyle(inputs.style).baseFontSize;
+  const baseFontSize = new CustomFigureStyle(inputs.style).baseFontSize;
   // One cache per autofit run: a column's word and natural widths depend on
   // the scale alone, so every measure at a scale, the final one and the
   // floor's probes at other widths among them, reads what the first at that
@@ -48,7 +48,7 @@ function measure(
   return runFitSearch(
     bounds.w(),
     bounds.h(),
-    { ...autofitOpts, baseFontSizeDu },
+    { ...autofitOpts, baseFontSize },
     getSizeAtScale,
     (scale, width) =>
       width === bounds.w()
@@ -100,8 +100,8 @@ function getIdealHeight(
   const floorOpts = {
     minScale: autofitOpts.minScale,
     maxScale: autofitOpts.maxScale,
-    baseFontSizeDu: cs.baseFontSize,
-    minFontSizeDu: autofitOpts.minFontSizeDu,
+    baseFontSize: cs.baseFontSize,
+    minFontSize: autofitOpts.minFontSize,
   };
   const { fitScale } = findFitScaleWithFloor(
     width,

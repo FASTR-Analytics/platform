@@ -5,6 +5,7 @@
 
 export { DEFAULT_MIN_FONT_SIZE_DU } from "../_000_sizing/mod.ts";
 export {
+  assertNever,
   assertNotUndefined,
   BLANK_SENTINEL,
   buildAutoFormatter,

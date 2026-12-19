@@ -120,9 +120,9 @@ export function layOutPie(
   // the fill semantics of a chart's values elsewhere.
   const defined: { i_series: number; value: number }[] = [];
   for (let i_series = 0; i_series < nSerieses; i_series++) {
-    const v = seriesValueArrays[i_series]?.[indices.i_indicator];
-    if (v !== undefined) {
-      defined.push({ i_series, value: v });
+    const value = seriesValueArrays[i_series]?.[indices.i_indicator];
+    if (value !== undefined) {
+      defined.push({ i_series, value });
     }
   }
 

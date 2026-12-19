@@ -23,6 +23,7 @@ import {
   type PluralForms,
   t3,
 } from "../../deps.ts";
+import { SEARCH_LABEL } from "../../_internal/labels.ts";
 import { padYClass, spyClass } from "../../_internal/pad_classes.ts";
 import { getNextSortDirection } from "../_internal/sort_cycle.ts";
 import type {
@@ -239,7 +240,7 @@ export function Table<
   const searchPlaceholder = () => {
     const search = toolbar()?.search;
     return (typeof search === "object" ? search.placeholder : undefined) ??
-      t3({ en: "Search", fr: "Rechercher", pt: "Pesquisar", th: "ค้นหา" });
+      t3(SEARCH_LABEL);
   };
 
   const padding = createMemo(() =>

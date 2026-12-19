@@ -215,7 +215,9 @@ export function chartTiersOrLanesOf(
   );
   const slotCountsByKey = new Map(
     byPane.map(({ visibleIndicators }) => {
-      const slotCounts = visibleIndicators.map((v) => v.length);
+      const slotCounts = visibleIndicators.map((indicators) =>
+        indicators.length
+      );
       return [slotCounts.join(), slotCounts];
     }),
   );
@@ -366,7 +368,9 @@ export function measurePane<TData>(
     const { byPane, distinctSlotCounts, narrowestSlotExtents } =
       config.chartTiersOrLanes;
     const tiersOrLanes = byPane[i_pane];
-    const counts = tiersOrLanes.visibleIndicators.map((v) => v.length);
+    const counts = tiersOrLanes.visibleIndicators.map((indicators) =>
+      indicators.length
+    );
     const freeExtent = uniformExtent * counts.length;
     const axis = categoryAxisOf(axesConfig);
     const marking = categoryAxisMarking(axis, mergedStyle.grid, axisSides);
@@ -941,7 +945,10 @@ export function measurePane<TData>(
     minCenterLabelSlotExtent,
     categoryAxis: categoryAxis?.slots,
     nProportionalSlots: proportional
-      ? proportional.visibleIndicators.reduce((a, v) => a + v.length, 0)
+      ? proportional.visibleIndicators.reduce(
+        (a, indicators) => a + indicators.length,
+        0,
+      )
       : undefined,
     nProportionalTiersOrLanes: proportional
       ? proportional.tierOrLaneIndices.length

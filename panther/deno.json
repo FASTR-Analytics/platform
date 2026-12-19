@@ -31,9 +31,9 @@
     "markdown-it": "npm:markdown-it@^14.1.0",
     "docx": "npm:docx@^9.5.1",
     "pptxgenjs": "npm:pptxgenjs@^4.0.1",
-    "solid-js": "npm:solid-js@^1.9.0",
-    "solid-js/web": "npm:solid-js@^1.9.0/web",
-    "solid-js/store": "npm:solid-js@^1.9.0/store",
+    "solid-js": "npm:solid-js@^1.9.2",
+    "solid-js/web": "npm:solid-js@^1.9.2/web",
+    "solid-js/store": "npm:solid-js@^1.9.2/store",
     "@solidjs/router": "npm:@solidjs/router@^0.15.0",
     "sortablejs": "npm:sortablejs@^1.15.0",
     "zod": "npm:zod@^4.6.0",
@@ -45,7 +45,7 @@
     "@codemirror/lint": "npm:@codemirror/lint@^6.0.0",
     "@codemirror/search": "npm:@codemirror/search@^6.0.0",
     "@codemirror/state": "npm:@codemirror/state@^6.0.0",
-    "@codemirror/view": "npm:@codemirror/view@^6.0.0",
+    "@codemirror/view": "npm:@codemirror/view@^6.23.0",
     "idb-keyval": "npm:idb-keyval@^6.2.1"
   }
 }

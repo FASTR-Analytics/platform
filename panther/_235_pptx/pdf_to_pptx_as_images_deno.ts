@@ -10,11 +10,9 @@ import {
   type PptxGenJSInstance,
 } from "./deps.ts";
 
-const DPI = 96;
-
 export async function pdfToPptxAsImagesDeno(
   pdfFilePath: string,
-  imageWidth: number,
+  outputWidthPx: number,
 ): Promise<PptxGenJSInstance> {
   const infoCmd = new Deno.Command("pdfinfo", { args: [pdfFilePath] });
   const infoOutput = await infoCmd.output();
@@ -28,12 +26,21 @@ export async function pdfToPptxAsImagesDeno(
   if (!sizeMatch) {
     throw new Error("Could not parse page size from pdfinfo output");
   }
-  const pdfW = parseFloat(sizeMatch[1]);
-  const pdfH = parseFloat(sizeMatch[2]);
-  const aspectRatio = pdfH / pdfW;
 
-  const imageHeight = Math.round(imageWidth * aspectRatio);
+  return await buildPptxAsImagesFromPdf(
+    pdfFilePath,
+    outputWidthPx,
+    parseFloat(sizeMatch[1]) / POINTS_PER_INCH,
+    parseFloat(sizeMatch[2]) / POINTS_PER_INCH,
+  );
+}
 
+export async function buildPptxAsImagesFromPdf(
+  pdfFilePath: string,
+  outputWidthPx: number,
+  slideWIn: number,
+  slideHIn: number,
+): Promise<PptxGenJSInstance> {
   const tempDir = await defaultTempManager.createTempDir({
     prefix: "pptx-img-",
   });
@@ -42,7 +49,7 @@ export async function pdfToPptxAsImagesDeno(
     args: [
       "-png",
       "-scale-to-x",
-      imageWidth.toFixed(),
+      outputWidthPx.toFixed(),
       "-scale-to-y",
       "-1",
       pdfFilePath,
@@ -69,11 +76,7 @@ export async function pdfToPptxAsImagesDeno(
 
   const pptx = new (PptxGenJS as unknown as { new (): PptxGenJSInstance })();
 
-  pptx.defineLayout({
-    name: "CUSTOM",
-    width: imageWidth / DPI,
-    height: imageHeight / DPI,
-  });
+  pptx.defineLayout({ name: "CUSTOM", width: slideWIn, height: slideHIn });
   pptx.layout = "CUSTOM";
 
   for (const img of imageFiles) {
@@ -89,3 +92,5 @@ export async function pdfToPptxAsImagesDeno(
 
   return pptx;
 }
+
+const POINTS_PER_INCH = 72;

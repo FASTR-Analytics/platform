@@ -78,12 +78,12 @@ Cards clip their content to the rounded corners, hover at the frame (`hover:bord
 <Checkbox checked={false} indeterminate onChange={...} label="Partial" />
 <TextArea value={text()} onChange={setText} />
 <FileInput value={file()} onChange={setFile} label="Data file" />
-<Field label="Range" invalidMsg={err()}>
-  <DoubleSlider ... />
+<Field label="Range" labelId={rangeLabelId} invalidMsg={err()}>
+  <div role="group" aria-labelledby={rangeLabelId}>{rangeInputs}</div>
 </Field>
 ```
 
-Complete form control library. Size via `size="sm"`, never ad-hoc classes. Every control renders inside `Field` (label, intent, invalid message, width); `Field` is also the app-facing wrapper for a control the kit does not label itself.
+Complete form control library. Size via `size="sm"`, never ad-hoc classes. Every control renders inside `Field` (label, intent, invalid message, width), whose label names the control: a control of one element passes its id as `labelFor`, and a control of several passes `labelId` and holds its elements in a `role="group"` element (`role="radiogroup"` for `RadioGroup`) whose `aria-labelledby` is that id. `Field` is also the app-facing wrapper for a control the kit does not label itself, which it names the same way.
 
 ### Layout (`layout/`)
 

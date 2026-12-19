@@ -208,7 +208,7 @@ export function measureDiagram(
   return runFitSearch(
     bounds.w(),
     bounds.h(),
-    { ...autofitOpts, baseFontSizeDu: cs1.baseFontSize },
+    { ...autofitOpts, baseFontSize: cs1.baseFontSize },
     getSizeAtScale,
     (k, width) =>
       width === bounds.w()

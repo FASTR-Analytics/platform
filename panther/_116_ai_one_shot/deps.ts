@@ -13,6 +13,7 @@ export {
   repairStrandedToolUse,
   resolveBetas,
   resolveBuiltInTools,
+  resolveMaxTurnContinuations,
   resolveModelConfig,
   resolveOutputConfig,
   resolveThinkingConfig,
@@ -35,6 +36,7 @@ export {
   resolveAIToolCallContext,
   resolveViewSectionParts,
   runAIToolWithView,
+  toolThrowToResultParts,
 } from "../_112_ai_tool_core/mod.ts";
 export type {
   AIToolCallContext,
@@ -48,5 +50,6 @@ export type {
   SetViewArgs,
 } from "../_112_ai_tool_core/mod.ts";
 export type { default as Anthropic } from "@anthropic-ai/sdk";
+export { ToolError } from "@anthropic-ai/sdk/helpers/beta/toolsets";
 export { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 export type { z as zType } from "zod";

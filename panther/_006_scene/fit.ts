@@ -13,26 +13,37 @@ import {
 export type FitSearchConfig = {
   minScale: number;
   maxScale: number;
-  minFontSizeDu: number;
-  baseFontSizeDu: number;
+  minFontSize: number;
+  baseFontSize: number;
+};
+
+export type PlaceOverflowCauses = {
+  slotOverflowCauses?: (FigureOverflowCause & { where: "slot" })[];
+  subChartOverflowCauses?: (FigureOverflowCause & { where: "sub-chart" })[];
+};
+
+// A figure's members laid end to end along one axis, as its size along that
+// axis holds them where their extent sets it: each member's extent, the
+// extent between two neighbours, the extent beside them that no member takes,
+// and the least the figure needs along the axis whatever its members, as a
+// bottom legend or a title's widest word holds its width.
+export type MembersAlongAxis = {
+  extents: number[];
+  between: number;
+  beside: number;
+  atLeast: number;
 };
 
 // The shrink-to-fit floor: never shrink below the larger of minScale and the
 // scale at which the base font would hit the min-font floor. Clamped to 1
 // (shrink-to-fit never grows).
 export function computeFloorScale(config: FitSearchConfig): number {
-  const fromFont = config.baseFontSizeDu > 0
-    ? config.minFontSizeDu / config.baseFontSizeDu
+  const fromFont = config.baseFontSize > 0
+    ? config.minFontSize / config.baseFontSize
     : config.minScale;
   const floor = Math.max(config.minScale, fromFont);
   return Math.min(floor, config.maxScale, 1);
 }
-
-// A minimum that grows by half the width it is given, asked at a quarter of
-// its fixed point, reaches that point by isOverflow in 29 probes. The bound
-// ends a minimum that outgrows every width by a changing excess, as a scene
-// that places its content a share of its width past it does.
-const SETTLE_PROBE_LIMIT = 64;
 
 // A figure lays itself out in the width it is given, so its minimum width can
 // grow with that width (a table's row headers take up to half its body, an
@@ -67,10 +78,6 @@ export function settleMinWidth(
     minWidth = next;
   }
   return atWidth;
-}
-
-function isSameLength(a: number, b: number): boolean {
-  return !isOverflow(a, b) && !isOverflow(b, a);
 }
 
 export function getDiscreteScales(
@@ -198,16 +205,6 @@ export function findFitScaleWithFloor(
   return { fitScale, floorScale };
 }
 
-export type PlaceOverflowCauses = {
-  slotOverflowCauses?: (FigureOverflowCause & { where: "slot" })[];
-  subChartOverflowCauses?: (FigureOverflowCause & { where: "sub-chart" })[];
-};
-
-function namesPlaceOverflowCause(measured: PlaceOverflowCauses): boolean {
-  return (measured.slotOverflowCauses?.length ?? 0) > 0 ||
-    (measured.subChartOverflowCauses?.length ?? 0) > 0;
-}
-
 // The size function holds a pie's and a map's labels unwrapped, before any
 // slot or sub-chart exists, so a pie past its slot or a map past its
 // sub-chart shows in the measure alone: a rung whose measure names one does
@@ -226,55 +223,6 @@ export function stepDownPastPlaceCauses(
     scale < search.fitScale && fitsAt(scale) &&
     !namesPlaceOverflowCause(measureAt(scale))
   ) ?? search.floorScale;
-}
-
-// A figure's members laid end to end along one axis, as its size along that
-// axis holds them where their extent sets it: each member's extent, the
-// extent between two neighbours, the extent beside them that no member takes,
-// and the least the figure needs along the axis whatever its members, as a
-// bottom legend or a title's widest word holds its width.
-export type MembersAlongAxis = {
-  extents: number[];
-  between: number;
-  beside: number;
-  atLeast: number;
-};
-
-// The most of its members a figure holds along an axis in `available`,
-// whichever they are: its largest counted first, beside everything else it
-// needs there, and none where that alone does not fit.
-function countMembersFitting(
-  members: MembersAlongAxis,
-  available: number,
-): number {
-  const fits = (need: number) =>
-    !isOverflow(Math.max(members.atLeast, need), available);
-  if (!fits(members.beside)) {
-    return 0;
-  }
-  const largestFirst = members.extents.toSorted((a, b) => b - a);
-  let need = members.beside;
-  let count = 0;
-  for (const extent of largestFirst) {
-    need += extent + (count === 0 ? 0 : members.between);
-    if (!fits(need)) {
-      break;
-    }
-    count++;
-  }
-  return count;
-}
-
-function membersFitting(
-  members: MembersAlongAxis | undefined,
-  available: number,
-): { members?: { count: number; fitCount: number } } {
-  return members === undefined || members.extents.length === 0 ? {} : {
-    members: {
-      count: members.extents.length,
-      fitCount: countMembersFitting(members, available),
-    },
-  };
 }
 
 // A figure's "figure" causes, height then width. The search draws a figure
@@ -386,6 +334,58 @@ export function runFitSearch<
       fit,
       (width) => getSizeInWidth(fit.floorScale, width),
     ),
+  };
+}
+
+// A minimum that grows by half the width it is given, asked at a quarter of
+// its fixed point, reaches that point by isOverflow in 29 probes. The bound
+// ends a minimum that outgrows every width by a changing excess, as a scene
+// that places its content a share of its width past it does.
+const SETTLE_PROBE_LIMIT = 64;
+
+function isSameLength(a: number, b: number): boolean {
+  return !isOverflow(a, b) && !isOverflow(b, a);
+}
+
+function namesPlaceOverflowCause(measured: PlaceOverflowCauses): boolean {
+  return (measured.slotOverflowCauses?.length ?? 0) > 0 ||
+    (measured.subChartOverflowCauses?.length ?? 0) > 0;
+}
+
+// The most of its members a figure holds along an axis in `available`,
+// whichever they are: its largest counted first, beside everything else it
+// needs there, and none where that alone does not fit.
+function countMembersFitting(
+  members: MembersAlongAxis,
+  available: number,
+): number {
+  const fits = (need: number) =>
+    !isOverflow(Math.max(members.atLeast, need), available);
+  if (!fits(members.beside)) {
+    return 0;
+  }
+  const largestFirst = members.extents.toSorted((a, b) => b - a);
+  let need = members.beside;
+  let count = 0;
+  for (const extent of largestFirst) {
+    need += extent + (count === 0 ? 0 : members.between);
+    if (!fits(need)) {
+      break;
+    }
+    count++;
+  }
+  return count;
+}
+
+function membersFitting(
+  members: MembersAlongAxis | undefined,
+  available: number,
+): { members?: { count: number; fitCount: number } } {
+  return members === undefined || members.extents.length === 0 ? {} : {
+    members: {
+      count: members.extents.length,
+      fitCount: countMembersFitting(members, available),
+    },
   };
 }
 

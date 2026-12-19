@@ -3,7 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import { createEffect, For, type JSX, Show } from "solid-js";
+import { createEffect, createUniqueId, For, type JSX, Show } from "solid-js";
 import type { Intent } from "../types.ts";
 import { type DataAttrs, splitDataAttrs } from "../data_attrs.ts";
 import { Icon } from "../icons/mod.ts";
@@ -30,6 +30,7 @@ type Props<T extends string> = {
 
 export function Select<T extends string>(p: Props<T>) {
   const [dataAttrs] = splitDataAttrs(p);
+  const id = createUniqueId();
   let el!: HTMLSelectElement;
   const placeholderShown = () => !!p.placeholder && !p.value;
 
@@ -50,6 +51,7 @@ export function Select<T extends string>(p: Props<T>) {
     <Field
       {...dataAttrs}
       label={p.label}
+      labelFor={id}
       intent={p.intent}
       invalidMsg={p.invalidMsg}
       width="w-[200px]"
@@ -61,6 +63,7 @@ export function Select<T extends string>(p: Props<T>) {
             el = e;
             useAutoFocus(e, p.autoFocus);
           }}
+          id={id}
           onChange={(e) => p.onChange(e.currentTarget.value as T)}
           class={getSelectClasses(p.size, !!p.outline, p.intent)}
           data-mono={p.mono}

@@ -64,9 +64,6 @@ export function getBaseTextInfo(
   };
 }
 
-// The cascade for one text key: custom → global → the key's own defaults →
-// the base text. A key default's font adjusts the base font beneath the
-// options; its size is the relFontSize the options fall back to.
 export function getTextInfo(
   cText: CustomStyleTextOptions | undefined,
   gText: CustomStyleTextOptions | undefined,
@@ -89,11 +86,9 @@ export function getTextInfo(
     gText?.letterSpacing,
     baseText.letterSpacing,
   );
-  const keyBaseFont = keyDefaults?.font
-    ? getAdjustedFont(baseText.font, keyDefaults.font)
-    : baseText.font;
+  const keyBaseFont = getAdjustedFont(baseText.font, keyDefaults?.font);
   return {
-    font: getMergedFonts(cText, gText, keyBaseFont),
+    font: getMergedFonts(cText, gText, baseText.font, keyBaseFont),
     fontSize: baseText.fontSize *
       (cText?.relFontSize ?? gText?.relFontSize ?? keyDefaults?.relFontSize ??
         1),
@@ -114,20 +109,13 @@ export function getMergedFonts(
   cText: CustomStyleTextOptions | undefined,
   gText: CustomStyleTextOptions | undefined,
   baseFont: FontInfo,
+  keyFont: FontInfo = baseFont,
 ): FontInfo {
-  let result = baseFont;
-
-  const gFont = gText?.font;
-  if (gFont && gFont !== "same-as-base") {
-    result = getAdjustedFont(result, gFont);
-  }
-
-  const cFont = cText?.font;
-  if (cFont && cFont !== "same-as-base") {
-    result = getAdjustedFont(result, cFont);
-  }
-
-  return result;
+  return [gText?.font, cText?.font].reduce<FontInfo>(
+    (result, font) =>
+      font === "same-as-base" ? baseFont : getAdjustedFont(result, font),
+    keyFont,
+  );
 }
 
 export function deduplicateFonts(fonts: FontInfo[]): FontInfo[] {
@@ -174,11 +162,11 @@ export function getFontsToRegister<K extends string>(
     if (key === "base") {
       mainFont = baseFont;
     } else {
-      const keyDefault = defaultKeyFonts?.[key];
       mainFont = getMergedFonts(
         customText?.[key] as CustomStyleTextOptions | undefined,
         globalText?.[key] as CustomStyleTextOptions | undefined,
-        keyDefault ? getAdjustedFont(baseFont, keyDefault) : baseFont,
+        baseFont,
+        getAdjustedFont(baseFont, defaultKeyFonts?.[key]),
       );
     }
     allFonts.push(...deriveAllVariants(mainFont));

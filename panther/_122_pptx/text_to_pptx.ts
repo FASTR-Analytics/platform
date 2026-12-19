@@ -4,6 +4,7 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import type {
+  AlignH,
   FormattedRunStyle,
   LetterSpacing,
   MeasuredFormattedText,
@@ -24,29 +25,37 @@ import { mapFontForPptx } from "./font_mapping.ts";
 
 type TextRun = { text: string; options?: Record<string, unknown> };
 
+// w is the container's width, not the text's measured width, so that
+// PowerPoint's font metrics, which differ from the measured ones, do not wrap
+// a line the measure kept whole.
 export function addMeasuredTextToSlide(
   slide: PptxSlide,
   mText: MeasuredText,
-  bounds: RectCoordsDims,
+  x: number,
+  y: number,
+  w: number,
+  align: AlignH,
 ): void {
   const text = mText.lines.map((line) => line.text).join("\n");
   if (!text.trim()) return;
 
   const ti = mText.ti;
-
   const charSpacing = getCharSpacingPts(ti.letterSpacing, ti.fontSize);
-  const lineSpacingMultiple = ti.lineHeight / 1.2;
 
   slide.addText(text, {
-    ...rcdToSlidePosition(bounds),
+    x: pixelsToInches(x),
+    y: pixelsToInches(y),
+    w: pixelsToInches(w),
+    h: pixelsToInches(mText.dims.h()),
     fontFace: mapFontForPptx(ti.font.fontFamily),
     fontSize: pixelsToPoints(ti.fontSize),
     ...pptxColor(ti.color),
     bold: ti.font.weight >= 700,
     italic: ti.font.italic ?? false,
+    align,
     valign: "top",
     margin: 0,
-    lineSpacingMultiple,
+    lineSpacingMultiple: ti.lineHeight / 1.2,
     ...(charSpacing !== undefined ? { charSpacing } : {}),
   });
 }

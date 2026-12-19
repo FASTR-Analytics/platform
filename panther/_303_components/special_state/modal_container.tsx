@@ -3,7 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import { children, For, type JSX, Show } from "solid-js";
+import { children, Index, type JSX, Show } from "solid-js";
 import { t3 } from "../deps.ts";
 import type { Intent, PadSize } from "../types.ts";
 import { padClass, spyClass } from "../_internal/pad_classes.ts";
@@ -149,13 +149,13 @@ export function ModalContainer(p: ModalContainerProps) {
         classList={{ "min-h-0 flex-1 overflow-y-auto": scroll() === "content" }}
       >
         {p.children}
-        <For each={actions()}>
+        <Index each={actions()}>
           {(action) => (
-            <Show when={actionError(action.state)} keyed>
+            <Show when={actionError(action().state)} keyed>
               {(err) => <div class="text-danger">{err}</div>}
             </Show>
           )}
-        </For>
+        </Index>
       </div>
       <Show when={hasFooter()}>
         <div class="ui-pad ui-gap-sm flex items-center border-t">
@@ -180,22 +180,27 @@ export function ModalContainer(p: ModalContainerProps) {
                 </Button>
               )}
             </Show>
-            <For each={actions()}>
+            {
+              /* Kept by position, not by object: a call site writes its
+                actions inline, so a change to one's state gives new objects,
+                and a list keyed by object would replace the focused button. */
+            }
+            <Index each={actions()}>
               {(action, i) => (
                 <Button
-                  type={p.form && isPrimary(i()) ? "submit" : "button"}
-                  intent={action.intent}
-                  outline={action.outline}
-                  iconName={action.iconName}
-                  state={action.state}
-                  disabled={action.disabled}
-                  ariaLabel={action.ariaLabel}
-                  onClick={action.onClick}
+                  type={p.form && isPrimary(i) ? "submit" : "button"}
+                  intent={action().intent}
+                  outline={action().outline}
+                  iconName={action().iconName}
+                  state={action().state}
+                  disabled={action().disabled}
+                  ariaLabel={action().ariaLabel}
+                  onClick={action().onClick}
                 >
-                  {action.label}
+                  {action().label}
                 </Button>
               )}
-            </For>
+            </Index>
           </div>
         </div>
       </Show>

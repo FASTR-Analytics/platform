@@ -613,6 +613,28 @@ export type TurnContinuation =
     details: string;
   };
 
+// Safety cap on turn continuations (client tool loops and server-tool
+// pause_turn resumptions) so a pathological loop can't run unbounded. The
+// default of AIChatConfig.maxTurnContinuations and of CallAIConfig's.
+export const MAX_TURN_CONTINUATIONS = 100;
+
+// The cap a config asks for. Only a positive integer is one: zero ends a turn
+// at its first tool call, and NaN or Infinity is never reached, which lifts
+// the cap.
+export function resolveMaxTurnContinuations(
+  configured: number | undefined,
+): number {
+  if (configured === undefined) {
+    return MAX_TURN_CONTINUATIONS;
+  }
+  if (!Number.isInteger(configured) || configured < 1) {
+    throw new Error(
+      `maxTurnContinuations must be a positive integer, got ${configured}.`,
+    );
+  }
+  return configured;
+}
+
 const REQUEST_TOO_LARGE_MESSAGE =
   "Request too large. Remove attachments or start a new conversation.";
 const MODEL_NOT_FOUND_MESSAGE =

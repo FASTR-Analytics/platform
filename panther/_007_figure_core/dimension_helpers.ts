@@ -15,22 +15,7 @@ import {
 import type { ChartComponentSizes } from "./chart_size_helpers.ts";
 import type { CategoryAxisMarking } from "./_axes/slot_layout.ts";
 
-// Strings measured in place of real content when sizing before data is laid
-// out: wide enough to stand in for the typical case, not the worst.
-export const SIZING_SAMPLE = {
-  sixDigits: "999,999",
-  valueAxisTickWide: "100,000",
-  valueAxisTickPct: "100%",
-  textTick: "Category",
-  periodTick: "2024",
-  chartHeader: "Region 001",
-} as const;
-
 export type PaneGrid = { nCols: number; nRows: number };
-
-export function computeNRows(n: number, nCols: number): number {
-  return Math.ceil(n / nCols);
-}
 
 export type SubChartOuterInsets = {
   top: number;
@@ -51,6 +36,26 @@ export type ChartAxesPlacement =
     secondX?: object;
   };
 
+// The sides of a sub-chart an axis line stands against with nothing between:
+// the axis line takes the place of that side's grid line, and an axis's end
+// at that side is a flush end.
+export type AxisSides = Record<"top" | "right" | "bottom" | "left", boolean>;
+
+// Strings measured in place of real content when sizing before data is laid
+// out: wide enough to stand in for the typical case, not the worst.
+export const SIZING_SAMPLE = {
+  sixDigits: "999,999",
+  valueAxisTickWide: "100,000",
+  valueAxisTickPct: "100%",
+  textTick: "Category",
+  periodTick: "2024",
+  chartHeader: "Region 001",
+} as const;
+
+export function computeNRows(n: number, nCols: number): number {
+  return Math.ceil(n / nCols);
+}
+
 // The room a pane keeps between its sub-charts and its inner edge on each
 // side: the tiers' or lanes' padding. A chart with axes draws every grid line
 // within its sub-chart, so that is all. A chart with no axes keeps half its
@@ -70,21 +75,6 @@ export function calculateSubChartOuterInsets(
     left: style.lanes.paddingLeft + halfStroke,
   };
 }
-
-function secondValueAxisSide(
-  axes: ChartAxesPlacement,
-): "top" | "right" | undefined {
-  if (axes.kind !== "category-and-value") return undefined;
-  if (axes.orientation === "vertical") {
-    return axes.secondY === undefined ? undefined : "right";
-  }
-  return axes.secondX === undefined ? undefined : "top";
-}
-
-// The sides of a sub-chart an axis line stands against with nothing between:
-// the axis line takes the place of that side's grid line, and an axis's end
-// at that side is a flush end.
-export type AxisSides = Record<"top" | "right" | "bottom" | "left", boolean>;
 
 // A pane's sides, read from its style and its axes' placement before
 // anything is measured, so no position decides a side. Tier headers above
@@ -268,6 +258,19 @@ export function estimateChartHeaderHeight(
   ).dims.h();
 }
 
+export function calculateTimeseriesMinSubChartWidth(
+  nTimePoints: number,
+  tickLabelHeight: number,
+): number {
+  for (const { threshold, slope, intercept } of TS_MIN_WIDTH_BREAKPOINTS) {
+    if (nTimePoints <= threshold) {
+      return (intercept + slope * nTimePoints) * tickLabelHeight;
+    }
+  }
+  // Unreachable (last threshold is Infinity) but needed for TS exhaustiveness.
+  return nTimePoints * tickLabelHeight * 0.1;
+}
+
 // Piecewise-linear formula with cumulative-marginal slopes matching the four
 // existing multipliers (1.0 / 0.5 / 0.2 / 0.1) but applied to incremental
 // points so g(n) is strictly monotone non-decreasing in nTimePoints.
@@ -285,17 +288,14 @@ const TS_MIN_WIDTH_BREAKPOINTS = [
   { threshold: Infinity, slope: 0.1, intercept: 11.5 },
 ] as const;
 
-export function calculateTimeseriesMinSubChartWidth(
-  nTimePoints: number,
-  tickLabelHeight: number,
-): number {
-  for (const { threshold, slope, intercept } of TS_MIN_WIDTH_BREAKPOINTS) {
-    if (nTimePoints <= threshold) {
-      return (intercept + slope * nTimePoints) * tickLabelHeight;
-    }
-  }
-  // Unreachable (last threshold is Infinity) but needed for TS exhaustiveness.
-  return nTimePoints * tickLabelHeight * 0.1;
-}
-
 const CHART_HEADER_SAMPLE_MAX_W = 400;
+
+function secondValueAxisSide(
+  axes: ChartAxesPlacement,
+): "top" | "right" | undefined {
+  if (axes.kind !== "category-and-value") return undefined;
+  if (axes.orientation === "vertical") {
+    return axes.secondY === undefined ? undefined : "right";
+  }
+  return axes.secondX === undefined ? undefined : "top";
+}

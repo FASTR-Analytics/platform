@@ -125,9 +125,9 @@ const _DS = {
     key: "baseContent",
   })),
 
-  valuesColorFunc: typed<FigureValuesColorFunc>((v, min, max) => {
-    if (v === undefined) return "#f0f0f0";
-    const t = normalizeTo01(v, min, max);
+  valuesColorFunc: typed<FigureValuesColorFunc>((value, min, max) => {
+    if (value === undefined) return "#f0f0f0";
+    const t = normalizeTo01(value, min, max);
     return Color.scaledPct(
       getColor({ key: "base200" }),
       getColor({ key: "baseContent" }),

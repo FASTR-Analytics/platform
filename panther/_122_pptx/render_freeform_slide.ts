@@ -13,7 +13,6 @@ import {
   type MeasuredImage,
   type MeasuredLayoutNode,
   type MeasuredPageContentItem,
-  type MeasuredText,
   measureLogos,
   Padding,
   type PageContentItem,
@@ -35,7 +34,10 @@ import {
   rcdToSlidePosition,
 } from "./pptx_units.ts";
 import { mapFontForPptx } from "./font_mapping.ts";
-import { addMeasuredMarkdownToSlide } from "./text_to_pptx.ts";
+import {
+  addMeasuredMarkdownToSlide,
+  addMeasuredTextToSlide,
+} from "./text_to_pptx.ts";
 
 export function renderFreeformSlide(
   rc: RenderContext,
@@ -454,47 +456,5 @@ function addMeasuredImageToSlide(
     y: pixelsToInches(mImage.drawY),
     w: pixelsToInches(mImage.drawW),
     h: pixelsToInches(mImage.drawH),
-  });
-}
-
-function addMeasuredTextToSlide(
-  slide: PptxSlide,
-  mText: MeasuredText,
-  x: number,
-  y: number,
-  containerW: number,
-  align: "left" | "center" | "right",
-): void {
-  const text = mText.lines.map((line) => line.text).join("\n");
-  if (!text.trim()) return;
-
-  const ti = mText.ti;
-  const h = mText.dims.h();
-
-  let charSpacing: number | undefined;
-  if (ti.letterSpacing.includes("em")) {
-    const multiplier = Number(ti.letterSpacing.replaceAll("em", ""));
-    if (!isNaN(multiplier) && multiplier !== 0) {
-      charSpacing = pixelsToPoints(ti.fontSize * multiplier);
-    }
-  }
-  const lineSpacingMultiple = ti.lineHeight / 1.2;
-
-  // Use container width to avoid font metric differences causing unwanted wrapping
-  slide.addText(text, {
-    x: pixelsToInches(x),
-    y: pixelsToInches(y),
-    w: pixelsToInches(containerW),
-    h: pixelsToInches(h),
-    fontFace: mapFontForPptx(ti.font.fontFamily),
-    fontSize: pixelsToPoints(ti.fontSize),
-    ...pptxColor(ti.color),
-    bold: ti.font.weight >= 700,
-    italic: ti.font.italic ?? false,
-    align,
-    valign: "top",
-    margin: 0,
-    lineSpacingMultiple,
-    ...(charSpacing !== undefined ? { charSpacing } : {}),
   });
 }

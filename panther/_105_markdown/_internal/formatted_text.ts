@@ -23,38 +23,6 @@ import type {
   MeasuredFormattedText,
 } from "../types.ts";
 
-// Inline code background box, in em of the code font size (padding mirrors
-// the HTML renderer's `px-[0.4em] py-[0.2em]`; HTML's `rounded` is the app's
-// fixed --radius, approximated here as an em).
-const INLINE_CODE_PADDING_H_EM = 0.4;
-const INLINE_CODE_PADDING_V_EM = 0.2;
-const INLINE_CODE_RADIUS_EM = 0.25;
-
-// =============================================================================
-// Chunk Types (internal)
-// =============================================================================
-
-type Chunk = {
-  text: string;
-  style: FormattedRunStyle;
-  link?: { url: string };
-  // Code spans split into words like any run; the span's outer padding sits
-  // on its first and last chunk only, so a span wrapped across lines reads as
-  // one box sliced at the line edge (as CSS box-decoration-break: slice).
-  code?: { start: boolean; end: boolean };
-  isSpace: boolean;
-  isBreak: boolean;
-};
-
-type MeasuredChunk = Chunk & {
-  mText: MeasuredText;
-  ti: TextInfoUnkeyed;
-  // Full advance of the chunk on the line (text width plus any background
-  // padding); `mText.dims.w()` is the text alone.
-  width: number;
-  background?: MeasuredFormattedRun["background"];
-};
-
 // =============================================================================
 // measureFormattedText
 // =============================================================================
@@ -78,10 +46,9 @@ export function measureFormattedText(
     };
   }
 
-  const chunks = splitRunsIntoChunks(text.runs);
   const measuredChunks = measureChunks(
     rc,
-    chunks,
+    text.runs,
     text.baseStyle,
     linkColor,
     text.codeStyle,
@@ -138,33 +105,6 @@ export function renderFormattedText(
 }
 
 // =============================================================================
-// resolveRunStyle
-// =============================================================================
-
-export function resolveRunStyle(
-  baseStyle: TextInfoUnkeyed,
-  runStyle: FormattedRunStyle,
-): TextInfoUnkeyed {
-  if (runStyle === "normal") {
-    return baseStyle;
-  }
-
-  const isBold = runStyle === "bold" || runStyle === "bold-italic";
-  const isItalic = runStyle === "italic" || runStyle === "bold-italic";
-
-  return {
-    ...baseStyle,
-    font: {
-      ...baseStyle.font,
-      weight: isBold
-        ? Math.max(baseStyle.font.weight, 700) as FontWeight
-        : baseStyle.font.weight,
-      italic: isItalic ? true : baseStyle.font.italic,
-    },
-  };
-}
-
-// =============================================================================
 // Internal Helpers
 // =============================================================================
 
@@ -175,6 +115,41 @@ type BackgroundBox = {
   color: string;
   radius: number;
 };
+
+type MeasuredChunk = {
+  mText: MeasuredText;
+  ti: TextInfoUnkeyed;
+  link?: { url: string };
+  // Full advance of the chunk on the line (text width plus any background
+  // padding); `mText.dims.w()` is the text alone.
+  width: number;
+  background?: MeasuredFormattedRun["background"];
+  isSpace: boolean;
+  isBreak: boolean;
+  // The measurer breaks the chunk's word after it, so a line may end here
+  // with no space after it.
+  breakAfter: boolean;
+};
+
+type StyledRun = {
+  ti: TextInfoUnkeyed;
+  link?: { url: string };
+  codeBackgroundColor?: string;
+  spaceMText: MeasuredText;
+};
+
+type RunPart = { run: StyledRun; text: string };
+
+type RunChunk =
+  & Pick<MeasuredChunk, "mText" | "isSpace" | "isBreak" | "breakAfter">
+  & { run: StyledRun };
+
+// Inline code background box, in em of the code font size (padding mirrors
+// the HTML renderer's `px-[0.4em] py-[0.2em]`; HTML's `rounded` is the app's
+// fixed --radius, approximated here as an em).
+const INLINE_CODE_PADDING_H_EM = 0.4;
+const INLINE_CODE_PADDING_V_EM = 0.2;
+const INLINE_CODE_RADIUS_EM = 0.25;
 
 function coalesceBackgrounds(placed: PlacedRun[]): BackgroundBox[] {
   const boxes: BackgroundBox[] = [];
@@ -217,7 +192,7 @@ function formattedLineHeight(baseStyle: TextInfoUnkeyed): number {
 
 // The box a line's runs are placed in: at its alignment within the text's
 // width, as wide as its runs but its trailing spaces, one base line tall.
-export function formattedLineBox(
+function formattedLineBox(
   mText: MeasuredFormattedText,
   line: MeasuredFormattedLine,
   position: Coordinates,
@@ -273,83 +248,200 @@ function underlineStroke(
   };
 }
 
-function splitRunsIntoChunks(runs: FormattedRun[]): Chunk[] {
-  const chunks: Chunk[] = [];
-
-  for (const run of runs) {
-    const parts = run.text.split(/(\s+|\n)/).filter((p) => p.length > 0);
-
-    parts.forEach((part, i) => {
-      if (part === "\n") {
-        chunks.push({
-          text: "",
-          style: run.style,
-          link: run.link,
-          isSpace: false,
-          isBreak: true,
-        });
-        return;
-      }
-      chunks.push({
-        text: part,
-        style: run.style,
-        link: run.link,
-        code: run.isCode
-          ? { start: i === 0, end: i === parts.length - 1 }
-          : undefined,
-        isSpace: /^\s+$/.test(part),
-        isBreak: false,
-      });
-    });
+function resolveRunStyle(
+  baseStyle: TextInfoUnkeyed,
+  runStyle: FormattedRunStyle,
+): TextInfoUnkeyed {
+  if (runStyle === "normal") {
+    return baseStyle;
   }
 
-  return chunks;
+  const isBold = runStyle === "bold" || runStyle === "bold-italic";
+  const isItalic = runStyle === "italic" || runStyle === "bold-italic";
+
+  return {
+    ...baseStyle,
+    font: {
+      ...baseStyle.font,
+      weight: isBold
+        ? Math.max(baseStyle.font.weight, 700) as FontWeight
+        : baseStyle.font.weight,
+      italic: isItalic ? true : baseStyle.font.italic,
+    },
+  };
 }
 
 function measureChunks(
   rc: RenderContext,
-  chunks: Chunk[],
+  runs: FormattedRun[],
   baseStyle: TextInfoUnkeyed,
   linkColor: string,
   codeStyle: InlineCodeStyle | undefined,
 ): MeasuredChunk[] {
   // Cache space measurement - space width is consistent across style variants
   const spaceMText = rc.mText(" ", baseStyle, 99999);
-  const codeSpaceMText = codeStyle
-    ? rc.mText(" ", codeStyle.textInfo, 99999)
-    : undefined;
+  const code = codeStyle && {
+    style: codeStyle,
+    spaceMText: rc.mText(" ", codeStyle.textInfo, 99999),
+  };
 
-  return chunks.map((chunk) => {
-    if (chunk.code && codeStyle && codeSpaceMText) {
-      const codeTi = resolveRunStyle(codeStyle.textInfo, chunk.style);
-      const ti = chunk.link ? { ...codeTi, color: linkColor } : codeTi;
-      const mText = chunk.isSpace
-        ? codeSpaceMText
-        : rc.mText(chunk.text, ti, 99999);
-      const paddingH = ti.fontSize * INLINE_CODE_PADDING_H_EM;
-      const background = {
-        color: codeStyle.backgroundColor,
-        paddingLeft: chunk.code.start ? paddingH : 0,
-        paddingRight: chunk.code.end ? paddingH : 0,
-        paddingV: ti.fontSize * INLINE_CODE_PADDING_V_EM,
-        radius: ti.fontSize * INLINE_CODE_RADIUS_EM,
-      };
-      const width = mText.dims.w() + background.paddingLeft +
-        background.paddingRight;
-      return { ...chunk, mText, ti, width, background };
+  const parts = runs.flatMap((run): RunPart[] => {
+    const runCode = run.isCode ? code : undefined;
+    const styled = resolveRunStyle(
+      runCode?.style.textInfo ?? baseStyle,
+      run.style,
+    );
+    const styledRun: StyledRun = {
+      ti: run.link ? { ...styled, color: linkColor } : styled,
+      link: run.link,
+      codeBackgroundColor: runCode?.style.backgroundColor,
+      spaceMText: runCode?.spaceMText ?? spaceMText,
+    };
+    return run.text.split(/(\s+|\n)/).filter((p) => p.length > 0)
+      .map((text) => ({ run: styledRun, text }));
+  });
+  const chunks = groupWords(parts).flatMap((group) => cutGroup(rc, group));
+  return chunks.map((chunk, i) =>
+    buildMeasuredChunk(
+      chunk,
+      chunks[i - 1]?.run !== chunk.run,
+      chunks[i + 1]?.run !== chunk.run,
+    )
+  );
+}
+
+function isWord(text: string): boolean {
+  return !/^\s+$/.test(text);
+}
+
+// A word may span runs (`**pre**-existing`), so the parts with no whitespace
+// between them are cut as one word.
+function groupWords(parts: RunPart[]): RunPart[][] {
+  return parts.reduce<RunPart[][]>((groups, part) => {
+    const last = groups.at(-1);
+    if (last && isWord(part.text) && isWord(last[0].text)) {
+      last.push(part);
+    } else {
+      groups.push([part]);
     }
-    let ti = resolveRunStyle(baseStyle, chunk.style);
-    if (chunk.link) {
-      ti = { ...ti, color: linkColor };
-    }
-    const mText = chunk.isSpace ? spaceMText : rc.mText(chunk.text, ti, 99999);
-    return { ...chunk, mText, ti, width: mText.dims.w() };
+    return groups;
+  }, []);
+}
+
+function cutGroup(rc: RenderContext, group: RunPart[]): RunChunk[] {
+  const [{ run, text }] = group;
+  if (text === "\n") {
+    return [{
+      run,
+      mText: rc.mText("", run.ti, 99999),
+      isSpace: false,
+      isBreak: true,
+      breakAfter: false,
+    }];
+  }
+  if (!isWord(text)) {
+    return [{
+      run,
+      mText: run.spaceMText,
+      isSpace: true,
+      isBreak: false,
+      breakAfter: false,
+    }];
+  }
+  return cutWord(rc, group);
+}
+
+// A word is cut where the render context's measurer breaks it, the lines it
+// gives the word at no width, so markdown wraps a word where a figure's text
+// does. The measurer breaks at a joint whatever the font, so a word over
+// several runs is measured whole in its first run's style, and each run's
+// part is cut where a line ends inside it or at its end. A word in one run on
+// one line keeps that measure, which is its measure on one line.
+function cutWord(rc: RenderContext, parts: RunPart[]): RunChunk[] {
+  const word = rc.mText(
+    parts.map((part) => part.text).join(""),
+    parts[0].run.ti,
+    0,
+  );
+  if (parts.length === 1 && word.lines.length === 1) {
+    return [{
+      run: parts[0].run,
+      mText: word,
+      isSpace: false,
+      isBreak: false,
+      breakAfter: false,
+    }];
+  }
+  const lineEnds = endOffsets(word.lines.map((line) => line.text)).slice(
+    0,
+    -1,
+  );
+  const isLineEnd = new Set(lineEnds);
+  const partEnds = endOffsets(parts.map((part) => part.text));
+  return parts.flatMap(({ run, text }, i) => {
+    const end = partEnds[i];
+    const start = end - text.length;
+    const bounds = [
+      start,
+      ...lineEnds.filter((e) => e > start && e < end),
+      end,
+    ];
+    return bounds.slice(1).map((pieceEnd, j): RunChunk => ({
+      run,
+      mText: rc.mText(
+        text.slice(bounds[j] - start, pieceEnd - start),
+        run.ti,
+        99999,
+      ),
+      isSpace: false,
+      isBreak: false,
+      breakAfter: isLineEnd.has(pieceEnd),
+    }));
   });
 }
 
-// Lines break only at whitespace: chunks glued by a style boundary (`x`. or
-// **bold**tail) move to the next line together, and a glued run wider than the
-// line overflows like any single long word.
+function endOffsets(texts: string[]): number[] {
+  const ends: number[] = [];
+  for (const text of texts) {
+    ends.push((ends.at(-1) ?? 0) + text.length);
+  }
+  return ends;
+}
+
+function buildMeasuredChunk(
+  { run, ...chunk }: RunChunk,
+  startsRun: boolean,
+  endsRun: boolean,
+): MeasuredChunk {
+  const { ti, link, codeBackgroundColor } = run;
+  if (codeBackgroundColor === undefined || chunk.isBreak) {
+    return { ...chunk, ti, link, width: chunk.mText.dims.w() };
+  }
+  // A code span splits into chunks like any run; its outer padding sits on
+  // its first and last chunk only, so a span wrapped across lines reads as
+  // one box sliced at the line edge (as CSS box-decoration-break: slice).
+  const paddingH = ti.fontSize * INLINE_CODE_PADDING_H_EM;
+  const background = {
+    color: codeBackgroundColor,
+    paddingLeft: startsRun ? paddingH : 0,
+    paddingRight: endsRun ? paddingH : 0,
+    paddingV: ti.fontSize * INLINE_CODE_PADDING_V_EM,
+    radius: ti.fontSize * INLINE_CODE_RADIUS_EM,
+  };
+  return {
+    ...chunk,
+    ti,
+    link,
+    width: chunk.mText.dims.w() + background.paddingLeft +
+      background.paddingRight,
+    background,
+  };
+}
+
+// A line breaks only after a space or a chunk the measurer breaks its word
+// after (`breakAfter`): chunks glued by a style boundary (`x`. or
+// **bold**tail) move to the next line together, and a glued run wider than
+// the line overflows like any single long word.
 function wrapIntoLines(
   chunks: MeasuredChunk[],
   maxWidth: number,
@@ -376,12 +468,13 @@ function wrapIntoLines(
         flush();
         continue;
       }
-      const lastSpace = current.map((c) => c.isSpace).lastIndexOf(true);
-      if (lastSpace === current.length - 1) {
+      const lastBreak = current.map((c) => c.isSpace || c.breakAfter)
+        .lastIndexOf(true);
+      if (lastBreak === current.length - 1) {
         flush();
-      } else if (lastSpace >= 0) {
-        const glued = current.slice(lastSpace + 1);
-        current = current.slice(0, lastSpace + 1);
+      } else if (lastBreak >= 0) {
+        const glued = current.slice(lastBreak + 1);
+        current = current.slice(0, lastBreak + 1);
         flush();
         current = glued;
         lineWidth = glued.reduce((w, c) => w + c.width, 0);

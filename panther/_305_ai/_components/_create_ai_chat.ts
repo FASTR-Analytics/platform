@@ -45,6 +45,7 @@ import {
   resolveBuiltInTools,
   resolveChatBetas,
   resolveContextManagement,
+  resolveMaxTurnContinuations,
   resolveModelConfig,
   resolveOutputConfig,
   resolveThinkingConfig,
@@ -83,11 +84,11 @@ import { SERVER_TOOL_LABELS } from "../deps.ts";
 import {
   buildInProgressItem,
   buildToolDisplay,
+  buildToolRegistry,
   checkViewGate,
-  processToolUses,
+  processToolUse,
   resolveErrorMessage,
   resolveSuccessMessage,
-  ToolRegistry,
   type ToolResult,
 } from "../_core/tool_engine.ts";
 import {
@@ -104,7 +105,6 @@ import type {
 } from "../deps.ts";
 import { ProposalPreviewBody } from "./_renderers/approval.tsx";
 import type { AIChatConfig, DisplayItem } from "../_core/types.ts";
-import { resolveMaxTurnContinuations } from "../_core/validate_config.ts";
 import type { AIChatSettingsValues } from "./ai_chat_settings_panel.tsx";
 import { ConversationsContext } from "./use_conversations.ts";
 
@@ -375,27 +375,7 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
   const error = () => store().error[0]();
   const streamingItems = () => store().streamingItems[0]();
 
-  // Bind BEFORE registering so construction-time tools and later dynamic
-  // register() calls run the same availableIn validation (Feature 2
-  // colleague-proofing: a bad binding fails the app's boot, never a live
-  // conversation).
-  const toolRegistry = new ToolRegistry();
-  toolRegistry.bindViewController(config.viewController ?? null);
-  toolRegistry.bindApprovalPolicy(config.approvalPolicy ?? null);
-  if (config.tools) {
-    config.tools.forEach((tool) => toolRegistry.register(tool));
-  }
-  // A registered custom tool with the text editor's reserved name would be
-  // silently shadowed by the built-in branch in the tool loop (handler AND
-  // gate both bypassed) — fail the boot instead.
-  if (
-    config.textEditorHandler &&
-    toolRegistry.get("str_replace_based_edit_tool")
-  ) {
-    throw new Error(
-      `Tool name "str_replace_based_edit_tool" is reserved by the built-in text editor (config.textEditorHandler is set) — the registered tool would never run. Rename the custom tool.`,
-    );
-  }
+  const toolRegistry = buildToolRegistry(config);
 
   // Merge custom tools (SDK betaZodTools) with built-in tools (web_search,
   // bash, etc.). Read once per turn into the turn's prefix, with the model
@@ -448,7 +428,6 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
   // back. awaitsUserAction is read as a call is taken up and as a turn reads
   // its prefix, since a tool can set it after createAITool.
   const runsAhead = (toolName: string): boolean => {
-    if (textEditorFor(toolName)) return false;
     const metadata = toolRegistry.getMetadata(toolName);
     return metadata?.kind === "read" && !metadata.awaitsUserAction &&
       !metadata.attributesNavigation;
@@ -1584,8 +1563,8 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
     if (attributesNav) vc.markAINavigation();
     const outcome = await raceAbort(
       signal,
-      processToolUses(
-        [block],
+      processToolUse(
+        block,
         toolRegistry,
         vc ? () => vc.current() : undefined,
         signal,
@@ -1596,10 +1575,8 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
       }),
     );
     if (outcome.aborted) return ABANDONED;
-    const { results: [result], errorItems, successItems, displayItems } =
-      outcome.value;
-    items.set([...displayItems, ...successItems, ...errorItems]);
-    return { aborted: false, result };
+    items.set([outcome.value.item]);
+    return { aborted: false, result: outcome.value.result };
   }
 
   // Takes a call up to run ahead. It starts once the call before it has
@@ -1701,13 +1678,9 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
     turn.activeStream = stream;
     turn.runAhead = [];
     const replyItems = replyItemsIn(ts);
-    // No call runs ahead in a request at the continuation cap, since a reply's
-    // calls there are answered with the cap's error.
-    let holdsBack = classifyTurnContinuation(
-      "tool_use",
-      depth,
-      maxTurnContinuations,
-    ).kind !== "run-tools";
+    let holdsBack = !keepsCallsRunAhead(
+      classifyTurnContinuation("tool_use", depth, maxTurnContinuations),
+    );
     let decided = 0;
 
     // A block is known whole when a later block starts: a block's own end is

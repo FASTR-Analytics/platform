@@ -3,7 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import { batch, createMemo, type JSX } from "solid-js";
+import { batch, createMemo, createUniqueId, type JSX } from "solid-js";
 import { toPct3 } from "../deps.ts";
 import { Field } from "./field.tsx";
 
@@ -23,6 +23,7 @@ type DoubleSliderProps = {
 };
 
 export function DoubleSlider(p: DoubleSliderProps) {
+  const labelId = createUniqueId();
   const minDiff = () => p.minDifference ?? 0;
 
   const fillStyle = createMemo(() => {
@@ -59,8 +60,12 @@ export function DoubleSlider(p: DoubleSliderProps) {
   }
 
   return (
-    <Field label={p.label} fullWidth={p.fullWidth}>
-      <div class="ui-doubleslider">
+    <Field label={p.label} labelId={labelId} fullWidth={p.fullWidth}>
+      <div
+        role="group"
+        aria-labelledby={p.label ? labelId : undefined}
+        class="ui-doubleslider"
+      >
         <div class="ui-doubleslider-fill" style={fillStyle()} />
         <input
           type="range"

@@ -19,7 +19,7 @@ import type { LegendInput } from "./_legend/scale_legend_types.ts";
 export type FigureAutofitOptions = {
   minScale?: number;
   maxScale?: number;
-  minFontSizeDu?: number;
+  minFontSize?: number;
 };
 
 export type FigureAnnotation = {
@@ -127,7 +127,7 @@ export type XAxisHeightInfoBase = {
 export type YValueAxisWidthInfo = YAxisWidthInfoBase & {
   yAxisTickValues: number[][];
   tierHeaderAndLabelGapWidth: number;
-  tickLabelFormatter: (v: number) => string;
+  tickLabelFormatter: (value: number) => string;
   // Drawn as measured, so the label has the lines the axis's width counts.
   mAxisLabel: MeasuredText | undefined;
 };

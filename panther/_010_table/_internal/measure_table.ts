@@ -279,9 +279,10 @@ export function measureTable(
             columnMinMax,
             d.nMatrix,
           );
-          const cellStr =
-            resolveFormattedCellString(cellInfo, s.tableCells.textFormatter) ??
-              String(cellInfo.value);
+          const cellText = resolveTableCellText(
+            cellInfo,
+            s.tableCells.textFormatter,
+          );
           const cellContentWidth = colInnerWidths[col.index] -
             s.cellPadding.pl() - s.cellPadding.pr();
           const cellStyle = s.tableCells.getStyle(cellInfo);
@@ -290,7 +291,7 @@ export function measureTable(
             cellStyle,
             figureBackground,
           );
-          const mText = rc.mText(cellStr, cellTextInfo, cellContentWidth);
+          const mText = rc.mText(cellText, cellTextInfo, cellContentWidth);
           cells.push({ mText, cellStyle, cellInfo });
           maxCellHeight = Math.max(maxCellHeight, mText.dims.h());
         });
@@ -573,12 +574,12 @@ export function computeColumnMinMax(
   return result;
 }
 
-export function resolveFormattedCellString(
+export function resolveTableCellText(
   cellInfo: TableCellInfo,
   textFormatter: TableCellInfoFunc<string> | "none",
-): string | undefined {
+): string {
   if (textFormatter === "none" || cellInfo.valueAsNumber === undefined) {
-    return undefined;
+    return String(cellInfo.value);
   }
   return textFormatter(cellInfo) ?? "";
 }
@@ -635,10 +636,9 @@ function getPerColumnMinWordWidthsCached(
 }
 
 // Per-column legibility floor inputs: each column's widest word, of its
-// header and of every cell's rendered string (the same `?? String(value)`
-// fallback measureTable itself renders with), as the measurer breaks them,
-// plus the widest word of each col-group label (spans multiple columns, so
-// not attributable to one).
+// header and of every cell's text (resolveTableCellText, as measureTable
+// renders it), as the measurer breaks them, plus the widest word of each
+// col-group label (spans multiple columns, so not attributable to one).
 function computePerColumnMinWordWidths(
   rc: RenderContext,
   d: TableDataTransformed,
@@ -688,13 +688,14 @@ function computePerColumnMinWordWidths(
           columnMinMax,
           d.nMatrix,
         );
-        const valueStr =
-          resolveFormattedCellString(cellInfo, s.tableCells.textFormatter) ??
-            String(cellInfo.value);
-        let cellWidestWord = cellWidestWordByText.get(valueStr);
+        const cellText = resolveTableCellText(
+          cellInfo,
+          s.tableCells.textFormatter,
+        );
+        let cellWidestWord = cellWidestWordByText.get(cellText);
         if (cellWidestWord === undefined) {
-          cellWidestWord = measureWidestWord(rc, valueStr, s.text.cells);
-          cellWidestWordByText.set(valueStr, cellWidestWord);
+          cellWidestWord = measureWidestWord(rc, cellText, s.text.cells);
+          cellWidestWordByText.set(cellText, cellWidestWord);
         }
         colMinWidth = Math.max(colMinWidth, cellWidestWord);
       }
@@ -1028,8 +1029,8 @@ function distributeWithCaps(
 }
 
 // Phase B: natural (unwrapped) content width per column — header label and
-// every cell's rendered string, mirroring measureTable's own cellStr
-// resolution so the "auto" width reflects what will actually render. Used as
+// every cell's text, resolved by resolveTableCellText as measureTable resolves
+// it, so the "auto" width reflects what will actually render. Used as
 // a proportional-distribution weight; never called unless at least one
 // column is "auto".
 function measureNaturalColumnWidths(
@@ -1074,11 +1075,10 @@ function measureNaturalColumnWidths(
           columnMinMax,
           d.nMatrix,
         );
-        const cellStr = resolveFormattedCellString(cellInfo, textFormatter) ??
-          String(cellInfo.value);
+        const cellText = resolveTableCellText(cellInfo, textFormatter);
         width = Math.max(
           width,
-          rc.mText(cellStr, s.text.cells, Infinity).dims.w(),
+          rc.mText(cellText, s.text.cells, Infinity).dims.w(),
         );
       }
 

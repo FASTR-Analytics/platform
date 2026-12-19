@@ -543,7 +543,9 @@ function runSentences(
   listed: boolean,
   options: ResolvedOptions,
 ): DescriptionParts {
-  const present = new Set(values.map((v) => v.phrase.name.en));
+  const present = new Set(
+    values.map((groupValue) => groupValue.phrase.name.en),
+  );
   const missing = range(along.nTimePoints)
     .map((i) => periodName(periodAt(along, i)))
     .filter((name) => !present.has(name.en));
@@ -552,16 +554,16 @@ function runSentences(
       say(VALUE_LIST, {
         lead,
         what: "values",
-        values: values.map((v) => v.phrase),
+        values: values.map((groupValue) => groupValue.phrase),
       }),
       ...(values.length === 0 || missing.length === 0
         ? []
         : [say(NO_VALUE_IN, { lead, periods: missing })]),
     ];
   }
-  const at = (v: GroupValue) => ({
-    value: v.phrase.value,
-    period: v.phrase.name,
+  const at = (groupValue: GroupValue) => ({
+    value: groupValue.phrase.value,
+    period: groupValue.phrase.name,
   });
   const sorted = byValueDescending(values);
   return [
@@ -594,19 +596,19 @@ function totalSentences(
       const write = axisWriter(spec.formatters[axis]);
       const totals = place.slotOrder.flatMap((i) => {
         const at = onAxis.flatMap((g) => {
-          const v = spec.data.values[place.i_pane][place.i_tier][place.i_lane][
-            g.i_series
-          ][i];
-          return v === undefined ? [] : [v];
+          const value = spec.data.values[place.i_pane][place.i_tier][
+            place.i_lane
+          ][g.i_series][i];
+          return value === undefined ? [] : [value];
         });
         if (at.length === 0) {
           return [];
         }
-        const value = at.reduce((a, b) => a + b, 0);
+        const total = at.reduce((a, b) => a + b, 0);
         return [{
           item: {},
-          value,
-          phrase: { name: nameAt(spec.along, i), value: write(value) },
+          value: total,
+          phrase: { name: nameAt(spec.along, i), value: write(total) },
         }];
       });
       const lead: Lead = {
@@ -786,25 +788,25 @@ export function chartAltText(
     : undefined;
   const dimensions = dimensionStatements(spec, places).map((d) => d.statement);
   const named = groups.flatMap((g) =>
-    g.values.map((v) => ({
-      ...v,
+    g.values.map((groupValue) => ({
+      ...groupValue,
       phrase: {
-        name: fullNameOf(v.phrase.name, [
+        name: fullNameOf(groupValue.phrase.name, [
           spec.data.series?.members[g.i_series].label,
           ...g.place.labels,
         ]),
-        value: v.phrase.value,
+        value: groupValue.phrase.value,
       },
     }))
   );
-  const always = named.filter((v) => isAlwaysStated(v.item, options)).map((v) =>
-    v.phrase
-  );
+  const always = named
+    .filter((groupValue) => isAlwaysStated(groupValue.item, options))
+    .map((groupValue) => groupValue.phrase);
   const values = spec.along.kind === "periods"
     ? groups.filter((g) => g.values.length > 0).map((g): Run => {
-      const at = (v: GroupValue) => ({
-        value: v.phrase.value,
-        period: v.phrase.name,
+      const at = (groupValue: GroupValue) => ({
+        value: groupValue.phrase.value,
+        period: groupValue.phrase.name,
       });
       const outer = nameOf([
         spec.data.series?.members[g.i_series].label,

@@ -3,7 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import { createMemo, For, type JSX, Show } from "solid-js";
+import { createMemo, createUniqueId, For, type JSX, Show } from "solid-js";
 import { t3 } from "../deps.ts";
 import type { Intent } from "../types.ts";
 import type { SelectOption } from "./types.ts";
@@ -23,6 +23,7 @@ type MultiSelectProps<T extends string> = {
 };
 
 export function MultiSelect<T extends string>(p: MultiSelectProps<T>) {
+  const labelId = createUniqueId();
   const validOptionValues = createMemo(() => p.options.map((opt) => opt.value));
 
   const allSelected = createMemo(() => {
@@ -65,8 +66,10 @@ export function MultiSelect<T extends string>(p: MultiSelectProps<T>) {
   }
 
   return (
-    <Field label={p.label}>
+    <Field label={p.label} labelId={labelId}>
       <div
+        role="group"
+        aria-labelledby={p.label ? labelId : undefined}
         class="data-[horizontal=true]:flex data-[horizontal=true]:items-center data-[horizontal=true]:gap-3 data-[horizontal=false]:space-y-1"
         data-horizontal={!!p.horizontal}
       >

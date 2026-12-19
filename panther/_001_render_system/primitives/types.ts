@@ -430,7 +430,6 @@ export type ChartGridPrimitive =
     horizontalLines: { y: number; tickValue?: number; strokeWidth?: number }[];
     verticalLines: { x: number; tickValue?: number; strokeWidth?: number }[];
     style: {
-      show: boolean;
       strokeColor: string;
       strokeWidth: number;
       backgroundColor: string | "none";

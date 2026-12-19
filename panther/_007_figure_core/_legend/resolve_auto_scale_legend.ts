@@ -165,8 +165,12 @@ function getNiceTicks(
   const niceMax = Math.ceil(dataMax / niceStep) * niceStep;
 
   const ticks: number[] = [];
-  for (let v = niceMin; v <= niceMax + niceStep * 0.5; v += niceStep) {
-    ticks.push(v);
+  for (
+    let tickValue = niceMin;
+    tickValue <= niceMax + niceStep * 0.5;
+    tickValue += niceStep
+  ) {
+    ticks.push(tickValue);
   }
 
   return { min: niceMin, max: niceMax, ticks };

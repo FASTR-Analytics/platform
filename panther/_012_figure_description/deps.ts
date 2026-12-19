@@ -99,7 +99,7 @@ export {
   buildTableCellInfo,
   computeColumnMinMax,
   NO_VALUE_CELL_TEXT,
-  resolveFormattedCellString,
+  resolveTableCellText,
   resolveTableHeaders,
   tableColGroups,
   tableRowGroups,

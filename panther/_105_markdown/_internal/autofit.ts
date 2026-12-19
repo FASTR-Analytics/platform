@@ -93,9 +93,8 @@ export function getHeightAtScale(
   return measureMarkdown(rc, bounds, input, scale).bounds.h();
 }
 
-// Lines break only between words, so measured at width 0 every unbreakable
-// run sits on a line of its own, and the widest line's overrun is the width
-// the markdown needs.
+// Measured at width 0, every unbreakable run sits on a line of its own, so
+// the widest line's overrun is the width the markdown needs.
 export function getMinWidthAtScale(
   rc: RenderContext,
   input: MarkdownRendererInput,

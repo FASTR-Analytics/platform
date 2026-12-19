@@ -202,7 +202,7 @@ function completeXValueAxisHeightInfo(
   sg: MergedGridStyle,
 ): XValueAxisHeightInfo {
   const formatterOption = sx.tickLabelFormatter;
-  const tickLabelFormatter: (v: number) => string =
+  const tickLabelFormatter: (value: number) => string =
     typeof formatterOption === "function"
       ? formatterOption
       : buildAutoFormatter(

@@ -3,6 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
+import { createUniqueId } from "solid-js";
 import { getLanguage } from "../deps.ts";
 import type { Language, ZonedDateTime } from "../deps.ts";
 import type { Intent } from "../types.ts";
@@ -178,6 +179,7 @@ function NativePickerInput(
     iconName: IconName;
   },
 ) {
+  const id = createUniqueId();
   let inputEl: HTMLInputElement | undefined;
 
   const openPicker = () => {
@@ -194,6 +196,7 @@ function NativePickerInput(
   return (
     <Field
       label={p.label}
+      labelFor={id}
       intent={p.intent}
       invalidMsg={p.invalidMsg}
       width="w-fit"
@@ -202,6 +205,7 @@ function NativePickerInput(
       <div class="ui-form-text relative w-full">
         <input
           ref={(el) => (inputEl = el)}
+          id={id}
           class={`ui-native-picker !pr-[2.5em] ${
             getInputClasses(p.size, false)
           }`}

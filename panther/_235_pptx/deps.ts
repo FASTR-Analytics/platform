@@ -9,6 +9,7 @@ export type { PageInputs, SlideExportSizeOptions } from "../_121_page/mod.ts";
 export {
   canvasRenderContextFactory,
   pagesToPptx,
+  pixelsToInches,
   PptxGenJS,
 } from "../_122_pptx/mod.ts";
 export type { PptxGenJSInstance } from "../_122_pptx/mod.ts";

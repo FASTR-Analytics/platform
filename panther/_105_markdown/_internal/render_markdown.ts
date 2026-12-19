@@ -34,7 +34,7 @@ function blockquoteBorderStyle(item: MeasuredMarkdownBlockquote): LineStyle {
   };
 }
 
-export function codeLinePosition(
+function codeLinePosition(
   item: MeasuredMarkdownCodeBlock,
   line: MeasuredMarkdownCodeBlock["lines"][number],
 ): Coordinates {

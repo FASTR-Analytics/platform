@@ -255,7 +255,7 @@ const rowsTable = createTableConfig();
 
 ### `HeadingBar`: every header bar, no exceptions
 
-One component covers all of it: optional `heading` with inline `subheading`, `onBack`, `leftChildren`, `tabs`, `centerLeftChildren`, `centerChildren`, right-hand `children`, and a built-in search field via `searchText` / `setSearchText`. Empty slots collapse, so the title gets the full width when nothing else is present.
+One component covers all of it: optional `heading` with inline `subheading`, `onBack`, `leftChildren`, `tabs`, `centerLeftChildren`, `centerChildren`, right-hand `children`, and a built-in search field via `searchText` / `setSearchText`, whose `searchPlaceholder` (default "Search") is also its accessible name. Each slot lays its children in a row, `ui-gap-sm` apart, so controls go in bare, never in a row of their own. Empty slots collapse, so the title gets the full width when nothing else is present.
 
 Every bar is exactly `--ui-heading-bar-height` tall, whatever it holds, with its content centred: a bar holding only a title is as tall as one holding buttons or tabs, and content taller than a form control is clipped. A panel `TabsNavigation` strip at full size is the same height, so a bare tab strip and a heading bar line up. The height is set once per app, through `--ui-heading-bar-pad-y`, the space above and below a form control. The bar's horizontal inset is `ui-pad-x`, the content's, so its heading lines up with the content below.
 
@@ -285,7 +285,7 @@ There is deliberately no way to pick _which_ tonal colour at a call site. The su
 
 // ✅ DO
 <HeadingBar tonal onBack={back} heading={title} subheading={subtitle}>
-  <div class="ui-gap-sm flex items-center">{actions}</div>
+  {actions}
 </HeadingBar>
 ```
 

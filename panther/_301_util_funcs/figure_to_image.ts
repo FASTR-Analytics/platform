@@ -4,15 +4,19 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
-  CanvasRenderContext,
+  buildCanvasRenderContext,
   type FigureInputs,
   FigureRenderer,
   getExportDevicePxPerDu,
   type MeasuredFigure,
   measureFigureInFrame,
+  RectCoordsDims,
   REFERENCE_WIDTH_DU,
 } from "./deps.ts";
-import { createCanvasBrowser } from "./create_canvas_render_context_browser.ts";
+import {
+  createCanvasBrowser,
+  createCanvasRenderContextBrowser,
+} from "./create_canvas_render_context_browser.ts";
 
 // Browser figure export. A file always renders the canonical REFERENCE_WIDTH_DU
 // frame; `outputWidthPx` is the file's pixel width (the supersample). Layout is
@@ -25,31 +29,19 @@ export function getFigureAsCanvas(
   outputWidthPx: number,
   outputHeightPx?: number,
 ): { canvas: HTMLCanvasElement; measured: MeasuredFigure } {
-  const canvas = document.createElement("canvas");
-  const ctx = canvas.getContext("2d");
-  if (!ctx) {
-    throw new Error("Could not create canvas context");
-  }
-
-  const rc = new CanvasRenderContext(ctx, createCanvasBrowser);
   const devicePxPerDu = getExportDevicePxPerDu(outputWidthPx);
-
   const measured = measureFigureInFrame(
-    rc,
+    createCanvasRenderContextBrowser(),
     REFERENCE_WIDTH_DU,
     figureInputs,
     outputHeightPx === undefined ? undefined : outputHeightPx / devicePxPerDu,
   );
-
-  canvas.width = Math.round(REFERENCE_WIDTH_DU * devicePxPerDu); // === outputWidthPx
-  canvas.height = Math.round(measured.bounds.h() * devicePxPerDu);
-
-  // Supersample: draw the DU-space picture into the device-pixel backing buffer.
-  // No background fill — the figure's surrounds.backgroundColor governs it.
-  ctx.setTransform(devicePxPerDu, 0, 0, devicePxPerDu, 0, 0);
-
+  const { canvas, rc } = buildCanvasRenderContext(
+    createCanvasBrowser,
+    new RectCoordsDims([0, 0, REFERENCE_WIDTH_DU, measured.bounds.h()]),
+    devicePxPerDu,
+  );
   FigureRenderer.render(rc, measured);
-
   return { canvas, measured };
 }
 

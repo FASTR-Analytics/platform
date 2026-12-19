@@ -138,7 +138,9 @@ function getTableDataJsonTransformed(
 
   // An all-undefined matrix (nProp set but nothing resolved) carries no
   // information and would serialize as a dense null grid — drop it.
-  const hasAnyN = nMatrix?.some((row) => row.some((v) => v !== undefined));
+  const hasAnyN = nMatrix?.some((row) =>
+    row.some((sampleN) => sampleN !== undefined)
+  );
 
   return {
     isTransformed: true,

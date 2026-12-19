@@ -20,16 +20,15 @@ export function getGoodAxisTickValues(
   maxValue: number,
   minValue: number,
   startingMaxNumberTicks: number,
-  formatter?: (v: number) => string,
+  formatter?: (value: number) => string,
 ): number[] {
   assertAxisRange(minValue, maxValue);
 
   if (hasNoExtent(minValue, maxValue)) {
-    const adjustedMax = maxValue === 0 ? 1 : maxValue * 1.1;
-    const adjustedMin = minValue === 0 ? 0 : minValue * 0.9;
+    const widened = widenBoundsOfNoExtent(minValue, maxValue);
     return getGoodAxisTickValues(
-      adjustedMax,
-      adjustedMin,
+      widened.valueMax,
+      widened.valueMin,
       startingMaxNumberTicks,
       formatter,
     );
@@ -37,16 +36,16 @@ export function getGoodAxisTickValues(
 
   const held = heldBounds(minValue, maxValue);
   let nTicks = startingMaxNumberTicks;
-  let arr = getArrayForNTicksAndExpandedRange(
+  let tickValues = getArrayForNTicksAndExpandedRange(
     nTicks,
     held.valueMin,
     held.valueMax,
   );
 
   if (formatter) {
-    while (nTicks > 2 && isNotUnique(arr, formatter)) {
+    while (nTicks > 2 && isNotUnique(tickValues, formatter)) {
       nTicks -= 1;
-      arr = getArrayForNTicksAndExpandedRange(
+      tickValues = getArrayForNTicksAndExpandedRange(
         nTicks,
         held.valueMin,
         held.valueMax,
@@ -54,7 +53,7 @@ export function getGoodAxisTickValues(
     }
   }
 
-  return arr;
+  return tickValues;
 }
 
 // The second value axis's ticks: as many as the first's, so they stand on the
@@ -65,7 +64,7 @@ export function getAlignedAxisTickValues(
   firstTickValues: number[],
   valueMin: number,
   valueMax: number,
-  formatter?: (v: number) => string,
+  formatter?: (value: number) => string,
 ): number[] {
   assertAxisRange(valueMin, valueMax);
   if (hasNoExtent(valueMin, valueMax)) {
@@ -127,7 +126,7 @@ export function getAlignedAxisTickValues(
 // bounds.
 function ticksEitherSideOfZero(
   held: ValueRange,
-  formatter?: (v: number) => string,
+  formatter?: (value: number) => string,
 ): number[] {
   const reach = Math.max(-held.valueMin, held.valueMax);
   const ticksAt = (increment: RoundIncrement, step: number): number[] => {
@@ -150,7 +149,7 @@ function ticksEitherSideOfZero(
 // both tick value functions check its labels for repeats.
 export function formatterForUniquenessCheck(
   tickLabelFormatter: TickLabelFormatterOption,
-): ((v: number) => string) | undefined {
+): ((value: number) => string) | undefined {
   return typeof tickLabelFormatter === "function"
     ? tickLabelFormatter
     : undefined;
@@ -174,8 +173,6 @@ function hasNoExtent(valueMin: number, valueMax: number): boolean {
     Math.max(Math.abs(valueMax), Math.abs(valueMin)) * Number.EPSILON * 100;
 }
 
-// Bounds of no extent widen as getGoodAxisTickValues widens them, by a tenth
-// either side, or to 0 to 1 at zero.
 function widenBoundsOfNoExtent(
   valueMin: number,
   valueMax: number,
@@ -190,7 +187,9 @@ function indexOfZeroTick(tickValues: number[]): number | undefined {
     valueMin: tickValues.at(0) ?? 0,
     valueMax: tickValues.at(-1) ?? 0,
   };
-  const i_zero = tickValues.findIndex((v) => isNear(v, 0, tickRange));
+  const i_zero = tickValues.findIndex((tickValue) =>
+    isNear(tickValue, 0, tickRange)
+  );
   return i_zero === -1 ? undefined : i_zero;
 }
 
@@ -243,8 +242,11 @@ function getArrayForNTicksAndExpandedRange(
     .map((_, i) => roundedMin + i * roundedIncrement);
 }
 
-function isNotUnique(arr: number[], formatter: (v: number) => string) {
-  return !isUnique(arr.map((v) => formatter(v)));
+function isNotUnique(
+  tickValues: number[],
+  formatter: (value: number) => string,
+) {
+  return !isUnique(tickValues.map((tickValue) => formatter(tickValue)));
 }
 
 function getAppropriatelyRoundedIncrement(n: number): number {

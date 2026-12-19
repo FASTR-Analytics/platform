@@ -41,6 +41,11 @@ import {
 // row's member is found with no search of the members.
 export type MemberIndices = { name: string; indexById: Map<string, number> };
 
+export type ChartValuesAndUncertainty = {
+  values: ChartValues;
+  uncertaintyValues?: ChartUncertaintyValues;
+};
+
 // A dimension, named from its prop, or undefined when no prop is given.
 // Members come in first-seen row order before labelReplacements and the sort
 // apply.
@@ -130,11 +135,6 @@ export function getMemberIndex(
   }
   return index;
 }
-
-type ChartValuesAndUncertainty = {
-  values: ChartValues;
-  uncertaintyValues?: ChartUncertaintyValues;
-};
 
 type ChartValueCounts = {
   nPanes: number;
@@ -263,10 +263,10 @@ export function calculateChartValueAxisLimits(
           for (let i_value = 0; i_value < counts.nValues; i_value++) {
             const stackValues = seriesIndices
               .map((i_series) => seriesValues[i_series][i_value])
-              .filter((v): v is number => v !== undefined);
+              .filter((value): value is number => value !== undefined);
             const bySign = [
-              stackValues.filter((v) => v >= 0),
-              stackValues.filter((v) => v < 0),
+              stackValues.filter((value) => value >= 0),
+              stackValues.filter((value) => value < 0),
             ];
             for (const ofSign of bySign) {
               if (ofSign.length > 0) {
@@ -571,7 +571,7 @@ export function deriveVisibleTiersByPane(
     nTiers,
     (paneValues, i_tier) =>
       paneValues[i_tier].some((lane) =>
-        lane.some((series) => series.some((v) => v !== undefined))
+        lane.some((series) => series.some((value) => value !== undefined))
       ),
   );
 }
@@ -587,7 +587,9 @@ export function deriveVisibleLanesByPane(
     nLanes,
     (paneValues, i_lane) =>
       paneValues.some((tier) =>
-        tier[i_lane].some((series) => series.some((v) => v !== undefined))
+        tier[i_lane].some((series) =>
+          series.some((value) => value !== undefined)
+        )
       ),
   );
 }
@@ -649,10 +651,7 @@ export function buildValuesAndUncertaintyValues(
   dimensions: DataDimensions,
   nValues: number,
   getValueIndex: (row: JsonArrayRow) => number,
-): {
-  values: ChartValues;
-  uncertaintyValues: ChartUncertaintyValues | undefined;
-} {
+): ChartValuesAndUncertainty {
   const nPanes = getDimensionMembers(dimensions.pane).length;
   const nTiers = getDimensionMembers(dimensions.tier).length;
   const nLanes = getDimensionMembers(dimensions.lane).length;
@@ -676,7 +675,7 @@ export function buildValuesAndUncertaintyValues(
     valueProp,
   );
   if (uncertainty === undefined) {
-    return { values, uncertaintyValues: undefined };
+    return { values };
   }
   if (!isRowBasedUncertainty(uncertainty)) {
     return {

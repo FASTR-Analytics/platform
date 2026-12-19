@@ -16,36 +16,20 @@ export function withFontFloor(
   item: PageContentItem,
   minFontSize: number,
 ): PageContentItem {
-  if (MarkdownRenderer.isType(item)) {
-    const { autofit } = item;
-    if (
-      autofit === false ||
-      typeof autofit === "object" && autofit.minFontSize !== undefined
-    ) {
-      return item;
-    }
-    return {
-      ...item,
-      autofit: { ...(typeof autofit === "object" ? autofit : {}), minFontSize },
-    };
+  if (!MarkdownRenderer.isType(item) && !FigureRenderer.isType(item)) {
+    return item;
   }
-  if (FigureRenderer.isType(item)) {
-    const { autofit } = item;
-    if (
-      autofit === false ||
-      typeof autofit === "object" && autofit.minFontSizeDu !== undefined
-    ) {
-      return item;
-    }
-    return {
-      ...item,
-      autofit: {
-        ...(typeof autofit === "object" ? autofit : {}),
-        minFontSizeDu: minFontSize,
-      },
-    };
+  const { autofit } = item;
+  if (
+    autofit === false ||
+    typeof autofit === "object" && autofit.minFontSize !== undefined
+  ) {
+    return item;
   }
-  return item;
+  return {
+    ...item,
+    autofit: { ...(typeof autofit === "object" ? autofit : {}), minFontSize },
+  };
 }
 
 export function withPageFontFloor(

@@ -3,7 +3,14 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import { batch, createSignal, type JSX, Match, Switch } from "solid-js";
+import {
+  batch,
+  createSignal,
+  createUniqueId,
+  type JSX,
+  Match,
+  Switch,
+} from "solid-js";
 import { clamp } from "../deps.ts";
 import { ComparisonSlider } from "./comparison_slider.tsx";
 import { Field } from "./field.tsx";
@@ -38,6 +45,7 @@ function countDecimals(value: number): number {
 }
 
 export function SliderWithInput(p: SliderWithInputProps) {
+  const id = createUniqueId();
   const min = () => p.min ?? 0;
   const max = () => p.max ?? 100;
   const [isInvalid, setIsInvalid] = createSignal(false);
@@ -140,7 +148,7 @@ export function SliderWithInput(p: SliderWithInputProps) {
   };
 
   return (
-    <Field label={p.label}>
+    <Field label={p.label} labelFor={id}>
       <div class="ui-gap flex items-start">
         <div class="flex-grow">
           <Switch>
@@ -175,6 +183,7 @@ export function SliderWithInput(p: SliderWithInputProps) {
           </Switch>
         </div>
         <input
+          id={id}
           type="text"
           inputmode="numeric"
           class={`ui-focusable font-700 rounded border px-2 py-1 text-center text-lg ${comparisonColorClass()}`}

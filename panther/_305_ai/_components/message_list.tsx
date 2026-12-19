@@ -153,9 +153,7 @@ export function MessageList(p: Props) {
       }
       case "tool_display": {
         // The details are drawn even where the card is not (its tool gone,
-        // or its stored input refused), so the call stays readable. A label
-        // callback takes the input its tool's schema gives, so a call whose
-        // card is not drawn gets the default label.
+        // or its stored input refused), so the call stays readable.
         const metadata = p.toolRegistry.getMetadata(item.toolName);
         const DisplayComponent = metadata?.displayComponent;
         const props = DisplayComponent
@@ -164,11 +162,7 @@ export function MessageList(p: Props) {
         return (
           <div class="flex flex-col">
             <ToolDetails
-              label={resolveSuccessMessage(
-                props ? metadata : undefined,
-                item.toolName,
-                props?.input,
-              )}
+              label={resolveSuccessMessage(metadata, item.toolName, item.input)}
               toolName={item.toolName}
               input={item.input}
               result={item.result}

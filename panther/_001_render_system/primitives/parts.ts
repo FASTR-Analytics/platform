@@ -243,9 +243,6 @@ export function getPrimitiveParts(
         ],
       ]);
     case "chart-grid": {
-      if (!p.style.show) {
-        return [];
-      }
       const r = p.rcd;
       return painted([
         [

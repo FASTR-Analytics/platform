@@ -20,6 +20,7 @@ import {
 } from "../_legend/measure_legend.ts";
 import {
   type MeasuredScaleLegend,
+  measureNarrowestScaleLegendWidth,
   measureScaleLegend,
 } from "../_legend/measure_scale_legend.ts";
 import { isArrayOfLegendEntries, type LegendSeries } from "../_legend/types.ts";
@@ -31,11 +32,12 @@ import type { LegendEntry } from "../types.ts";
 
 // The surrounds' terms of a figure's minimum width: `besideBody`, the width
 // they add beside the body, their padding and a right legend with its gap;
-// `bottomLegend`, the narrowest figure whose bottom legend of entries lays
-// out without its last-resort shrink, its padding included, and 0 without
-// one; `figureTexts`, the narrowest figure whose lines hold the widest word of
-// its title, its subtitle and each footnote, its padding included, and 0
-// without any.
+// `bottomLegend`, the narrowest figure whose bottom legend lays out unshrunk,
+// a legend of entries without its last-resort shrink and a scale legend with
+// its bar no narrower than its labels fit beneath, its padding included, and
+// 0 without one; `figureTexts`, the narrowest figure whose lines hold the
+// widest word of its title, its subtitle and each footnote, its padding
+// included, and 0 without any.
 export type SurroundsMinWidth = {
   besideBody: number;
   bottomLegend: number;
@@ -120,10 +122,14 @@ function estimateLegendTerms(
   }
 
   if (isConcreteScaleLegendConfig(legendLabels)) {
-    if (!isRight) {
-      return noLegend;
-    }
     const sScaleLegend = cs.getMergedScaleLegendStyle();
+    if (!isRight) {
+      return {
+        besideBody: padding,
+        bottomLegend: padding +
+          measureNarrowestScaleLegendWidth(rc, legendLabels, sScaleLegend),
+      };
+    }
     const mScaleLegend = measureScaleLegend(rc, legendLabels, sScaleLegend);
     return {
       besideBody: padding + mScaleLegend.dimensions.w() + sSurrounds.legendGap,

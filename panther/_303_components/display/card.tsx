@@ -13,17 +13,12 @@ import { padClass, spyClass } from "../_internal/pad_classes.ts";
 // arbitrary content, so repainting its ground on hover reads badly. The
 // selected pin stays distinguishable from hover because only selection
 // carries the wash. The clickable variant stays a <div> (role="button" +
-// keyboard wiring, as frames.tsx collapsed panes) — a <button> permits only
-// phrasing content, and a card body is flow content. The link variant is a
-// real <a> (Button's href arm is the precedent) so middle-click/new-tab/native
-// keyboard behavior survive.
+// keyboard wiring) — a <button> permits only phrasing content, and a card body
+// is flow content. The link variant is a real <a> so
+// middle-click/new-tab/native keyboard behavior survive.
 //
-// Selection: `onSelectToggle` puts the card in multi-select marking mode — a
-// SelectionCircle overlay (hover/focus-revealed via the group/card name), and
-// selected renders border-only (no wash: these cards hold previews the wash
-// would tint). The wash pin remains the single-choice accent-select look.
-// Selection state stays controlled — pair with createSelectionController in
-// app code (DOC_LIST_SELECTION); the circle owns its propagation guard.
+// A multi-select card (`onSelectToggle`) marks selection without the wash:
+// these cards hold previews the wash would tint.
 const BORDER_TRANSITION = {
   transition: "border-color var(--ui-dur-fast) var(--ui-ease)",
 };

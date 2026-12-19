@@ -15,7 +15,7 @@ export {
   buildRowMemberLookups,
   buildTableCellInfo,
   computeColumnMinMax,
-  resolveFormattedCellString,
+  resolveTableCellText,
 } from "./_internal/measure_table.ts";
 export { buildExcludedRowIndices } from "./_internal/excluded_indices.ts";
 export * from "./types.ts";

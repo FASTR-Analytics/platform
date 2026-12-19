@@ -13,5 +13,6 @@ export * from "./special_state/mod.ts";
 export * from "./tables/mod.ts";
 export * from "./types.ts";
 export * from "./data_attrs.ts";
+export { INTENT_SUBTLE } from "./_internal/intent_classes.ts";
 export * from "./utils/markdown_tailwind.ts";
 export * from "./list_selection/mod.ts";

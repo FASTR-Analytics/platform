@@ -3,6 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
+import { createUniqueId } from "solid-js";
 import type { Intent } from "../types.ts";
 import { type DataAttrs, splitDataAttrs } from "../data_attrs.ts";
 import { useAutoFocus } from "./_internal/use_auto_focus.ts";
@@ -55,10 +56,12 @@ type TextAreaProps = {
 
 export function TextArea(p: TextAreaProps) {
   const [dataAttrs] = splitDataAttrs(p);
+  const id = createUniqueId();
   return (
     <Field
       {...dataAttrs}
       label={p.label}
+      labelFor={id}
       intent={p.intent}
       invalidMsg={p.invalidMsg}
       width="w-[200px]"
@@ -71,6 +74,7 @@ export function TextArea(p: TextAreaProps) {
           useAutoFocus(el, p.autoFocus);
           p.ref?.(el);
         }}
+        id={id}
         class={getTextAreaClasses(p.size, p.mono, p.resizable)}
         data-intent={p.intent}
         data-invalid={!!p.invalidMsg}

@@ -104,10 +104,9 @@ export function generatePaneContentPrimitives<TData>(
       },
       rcd: gridRcd(subChart, insets),
       subChartRcd: subChart.rcd,
-      horizontalLines,
-      verticalLines,
+      horizontalLines: mergedStyle.grid.showGridLines ? horizontalLines : [],
+      verticalLines: mergedStyle.grid.showGridLines ? verticalLines : [],
       style: {
-        show: mergedStyle.grid.showGridLines,
         strokeColor: mergedStyle.grid.gridLineColor,
         strokeWidth: mergedStyle.grid.gridLineStrokeWidth,
         backgroundColor: mergedStyle.grid.backgroundColor,

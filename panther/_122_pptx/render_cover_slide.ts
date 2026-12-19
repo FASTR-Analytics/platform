@@ -29,6 +29,7 @@ import {
   rcdToSlidePosition,
 } from "./pptx_units.ts";
 import { mapFontForPptx } from "./font_mapping.ts";
+import { addMeasuredTextToSlide } from "./text_to_pptx.ts";
 import type {
   CreateCanvasRenderContext,
   PptxGenJSInstance,
@@ -218,9 +219,8 @@ function renderFlowCover(
   measured: MeasuredCoverPage,
   createCanvasRenderContext: CreateCanvasRenderContext,
 ): void {
-  const padding = s.padding;
   const placement = s.logosPlacement;
-  const paddedBounds = bounds.getPadded(padding);
+  const paddedBounds = bounds.getPadded(s.padding);
   const textMaxWidth = paddedBounds.w();
 
   let mLogos: MeasuredLogos<HTMLImageElement> | undefined;
@@ -289,40 +289,40 @@ function renderFlowCover(
       );
       renderLogos(slide, positioned, createCanvasRenderContext);
     } else if (item.type === "title" && measured.mTitle) {
-      addTextToSlide(
+      addMeasuredTextToSlide(
         slide,
         measured.mTitle,
-        bounds,
-        padding,
-        s.alignH,
+        paddedBounds.x(),
         currentY,
+        textMaxWidth,
+        s.alignH,
       );
     } else if (item.type === "subtitle" && measured.mSubtitle) {
-      addTextToSlide(
+      addMeasuredTextToSlide(
         slide,
         measured.mSubtitle,
-        bounds,
-        padding,
-        s.alignH,
+        paddedBounds.x(),
         currentY,
+        textMaxWidth,
+        s.alignH,
       );
     } else if (item.type === "author" && measured.mAuthor) {
-      addTextToSlide(
+      addMeasuredTextToSlide(
         slide,
         measured.mAuthor,
-        bounds,
-        padding,
-        s.alignH,
+        paddedBounds.x(),
         currentY,
+        textMaxWidth,
+        s.alignH,
       );
     } else if (item.type === "date" && measured.mDate) {
-      addTextToSlide(
+      addMeasuredTextToSlide(
         slide,
         measured.mDate,
-        bounds,
-        padding,
-        s.alignH,
+        paddedBounds.x(),
         currentY,
+        textMaxWidth,
+        s.alignH,
       );
     }
 
@@ -363,11 +363,19 @@ function renderContentStack(
     }
   }
 
-  let currentY = getStartY(bounds.getPadded(padding), alignV, totalH);
+  const paddedBounds = bounds.getPadded(padding);
+  let currentY = getStartY(paddedBounds, alignV, totalH);
 
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
-    addTextToSlide(slide, item.mText, bounds, padding, alignH, currentY);
+    addMeasuredTextToSlide(
+      slide,
+      item.mText,
+      paddedBounds.x(),
+      currentY,
+      paddedBounds.w(),
+      alignH,
+    );
     currentY += item.mText.dims.h();
     if (i < items.length - 1) {
       currentY += item.gap;
@@ -390,54 +398,6 @@ function renderLogos(
       h: pixelsToInches(logo.height),
     });
   }
-}
-
-function addTextToSlide(
-  slide: PptxSlide,
-  mText: MeasuredText,
-  bounds: RectCoordsDims,
-  padding: Padding,
-  alignH: AlignH,
-  y: number,
-): void {
-  const text = mText.lines.map((line) => line.text).join("\n");
-  if (!text.trim()) return;
-
-  const ti = mText.ti;
-  const h = mText.dims.h();
-  const textMaxWidth = bounds.w() - padding.totalPx();
-
-  let charSpacing: number | undefined;
-  if (ti.letterSpacing.includes("em")) {
-    const multiplier = Number(ti.letterSpacing.replaceAll("em", ""));
-    if (!isNaN(multiplier) && multiplier !== 0) {
-      charSpacing = pixelsToPoints(ti.fontSize * multiplier);
-    }
-  }
-  const lineSpacingMultiple = ti.lineHeight / 1.2;
-
-  const x = alignH === "left"
-    ? bounds.x() + padding.pl()
-    : alignH === "right"
-    ? bounds.x() + bounds.w() - padding.pr() - textMaxWidth
-    : bounds.x() + padding.pl();
-
-  slide.addText(text, {
-    x: pixelsToInches(x),
-    y: pixelsToInches(y),
-    w: pixelsToInches(textMaxWidth),
-    h: pixelsToInches(h),
-    fontFace: mapFontForPptx(ti.font.fontFamily),
-    fontSize: pixelsToPoints(ti.fontSize),
-    ...pptxColor(ti.color),
-    bold: ti.font.weight >= 700,
-    italic: ti.font.italic ?? false,
-    align: alignH,
-    valign: "top",
-    margin: 0,
-    lineSpacingMultiple,
-    ...(charSpacing !== undefined ? { charSpacing } : {}),
-  });
 }
 
 function getFixedPlacementAlignment(placement: LogosPlacement): {

@@ -45,6 +45,6 @@ function autofitWithin(
   return {
     minScale: resolved.minScale * sf,
     maxScale: resolved.maxScale * sf,
-    minFontSizeDu: resolved.minFontSizeDu,
+    minFontSize: resolved.minFontSize,
   };
 }

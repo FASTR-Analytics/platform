@@ -933,7 +933,7 @@ export function buildAITool<TInput>(
     // An approval tool never executes here: every sanctioned lifecycle
     // (createAIChat's chat loop, createMCPServer's approval driver) branches
     // on metadata.approval BEFORE run()/runWithView and drives propose →
-    // decision → commit itself; every other execution path (processToolUses
+    // decision → commit itself; every other execution path (processToolUse
     // fallback, direct calls) has no user to ask — fail loud instead of
     // silently mutating.
     if (approvalMeta) {

@@ -187,6 +187,14 @@ measureNarrowestLegendWidth(
   style: MergedLegendStyle,
 ): number
 
+// The width of a scale legend whose bar, or blocks, is the narrowest its
+// labels fit beneath
+measureNarrowestScaleLegendWidth(
+  rc: RenderContext,
+  config: ConcreteScaleLegendConfig,
+  style: MergedScaleLegendStyle,
+): number
+
 // Legend primitives generated via generateSurroundsPrimitives()
 ```
 

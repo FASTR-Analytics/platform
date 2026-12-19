@@ -5,6 +5,7 @@
 
 import { For, type JSX, Show } from "solid-js";
 import { t3 } from "../deps.ts";
+import { SEARCH_LABEL } from "../_internal/labels.ts";
 import { Input } from "../form_inputs/input.tsx";
 import { Button } from "../form_inputs/button.tsx";
 import { type DataAttrs, splitDataAttrs } from "../data_attrs.ts";
@@ -38,6 +39,7 @@ type Props<T extends string> = {
   children?: JSX.Element;
   searchText?: string;
   setSearchText?: (v: string) => void;
+  searchPlaceholder?: string;
 } & DataAttrs;
 
 export function HeadingBar<T extends string = string>(p: Props<T>) {
@@ -115,7 +117,7 @@ export function HeadingBar<T extends string = string>(p: Props<T>) {
           </Show>
           <Show when={p.leftChildren} keyed>
             {(keyedLeftChildren) => {
-              return <div class="flex-none">{keyedLeftChildren}</div>;
+              return <div class={CHILDREN_ROW}>{keyedLeftChildren}</div>;
             }}
           </Show>
           <Show when={p.heading !== undefined}>
@@ -165,7 +167,7 @@ export function HeadingBar<T extends string = string>(p: Props<T>) {
         >
           <Show when={p.centerLeftChildren} keyed>
             {(keyedCenterLeftChildren) => (
-              <div class="flex-none">{keyedCenterLeftChildren}</div>
+              <div class={CHILDREN_ROW}>{keyedCenterLeftChildren}</div>
             )}
           </Show>
           <Show when={p.setSearchText}>
@@ -173,6 +175,7 @@ export function HeadingBar<T extends string = string>(p: Props<T>) {
               <Input
                 onChange={p.setSearchText}
                 value={p.searchText ?? ""}
+                placeholder={p.searchPlaceholder ?? t3(SEARCH_LABEL)}
                 fullWidth
                 searchIcon
                 clearable
@@ -181,7 +184,7 @@ export function HeadingBar<T extends string = string>(p: Props<T>) {
           </Show>
           <Show when={p.centerChildren} keyed>
             {(keyedCenterChildren) => (
-              <div class="flex-none">{keyedCenterChildren}</div>
+              <div class={CHILDREN_ROW}>{keyedCenterChildren}</div>
             )}
           </Show>
         </div>
@@ -194,7 +197,7 @@ export function HeadingBar<T extends string = string>(p: Props<T>) {
                 hasCenter() && hasLeft() ? "flex-1 basis-1" : "flex-none"
               }`}
             >
-              <div class="flex-none">{keyedRightChildren}</div>
+              <div class={CHILDREN_ROW}>{keyedRightChildren}</div>
             </div>
           );
         }}
@@ -202,3 +205,5 @@ export function HeadingBar<T extends string = string>(p: Props<T>) {
     </div>
   );
 }
+
+const CHILDREN_ROW = "ui-gap-sm flex flex-none items-center";

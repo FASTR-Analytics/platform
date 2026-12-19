@@ -271,6 +271,7 @@ There is no title role. The body size is `--ui-text-body` (`text-sm`), set once 
 | Selected / active border                     | `border-primary`                                                                                                         |
 | Error border                                 | `border-danger`                                                                                                          |
 | Callout or badge                             | `Callout` or `Badge`, which paint `bg-{intent}-subtle` + `text-{intent}-subtle-content`                                  |
+| Any other wash in an intent given at runtime | `INTENT_SUBTLE[intent]`, never a `bg-${intent}-subtle` template, which the Tailwind scan never sees                      |
 | Selected card / option / nav item            | accent select: pinned `bg-primary-subtle` + `border-primary` (+ `font-700` on labels/rows, never on a content container) |
 | Multi-select card grid                       | marking select: `Card selected + onSelectToggle` (`border-primary` + circle, no wash)                                    |
 | Selected row in a dense list                 | fill select: `bg-base-200`                                                                                               |
