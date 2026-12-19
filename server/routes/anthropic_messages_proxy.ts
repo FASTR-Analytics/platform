@@ -24,15 +24,11 @@ import {
 // envelope: the browser Anthropic SDK parses them (see SYSTEM_13).
 
 // Client-supplied anthropic-beta values (SDK >=0.110 sends betas via this
-// header, not the body) are forwarded ONLY from this allowlist: the set
-// panther actually uses. An open passthrough would let any authenticated
-// user enable cost/behavior-changing betas (e.g. premium long-context
-// pricing) under the same token limits.
-const FORWARDABLE_BETAS = new Set([
-  "web-fetch-2025-09-10",
-  "structured-outputs-2025-12-15",
-  BETA_HEADERS.CONTEXT_MANAGEMENT,
-]);
+// header, not the body) are forwarded ONLY from this allowlist: the betas
+// panther sends, which BETA_HEADERS holds. An open passthrough would let any
+// authenticated user enable cost/behavior-changing betas (e.g. premium
+// long-context pricing) under the same token limits.
+const FORWARDABLE_BETAS = new Set<string>(Object.values(BETA_HEADERS));
 
 type ProxyArgs = {
   // A thunk (not a value) so a malformed request body throws INSIDE the
