@@ -28,6 +28,7 @@ import {
   slideDeleteForward,
   slideDeleteRange,
   type SlideEditResult,
+  slideEnterListItem,
   slideIndentList,
   slideInsertText,
   type SlideLineEdit,
@@ -48,10 +49,7 @@ import {
 } from "lib";
 import type { MeasuredPage } from "panther";
 import { defaultKeymap } from "@codemirror/commands";
-import {
-  insertNewlineContinueMarkup,
-  markdown,
-} from "@codemirror/lang-markdown";
+import { markdown } from "@codemirror/lang-markdown";
 import { EditorSelection, EditorState, Prec } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
@@ -410,11 +408,16 @@ export function InlineTextEditor(p: Props) {
     return true;
   }
 
+  // False when the command does not apply at the caret.
   function lineEdit(
-    command: (text: string, sel: SlideTextSelection) => SlideLineEdit,
+    command: (
+      text: string,
+      sel: SlideTextSelection,
+    ) => SlideLineEdit | undefined,
   ): boolean {
     if (!view || !isMarkdown) return true;
     const r = command(view.state.doc.toString(), view.state.selection.main);
+    if (!r) return false;
     if (r.changes.length) {
       view.dispatch({
         changes: r.changes,
@@ -447,12 +450,7 @@ export function InlineTextEditor(p: Props) {
       return true;
     }
     deleteSelectionIfAny();
-    const s = view.state.selection.main;
-    const line = view.state.doc.lineAt(s.head);
-    if (slideLineMarks(line.text).list && insertNewlineContinueMarkup(view)) {
-      return true;
-    }
-    insertText("\n", "input");
+    if (!lineEdit(slideEnterListItem)) insertText("\n", "input");
     return true;
   }
 

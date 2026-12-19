@@ -1,16 +1,21 @@
 // The slide toolbar's list, heading and quote commands, and Enter and Tab on a
 // list item, read and write a quoted line's list and heading markers after its
-// quote markers. Written before them, a bullet on `> a` gave `- > a`, which
-// draws "a" twice, and Heading 1 gave `# > a`, which draws "> a".
+// quote markers. Written before them, a bullet on `> a` gives `- > a`, which
+// draws "a" twice, and Heading 1 gives `# > a`, which draws "> a". Each list
+// edit is checked against what panther draws, quoted and unquoted.
 //
 //   deno test -A --no-check server/tests/slide_text_line_marks_test.ts
 
 import { assertEquals } from "@std/assert";
 import { type ParsedMarkdownItem, parseMarkdown } from "@timroberton/panther";
 import {
+  analyzeSlideMarkdown,
+  slideEnterListItem,
   slideIndentList,
+  slideInsertText,
   type SlideLineEdit,
   slideLineMarks,
+  slideRenderMarkdown,
   slideSetHeadingLevel,
   type SlideTextSelection,
   slideToggleList,
@@ -38,14 +43,34 @@ const whole = (text: string): SlideTextSelection => ({
   head: text.length,
 });
 
+function applyEdit(text: string, e: Pick<SlideLineEdit, "changes">): string {
+  return [...e.changes]
+    .sort((a, b) => b.from - a.from)
+    .reduce((t, c) => t.slice(0, c.from) + c.insert + t.slice(c.to), text);
+}
+
 function apply(
   text: string,
   command: Command,
   sel: SlideTextSelection = whole(text),
 ): string {
-  return [...command(text, sel).changes]
-    .sort((a, b) => b.from - a.from)
-    .reduce((t, c) => t.slice(0, c.from) + c.insert + t.slice(c.to), text);
+  return applyEdit(text, command(text, sel));
+}
+
+/** Enter with the caret at `at` (the end by default): the text and caret, or
+ *  undefined where Enter is a plain line break. */
+function enter(text: string, at = text.length) {
+  const r = slideEnterListItem(text, caret(at));
+  return r && { text: applyEdit(text, r), caret: r.caret };
+}
+
+/** `x` typed at the caret Enter leaves. */
+function enterThenType(text: string, at = text.length): string {
+  const r = enter(text, at)!;
+  return applyEdit(
+    r.text,
+    slideInsertText(analyzeSlideMarkdown(r.text), r.caret!, "x"),
+  );
 }
 
 function trail(text: string, commands: Command[]): string[] {
@@ -55,8 +80,8 @@ function trail(text: string, commands: Command[]): string[] {
   );
 }
 
-// The blocks panther draws: `>(…)` a quote, `bullet0` a level-0 bullet, `h1` a
-// level-1 heading, `p` a paragraph.
+// The blocks panther draws, an empty item included: `>(…)` a quote, `bullet0`
+// a level-0 bullet, `h1` a level-1 heading, `p` a paragraph.
 function drawn(src: string): string {
   const shape = (items: ParsedMarkdownItem[]): string =>
     items.map((i) =>
@@ -70,7 +95,7 @@ function drawn(src: string): string {
         ? "p"
         : i.type
     ).join(" ");
-  return shape(parseMarkdown(src).items);
+  return shape(parseMarkdown(slideRenderMarkdown(src)).items);
 }
 
 Deno.test("a list goes on and off after a line's quote markers", () => {
@@ -125,6 +150,7 @@ Deno.test("a selection over quoted and unquoted lines marks each after its own q
   assertEquals(apply(text, heading(2)), "> ## a\n## b\n> > ## c");
   assertEquals(apply("> ## a\n## b\n> > ## c", heading(0)), text);
   assertEquals(apply("> a\n>\n> b", bullets), "> - a\n>\n> - b");
+  assertEquals(apply("> a\n>\n> b", heading(1)), "> # a\n>\n> # b");
   assertEquals(
     apply("> a\nb\n> c", bullets, { from: 2, to: 5, head: 5 }),
     "> - a\n- b\n> c",
@@ -174,18 +200,106 @@ Deno.test("marks read a quoted line's list and heading after its quote markers, 
   });
 });
 
-Deno.test("Tab and Shift-Tab indent and outdent a quoted item after its quote markers", () => {
-  const items = "> - a\n> - b";
-  const nested = "> - a\n>   - b";
-  assertEquals(apply(items, indent, caret(items.length)), nested);
-  assertEquals(drawn(nested), ">(bullet0 bullet1)");
-  assertEquals(apply(nested, outdent, caret(nested.length)), items);
-  assertEquals(apply("> > 1. a", indent), "> >   1. a");
-  assertEquals(apply("> >   1. a", outdent), "> > 1. a");
-  assertEquals(apply("- a\n- b", indent, caret(7)), "- a\n  - b");
-  assertEquals(apply("- a\n  - b", outdent, caret(9)), "- a\n- b");
-  assertEquals(indent("> a", caret(3)).changes, []);
+Deno.test("marks read a number of at most nine digits as a list marker, as CommonMark does", () => {
+  assertEquals(slideLineMarks("123456789. a").list, "numbered");
+  assertEquals(drawn("123456789. a"), "numbered0");
+  assertEquals(slideLineMarks("1234567890. a").list, undefined);
+  assertEquals(drawn("1234567890. a"), "p");
+});
+
+Deno.test("Tab nests an item at the text column of the item above, and Shift-Tab moves it back out", () => {
+  for (
+    const [items, nested, shape] of [
+      ["> - a\n> - b", "> - a\n>   - b", ">(bullet0 bullet1)"],
+      ["- a\n- b", "- a\n  - b", "bullet0 bullet1"],
+      ["> 1. a\n> 2. b", "> 1. a\n>    1. b", ">(numbered0 numbered1)"],
+      [
+        "1. a\n2. b\n3. c",
+        "1. a\n   1. b\n2. c",
+        "numbered0 numbered1 numbered0",
+      ],
+      ["> 10. a\n> 11. b", "> 10. a\n>     1. b", ">(numbered0 numbered1)"],
+    ]
+  ) {
+    const at = items.indexOf("b") + 1;
+    assertEquals(apply(items, indent, caret(at)), nested, items);
+    assertEquals(drawn(nested), shape, nested);
+    assertEquals(apply(nested, outdent, caret(nested.indexOf("b"))), items);
+  }
+  // An item above that already holds a list: the item joins it.
+  assertEquals(
+    apply("1. a\n   1. x\n2. b", indent, caret(16)),
+    "1. a\n   1. x\n   2. b",
+  );
+  // The item's own nested lines move with it.
+  const deeper = apply("- a\n- b\n  - c", indent, caret(7));
+  assertEquals(deeper, "- a\n  - b\n    - c");
+  assertEquals(drawn(deeper), "bullet0 bullet1 bullet2");
+  assertEquals(indent("> > 1. a", caret(8)).changes, []);
   assertEquals(outdent("> - a", caret(5)).changes, []);
+  assertEquals(indent("> a", caret(3)).changes, []);
+});
+
+Deno.test("numbers on a nested list keep it nested, each list counting from 1", () => {
+  for (
+    const [bulleted, numbered, shape] of [
+      [
+        "> - a\n>   - b\n> - c",
+        "> 1. a\n>    1. b\n> 2. c",
+        ">(numbered0 numbered1 numbered0)",
+      ],
+      [
+        "- a\n  - b\n  - c\n- d",
+        "1. a\n   1. b\n   2. c\n2. d",
+        "numbered0 numbered1 numbered1 numbered0",
+      ],
+    ]
+  ) {
+    assertEquals(apply(bulleted, numbers), numbered, bulleted);
+    assertEquals(drawn(numbered), shape, numbered);
+    assertEquals(apply(numbered, bullets), bulleted, numbered);
+  }
+});
+
+Deno.test("Enter in a list item starts the next item, numbered after it", () => {
+  assertEquals(enter("> - a"), { text: "> - a\n> - ", caret: 10 });
+  assertEquals(enter("- a"), { text: "- a\n- ", caret: 6 });
+  assertEquals(enter("> 1. a\n> 2. b", 6), {
+    text: "> 1. a\n> 2. \n> 3. b",
+    caret: 12,
+  });
+  assertEquals(enter("- ab", 3), { text: "- a\n- b", caret: 6 });
+  assertEquals(enter("> a"), undefined);
+  assertEquals(enter("> - a", 2), undefined);
+});
+
+Deno.test("Enter at the start of an item's text adds an empty item above it, drawn", () => {
+  assertEquals(enter("> - a", 4), { text: "> - \n> - a", caret: 9 });
+  assertEquals(drawn("> - \n> - a"), ">(bullet0 bullet0)");
+  assertEquals(enter("1. a\n2. b", 3), {
+    text: "1. \n2. a\n3. b",
+    caret: 7,
+  });
+  assertEquals(drawn("1. \n2. a\n3. b"), "numbered0 numbered0 numbered0");
+});
+
+Deno.test("Enter in an empty item ends the list, and what is typed next is a paragraph after it", () => {
+  assertEquals(enter("> - a\n> - "), { text: "> - a\n>\n> ", caret: 10 });
+  assertEquals(drawn(enterThenType("> - a\n> - ")), ">(bullet0 p)");
+  assertEquals(enter("- a\n- "), { text: "- a\n\n", caret: 5 });
+  assertEquals(drawn(enterThenType("- a\n- ")), "bullet0 p");
+  assertEquals(enter("1. a\n2. \n3. b", 8), {
+    text: "1. a\n\n\n\n2. b",
+    caret: 6,
+  });
+  assertEquals(
+    drawn(enterThenType("1. a\n2. \n3. b", 8)),
+    "numbered0 p numbered0",
+  );
+  assertEquals(enter("- "), { text: "", caret: 0 });
+  // A nested empty item moves out a level instead.
+  assertEquals(enter("> - a\n>   - "), { text: "> - a\n> - ", caret: 10 });
+  assertEquals(enter("1. a\n   1. "), { text: "1. a\n2. ", caret: 8 });
 });
 
 Deno.test("quote, list and heading compose in either order and come off again", () => {

@@ -445,6 +445,10 @@ export function slideQuotePrefix(line: string): string {
 
 // ── Empty list items ─────────────────────────────────────────────────────────
 
+/** A list item's marker: a bullet, or a number of at most nine digits and its
+ *  delimiter, as CommonMark reads them (`1234567890. a` is a paragraph). */
+export const SLIDE_LIST_MARKER = /[-*+]|\d{1,9}[.)]/;
+
 /** What slideRenderMarkdown puts in an empty list item: a zero-width space. */
 export const SLIDE_EMPTY_ITEM_PLACEHOLDER = "\u200B";
 
@@ -452,7 +456,9 @@ export const SLIDE_EMPTY_ITEM_PLACEHOLDER = "\u200B";
 // one more and slideSourceFromRender gives the source back: `- `, and `- `
 // with a pasted zero-width space after it, would otherwise draw from the same
 // markdown.
-const EMPTY_LIST_LINE = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+\u200B*$/;
+const EMPTY_LIST_LINE = new RegExp(
+  `^[ \\t]*(?:${SLIDE_LIST_MARKER.source})[ \\t]+${SLIDE_EMPTY_ITEM_PLACEHOLDER}*$`,
+);
 
 function isEmptyItemLine(line: string): boolean {
   return EMPTY_LIST_LINE.test(line.slice(slideQuotePrefix(line).length));
