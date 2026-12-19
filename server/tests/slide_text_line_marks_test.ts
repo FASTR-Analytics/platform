@@ -10,6 +10,7 @@ import { assertEquals } from "@std/assert";
 import { type ParsedMarkdownItem, parseMarkdown } from "@timroberton/panther";
 import {
   analyzeSlideMarkdown,
+  SLIDE_EMPTY_ITEM_PLACEHOLDER,
   slideEnterListItem,
   slideIndentList,
   slideInsertText,
@@ -23,6 +24,8 @@ import {
 } from "lib";
 
 type Command = (text: string, sel: SlideTextSelection) => SlideLineEdit;
+
+const P = SLIDE_EMPTY_ITEM_PLACEHOLDER;
 
 const bullets: Command = (t, s) => slideToggleList(t, s, false);
 const numbers: Command = (t, s) => slideToggleList(t, s, true);
@@ -264,6 +267,16 @@ Deno.test("numbers on a nested list keep it nested, each list counting from 1", 
   const both = apply("- a\n  b", numbers);
   assertEquals(both, "1. a\n  2. b");
   assertEquals(drawn(both), "numbered0 numbered0");
+  // An item's marker taken off: its nested lines move to where its text now
+  // starts, so a list it held stays one list.
+  const unwrapped = apply("- 1. a\n  2. b\n- c", bullets, caret(0));
+  assertEquals(unwrapped, "1. a\n2. b\n- c");
+  assertEquals(drawn(unwrapped), "numbered0 numbered0 bullet0");
+  // A list the command does not change keeps its numbers.
+  assertEquals(
+    apply("1. x\n1. y\n\nz\n\nw", bullets, caret(15)),
+    "1. x\n1. y\n\nz\n\n- w",
+  );
 });
 
 Deno.test("the first item a numbered list keeps after one that leaves or moves is written as 1, so it still starts a list", () => {
@@ -280,6 +293,11 @@ Deno.test("the first item a numbered list keeps after one that leaves or moves i
 
 Deno.test("list commands read a marker with nothing after it, two markers on one line and an item's text column as CommonMark does", () => {
   assertEquals(enter("1. a\n2.", 4), { text: "1. a\n2. \n3.", caret: 8 });
+  // Moved under an item's text, a bare marker gets its space: `  -` would
+  // underline `a` as a heading.
+  const moved = apply("- a\n-", indent, caret(5));
+  assertEquals(moved, "- a\n  - ");
+  assertEquals(drawn(moved), "bullet0 bullet1");
   // A line's first marker is its item's: Shift-Tab moves the bullet out.
   assertEquals(apply("- a\n  - 1. b", outdent, caret(12)), "- a\n- 1. b");
   // A list whose item shares its line with another item's marker keeps its
@@ -311,6 +329,9 @@ Deno.test("Enter in a list item starts the next item, numbered after it", () => 
     caret: 12,
   });
   assertEquals(enter("- ab", 3), { text: "- a\n- b", caret: 6 });
+  // The space at the split goes: no line ends in one or starts with one.
+  assertEquals(enter("- a b", 4), { text: "- a\n- b", caret: 6 });
+  assertEquals(enter("- a b", 3), { text: "- a\n- b", caret: 6 });
   assertEquals(enter("> a"), undefined);
   assertEquals(enter("> - a", 2), undefined);
 });
@@ -339,6 +360,9 @@ Deno.test("Enter in an empty item ends the list, and what is typed next is a par
     "numbered0 p numbered0",
   );
   assertEquals(enter("- "), { text: "", caret: 0 });
+  // A pasted zero-width space draws nothing, so its item is empty too.
+  assertEquals(drawn(`- a\n- ${P}`), "bullet0 bullet0");
+  assertEquals(enter(`- a\n- ${P}`), { text: "- a\n\n", caret: 5 });
   // A nested empty item moves out a level instead.
   assertEquals(enter("> - a\n>   - "), { text: "> - a\n> - ", caret: 10 });
   assertEquals(enter("1. a\n   1. "), { text: "1. a\n2. ", caret: 8 });

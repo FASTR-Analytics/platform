@@ -312,10 +312,7 @@ function markerEdit(
     if (!list.ordered) continue;
     list.items.forEach((it, k) => {
       const prev = list.items[k - 1];
-      if (
-        prev && writes.has(prev.line) && !writes.has(it.line) &&
-        doc.items.get(it.line) === it
-      ) {
+      if (prev && writes.has(prev.line) && !writes.has(it.line)) {
         const m = itemMarker(doc.lines[it.line].body)!;
         all.set(it.line, { marker: `1${m.marker.slice(-1)}` });
       }
@@ -338,13 +335,16 @@ function rewriteMarkers(
     const m = itemMarker(body);
     const lead = m ? m.indent : INDENT.exec(body)![0].length;
     const indent = w.indent ?? lead;
-    const bare = m !== undefined && m.indent + m.marker.length === body.length;
+    // A bare marker moved under an item's text would underline it as a
+    // heading (`- a\n  -`), so only one left in place stays bare.
+    const bare = w.indent === undefined && m !== undefined &&
+      m.indent + m.marker.length === body.length;
     const head = w.marker ? `${w.marker}${bare ? "" : " "}` : "";
     bodies[i] = " ".repeat(indent) + head + body.slice(m ? m.text : lead);
     const item = doc.items.get(i);
     if (!item || !m) continue;
     const now = itemMarker(bodies[i]);
-    const delta = (now ? contentColumn(bodies[i], now) : indent) -
+    const delta = (w.marker && now ? contentColumn(bodies[i], now) : indent) -
       contentColumn(body, m);
     for (let j = i + 1; j < item.end; j++) shift[j] += delta;
   }
