@@ -26,6 +26,7 @@ import {
   selectionRects,
   SLIDE_EMPTY_ITEM_PLACEHOLDER,
   slideBackspace,
+  slideInsertText,
   slideRenderMarkdown,
   slideSourceFromRender,
   SRC_VISIBLE,
@@ -164,9 +165,35 @@ Deno.test("an empty item is code or not as markdown-it reads it with the placeho
       src,
     );
   }
-  // `-     ` with its placeholder holds an indented code block, so it gets
-  // none; without one it is an empty item, after which `    - ` is code too.
-  assertEquals(slideRenderMarkdown("-     \n\n    - "), "-     \n\n    - ");
+});
+
+Deno.test("five spaces after an empty item's marker still draw its bullet, its placeholder where its text starts", () => {
+  // At the line's end, the placeholder would be an indented code block.
+  for (
+    const [src, render] of [
+      ["-     ", "- " + P + "    "],
+      ["1.      ", "1. " + P + "     "],
+      ["> - a\n>     -     ", "> - a\n>     - " + P + "    "],
+      ["-     \n\n    - ", "- " + P + "    \n\n    - " + P],
+    ]
+  ) {
+    assertEquals(slideRenderMarkdown(src), render, src);
+    assertEquals(slideSourceFromRender(render), src, src);
+    assertEquals(
+      innermostItems(parseMarkdown(render).items).every((t) =>
+        t === "list-item"
+      ),
+      true,
+      src,
+    );
+  }
+  const an = analyzeSlideMarkdown("-     ");
+  assertEquals(an.units.map((u) => u.emptyAt), [2]);
+  assertEquals(slideInsertText(an, 2, "x"), {
+    changes: [{ from: 2, to: 2, insert: "x" }],
+    anchor: 3,
+    head: 3,
+  });
 });
 
 Deno.test("a zero-width space pasted after a bullet comes back from what panther draws", () => {
