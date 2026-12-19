@@ -1,3 +1,4 @@
+import { BETA_HEADERS } from "@timroberton/panther";
 import type { Sql } from "postgres";
 import {
   AddAiUsageLog,
@@ -30,6 +31,7 @@ import {
 const FORWARDABLE_BETAS = new Set([
   "web-fetch-2025-09-10",
   "structured-outputs-2025-12-15",
+  BETA_HEADERS.CONTEXT_MANAGEMENT,
 ]);
 
 type ProxyArgs = {
