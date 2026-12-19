@@ -5,9 +5,11 @@
 
 export { t3 } from "../_000_utils/mod.ts";
 export { Color } from "../_001_color/mod.ts";
+export type { TextInfoUnkeyed } from "../_001_font/mod.ts";
 export { CustomMarkdownStyle } from "../_004_markdown_style/mod.ts";
 export type {
   CustomMarkdownStyleOptions,
+  MergedMargin,
   MergedMarkdownStyle,
 } from "../_004_markdown_style/mod.ts";
 export type {

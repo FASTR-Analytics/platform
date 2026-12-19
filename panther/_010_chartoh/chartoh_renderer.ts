@@ -112,7 +112,7 @@ function maxWrappedCategoryLabelH(
 // at its first and last slots there: the fullest pane's TOTAL at this slot
 // thickness, expressed per-tier so the uniform decomposition (× nTiers)
 // recovers the pane total. Floor and natural target share this so they differ
-// only by the bar-comfort term.
+// only by the natural target's bar-comfort and centre-label terms.
 function ohSubChartHeight(
   info: ChartComponentSizes,
   data: ChartOHDataTransformed,
@@ -153,13 +153,35 @@ function countBarsPerIndicator(
   return Math.max(1, nBarSerieses);
 }
 
+// A slot's natural extent, the largest of three terms:
+//   max(wrappedLabelH, nBarsPerIndicator × rowThickness, minCenterLabelSlotExtent)
+// The wrapped-label height keeps an indicator row from being thinner than its
+// (possibly multi-line) label. Bar thickness comes from
+// idealHeight.idealRowThickness, which decays with the figure's bar rows,
+// `nSlots` slots of them, so dense category charts thin their bars rather than
+// growing without bound. The probe panes' largest minCenterLabelSlotExtent
+// keeps each bar as thick as the centre label it is long enough for.
+function ohTargetSlotExtent(
+  rc: RenderContext,
+  ohStyle: MergedChartOHStyle,
+  data: ChartOHDataTransformed,
+  probeLayouts: PaneLayout[],
+  nSlots: number,
+): number {
+  const nBarsPerIndicator = countBarsPerIndicator(ohStyle, data);
+  return Math.max(
+    maxWrappedCategoryLabelH(rc, ohStyle, data, probeLayouts),
+    nBarsPerIndicator *
+      ohStyle.idealHeight.idealRowThickness(nSlots * nBarsPerIndicator),
+    ...probeLayouts.map((layout) => layout.minCenterLabelSlotExtent),
+  );
+}
+
 // ChartOH sub-chart height is category-driven (not a value-axis sub-chart height):
-//   nIndicators × max(wrappedLabelH, nBarsPerIndicator × rowThickness) (+ strokes)
-// Bar thickness comes from idealHeight.idealRowThickness, which decays with the
-// figure's TOTAL bar rows (across all stacked sub-charts) — so dense category
-// charts thin their bars rather than growing without bound, and thickness
-// stays uniform across stacked sub-charts. The wrapped-label height is a floor:
-// an indicator row is never thinner than its (possibly multi-line) label.
+//   nIndicators × max(wrappedLabelH, nBarsPerIndicator × rowThickness,
+//   minCenterLabelSlotExtent) (+ strokes)
+// The bar-row decay counts the figure's TOTAL slots (across all stacked
+// sub-charts), so thickness stays uniform across stacked sub-charts.
 function buildOHResolveTarget(
   rc: RenderContext,
   data: ChartOHDataTransformed,
@@ -171,35 +193,24 @@ function buildOHResolveTarget(
       data.indicator.members.length,
     );
     if (nIndicators === 0) return info.minSubChartHeight;
-    const ohStyle = info.mergedStyle as MergedChartOHStyle;
-    const nBarsPerIndicator = countBarsPerIndicator(ohStyle, data);
     // Proportional tier-or-lane layout: the thickness decay sees the true ragged
-    // bar-row total (per grid column, matching the uniform formula's
-    // one-column semantics); otherwise the uniform product.
-    const nTotalBarRows = data.visibleIndicatorsByPaneTier
-      ? (countProportionalSlots(data.visibleIndicatorsByPaneTier) / nPaneCols) *
-        nBarsPerIndicator
-      : nPaneRows * info.nTiers * nIndicators *
-        nBarsPerIndicator;
-    const rowThickness = info.mergedStyle.idealHeight.idealRowThickness(
-      nTotalBarRows,
-    );
-    const maxWrappedH = maxWrappedCategoryLabelH(
-      rc,
-      ohStyle,
-      data,
-      probeLayouts,
-    );
-    const targetSlotExtent = Math.max(
-      maxWrappedH,
-      nBarsPerIndicator * rowThickness,
-    );
+    // slot total (per grid column, matching the uniform formula's one-column
+    // semantics); otherwise the uniform product.
+    const nSlots = data.visibleIndicatorsByPaneTier
+      ? countProportionalSlots(data.visibleIndicatorsByPaneTier) / nPaneCols
+      : nPaneRows * info.nTiers * nIndicators;
     return ohSubChartHeight(
       info,
       data,
       probeLayouts,
       nIndicators,
-      targetSlotExtent,
+      ohTargetSlotExtent(
+        rc,
+        info.mergedStyle as MergedChartOHStyle,
+        data,
+        probeLayouts,
+        nSlots,
+      ),
     );
   };
 }
@@ -207,7 +218,8 @@ function buildOHResolveTarget(
 // Legibility FLOOR: the minimum per-sub-chart height at which the category
 // labels render without overlapping their neighbours — text only (bars have no
 // legibility floor; they may be 1px thin). Differs from the natural target only
-// by dropping the bar-comfort term, so floor < natural still holds.
+// by dropping the bar-comfort and centre-label terms, so floor < natural still
+// holds.
 function buildOHResolveFloor(
   rc: RenderContext,
   data: ChartOHDataTransformed,
@@ -237,31 +249,26 @@ function buildOHResolveFloor(
 }
 
 // Per-SLOT thickness resolvers (proportional panes contract fork): the
-// natural slot thickness (wrapped label vs bar-comfort) and its wrapped-
-// label floor. Consumed by the ragged decomposition in chart_size_helpers
-// when measureChart engages cross-pane proportional sizing; ignored
-// otherwise.
+// natural slot thickness (wrapped label, bar comfort and centre labels
+// across their bars) and its wrapped-label floor. Consumed by the ragged
+// decomposition in chart_size_helpers when measureChart engages cross-pane
+// proportional sizing; ignored otherwise.
 function buildOHResolveTargetSlotExtent(
   rc: RenderContext,
   data: ChartOHDataTransformed,
 ): ResolveTargetExtent {
   return (info, probeLayouts, { nCols: nPaneCols }) => {
-    const ohStyle = info.mergedStyle as MergedChartOHStyle;
-    const nBarsPerIndicator = countBarsPerIndicator(ohStyle, data);
     const raggedSlots = data.visibleIndicatorsByPaneTier
       ? countProportionalSlots(data.visibleIndicatorsByPaneTier)
       : data.indicator.members.length * info.nTiers *
         info.nPanes;
-    const rowThickness = info.mergedStyle.idealHeight.idealRowThickness(
-      (raggedSlots / Math.max(1, nPaneCols)) * nBarsPerIndicator,
-    );
-    const maxWrappedH = maxWrappedCategoryLabelH(
+    return ohTargetSlotExtent(
       rc,
-      ohStyle,
+      info.mergedStyle as MergedChartOHStyle,
       data,
       probeLayouts,
+      raggedSlots / Math.max(1, nPaneCols),
     );
-    return Math.max(maxWrappedH, nBarsPerIndicator * rowThickness);
   };
 }
 

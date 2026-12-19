@@ -7,6 +7,7 @@ import type {
   AnthropicModel,
   CacheControl,
   ContentBlock,
+  ContextManagementParam,
   DocumentContentBlock,
   EffortLevel,
   MessageParam,
@@ -23,6 +24,17 @@ import {
   supportsManualThinking,
   turnsThinkingOffWithBetweenTools,
 } from "./anthropic_consts.ts";
+
+export const TOOL_RESULT_CLEARING = {
+  // The API's default, half of Haiku 4.5's 200,000-token window, the
+  // smallest among MODEL_OPTIONS: each time a request's prompt passes it,
+  // the API clears all but KEEP_CALLS of the reads so far, so the model
+  // reads about this much at most.
+  TRIGGER_INPUT_TOKENS: 100_000,
+  // Keeps whole the reads of one piece of work, such as a list, its details
+  // and its variables before a write.
+  KEEP_CALLS: 5,
+} as const;
 
 ////////////////////////////////////////////////////////////////////////////////
 // PROMPT CACHE BREAKPOINT SHAPING
@@ -212,6 +224,37 @@ export function countPayloadBreakpoints(
   return countSystemBreakpoints(system) + countMessagesBreakpoints(messages);
 }
 
+// The API walks a request's tool results in order and, each time the prompt
+// with its clears so far passes the trigger, clears all but keep of the calls
+// so far. With a keep that never changes, appending messages leaves every
+// earlier clear as it was, so the clears change only at a request whose prompt
+// passes the trigger again, and every request between reads the previous
+// one's prompt from the cache. keep counts only the calls exclude_tools
+// leaves, so exclude_tools names every tool but the clearable ones: the
+// turn's, and those the messages call that the turn lacks, which the API
+// takes.
+export function resolveContextManagement(
+  messages: readonly MessageParam[],
+  toolNames: readonly string[],
+  clearableToolNames: readonly string[],
+): ContextManagementParam {
+  const clearable = new Set(clearableToolNames);
+  const excluded = [...new Set([...toolNames, ...calledToolNames(messages)])]
+    .filter((name) => !clearable.has(name))
+    .toSorted();
+  return {
+    edits: [{
+      type: "clear_tool_uses_20250919",
+      trigger: {
+        type: "input_tokens",
+        value: TOOL_RESULT_CLEARING.TRIGGER_INPUT_TOKENS,
+      },
+      keep: { type: "tool_uses", value: TOOL_RESULT_CLEARING.KEEP_CALLS },
+      exclude_tools: excluded,
+    }],
+  };
+}
+
 ////////////////////////////////////////////////////////////////////////////////
 // THINKING CONFIG RESOLUTION
 ////////////////////////////////////////////////////////////////////////////////
@@ -343,4 +386,22 @@ export function sanitizePersistedSettings(
   }
 
   return out;
+}
+
+// A server_tool_use block comes from the wire, outside the ContentBlock
+// union, so its type and name are read structurally.
+function isNamedCall(
+  block: ContentBlock,
+): block is ContentBlock & { name: string } {
+  const b = block as { type: string; name?: unknown };
+  return (b.type === "tool_use" || b.type === "server_tool_use") &&
+    typeof b.name === "string";
+}
+
+function calledToolNames(messages: readonly MessageParam[]): string[] {
+  return messages.flatMap((msg) =>
+    msg.role === "assistant" && typeof msg.content !== "string"
+      ? msg.content.filter(isNamedCall).map((block) => block.name)
+      : []
+  );
 }

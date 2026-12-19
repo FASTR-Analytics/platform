@@ -34,8 +34,7 @@ export type WordSpecificConfig = {
   };
 
   table?: {
-    spaceBefore?: number; // twips
-    spaceAfter?: number; // twips
+    repeatHeaderRow?: boolean;
   };
 
   image?: {
@@ -57,8 +56,7 @@ export const DEFAULT_WORD_SPECIFIC_CONFIG: WordSpecificConfig = {
     format: "current_of_total",
   },
   table: {
-    spaceBefore: 120,
-    spaceAfter: 120,
+    repeatHeaderRow: true,
   },
   image: {
     maxWidthInches: 6.9,

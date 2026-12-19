@@ -7,7 +7,9 @@ import type {
   INumberingOptions,
   ISectionPropertiesOptions,
   IStylesOptions,
+  MergedMargin,
   MergedMarkdownStyle,
+  TextInfoUnkeyed,
 } from "./deps.ts";
 import {
   AlignmentType,
@@ -71,8 +73,8 @@ export function mergeWordConfig(
       format: custom?.footer?.format ?? defaults.footer!.format,
     },
     table: {
-      spaceBefore: custom?.table?.spaceBefore ?? defaults.table!.spaceBefore,
-      spaceAfter: custom?.table?.spaceAfter ?? defaults.table!.spaceAfter,
+      repeatHeaderRow: custom?.table?.repeatHeaderRow ??
+        defaults.table!.repeatHeaderRow,
     },
     image: {
       maxWidthInches: custom?.image?.maxWidthInches ??
@@ -88,6 +90,23 @@ export function createStylesFromMerged(
   const fontFamily = getFontFamily(wordConfig.font ?? "cambria");
   const lineHeight = wordConfig.lineHeightOverride ??
     merged.text.paragraph.lineHeight;
+
+  const headingStyle = (text: TextInfoUnkeyed, spacing: MergedMargin) => ({
+    run: {
+      font: fontFamily,
+      size: pixelsToHalfPoints(text.fontSize),
+      bold: true,
+      color: wordHex(text.color),
+    },
+    paragraph: {
+      keepNext: true,
+      keepLines: true,
+      spacing: {
+        before: pixelsToTwips(spacing.top),
+        after: pixelsToTwips(spacing.bottom),
+      },
+    },
+  });
 
   return {
     default: {
@@ -105,90 +124,12 @@ export function createStylesFromMerged(
           },
         },
       },
-      heading1: {
-        run: {
-          font: fontFamily,
-          size: pixelsToHalfPoints(merged.text.h1.fontSize),
-          bold: true,
-          color: wordHex(merged.text.h1.color),
-        },
-        paragraph: {
-          spacing: {
-            before: 0,
-            after: 0,
-          },
-        },
-      },
-      heading2: {
-        run: {
-          font: fontFamily,
-          size: pixelsToHalfPoints(merged.text.h2.fontSize),
-          bold: true,
-          color: wordHex(merged.text.h2.color),
-        },
-        paragraph: {
-          spacing: {
-            before: pixelsToTwips(merged.margins.h2.top),
-            after: pixelsToTwips(merged.margins.h2.bottom),
-          },
-        },
-      },
-      heading3: {
-        run: {
-          font: fontFamily,
-          size: pixelsToHalfPoints(merged.text.h3.fontSize),
-          bold: true,
-          color: wordHex(merged.text.h3.color),
-        },
-        paragraph: {
-          spacing: {
-            before: pixelsToTwips(merged.margins.h3.top),
-            after: pixelsToTwips(merged.margins.h3.bottom),
-          },
-        },
-      },
-      heading4: {
-        run: {
-          font: fontFamily,
-          size: pixelsToHalfPoints(merged.text.h4.fontSize),
-          bold: true,
-          color: wordHex(merged.text.h4.color),
-        },
-        paragraph: {
-          spacing: {
-            before: pixelsToTwips(merged.margins.h4.top),
-            after: pixelsToTwips(merged.margins.h4.bottom),
-          },
-        },
-      },
-      heading5: {
-        run: {
-          font: fontFamily,
-          size: pixelsToHalfPoints(merged.text.h5.fontSize),
-          bold: true,
-          color: wordHex(merged.text.h5.color),
-        },
-        paragraph: {
-          spacing: {
-            before: pixelsToTwips(merged.margins.h5.top),
-            after: pixelsToTwips(merged.margins.h5.bottom),
-          },
-        },
-      },
-      heading6: {
-        run: {
-          font: fontFamily,
-          size: pixelsToHalfPoints(merged.text.h6.fontSize),
-          bold: true,
-          color: wordHex(merged.text.h6.color),
-        },
-        paragraph: {
-          spacing: {
-            before: pixelsToTwips(merged.margins.h6.top),
-            after: pixelsToTwips(merged.margins.h6.bottom),
-          },
-        },
-      },
+      heading1: headingStyle(merged.text.h1, { top: 0, bottom: 0 }),
+      heading2: headingStyle(merged.text.h2, merged.margins.h2),
+      heading3: headingStyle(merged.text.h3, merged.margins.h3),
+      heading4: headingStyle(merged.text.h4, merged.margins.h4),
+      heading5: headingStyle(merged.text.h5, merged.margins.h5),
+      heading6: headingStyle(merged.text.h6, merged.margins.h6),
     },
   };
 }

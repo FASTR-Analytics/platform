@@ -757,6 +757,8 @@ function buildWordTable(
 
   const borderSize = merged.table.borderWidth * 8;
   const borderColor = wordHex(merged.table.borderColor);
+  const repeatHeaderRow = wordConfig.table?.repeatHeaderRow ??
+    DEFAULT_WORD_SPECIFIC_CONFIG.table!.repeatHeaderRow!;
 
   if (element.header && element.header.length > 0) {
     for (const headerRow of element.header) {
@@ -767,6 +769,7 @@ function buildWordTable(
               new Paragraph({
                 children: buildInlineContent(cellContent, merged),
                 alignment: element.align?.[i],
+                keepNext: true,
                 spacing: {
                   before: 0,
                   after: 0,
@@ -781,7 +784,13 @@ function buildWordTable(
             margins: cellMargins,
           }),
       );
-      rows.push(new TableRow({ children: cells }));
+      rows.push(
+        new TableRow({
+          children: cells,
+          tableHeader: repeatHeaderRow,
+          cantSplit: true,
+        }),
+      );
     }
   }
 
@@ -803,7 +812,7 @@ function buildWordTable(
             margins: cellMargins,
           }),
       );
-      rows.push(new TableRow({ children: cells }));
+      rows.push(new TableRow({ children: cells, cantSplit: true }));
     }
   }
 

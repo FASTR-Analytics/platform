@@ -25,6 +25,7 @@ import {
   APPROVAL_DECLINED_MESSAGE,
   APPROVAL_STALE_MESSAGE,
   assembleTurnSections,
+  BETA_HEADERS,
   buildApprovalViewExitMessage,
   buildCancelledToolResults,
   buildToolResultUserMessage,
@@ -44,6 +45,7 @@ import {
   repairStrandedToolUse,
   resolveBetas,
   resolveBuiltInTools,
+  resolveContextManagement,
   resolveModelConfig,
   resolveOutputConfig,
   resolveThinkingConfig,
@@ -174,11 +176,13 @@ type TurnTool =
 // The model, system text and tools a turn reads once after the store's
 // hydration, so every request of the turn sends one prefix (the built-in
 // web tool variants and their beta header are tied to the model, so a model
-// switched mid-turn through updateConfig takes effect at the next turn).
+// switched mid-turn through updateConfig takes effect at the next turn),
+// with the names of the tools whose results tool result clearing may clear.
 type TurnPrefix = {
   model: AnthropicModel;
   system: SystemParam;
   tools: TurnTool[];
+  clearableToolNames: string[];
 };
 
 // Type for tool_use blocks from SDK responses
@@ -431,21 +435,23 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
 
   // The built-in text editor's handler, for a call of it: the loop runs it
   // itself, never through the registry.
-  const textEditorFor = (block: ToolUseBlock) =>
-    block.name === "str_replace_based_edit_tool"
+  const textEditorFor = (toolName: string) =>
+    toolName === "str_replace_based_edit_tool"
       ? config.textEditorHandler
       : undefined;
 
-  // A call runs ahead, while its reply still streams, only when running it
-  // before the model has finished asking changes nothing a person or a later
-  // call can see but its own result and items, which a reply's end can drop
-  // together: a read whose card awaits no user, where an approval tool's
-  // always awaits one. awaitsUserAction is read as the call is taken up,
-  // since a tool can set it after createAITool. A navigation tool moves the
-  // view whatever kind it declares.
-  const runsAhead = (block: ToolUseBlock): boolean => {
-    if (textEditorFor(block)) return false;
-    const metadata = toolRegistry.getMetadata(block.name);
+  // A tool's calls run ahead, while their reply still streams, only when
+  // running one before the model has finished asking changes nothing a person
+  // or a later call can see but its own result and items, which a reply's end
+  // can drop together: a read whose card awaits no user, where an approval
+  // tool's always awaits one. A navigation tool moves the view whatever kind
+  // it declares. The same promise lets tool result clearing take such a
+  // call's result from what the model reads, since calling again gives it
+  // back. awaitsUserAction is read as a call is taken up and as a turn reads
+  // its prefix, since a tool can set it after createAITool.
+  const runsAhead = (toolName: string): boolean => {
+    if (textEditorFor(toolName)) return false;
+    const metadata = toolRegistry.getMetadata(toolName);
     return metadata?.kind === "read" && !metadata.awaitsUserAction &&
       !metadata.attributesNavigation;
   };
@@ -853,10 +859,12 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
       // since the conversation's last turn strips the thinking blocks minted
       // under the old one before anything is sent (reconcileRequestPrefix).
       // The hash it decides on is what the record stores.
+      const tools = getAllTools();
       const prefix: TurnPrefix = {
         model: modelConfig.model,
         system: config.system(),
-        tools: getAllTools(),
+        tools,
+        clearableToolNames: tools.map((tool) => tool.name).filter(runsAhead),
       };
       const reconciled = reconcileRequestPrefix(
         tMessages(),
@@ -1477,7 +1485,7 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
     items: CallItems,
     signal: AbortSignal,
   ): Promise<CallOutcome> {
-    const textEditor = textEditorFor(block);
+    const textEditor = textEditorFor(block.name);
     if (textEditor) {
       // The handler contract is "return Error: strings, don't throw" —
       // enforce it here; a throw would propagate after the assistant
@@ -1661,11 +1669,8 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
     // The turn's one prefix serves every request, and the model it was
     // built for goes with it.
     const { model, tools: allTools } = prefix;
-    const betas = resolveBetas(config.builtInTools, model);
-    const shaped = shapeCachedPayload(
-      prefix.system,
-      renderOutgoingMessages(currentMessages),
-    );
+    const outgoing = renderOutgoingMessages(currentMessages);
+    const shaped = shapeCachedPayload(prefix.system, outgoing);
     const thinking = resolveThinkingConfig(model, modelConfig.thinking);
     const stream = config.sdkClient.beta.messages.stream({
       model,
@@ -1688,7 +1693,15 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
       // ActiveTurn (an expired id errors, so it must never outlive the
       // turn).
       container: turn.containerId,
-      betas,
+      context_management: resolveContextManagement(
+        outgoing,
+        allTools.map((tool) => tool.name),
+        prefix.clearableToolNames,
+      ),
+      betas: [
+        ...(resolveBetas(config.builtInTools, model) ?? []),
+        BETA_HEADERS.CONTEXT_MANAGEMENT,
+      ],
     });
     turn.activeStream = stream;
     turn.runAhead = [];
@@ -1722,7 +1735,7 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
           for (; decided < event.index; decided++) {
             const block = content[decided];
             if (block.type !== "tool_use" || holdsBack) continue;
-            if (turn.abort.signal.aborted || !runsAhead(block)) {
+            if (turn.abort.signal.aborted || !runsAhead(block.name)) {
               holdsBack = true;
               continue;
             }

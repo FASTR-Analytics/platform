@@ -16,9 +16,12 @@ import type {
 // Only betas actually sent by the request paths. WEB_FETCH is needed only
 // for the basic web_fetch_20250910 variant on pre-4.6 models; the _20260209
 // web tools, plain tool use and documents by file_id (the Files API is GA)
-// need no beta header.
+// need no beta header. CONTEXT_MANAGEMENT rides every chat request, on every
+// model, for its tool result clearing edit (resolveContextManagement). A
+// proxy that filters betas must forward both.
 export const BETA_HEADERS = {
   WEB_FETCH: "web-fetch-2025-09-10",
+  CONTEXT_MANAGEMENT: "context-management-2025-06-27",
 } as const;
 
 ////////////////////////////////////////////////////////////////////////////////

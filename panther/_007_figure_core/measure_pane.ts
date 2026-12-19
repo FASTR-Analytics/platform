@@ -921,11 +921,13 @@ export function measurePane<TData>(
   );
 
   // A layout-only probe builds the sub-charts too: the floor holds each value
-  // axis's clearance, which the sub-charts' content decides.
+  // axis's clearance, and a chart-oh's natural target each centre label
+  // across its bar, which the sub-charts' content decides.
   const {
     subCharts,
     minValueClearanceSubChartHeight,
     minValueClearanceSubChartWidth,
+    minCenterLabelSlotExtent,
   } = buildSubCharts(rc, config, measured, itemDataDimensions);
   const layout: PaneLayout = {
     uniformSubChartHeight: measured.uniformSubChartHeight,
@@ -936,6 +938,7 @@ export function measurePane<TData>(
     paneInnerWidth: config.geometry.innerRcd.w(),
     minValueClearanceSubChartHeight,
     minValueClearanceSubChartWidth,
+    minCenterLabelSlotExtent,
     categoryAxis: categoryAxis?.slots,
     nProportionalSlots: proportional
       ? proportional.visibleIndicators.reduce((a, v) => a + v.length, 0)

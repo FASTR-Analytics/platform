@@ -41,6 +41,13 @@ export type PaneLayout = {
   // the floor holds: 0 along a direction no value axis runs.
   minValueClearanceSubChartHeight: number;
   minValueClearanceSubChartWidth: number;
+  // The least slot extent at which each centre label the pane's bars draw,
+  // its bar long enough for it along the value axis, fits across its bar: for
+  // each such label, the slot extent at which computeBarThicknesses, with its
+  // sub-chart's own bar series count, gives a bar as thick as the label's need
+  // across; no slot extent where maxBarThickness is thinner than that need. It
+  // is 0 where no label counts, and on a pane with no category axis.
+  minCenterLabelSlotExtent: number;
   // A category-and-value pane's category axis, whose clearance the floor
   // holds at the floor's slot extent and the panes' shared slot extent holds
   // too.

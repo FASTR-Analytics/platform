@@ -9,6 +9,7 @@ export type {
   AssistantMessageParam,
   CacheControl,
   ContentBlock,
+  ContextManagementParam,
   DocumentContentBlock,
   DocumentSource,
   EffortLevel,
@@ -23,6 +24,7 @@ export type {
   ThinkingConfig,
   ThinkingParam,
   ToolDefinition,
+  ToolResultClearingEdit,
   ToolResultContent,
   Usage,
   UserMessageParam,
@@ -52,10 +54,12 @@ export {
 
 export {
   countPayloadBreakpoints,
+  resolveContextManagement,
   resolveOutputConfig,
   resolveThinkingConfig,
   sanitizePersistedSettings,
   shapeCachedPayload,
+  TOOL_RESULT_CLEARING,
 } from "./request_shaping.ts";
 
 export type { PersistedModelSettings, SystemParam } from "./request_shaping.ts";

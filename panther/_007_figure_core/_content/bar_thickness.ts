@@ -3,18 +3,20 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import type { MergedContentStyle } from "../deps.ts";
+import { isOverflow, type MergedContentStyle } from "../deps.ts";
+
+export type BarThicknessStyle = Pick<
+  MergedContentStyle["bars"],
+  | "stacking"
+  | "barGroupThicknessFractionOfSlot"
+  | "barThicknessFractionOfSeriesOuterThickness"
+  | "maxBarThickness"
+>;
 
 export function computeBarThicknesses(
   slotExtent: number,
   nBarSerieses: number,
-  bars: Pick<
-    MergedContentStyle["bars"],
-    | "stacking"
-    | "barGroupThicknessFractionOfSlot"
-    | "barThicknessFractionOfSeriesOuterThickness"
-    | "maxBarThickness"
-  >,
+  bars: BarThicknessStyle,
 ): {
   barGroupThickness: number;
   seriesOuterThickness: number;
@@ -29,6 +31,25 @@ export function computeBarThicknesses(
     bars.maxBarThickness,
   );
   return { barGroupThickness, seriesOuterThickness, barThickness };
+}
+
+// The slot extent at which computeBarThicknesses gives a bar `barThickness`
+// thick: none where no slot extent does, a bar thicker than maxBarThickness or
+// fractions that give no bar any thickness.
+export function slotExtentHoldingBarThickness(
+  barThickness: number,
+  nBarSerieses: number,
+  bars: BarThicknessStyle,
+): number | undefined {
+  const barFractionOfSlot = bars.barGroupThicknessFractionOfSlot *
+    bars.barThicknessFractionOfSeriesOuterThickness;
+  if (
+    barFractionOfSlot <= 0 || isOverflow(barThickness, bars.maxBarThickness)
+  ) {
+    return undefined;
+  }
+  return barThickness * (bars.stacking === "none" ? nBarSerieses : 1) /
+    barFractionOfSlot;
 }
 
 // A bar's centre along the category axis from its slot's centre, in slot

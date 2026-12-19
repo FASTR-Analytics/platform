@@ -6,12 +6,18 @@
 import {
   type ChartBarPrimitive,
   type ChartValueAxis,
+  isOverflow,
   withDataLabelColor,
   withPaintedBounds,
   Z_INDEX,
 } from "../deps.ts";
 import { chartValueItem } from "../chart_items.ts";
-import { computeBarThicknesses } from "./bar_thickness.ts";
+import type { CategoryAndValueSubChart } from "../sub_charts.ts";
+import {
+  type BarThicknessStyle,
+  computeBarThicknesses,
+  slotExtentHoldingBarThickness,
+} from "./bar_thickness.ts";
 import {
   type MappedValueCoordinate,
   valueAxisCoord,
@@ -26,6 +32,7 @@ import type {
 } from "./content_generation_types.ts";
 import {
   catCoord,
+  insideBarLabelNeed,
   makeBarCenterDataLabel,
   makeBarInsideEndDataLabel,
   makeBarRect,
@@ -35,6 +42,86 @@ import {
   slideOffCategoryAxisEnd,
   withValueExtentOf,
 } from "./orientation_helpers.ts";
+
+// Each series' value-axis coordinate of a value, as its bar is mapped: each
+// bar is drawn from the zero line of the value axis its series is drawn
+// against.
+export function barValueAxisCoords(
+  subChart: Pick<
+    CategoryAndValueSubChart,
+    | "rcd"
+    | "valueRange"
+    | "secondValueRange"
+    | "valueClearance"
+    | "seriesValueAxes"
+  >,
+  orientation: Orientation,
+): ((value: number) => number)[] {
+  const valueAxisCoords = (valueAxis: ChartValueAxis) => {
+    const valueRange = valueRangeOfAxis(subChart, valueAxis);
+    const mapping: ValueAxisMapping = {
+      subChartRcd: subChart.rcd,
+      valueRange,
+      valueClearance: subChart.valueClearance,
+      orientation,
+    };
+    const zeroLine = zeroLineCoord(mapping);
+    const zeroLineAt = zeroLineValue(valueRange);
+    // At an end of the range the mapped coordinate of the zero line's value
+    // and the end's own can differ in the last bits, so a value at the zero
+    // line takes the zero line's.
+    return (value: number): number =>
+      value === zeroLineAt ? zeroLine : valueAxisCoord(value, mapping);
+  };
+  return subChart.seriesValueAxes.map((valueAxis) =>
+    valueAxisCoords(valueAxis)
+  );
+}
+
+// The least slot extent at which each centre label the sub-chart's bars
+// draw, its bar long enough for it, fits across its bar: the largest of the
+// slot extents at which those bars are as thick as their labels need, 0
+// where no label counts. A label no slot extent's bar is thick enough for
+// counts none.
+export function centerLabelSlotExtent(
+  subChart: CategoryAndValueSubChart,
+  bars: BarThicknessStyle,
+  orientation: Orientation,
+): number {
+  const seriesCoords = barValueAxisCoords(subChart, orientation);
+  const { barSeriesIndices, resolvedValues } = subChart.content;
+  return Math.max(
+    0,
+    ...barSeriesIndices.flatMap((i_series) =>
+      resolvedValues[i_series].flatMap((resolvedValue) => {
+        const label = resolvedValue?.label;
+        const span = resolvedValue?.barSpan;
+        if (
+          label?.owner !== "bars" || label.position !== "center" ||
+          span === undefined
+        ) {
+          return [];
+        }
+        const need = insideBarLabelNeed(label, "center", orientation);
+        const coordOf = seriesCoords[i_series];
+        if (
+          isOverflow(
+            need.along,
+            Math.abs(coordOf(span.to) - coordOf(span.from)),
+          )
+        ) {
+          return [];
+        }
+        const slotExtent = slotExtentHoldingBarThickness(
+          need.across,
+          barSeriesIndices.length,
+          bars,
+        );
+        return slotExtent === undefined ? [] : [slotExtent];
+      })
+    ),
+  );
+}
 
 export function generateBarPrimitives(
   mapped: MappedValueCoordinate[][],
@@ -46,27 +133,7 @@ export function generateBarPrimitives(
   const orientation: Orientation = ctx.orientation;
   const { i_pane, i_tier, i_lane, nValues, rcd: subChartRcd } = ctx.subChart;
 
-  // Each bar is drawn from the zero line of the value axis its series is
-  // drawn against.
-  const valueAxisDrawing = (valueAxis: ChartValueAxis) => {
-    const valueRange = valueRangeOfAxis(ctx.subChart, valueAxis);
-    const mapping: ValueAxisMapping = {
-      subChartRcd,
-      valueRange,
-      valueClearance: ctx.subChart.valueClearance,
-      orientation,
-    };
-    const zeroLine = zeroLineCoord(mapping);
-    const zeroLineAt = zeroLineValue(valueRange);
-    // At an end of the range the mapped coordinate of the zero line's value
-    // and the end's own can differ in the last bits, so a value at the zero
-    // line takes the zero line's.
-    return (value: number): number =>
-      value === zeroLineAt ? zeroLine : valueAxisCoord(value, mapping);
-  };
-  const seriesDrawings = mapped.map((_, i_series) =>
-    valueAxisDrawing(ctx.subChart.seriesValueAxes[i_series])
-  );
+  const seriesDrawings = barValueAxisCoords(ctx.subChart, orientation);
   const { barSeriesIndices } = content;
   const { barGroupThickness, seriesOuterThickness, barThickness } =
     computeBarThicknesses(

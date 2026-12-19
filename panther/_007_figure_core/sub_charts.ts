@@ -39,6 +39,7 @@ import {
   resolveReferenceLines,
   scatterReferenceLineRcds,
 } from "./_content/generate_reference_line_primitives.ts";
+import { centerLabelSlotExtent } from "./_content/generate_bar_primitives.ts";
 import { scatterValueAxisMappings } from "./_content/generate_scatter_primitives.ts";
 import {
   measureValueClearance,
@@ -163,13 +164,16 @@ export function chartValuesAndUncertainty<TData>(
   return config.chart.transformedData as TData & ChartValuesAndUncertainty;
 }
 
-// A pane's sub-charts, and the least sub-chart height and width at which each
-// of its value axes' clearances holds every part within its clamp: 0 along a
-// direction no value axis runs.
+// A pane's sub-charts, the least sub-chart height and width at which each of
+// its value axes' clearances holds every part within its clamp, 0 along a
+// direction no value axis runs, and the least slot extent at which each
+// centre label its bars draw, its bar long enough for it, fits across its
+// bar, 0 where no label counts and on a pane with no category axis.
 export type PaneSubCharts = {
   subCharts: SubChart[];
   minValueClearanceSubChartHeight: number;
   minValueClearanceSubChartWidth: number;
+  minCenterLabelSlotExtent: number;
 };
 
 // A category-and-value sub-chart before it is placed: its place among the
@@ -479,6 +483,7 @@ export function buildSubCharts<TData>(
       })),
       minValueClearanceSubChartHeight: 0,
       minValueClearanceSubChartWidth: 0,
+      minCenterLabelSlotExtent: 0,
     };
   }
   const contentStyleMemo = config.chart.contentStyleMemo ??
@@ -638,24 +643,35 @@ export function buildSubCharts<TData>(
         ]),
       ),
   );
-  return {
-    subCharts: withContent.map((subChart): CategoryAndValueSubChart => {
-      const valueClearance = solved.clearanceOf(subChart);
-      return {
-        ...subChart,
-        ...onNoRoomEnds(
-          subChart,
-          valueClearance,
-          categoryAxis.slots.tiersOrLanes[ordinalAlongCategoryAxis(subChart)]
-            .makesRoom,
-          axes.orientation,
-        ),
+  const subCharts = withContent.map((subChart): CategoryAndValueSubChart => {
+    const valueClearance = solved.clearanceOf(subChart);
+    return {
+      ...subChart,
+      ...onNoRoomEnds(
+        subChart,
         valueClearance,
-      };
-    }),
+        categoryAxis.slots.tiersOrLanes[ordinalAlongCategoryAxis(subChart)]
+          .makesRoom,
+        axes.orientation,
+      ),
+      valueClearance,
+    };
+  });
+  return {
+    subCharts,
     ...minValueClearanceSubChartExtents(
       axes.orientation,
       solved.minExtent,
+    ),
+    minCenterLabelSlotExtent: Math.max(
+      0,
+      ...subCharts.map((subChart) =>
+        centerLabelSlotExtent(
+          subChart,
+          mergedStyle.content.bars,
+          axes.orientation,
+        )
+      ),
     ),
   };
 }
@@ -684,7 +700,7 @@ function pastStartOf(
     );
 }
 
-type CategoryAndValueSubChart = Extract<
+export type CategoryAndValueSubChart = Extract<
   SubChart,
   { kind: "category-and-value" }
 >;
@@ -876,7 +892,10 @@ function solveValueClearances<T extends G, G>(
 function minValueClearanceSubChartExtents(
   orientation: Orientation,
   minExtent: number,
-): Omit<PaneSubCharts, "subCharts"> {
+): Pick<
+  PaneSubCharts,
+  "minValueClearanceSubChartHeight" | "minValueClearanceSubChartWidth"
+> {
   return {
     minValueClearanceSubChartHeight: orientation === "vertical" ? minExtent : 0,
     minValueClearanceSubChartWidth: orientation === "horizontal"
@@ -1076,6 +1095,7 @@ function buildValueAndValueSubCharts<TData>(
     ),
     minValueClearanceSubChartHeight: y.minExtent,
     minValueClearanceSubChartWidth: x.minExtent,
+    minCenterLabelSlotExtent: 0,
   };
 }
 

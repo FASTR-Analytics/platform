@@ -185,7 +185,7 @@ export function categoryAxisReachOfBox(
     };
 }
 
-const ORIGIN = new Coordinates([0, 0]);
+export const ORIGIN = new Coordinates([0, 0]);
 
 // A point mark's reach along a value axis, as the extent its stroke paints.
 export function pointMarkerReach(

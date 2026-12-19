@@ -28,6 +28,19 @@ export type ThinkingConfig =
 // disabled.
 export type ThinkingParam = ThinkingConfig | { type: "between_tools" };
 
+// The API's tool result clearing edit: once a request's prompt passes the
+// trigger, the model reads a placeholder in place of the results of older
+// calls of the tools exclude_tools leaves (resolveContextManagement).
+export type ToolResultClearingEdit = {
+  type: "clear_tool_uses_20250919";
+  trigger: { type: "input_tokens"; value: number };
+  keep: { type: "tool_uses"; value: number };
+  exclude_tools: string[];
+};
+
+// What resolveContextManagement sends as context_management.
+export type ContextManagementParam = { edits: [ToolResultClearingEdit] };
+
 export type ThinkingBlock = {
   type: "thinking";
   thinking: string;

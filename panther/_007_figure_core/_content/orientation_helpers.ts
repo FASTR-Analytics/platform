@@ -15,10 +15,17 @@ import type {
   DataLabel,
   PrimitiveItem,
 } from "../deps.ts";
-import { Coordinates, RectCoordsDims, withPaintedBounds } from "../deps.ts";
+import {
+  Coordinates,
+  isOverflow,
+  RectCoordsDims,
+  withPaintedBounds,
+} from "../deps.ts";
 import type { CategoryAxisEnd } from "../_axes/slot_layout.ts";
 import {
+  categoryAxisReachOfBox,
   dataLabelBox,
+  ORIGIN,
   type ResolvedDataLabel,
   valueAxisReachOfBox,
 } from "./content_generation_types.ts";
@@ -284,14 +291,14 @@ export function makeErrorBarPrimitive(params: {
   });
 }
 
-// A centre label is drawn only where its box fits its bar.
+// A centre label is drawn only where its bar holds its need.
 export function makeBarCenterDataLabel(
   label: ResolvedDataLabel,
   barRcd: RectCoordsDims,
   orientation: Orientation,
 ): DataLabel | undefined {
   return insideBar(
-    label,
+    insideBarLabelNeed(label, "center", orientation),
     {
       mText: label.mText,
       position: barRcd.centerCoords(),
@@ -306,7 +313,7 @@ export function makeBarCenterDataLabel(
 
 // An inside-end label stands inside its bar at the value end on `side`, its
 // box its offset clear of that edge, as the fit asks, so a halo stands
-// inside the bar too, and is drawn only where its box fits its bar.
+// inside the bar too, and is drawn only where its bar holds its need.
 export function makeBarInsideEndDataLabel(
   label: ResolvedDataLabel,
   barRcd: RectCoordsDims,
@@ -325,7 +332,7 @@ export function makeBarInsideEndDataLabel(
   );
   const haloPastText = side === "end" ? atEdge.endExtent : atEdge.startExtent;
   return insideBar(
-    label,
+    insideBarLabelNeed(label, "inside-end", orientation),
     makeValueEndDataLabel(
       { ...label, offset: label.offset + haloPastText },
       edge,
@@ -337,22 +344,48 @@ export function makeBarInsideEndDataLabel(
   );
 }
 
-// A label inside its bar fits where its box stands with its offset clear of
-// each end of the bar along the value axis, where the next segment of a stack
-// or the bar's own end begins.
+// What a label inside its bar needs of it, as the draw places it at
+// `position`. Its text is centred across the bar, so its halo's wider side
+// reaches out on both sides: across, twice its box's farther reach along the
+// category axis, which the bar's thickness holds. Along the value axis its
+// offset stands clear of each end of the bar, where the next segment of a
+// stack or the bar's own end begins, and the bar's length holds: a centre
+// label's text centred there too, twice its farther reach; an inside-end
+// label's box, its offset clear of its value end, its box's extent.
+export function insideBarLabelNeed(
+  label: Pick<ResolvedDataLabel, "mText" | "halo" | "offset">,
+  position: "center" | "inside-end",
+  orientation: Orientation,
+): { across: number; along: number } {
+  const box = dataLabelBox(label, {
+    position: ORIGIN,
+    alignH: "center",
+    alignV: "middle",
+  });
+  const across = categoryAxisReachOfBox(box, ORIGIN, orientation);
+  const along = valueAxisReachOfBox(box, ORIGIN, orientation);
+  return {
+    across: 2 * Math.max(across.startExtent, across.endExtent),
+    along: position === "center"
+      ? 2 * (Math.max(along.startExtent, along.endExtent) + label.offset)
+      : valueAxisExtentOfRect(box, orientation) + 2 * label.offset,
+  };
+}
+
+// A label inside its bar fits where its bar's thickness and length each hold
+// its need, compared through isOverflow, since a bar sized to be as thick as
+// its label is laid out again in the draw a few units in the last place
+// thinner.
 function insideBar(
-  label: ResolvedDataLabel,
+  need: { across: number; along: number },
   placed: DataLabel,
   barRcd: RectCoordsDims,
   orientation: Orientation,
 ): DataLabel | undefined {
-  const box = dataLabelBox(label, placed);
-  const room = barRcd.getPadded(
-    orientation === "horizontal" ? { px: label.offset } : { py: label.offset },
-  );
-  const fits = box.x() >= room.x() && box.rightX() <= room.rightX() &&
-    box.y() >= room.y() && box.bottomY() <= room.bottomY();
-  return fits ? placed : undefined;
+  return isOverflow(need.across, catExtentOfRect(barRcd, orientation)) ||
+      isOverflow(need.along, valueAxisExtentOfRect(barRcd, orientation))
+    ? undefined
+    : placed;
 }
 
 // `anchor` is the mark's value end: the middle of a bar's edge at its value
