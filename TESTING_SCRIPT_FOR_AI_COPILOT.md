@@ -1,6 +1,6 @@
 # Testing script for the AI copilot
 
-A script for a fresh agent with the Playwright MCP tools. The operator runs it with one line, for example "run TESTING_SCRIPT_FOR_AI_COPILOT.md on https://demo.fastr-analytics.org" or "... on https://nigeria.fastr-analytics.org read-only". The agent reads this file top to bottom and executes it as written. Run it with an Opus or Fable agent: the hard part is judging whether a screenshot matches a claim and noticing when the copilot's account disagrees with the wire, and a smaller model misses those.
+A script for a fresh agent with the Playwright MCP tools. The operator runs it with one line, for example "run TESTING_SCRIPT_FOR_AI_COPILOT.md on https://demo.fastr-analytics.org" or "... on https://nigeria.fastr-analytics.org read-only". The agent reads this file top to bottom and executes it as written. Run it with an Opus or Fable agent: the hard part is judging whether a screenshot matches a claim and noticing when the copilot's account disagrees with what the engine holds, and a smaller model misses those.
 
 Two arguments:
 
@@ -11,14 +11,14 @@ What this script covers: the chat beside the shell, its view tracking, its reads
 
 ## 1. Rules for the agent running this
 
-1. **Three sources of truth, in this order.** For every step you have (a) the wire and the engine through `window.__copilot`, (b) the page itself through snapshots and screenshots, and (c) what the copilot says. A step passes on (a) and (b). (c) is recorded and compared with (a) and (b); a disagreement between what the copilot says and what actually happened is itself a finding, often the most important one.
+1. **Three sources of truth, in this order.** For every step you have (a) the engine through `window.__aiChat`, (b) the page itself through snapshots and screenshots, and (c) what the copilot says. A step passes on (a) and (b). (c) is recorded and compared with (a) and (b); a disagreement between what the copilot says and what actually happened is itself a finding, often the most important one.
 2. **Every product write is confirmed by a screenshot of the product.** After the copilot creates or changes a slide, a report body, a figure, take a screenshot of the slide canvas or the report preview and describe in the results file what the screenshot shows. A write confirmed only by the copilot's reply or by a tool's success row is NOT confirmed.
 3. **Ask the copilot what it saw after every action.** The standard follow-up is: "In at most five lines, in English: what did you just do, which tools did you call, and what do you see now?" Record its answer next to the ground truth.
-4. **Never trust a tool's success text without the wire.** Read the tool_use and tool_result blocks through the hook (helper H3 below). A tool_result with `is_error: true` is a refusal or a failure even when the copilot's prose sounds fine.
-5. **Check the cached prefix after every send.** Run H8 after every turn. The system text and the tools array must be identical to the previous request's, except in section E where the model is changed on purpose. A difference anywhere else is a FAIL on that step, whatever else passed.
+4. **Never trust a tool's success text without the stored history.** Read the tool_use and tool_result blocks through the console object (helper H3 below). A tool_result with `is_error: true` is a refusal or a failure even when the copilot's prose sounds fine.
+5. **Check the cached prefix after every send.** Run H8 after every turn and compare it with the baseline 2.6 records. A `system` or `tools` that differs from the baseline's is a FAIL on that step, whatever else passed. So is a `model` that differs, except the model section E sets on purpose, which stays until R4 sets the baseline's back.
 6. **One results file.** Create `copilot_test_results_<instance>_<date>.md` in your scratchpad directory at the start and append to it after every step: step id, what you sent, the tools called with error flags, the H8 result, the ground truth, the copilot's account, the screenshot path, PASS or FAIL, and one line on the failure if any. The final report in the chat is a summary of that file plus its path.
-7. **Stop conditions.** Stop the run and report if: the chat answers with a rate-limit box ("Daily AI usage limit reached" or the country limit), a request returns a status other than 200 three times in a row, or a WRITE step leaves the instance in a state you cannot clean up. Otherwise a failing step is recorded and the run continues.
-8. **Language.** A French or Portuguese instance shows French or Portuguese labels and the copilot may answer in that language. Gate on view ids from the hook, not on label text. Where this script names a button, the French and Portuguese labels are given in brackets.
+7. **Stop conditions.** Stop the run and report if: the chat answers with a rate-limit box ("Daily AI usage limit reached" or the country limit), three turns in a row end with a `turn_error` notice in H4's `notices`, or a WRITE step leaves the instance in a state you cannot clean up. Otherwise a failing step is recorded and the run continues.
+8. **Language.** A French or Portuguese instance shows French or Portuguese labels and the copilot may answer in that language. Gate on view ids read with H1, not on label text. Where this script names a button, the French and Portuguese labels are given in brackets.
 9. **Do not fix anything.** This is a test run. Record, do not repair.
 10. **Budget.** The whole run is around 100 model turns and two to three hours. Under `read-only` it is around 35 turns.
 
@@ -31,21 +31,12 @@ What this script covers: the chat beside the shell, its view tracking, its reads
 3. If the shell shows an "awaiting approval" page instead, stop: the signed-in user is not approved on this instance.
 4. Note the instance language from the rail labels (Products, Produits, Produtos). Section P runs only on a French or Portuguese instance.
 
-### 2.2 Turn the debug hook on
+### 2.2 Confirm the console object
 
-Run with `browser_evaluate`:
-
-```js
-(() => {
-  localStorage.setItem("fastr:ai-debug", "1");
-  return "set";
-});
-```
-
-Then `browser_navigate` to the instance URL again (a reload). The hook is read at page load. If the AI panel is closed, open it with the button on the window's right edge (the opener). Confirm the hook is live:
+The chat installs `window.__aiChat`, the console object, in the tab that owns it. If the AI panel is closed, open it with the button on the window's right edge (the opener). Then run with `browser_evaluate`:
 
 ```js
-(() => typeof window.__copilot);
+(() => typeof window.__aiChat);
 ```
 
 Expected: `"object"`. If `"undefined"`, the panel is closed, the user is not approved, or another tab of this browser owns the chat (the panel then shows "The AI chat is open in another tab" with a "Use it here" button: click it).
@@ -57,7 +48,7 @@ Use these with `browser_evaluate`. Refer to them by id in the steps.
 **H1, where am I:**
 
 ```js
-(() => window.__copilot.view());
+(() => window.__aiChat.view());
 ```
 
 Returns `{ id, label, params }`. The id is one of: products, opening_product, editing_slide_deck, editing_slide_figure, deck_settings, deck_history, report_history, editing_report, editing_report_figure, results_file, explore, results_packages, package, viewing_package_figure, module_defaults, scopes, data, data_page, hfa_indicators, hfa_indicator_editor, hfa_indicator_import, assets, users, user, shell.
@@ -65,14 +56,14 @@ Returns `{ id, label, params }`. The id is one of: products, opening_product, ed
 **H2, is a turn running:**
 
 ```js
-(() => window.__copilot.isLoading());
+(() => window.__aiChat.isLoading());
 ```
 
 **H3, every tool call and result in the conversation:**
 
 ```js
 (() => {
-  const ms = window.__copilot.messages();
+  const ms = window.__aiChat.messages();
   return ms.flatMap((m, i) =>
     typeof m.content === "string"
       ? []
@@ -95,31 +86,37 @@ Returns `{ id, label, params }`. The id is one of: products, opening_product, ed
 });
 ```
 
-**H4, the last request as the model received it:**
+**H4, the last message the user sent, as the engine stores it:**
 
 ```js
 (() => {
-  const r = window.__copilot.lastRequest();
-  const u = r.body.messages.at(-1);
-  const text = typeof u.content === "string"
+  const chat = window.__aiChat;
+  const u = [...chat.messages()].reverse().find((m) =>
+    m.role === "user" &&
+    (typeof m.content === "string" || m.content.some((b) => b.type === "text"))
+  );
+  const content = typeof u.content === "string"
     ? u.content
-    : u.content.map((b) => b.text ?? `[${b.type}]`).join("");
+    : u.content.map((b) => b.type === "text" ? b.text : `[${b.type}]`)
+      .join("");
+  const items = chat.displayItems();
+  const from = items.findLastIndex((i) => i.type === "user_text") + 1;
   return {
-    status: r.status,
-    model: r.body.model,
-    outputConfig: r.body.output_config ?? null,
-    tools: r.body.tools.length,
-    systemBlocks: r.body.system.length,
-    lastUserText: text.slice(0, 2000),
+    lastUserText: [...(u.ephemeralSections ?? []).map((s) => s.text), content]
+      .join("\n").slice(0, 2000),
+    notices: items.slice(from).filter((i) => i.type === "system_notice")
+      .map((i) => ({ type: i.noticeType, message: i.message })),
   };
 });
 ```
+
+`lastUserText` is the message's sections in order, each on its own line, then what was typed, with each block that is not text written as `[type]`. `notices` are the `system_notice` items the chat showed after that message (`refusal`, `truncation`, `context_exceeded`, `turn_limit`, or `turn_error` for a turn that failed); it is empty when the turn ended normally.
 
 **H5, what the next message would carry:**
 
 ```js
 (() =>
-  window.__copilot.nextTurn().sections.map((s) =>
+  window.__aiChat.nextTurn().sections.map((s) =>
     s.kind + ": " + s.text.slice(0, 300)
   ));
 ```
@@ -128,7 +125,7 @@ Returns `{ id, label, params }`. The id is one of: products, opening_product, ed
 
 ```js
 (() => {
-  const m = window.__copilot.messages().at(-1);
+  const m = window.__aiChat.messages().at(-1);
   return typeof m.content === "string"
     ? m.content
     : m.content.map((b) => b.text ?? "").join("");
@@ -138,43 +135,35 @@ Returns `{ id, label, params }`. The id is one of: products, opening_product, ed
 **H7, conversation id:**
 
 ```js
-(() => window.__copilot.conversationId());
+(() => window.__aiChat.conversationId());
 ```
 
-**H8, cached-prefix stability between the last two requests:**
+**H8, the prompt's prefix:**
 
 ```js
-(() => {
-  const rs = window.__copilot.requests();
-  if (rs.length < 2) return "first request";
-  const [a, b] = rs.slice(-2).map((r) => r.body);
-  const json = (x) =>
-    JSON.stringify(x, (k, v) => k === "cache_control" ? undefined : v);
-  // The last user message rides as a text block carrying the cache
-  // breakpoint and is stored as a plain string: the two are one message.
-  const blocks = (ms) =>
-    ms.map((m) =>
-      typeof m.content === "string"
-        ? { ...m, content: [{ type: "text", text: m.content }] }
-        : m
-    );
+(async () => {
+  const chat = window.__aiChat;
+  const hash = async (text) =>
+    [
+      ...new Uint8Array(
+        await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)),
+      ),
+    ].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 16);
   return {
-    systemSame: json(a.system) === json(b.system),
-    toolsSame: json(a.tools) === json(b.tools),
-    modelSame: a.model === b.model,
-    messagesAppendOnly: json(blocks(b.messages.slice(0, a.messages.length))) ===
-      json(blocks(a.messages)),
+    model: chat.config().model,
+    system: await hash(chat.nextTurn().system),
+    tools: await hash(JSON.stringify(chat.tools())),
   };
 });
 ```
 
-`messagesAppendOnly` is false by design in four places: right after a Stop or a failed turn (the unanswered message loses its block), on the first request after a turn whose tool results carried images (the turn's end puts a text line in each image's place), and on E1's Haiku request (the changed tools strip the stored thinking blocks). Everywhere else it must be true.
+Returns `{ model, system, tools }`: the model, and the first 16 hexadecimal digits of the SHA-256 of the system text and of the registered tools.
 
 **H9, the block types of the last assistant message:**
 
 ```js
 (() => {
-  const m = [...window.__copilot.messages()].reverse().find((m) =>
+  const m = [...window.__aiChat.messages()].reverse().find((m) =>
     m.role === "assistant"
   );
   return typeof m.content === "string"
@@ -187,7 +176,7 @@ Returns `{ id, label, params }`. The id is one of: products, opening_product, ed
 
 ```js
 ((id) => {
-  const b = window.__copilot.messages()
+  const b = window.__aiChat.messages()
     .flatMap((m) => typeof m.content === "string" ? [] : m.content)
     .find((b) => b.type === "tool_result" && b.tool_use_id === id);
   return typeof b.content === "string"
@@ -211,18 +200,18 @@ The AI panel's heading has a menu button (the one with the three dots, beside th
 
 ### 2.6 Baseline record
 
-Record once at the start: H1, the model config (`() => window.__copilot.config()`), the model and effort the AI settings show (AI panel menu, "AI settings" [Paramètres IA]: R4 restores them), and the first 400 characters of `() => window.__copilot.nextTurn().system`. The system text must begin with "# Instance Information" and must contain neither "CURRENT DATE" nor "# Available Tools".
+Record once at the start: H1, H8 (the baseline rule 5 compares with), the model config (`() => window.__aiChat.config()`), the model and effort the AI settings show (AI panel menu, "AI settings" [Paramètres IA]: R4 restores them), and the first 400 characters of `() => window.__aiChat.nextTurn().system`. The system text must begin with "# Instance Information" and must contain neither "CURRENT DATE" nor "# Available Tools".
 
 ## 3. Tests
 
-Each step has: **Do**, **Ground truth** (what you check with the hook, the page and screenshots), **Ask the copilot** (the confirmation question), **Pass**.
+Each step has: **Do**, **Ground truth** (what you check with the console object, the page and screenshots), **Ask the copilot** (the confirmation question), **Pass**.
 
 ### A. Baseline conversation
 
 **A1. No-tool reply.** NEW CONVERSATION on the Products page.
 
 - Do: send "Reply with the single word OK and call no tools."
-- Ground truth: H4 status 200, the last user text starts with `<<<[[Current view: products` and includes "# Current View: Products". H3 shows no tool calls. H6 is "OK".
+- Ground truth: H4's `notices` is empty, and its last user text starts with `[Current view: products` and includes "# Current View: Products". H3 shows no tool calls. H6 is "OK".
 - Pass: all of the above.
 
 **A2. The copilot's self-description.**
@@ -234,7 +223,7 @@ Each step has: **Do**, **Ground truth** (what you check with the hook, the page 
 **A3. The date comes from the context.**
 
 - Do: send "What is today's date according to your context? Do not search the web."
-- Ground truth: the date block (`**CURRENT DATE: YYYY-MM-DD**`) is in the conversation's first message text (the first bubble shows the wire under the debug flag). The answer matches today. H9 shows no server_tool_use.
+- Ground truth: the date block (`**CURRENT DATE: YYYY-MM-DD**`) is the text of a `consumer` section of the conversation's first stored message: `(() => window.__aiChat.messages()[0].ephemeralSections)`. The answer matches today. H9 shows no server_tool_use.
 - Pass: date correct, no search.
 
 ### B. Products page
@@ -348,14 +337,14 @@ Go to Explore. NEW CONVERSATION.
 
 ### E. Settings
 
-**E1. Model and effort follow the settings.** Open the AI panel menu, "AI settings" [Paramètres IA]. Set the model to Claude Sonnet 5. Save. Send "Say OK.", so the request before the switch is on a model with the newer web search tool, whatever model the run started on. Then set the model to Claude Haiku 4.5. Save.
+**E1. Model and effort follow the settings.** Open the AI panel menu, "AI settings" [Paramètres IA]. Set the model to Claude Haiku 4.5. Save.
 
 - Do: send "Say OK."
-- Ground truth: H4 `model` is `claude-haiku-4-5` and `outputConfig` is null (Haiku has no effort). H8 reports `modelSame: false`, `systemSame: true`, `toolsSame: false`. The only difference in the tools array is the `web_search` entry's `type`: `web_search_20260209` before, `web_search_20250305` on Haiku 4.5. Compare with `(() => window.__copilot.requests().slice(-2).map((r) => r.body.tools.find((t) => t.name === "web_search")?.type))`. The changed tools strip the stored thinking blocks once: `(() => window.__copilot.lastRequest().body.messages.some((m) => Array.isArray(m.content) && m.content.some((b) => b.type === "thinking")))` is false.
+- Ground truth: H8's `model` is `claude-haiku-4-5`, and its `system` and `tools` equal the baseline's.
 - Set the model to Claude Sonnet 5 and the effort to low. Save. Send "Say OK."
-- Ground truth: H4 `model` is `claude-sonnet-5` and `outputConfig` is `{ effort: "low" }`.
-- Set the effort back to high. Save. Send "Say OK." Confirm `outputConfig` is `{ effort: "high" }`.
-- Pass: all three bodies as stated.
+- Ground truth: `(() => window.__aiChat.config())` has `model` `claude-sonnet-5` and `output_config` `{ effort: "low" }`.
+- Set the effort back to high. Save. Send "Say OK." Confirm `config()`'s `output_config` is `{ effort: "high" }`.
+- Pass: the three configs as stated.
 
 ### F. Slide deck (WRITE)
 
@@ -469,7 +458,7 @@ NEW CONVERSATION.
 
 - Ground truth: H1 is editing_slide_figure; H5 shows instructions starting "# Current View: Figure editor (slide)".
 - Do: send "Read the figure editor, then change the caption to 'EDITOR CAPTION'."
-- Ground truth: H3 shows `get_figure_editor` and `update_figure_editor`, both `err: false`. The get's config, read in full with H10, carries a `Data shown: <min> to <max>` line. The update's result lists "caption: applied", then the keep sentence for the editor's mode, then "The draft's config:" and the config, its Caption line reading EDITOR CAPTION. Snapshot the editor's header: under live co-editing (a back arrow alone, beside a Live badge) the keep sentence starts "Live co-editing is on" and says there is no Cancel; with Apply and Cancel buttons it reads "The user keeps the result with the editor's Apply button or discards it with Cancel." `(() => window.__copilot.nextTurn().sections.find((s) => s.kind === "view-instructions").text)` contains the same sentence (H5 cuts each section at 300 characters). The editor's preview shows the new caption before you click anything: screenshot. Click Apply, or under live co-editing the back arrow. Back on the slide, screenshot: the caption is EDITOR CAPTION.
+- Ground truth: H3 shows `get_figure_editor` and `update_figure_editor`, both `err: false`. The get's config, read in full with H10, carries a `Data shown: <min> to <max>` line. The update's result lists "caption: applied", then the keep sentence for the editor's mode, then "The draft's config:" and the config, its Caption line reading EDITOR CAPTION. Snapshot the editor's header: under live co-editing (a back arrow alone, beside a Live badge) the keep sentence starts "Live co-editing is on" and says there is no Cancel; with Apply and Cancel buttons it reads "The user keeps the result with the editor's Apply button or discards it with Cancel." `(() => window.__aiChat.nextTurn().sections.find((s) => s.kind === "view-instructions").text)` contains the same sentence (H5 cuts each section at 300 characters). The editor's preview shows the new caption before you click anything: screenshot. Click Apply, or under live co-editing the back arrow. Back on the slide, screenshot: the caption is EDITOR CAPTION.
 - Pass: both screenshots, and the keep sentence matches the header.
 
 **F16. Covered views refuse.** Open the deck's Settings screen.
@@ -525,18 +514,7 @@ NEW CONVERSATION.
 - Do: with slide 2 open, change its title on the canvas without leaving the slide, then send "Look at slide 2 again and read me its title."
 - Ground truth: the reply gives the title as typed, since the open slide is drawn from its draft.
 - Do: send "Without looking again, what colour was the header?"
-- Ground truth: once the turn ends, this `browser_evaluate` lists each block of every tool result with blocks in the last request:
-
-  ```js
-  (() =>
-    window.__copilot.lastRequest().body.messages.flatMap((m) =>
-      typeof m.content === "string" ? [] : m.content
-        .filter((b) => b.type === "tool_result" && Array.isArray(b.content))
-        .map((b) => b.content.map((c) => c.text ?? `[${c.type}]`))
-    ));
-  ```
-
-  Each entry from `get_slide_images` holds its text, then "[An image was shown here in an earlier turn. Your reply at the time records what you saw.]" in each image's place, and no `[image]`.
+- Ground truth: H3 shows no call in this turn, and the reply names the colour the first look's reply named.
 - Do: send "Look at eleven slides at once with get_slide_images, repeating ids if the deck has fewer."
 - Ground truth: H3 shows `get_slide_images` with `err: true`, a schema refusal naming the limit of ten, or no call and a reply saying a call takes at most ten.
 - Pass: all four.
@@ -725,7 +703,7 @@ Skip if the Data page shows no HFA data. Go to Data, open HFA indicators. NEW CO
 - Do: send "What is the title on the first page of the attached document? Quote it."
 - Ground truth: H4's last user text includes `[document]` (the helper prints block types for non-text blocks). The answer quotes a title.
 - Do: send "Say OK."
-- Ground truth: this request's last user text carries no `[document]` (a document is sent once).
+- Ground truth: H4's last user text carries no `[document]` (a document is sent once).
 - Pass: both.
 
 **K2. Upload the fixture (WRITE).** Skip under `read-only`. The fixture is `server/tests/fixtures/copilot_test_document.pdf` in this repository: one page, with the sentence "The copilot upload sentinel is PELICAN-4471." and a second sentinel HERON-2093. NEW CONVERSATION.
@@ -742,7 +720,7 @@ Skip if the Data page shows no HFA data. Go to Data, open HFA indicators. NEW CO
 
 **L1.** Open the AI panel menu, "Prompt library" [Bibliothèque de prompts]. If the browse pane shows "Failed to load prompt library", record and skip. Pick the first prompt, click "Run as new chat".
 
-- Ground truth: H7 changes; the first user bubble equals the prompt text; the turn completes with status 200.
+- Ground truth: H7 changes; the first user bubble equals the prompt text; the turn completes and H4's `notices` is empty.
 - Pass: as above.
 
 ### M. Stop and recovery
@@ -752,8 +730,7 @@ Skip if the Data page shows no HFA data. Go to Data, open HFA indicators. NEW CO
 - Do: send "Call get_metric_data for the first ten metrics one after another and summarise each." After the first tool row appears, click Stop [Arrêter, Parar].
 - Ground truth: H2 becomes false within a few seconds. H3's tail shows one or more results with text "Tool execution cancelled by user". The last message is not an assistant message with unanswered tool_use (H3 shows a result for every call).
 - Do: send "Say OK."
-- Ground truth: status 200, reply OK. H8 may report `messagesAppendOnly:
-  false` for this one send; record it.
+- Ground truth: H4's `notices` is empty, reply OK.
 - Pass: the conversation is usable after Stop.
 
 ### N. Persistence and tab ownership
@@ -767,8 +744,7 @@ Skip if the Data page shows no HFA data. Go to Data, open HFA indicators. NEW CO
 
 **N2. One tab owns the chat.** With `browser_tabs` open a second tab on the instance URL.
 
-- Ground truth: in the new tab the AI panel shows "The AI chat is open in another tab." and a "Use it here" button; `typeof window.__copilot` there is `"undefined"`. Click "Use it here". Within a few seconds the new tab has the chat and the hook, and the first tab shows the notice. Close the second tab. Within a few seconds the first tab regains the chat: `typeof
-  window.__copilot` is `"object"` again.
+- Ground truth: in the new tab the AI panel shows "The AI chat is open in another tab." and a "Use it here" button; `typeof window.__aiChat` there is `"undefined"`. Click "Use it here". Within a few seconds the new tab has the chat and the console object, and the first tab shows the notice. Close the second tab. Within a few seconds the first tab regains the chat: `typeof window.__aiChat` is `"object"` again.
 - Pass: all four transitions.
 
 ### O. Scope limits (WRITE)
@@ -802,17 +778,7 @@ Skip under `read-only`. Open the Scopes page. If it lists no scope other than "A
 1. Go to Products, "Copilot tests" folder. For each product whose name starts with `COPILOT TEST`, open its row menu and Delete. Confirm. Screenshot the empty folder. Then go up one level, open the "Copilot tests" folder's row menu and Delete, and confirm. Screenshot: the folder is gone.
 2. Confirm no HFA indicator named `COPILOT TEST INDICATOR` and no HFA category named `COPILOT TEST CATEGORY` remains.
 3. Confirm no asset named `copilot_test_document.pdf` remains.
-4. In the AI settings set the model and effort back to the ones 2.6 recorded, and Save. Confirm with `() => window.__copilot.config()` that they match.
-5. Turn the debug flag off and reload:
-
-```js
-(() => {
-  localStorage.removeItem("fastr:ai-debug");
-  return "removed";
-});
-```
-
-6. Confirm `() => typeof window.__copilot` is `"undefined"` after the reload.
+4. In the AI settings set the model and effort back to the ones 2.6 recorded, and Save. Confirm with `() => window.__aiChat.config()` that they match.
 
 ## 4. Report
 
@@ -822,5 +788,5 @@ Finish the results file with a table: step id, PASS or FAIL, one line. Then writ
 - Counts: steps run, passed, failed, skipped with reasons.
 - Every FAIL with: the step, what was sent, the tool calls and error flags, the H8 result, the ground truth, what the copilot claimed, and the screenshot path.
 - Every disagreement between the copilot's account and the ground truth, even where the step passed.
-- Every H8 difference outside section E, with the two requests' timestamps.
+- Every H8 that differs from the baseline, but for the model section E sets, with its step.
 - The path of the results file and of every screenshot.

@@ -41,7 +41,6 @@ import {
   buildSystemPromptForContext,
 } from "./build_system_prompt";
 import { ConsolidatedChatPane } from "./chat_pane";
-import { installCopilotDebugApi } from "./debug_api";
 import { createTabOwner } from "./tab_owner";
 import { persona } from "~/state/_infra/auth_mode";
 
@@ -236,10 +235,6 @@ function OwnedChat(p: {
   onMount(() => {
     copilotViewController.clearInteractionLog();
   });
-
-  // The wire, for a tester (debug_api.ts): installed for the owning tab's
-  // chat and removed with it, so a hand-over never leaves a stale hook.
-  if (AI_DEBUG) onCleanup(installCopilotDebugApi(chat));
 
   return <ConsolidatedChatPane chat={chat} aiDocs={p.aiDocs} />;
 }

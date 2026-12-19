@@ -23,11 +23,9 @@ export function setNavCollapsed(collapsed: boolean) {
   setNavCollapsedInternal(collapsed);
 }
 
-// Debug: the copilot's wire, for a tester or an agent. On when localStorage
-// holds "1" under this key at page load: each new user bubble shows the exact
-// text sent to the model, context block included, and `window.__copilot`
-// exposes every request the chat sent and what the next one would carry
-// (components/instance/copilot/debug_api.ts). Read once: set it, then reload.
+// Debug: on when localStorage holds "1" under this key at page load, each new
+// user bubble shows the exact text sent to the model, its context block
+// included (panther's showSentContext). Read once: set it, then reload.
 export const AI_DEBUG_KEY = "fastr:ai-debug";
 function readAiDebug(): boolean {
   try {
