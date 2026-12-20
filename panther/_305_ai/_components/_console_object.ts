@@ -29,6 +29,10 @@ export type AIChatConsoleObject = {
   isLoading: () => boolean;
 };
 
+declare global {
+  var __aiChat: AIChatConsoleObject | undefined;
+}
+
 // On globalThis, never window, which Deno lacks: the engine's graph stays
 // browser-free at source, and tests_ai reads the object. The owner's cleanup
 // removes it only while it is still this engine's, so an engine's disposal
@@ -36,12 +40,10 @@ export type AIChatConsoleObject = {
 export function installConsoleObject(
   consoleObject: AIChatConsoleObject,
 ): void {
-  Reflect.set(globalThis, CONSOLE_OBJECT_KEY, consoleObject);
+  globalThis.__aiChat = consoleObject;
   onCleanup(() => {
-    if (Reflect.get(globalThis, CONSOLE_OBJECT_KEY) === consoleObject) {
-      Reflect.deleteProperty(globalThis, CONSOLE_OBJECT_KEY);
+    if (globalThis.__aiChat === consoleObject) {
+      delete globalThis.__aiChat;
     }
   });
 }
-
-const CONSOLE_OBJECT_KEY = "__aiChat";
