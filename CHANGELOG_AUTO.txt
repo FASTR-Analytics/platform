@@ -1,3 +1,4 @@
+[TBD] [admin] [internal] - Removed internal AI debugging tools from the copilot
 [TBD] [admin] [changed] - Allowed AI beta features now stay in sync automatically with platform updates
 [TBD] [user] [changed] - Import error messages now display consistently across all data sources
 [TBD] [user] [fixed] - Slide editor list, heading, and quote formatting now works correctly inside quoted blocks
