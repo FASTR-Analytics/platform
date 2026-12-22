@@ -157,6 +157,15 @@ export function findMarkerEscape(line: string): number | undefined {
   return marker === undefined ? undefined : marker.length - 1;
 }
 
+// The source of a line's text with that backslash. An asterisk before a char starts
+// an emphasis: one that is drawn there has its backslash.
+export function escapeMarker(text: string): string {
+  const at = findMarkerEscape(text);
+  return at === undefined || /^\*\S/.test(text)
+    ? text
+    : `${text.slice(0, at)}\\${text.slice(at)}`;
+}
+
 const UNDERSCORES: EmphasisWriting = { "*": "_", "**": "__" };
 
 // Italic beside bold can need another char than the bold's.
@@ -204,13 +213,7 @@ function writeLine(
   const runs = writeRuns(chars.slice(spaces.length), way);
   // A tag alone on a line starts HTML.
   const text = runs === LINE_BREAK_TAG ? EMPTY_LINK + runs : runs;
-  // An asterisk there starts an emphasis: one that is drawn has its backslash.
-  const marker = isMarkerPlace && !text.startsWith("*")
-    ? findMarkerEscape(text)
-    : undefined;
-  return marker === undefined
-    ? indent + text
-    : `${indent}${text.slice(0, marker)}\\${text.slice(marker)}`;
+  return indent + (isMarkerPlace ? escapeMarker(text) : text);
 }
 
 function writeRuns(chars: WrittenChar[], way: WritingWay): string {

@@ -6,10 +6,10 @@
 import type { WrittenEdit } from "./finish_edit.ts";
 import {
   type MarkedText,
-  readLineParts,
   readSourceLines,
   underlineOf,
 } from "./marked_source.ts";
+import { outdentLines } from "./move_blocks.ts";
 import {
   isMarkerPlace,
   type Join,
@@ -27,6 +27,7 @@ import {
 } from "./write_chars.ts";
 import {
   isLineEnd,
+  isStyled,
   losesRun,
   partEnd,
   partStart,
@@ -54,7 +55,7 @@ export function* writeJoin(
   for (
     const written of isMerge ? [join] : [join, startLines(join, lineBreak)]
   ) {
-    for (const outdent of [[], readNextIndent(replaced)]) {
+    for (const outdent of [[], outdentNext(replaced)]) {
       for (const way of ways) {
         yield toWrittenEdit(
           replaced,
@@ -96,7 +97,7 @@ function* changeInPlace(
   { first, firstChars }: Replaced,
   join: Join,
 ): Generator<SourceChange[]> {
-  const { kept, typed, rest, from, at, to } = join;
+  const { kept, typed, rest, from, to } = join;
   if (typed.length === 0 && firstChars.length === 0) {
     // What the text writes draws nothing, as an image does.
     yield [{ from, to, insert: "" }];
@@ -115,9 +116,7 @@ function* changeInPlace(
     toInsert(at, toLead(first) + typed.map(({ source }) => source).join("")),
     ...removed,
   ];
-  const places = removed.length > 0
-    ? [removed[0].from]
-    : [...new Set([at, to, from])];
+  const places = removed.length > 0 ? [removed[0].from] : readPlaces(join);
   for (const chars of [typed, escapeWholly(typed)]) {
     for (const place of places) {
       yield write(chars, place);
@@ -128,6 +127,20 @@ function* changeInPlace(
       a.from - b.from
     );
   }
+}
+
+// Where typed chars can go: where the caret is, or on either side of the markers
+// there. A break at an end of code or a link goes outside it first, because it
+// draws the same inside, where what is typed next would be part of that.
+function readPlaces(
+  { typed, headLine, tailLine, from, at, to }: Join,
+): number[] {
+  const isInRun = (char: WrittenChar | undefined) =>
+    char !== undefined && isStyled(char);
+  const [isAfterRun, isBeforeRun] = [headLine.at(-1), tailLine[0]].map(isInRun);
+  const isBetween = typed[0]?.char === "\n" && isAfterRun !== isBeforeRun;
+  const outside = isBetween ? [isAfterRun ? to : from] : [];
+  return [...new Set([...outside, at, to, from])];
 }
 
 // Where a char that its author wrote comes to be syntax: a marker at the start
@@ -225,11 +238,10 @@ function startLines(join: Join, lineBreak: string): Join {
   return { ...join, kept: join.kept.map(start), rest: join.rest.map(start) };
 }
 
-// The spaces that its author set the next block in by, which can put it in an
-// item that comes to end before it.
-function readNextIndent({ marks, range, last }: Replaced): SourceChange[] {
-  const { source, lines, texts } = marks;
-  const next: MarkedText | undefined = texts[range.end.text + 1];
+// Takes out the spaces that its author set the next block in by, which can put it
+// in an item that comes to end before it.
+function outdentNext({ marks, range, last }: Replaced): SourceChange[] {
+  const next: MarkedText | undefined = marks.texts[range.end.text + 1];
   if (next === undefined) {
     return [];
   }
@@ -238,10 +250,11 @@ function readNextIndent({ marks, range, last }: Replaced): SourceChange[] {
   );
   const shared = own === -1 ? next.marked : next.marked.slice(0, own);
   const line = next.marked[own]?.markers[0].firstLine ?? next.firstLine;
-  const from = readLineParts(marks, line, shared).at(-1)?.to ??
-    lines[line].from;
-  const { length } = /^[ \t]*/.exec(source.slice(from, lines[line].to))![0];
-  return length > 0 ? [{ from, to: from + length, insert: "" }] : [];
+  return outdentLines(
+    marks,
+    { from: line, to: marks.lines.length - 1 },
+    shared,
+  );
 }
 
 // A marker with no space after it needs one before a text.

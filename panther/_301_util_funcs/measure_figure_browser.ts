@@ -4,9 +4,9 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
-  CustomFigureStyle,
   type FigureFrame,
   type FigureInputs,
+  getFontsForFigure,
   loadFontsWithTimeout,
   type MeasuredFigure,
   measureFigureInFrame,
@@ -21,7 +21,7 @@ export async function measureFigureInFrameBrowser(
   frame: FigureFrame = { frameWidthDu: REFERENCE_WIDTH_DU },
 ): Promise<MeasuredFigure> {
   await loadFontsWithTimeout(
-    new CustomFigureStyle(inputs.style).getFontsToRegister(),
+    getFontsForFigure(inputs),
   );
   const rc = createCanvasRenderContextBrowser();
   const measure = () =>

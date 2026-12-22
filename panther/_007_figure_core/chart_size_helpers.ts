@@ -42,6 +42,7 @@ import {
   minWidthWithSurrounds,
   type SurroundsMinWidth,
 } from "./_surrounds/measure_surrounds.ts";
+import { PROBE_HEIGHT } from "./_surrounds/sizing_surrounds.ts";
 import {
   type AxisSides,
   calculateColumnMinWidth,
@@ -560,7 +561,7 @@ export function measureChartWithAutofit<TInputs extends FigureInputsBase>(
     fitScale: number,
     contentStyleMemo: ContentStyleMemo,
   ) => Pick<
-    MeasuredChartLayout<unknown, unknown>,
+    MeasuredChartLayout,
     "primitives" | "overflowCauses"
   >,
   // The probe sizing the chart's getIdealHeight passes to
@@ -609,8 +610,6 @@ export function measureChartWithAutofit<TInputs extends FigureInputsBase>(
     },
   });
 }
-
-const PROBE_HEIGHT = 9999;
 
 // The surrounds of a chart in a figure of a width and a height, at the scale of
 // its component sizes.

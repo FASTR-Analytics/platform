@@ -4,9 +4,9 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
-  CustomFigureStyle,
   type FigureFrame,
   type FigureInputs,
+  getFontsForFigure,
   type MeasuredFigure,
   measureFigureInFrame,
   REFERENCE_WIDTH_DU,
@@ -21,7 +21,7 @@ export async function measureFigureInFrameDeno(
   frame: FigureFrame = { frameWidthDu: REFERENCE_WIDTH_DU },
 ): Promise<MeasuredFigure> {
   await registerFontsWithSkiaIfNeeded(
-    new CustomFigureStyle(inputs.style).getFontsToRegister(),
+    getFontsForFigure(inputs),
   );
   const { rc } = createCanvasRenderContext(frame.frameWidthDu, 1);
   const measure = () =>

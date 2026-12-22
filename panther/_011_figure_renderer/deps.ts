@@ -3,17 +3,20 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
+export { REFERENCE_WIDTH_DU } from "../_000_sizing/mod.ts";
+export { deduplicateFonts } from "../_001_font/mod.ts";
+export type { FontInfo } from "../_001_font/mod.ts";
 export { RectCoordsDims } from "../_001_geometry/mod.ts";
-export type { Affine } from "../_001_geometry/mod.ts";
 export { figureOverflow } from "../_001_render_system/mod.ts";
 export type {
   FigureOverflowCause,
-  Primitive,
   RenderContext,
   Renderer,
   SizeConstraints,
 } from "../_001_render_system/mod.ts";
-export { isSubScene, walkScene } from "../_006_scene/mod.ts";
+export { CanvasRenderContext } from "../_002_canvas/mod.ts";
+export { CustomFigureStyle } from "../_003_figure_style/mod.ts";
+export { isSubScene, walkPrimitives } from "../_006_scene/mod.ts";
 export type { Scene, SceneElement, SubScene } from "../_006_scene/mod.ts";
 export { renderFigure, withFontFloor } from "../_007_figure_core/mod.ts";
 export type {

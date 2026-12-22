@@ -28,6 +28,7 @@ import {
   lineTextStart,
   type MarkedBlock,
   type MarkedSource,
+  type MarkedText,
   readLineEnd,
   readLineParts,
   readMarkedSource,
@@ -39,6 +40,16 @@ import {
   readRange,
   readTextRange,
 } from "./_internal/text_places.ts";
+import {
+  escapeMarker,
+  toWritingWays,
+  writeChars,
+} from "./_internal/write_chars.ts";
+import {
+  isStyled,
+  readWrittenChars,
+  splitLines,
+} from "./_internal/written_chars.ts";
 import {
   mapMarkdownSource,
   type MarkdownSourceMap,
@@ -67,6 +78,8 @@ type MarkdownLine = {
   // The `#`s of a heading, with the space after them, and what follows.
   hashes: string;
   text: string;
+  // Its text with an emphasis or a link that goes on over an end of it closed in it.
+  closed?: string;
   // 0 where it is no heading's.
   level: MarkdownLineMarks["headingLevel"];
   chars: MarkdownTextChar[];
@@ -254,12 +267,15 @@ export function toggleMarkdownQuote(
         ? []
         : [line]
     );
-    return mapLines(markdown, lines, (line) => ({
+    const toggled = mapLines(markdown, lines, (line) => ({
       ...line,
       held: isOn
         ? line.held.filter((_, i) => i !== line.held.findIndex(isQuote))
         : [{ key: "new", indent: 0 }, ...line.held],
     }));
+    return isOn && first === last && isBlankLine(toggled, first)
+      ? leaveLine(toggled, first)
+      : toggled;
   });
 }
 
@@ -308,11 +324,14 @@ function finish(
     return undefined;
   }
   function* write(first: MarkdownLines) {
-    for (const markdown of [first, ...MOST_INDENTS]) {
-      const written = typeof markdown === "number"
-        ? toWritten(markdown)!
-        : markdown;
-      yield { source: writeLines(written).join(readLineEnd(source)) };
+    for (const isParted of [false, true]) {
+      for (const markdown of [first, ...MOST_INDENTS]) {
+        const written = typeof markdown === "number"
+          ? toWritten(markdown)!
+          : markdown;
+        const lines = writeLines(isParted ? partLines(written) : written);
+        yield { source: lines.join(readLineEnd(source)) };
+      }
     }
   }
   const result = finishEdit(source, {
@@ -341,6 +360,11 @@ function readLines(
   });
   const isForward = selection.anchor <= selection.head;
   const [anchor, head] = isForward ? [start, end] : [end, start];
+  const closed = new Map(
+    texts.filter(({ firstLine, lastLine }) =>
+      firstLine <= end.line && start.line <= lastLine
+    ).flatMap((text) => closeLines(marks, text)),
+  );
   return {
     lines: lines.map(({ from, to }, index): MarkdownLine => {
       const blocks = readLineBlocks(marks, index);
@@ -365,6 +389,7 @@ function readLines(
         held,
         hashes: source.slice(heldEnd, textStart),
         text: source.slice(textStart, to),
+        closed: closed.get(index),
         level,
         chars: text?.chars.filter((char) => isBetween(char, from, to)) ?? [],
         textIndex: text && textIndex,
@@ -380,6 +405,27 @@ function readLines(
     }),
     items: readItems(marks),
   };
+}
+
+// The lines of a text, by index, that an emphasis or a link goes on over an end of,
+// each with that closed in it.
+function closeLines(
+  marks: MarkedSource,
+  text: MarkedText,
+): [line: number, closed: string][] {
+  const chars = readWrittenChars(marks, text);
+  const [way] = toWritingWays(marks.source.slice(text.from, text.to), chars);
+  return splitLines(chars).flatMap(({ chars: line, from, to }) => {
+    const isOpen = [chars[from - 1], chars[to]].some((end) =>
+      end !== undefined && isStyled(end)
+    );
+    return isOpen && line.length > 0
+      ? [[
+        lineIndexAt(marks.lines, line[0].place!.from),
+        writeChars(line, way, { isLineStart: true, isMarkerPlace: true }),
+      ]]
+      : [];
+  });
 }
 
 function isBetween(
@@ -1054,7 +1100,19 @@ function addGaps(markdown: MarkdownLines): MarkdownLines {
 function needsGap(markdown: MarkdownLines, index: number): boolean {
   const { lines, items } = markdown;
   const [above, line] = [lines[index - 1], lines[index]];
-  if (above === undefined || isBlankLine(markdown, index - 1)) {
+  if (above === undefined) {
+    return false;
+  }
+  const shared = countShared(above, line);
+  const areTwoQuotes = [above, line].every(({ held }) =>
+    held.length > shared && !items.has(held[shared].key)
+  );
+  // A blank line of the one above goes on with it, so it parts them no more than a
+  // line of text does.
+  if (areTwoQuotes) {
+    return true;
+  }
+  if (isBlankLine(markdown, index - 1)) {
     return false;
   }
   if (line.hasGap) {
@@ -1063,7 +1121,6 @@ function needsGap(markdown: MarkdownLines, index: number): boolean {
   if (isBlankLine(markdown, index)) {
     return false;
   }
-  const shared = countShared(above, line);
   const isUnderText = isText(above) && above.hashes === "" &&
     !above.isUnderline;
   const next: HeldPart | undefined = line.held[shared];
@@ -1077,13 +1134,39 @@ function needsGap(markdown: MarkdownLines, index: number): boolean {
   const beside = above.held[shared]?.key;
   const item = items.get(next.key);
   if (item === undefined) {
-    return beside !== undefined && !items.has(beside);
+    return false;
   }
   const isFirst = beside === undefined || !items.has(beside);
   return isUnderText && isFirst &&
     (isBlank(line) && beside === undefined ||
       item.listType === "numbered" && parseInt(item.marker) !== 1);
 }
+
+// The lines of the selected texts as they are written where an edit parts them from
+// the lines and the `#`s beside them: each with its emphasis and its links closed
+// in it, and with a backslash where it would start as a marker does, or end as the
+// line of a heading's `#`s can.
+function partLines(markdown: MarkdownLines): MarkdownLines {
+  const { lines } = markdown;
+  const selected = new Set(
+    lines.flatMap(({ isSelected, textIndex }) => isSelected ? [textIndex] : []),
+  );
+  const parted = lines.flatMap(({ textIndex, isUnderline }, i) =>
+    textIndex !== undefined && selected.has(textIndex) && !isUnderline
+      ? [i]
+      : []
+  );
+  return mapLines(markdown, parted, (line) => {
+    const lead = /^[ \t]*/.exec(line.text)![0];
+    const text = line.closed ?? line.text.slice(lead.length);
+    const escaped = line.hashes === ""
+      ? escapeMarker(text)
+      : text.replace(CLOSING_HASHES, "$1\\$2");
+    return { ...line, text: lead + escaped };
+  });
+}
+
+const CLOSING_HASHES = /(^|[ \t])(#+[ \t]*)$/;
 
 function writeLines(markdown: MarkdownLines): string[] {
   const { lines, items } = markdown;

@@ -57,7 +57,6 @@ export type {
   ShapeImagePrimitive,
   SizeConstraints,
 } from "../_001_render_system/mod.ts";
-export { CustomFigureStyle } from "../_003_figure_style/mod.ts";
 export type {
   MergedDiagramChromeOverrides,
   MergedDiagramRegionChrome,
@@ -94,20 +93,19 @@ export type {
 export {
   buildFigureScene,
   defineFigureRenderer,
-  estimateMinSurroundsWidth,
   generateSurroundsPrimitives,
   getBodyPlacement,
   measureFigure,
-  measureSurrounds,
+  PROBE_HEIGHT,
   renderFigure,
   resolveFigureAutofitOptions,
   resolveFigureFloorScale,
+  sizingSurroundsAt,
 } from "../_007_figure_core/mod.ts";
 export type {
   FigureInputsBase,
   MeasuredFigureBase,
-  MeasuredSurrounds,
-  SurroundsMinWidth,
+  SizingSurrounds,
 } from "../_007_figure_core/mod.ts";
 export { DEFAULT_SPACING, layout } from "../_009_vizgraph/mod.ts";
 export type {

@@ -4,8 +4,9 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
-  CustomStyle,
+  deduplicateFonts,
   type FontInfo,
+  getFontsForPage,
   type jsPDF,
   type PageInputs,
   pagesToPdf,
@@ -22,30 +23,11 @@ export async function pagesToPdfDeno(
     throw new Error("At least one page is required");
   }
 
-  const fontsToRegister = fonts ?? extractFontsFromPages(pages);
-
   const { pdf, rc } = await createPdfRenderContextWithFontsDeno(
     width,
     height,
-    fontsToRegister,
+    fonts ?? deduplicateFonts(pages.flatMap(getFontsForPage)),
   );
 
   return pagesToPdf(pdf, rc, pages, width, height);
-}
-
-function extractFontsFromPages(pages: PageInputs[]): FontInfo[] {
-  const allFonts: FontInfo[] = new CustomStyle().getFontsToRegister();
-  for (const page of pages) {
-    if (page.style) {
-      const customStyle = new CustomStyle({ page: page.style });
-      allFonts.push(...customStyle.getFontsToRegister());
-    }
-  }
-  const seen = new Set<string>();
-  return allFonts.filter((f) => {
-    const id = `${f.fontFamily}-${f.weight}-${f.italic}`;
-    if (seen.has(id)) return false;
-    seen.add(id);
-    return true;
-  });
 }

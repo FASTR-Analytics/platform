@@ -8,7 +8,6 @@ import {
   buildItem,
   type ColorKeyOrString,
   Coordinates,
-  isSubScene,
   Padding,
   type Primitive,
   type PrimitiveItem,
@@ -17,7 +16,7 @@ import {
   type Scene,
   type TextInfoUnkeyed,
   unionRectCoordsDims,
-  walkScene,
+  walkPrimitives,
   withPaintedBounds,
   Z_INDEX,
 } from "./deps.ts";
@@ -141,8 +140,8 @@ function collectAnnotationGroups(
   scene: Scene,
 ): Map<string, AnnotationTarget[]> {
   const groups = new Map<string, AnnotationTarget[]>();
-  for (const { element: p, affine } of walkScene(scene)) {
-    if (isSubScene(p) || !p.annotationGroup) {
+  for (const { primitive: p, affine } of walkPrimitives(scene)) {
+    if (!p.annotationGroup) {
       continue;
     }
     const arr = groups.get(p.annotationGroup) ?? [];

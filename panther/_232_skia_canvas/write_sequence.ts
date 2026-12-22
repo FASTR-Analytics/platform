@@ -5,9 +5,9 @@
 
 import {
   computeSequenceTimeline,
-  CustomFigureStyle,
   FigureRenderer,
   getExportDevicePxPerDu,
+  getFontsForFigure,
   measureFigureInFrame,
   renderTransitionFrame,
   resolveSequence,
@@ -31,9 +31,7 @@ export async function writeSequenceFrames(
 ): Promise<{ frames: TimedFrame[]; measured: MeasuredFigure[] }> {
   const resolved = resolveSequence(sequence);
   await registerFontsWithSkiaIfNeeded(
-    resolved.entries.flatMap((entry) =>
-      new CustomFigureStyle(entry.figure.style).getFontsToRegister()
-    ),
+    resolved.entries.flatMap((entry) => getFontsForFigure(entry.figure)),
   );
   const { w, h } = sequence.frame;
   const { canvas, rc } = createCanvasRenderContext(

@@ -19,7 +19,6 @@ export {
 export type { PhaseProgress, Transition } from "../_001_motion/mod.ts";
 export type { PrimitiveItem } from "../_001_render_system/mod.ts";
 export { CanvasRenderContext } from "../_002_canvas/mod.ts";
-export { CustomFigureStyle } from "../_003_figure_style/mod.ts";
 export { findElementAt, lowerScene } from "../_006_scene/mod.ts";
 export type { PlacedScene } from "../_006_scene/mod.ts";
 export {
@@ -33,6 +32,7 @@ export {
 } from "../_010_diagram/mod.ts";
 export {
   FigureRenderer,
+  getFontsForFigure,
   measureFigureInFrame,
 } from "../_011_figure_renderer/mod.ts";
 export type {

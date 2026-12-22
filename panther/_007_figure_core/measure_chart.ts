@@ -58,8 +58,8 @@ export function measureChart<TData, TStyle extends MergedChartStyleBase>(
   config: SimplifiedChartConfig<TData, TStyle>,
   // Skip content-primitive generation; see measurePane. Probe-only.
   layoutOnly?: boolean,
-): MeasuredChartLayout<TData, TStyle> {
-  const { mergedStyle, transformedData } = config;
+): MeasuredChartLayout {
+  const { mergedStyle } = config;
   const figureBackground = figureBackgroundOf(
     config.customFigureStyle.getMergedSurroundsStyle(),
     mergedStyle.grid,
@@ -118,7 +118,5 @@ export function measureChart<TData, TStyle extends MergedChartStyleBase>(
       ...layout,
       proportionalPanesDirection: paneGridLayout.proportionalPanesDirection,
     })),
-    transformedData,
-    mergedStyle,
   };
 }

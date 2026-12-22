@@ -13,4 +13,5 @@ export type {
   MeasuredDiagram,
   MeasuredFigure,
 } from "./figure_renderer.ts";
+export { getFontsForFigure } from "./fonts_for_figure.ts";
 export { measureFigureInFrame } from "./measure_figure_in_frame.ts";

@@ -87,6 +87,33 @@ export function indentLines(
   });
 }
 
+// The changes that take out the spaces that the line `from` is set in by inside
+// `held`, from it and from the lines after it, up to `to`, that are set in as far.
+export function outdentLines(
+  marks: MarkedSource,
+  { from: first, to: last }: { from: number; to: number },
+  held: MarkedBlock[],
+): SourceChange[] {
+  const { source, lines } = marks;
+  const changes: SourceChange[] = [];
+  let setIn: number | undefined;
+  for (let line = first; line <= last; line++) {
+    const from = readLineParts(marks, line, held).at(-1)?.to ??
+      lines[line].from;
+    const text = source.slice(from, lines[line].to);
+    const { length } = /^[ \t]*/.exec(text)![0];
+    if (length === text.length) {
+      continue;
+    }
+    setIn ??= length;
+    if (setIn === 0 || length < setIn) {
+      break;
+    }
+    changes.push({ from, to: from + setIn, insert: "" });
+  }
+  return changes;
+}
+
 // What each of `held` goes on as beside the blocks that hold the first text.
 function findHolders(
   first: MarkedBlock[],

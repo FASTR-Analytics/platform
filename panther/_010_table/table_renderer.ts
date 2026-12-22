@@ -12,17 +12,17 @@ import {
 import {
   CustomFigureStyle,
   defineFigureRenderer,
-  estimateMinSurroundsWidth,
   findFitScaleWithFloor,
   measureFigure,
-  measureSurrounds,
   memoizeByScale,
+  PROBE_HEIGHT,
   RectCoordsDims,
   type RenderContext,
   resolveFigureAutofitOptions,
   resolveFigureFloorScale,
   settleMinWidth,
   type SizeConstraints,
+  sizingSurroundsAt,
 } from "./deps.ts";
 import type { TableInputs } from "./mod.ts";
 import type { MeasuredTable, TableMeasuredInfo } from "./types.ts";
@@ -146,31 +146,21 @@ function sizeAtScale(
   idealHeight: number;
   membersAlong: TableMeasuredInfo["membersAlong"];
 } {
-  const { style, title, subtitle, footnote, legend } = inputs;
-  const cs = new CustomFigureStyle(style, scale, inputs.autofitSurrounds);
-  const surrounds = measureSurrounds(
+  const { measuredSurrounds, surroundsMinWidth } = sizingSurroundsAt(
     rc,
     new RectCoordsDims([0, 0, width, PROBE_HEIGHT]),
-    cs,
-    title,
-    subtitle,
-    footnote,
-    legend,
+    inputs,
+    scale,
   );
-  const { bottomLegend, figureTexts } = estimateMinSurroundsWidth(
-    rc,
-    cs,
-    title,
-    subtitle,
-    footnote,
-    legend,
-  );
-  const { bodyRcd, extraHeightDueToSurrounds } = surrounds;
+  const { bodyRcd, extraHeightDueToSurrounds } = measuredSurrounds;
   const table = measureTable(rc, bodyRcd, inputs, scale, cache).measuredInfo;
   const { width: cols, height: rows } = table.membersAlong;
   const besideCols = table.besideColsWidth + (width - bodyRcd.w());
   const minWidthOfCols = besideCols + table.minColsWidth;
-  const atLeast = Math.max(bottomLegend, figureTexts);
+  const atLeast = Math.max(
+    surroundsMinWidth.bottomLegend,
+    surroundsMinWidth.figureTexts,
+  );
   return {
     minWidth: Math.max(minWidthOfCols, atLeast),
     idealHeight: table.finalContentH + extraHeightDueToSurrounds,
@@ -184,5 +174,3 @@ function sizeAtScale(
     },
   };
 }
-
-const PROBE_HEIGHT = 9999;

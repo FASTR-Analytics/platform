@@ -155,7 +155,7 @@ measureChart<TData, TStyle>(
   bodyRcd: RectCoordsDims,
   config: SimplifiedChartConfig<TData, TStyle>,
   layoutOnly?: boolean,
-): MeasuredChartLayout<TData, TStyle>
+): MeasuredChartLayout
 
 measurePane<TData>(
   rc: RenderContext,
@@ -268,6 +268,16 @@ minWidthWithSurrounds(
   bodyMinWidth: number,
   surroundsMinWidth: SurroundsMinWidth,
 ): number
+
+// What a figure whose legend is the one its inputs give is sized by at a fit
+// scale: its style, its surrounds laid out in it, and their terms of its
+// minimum width. A probe's bounds are PROBE_HEIGHT tall
+sizingSurroundsAt(
+  rc: RenderContext,
+  bounds: RectCoordsDims,
+  inputs: FigureInputsBase,
+  fitScale: number,
+): SizingSurrounds
 
 // Surrounds primitives generated via generateSurroundsPrimitives()
 

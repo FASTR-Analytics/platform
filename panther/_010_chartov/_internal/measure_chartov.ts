@@ -28,7 +28,7 @@ export function measureChartOV(
   // Skip content-primitive generation (probe-only); see measurePane.
   layoutOnly?: boolean,
   contentStyleMemo?: ContentStyleMemo,
-): MeasuredChartLayout<ChartOVDataTransformed, MergedChartOVStyle> {
+): MeasuredChartLayout {
   const { customFigureStyle, mergedStyle } = resolveChartOVStyleAndData(
     inputs,
     fitScale,

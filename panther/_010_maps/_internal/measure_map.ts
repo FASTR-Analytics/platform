@@ -63,7 +63,7 @@ export function measureMap(
   fitScale?: number,
   // Lay out the panes and stop: the probes read the geometry alone.
   layoutOnly?: boolean,
-): MeasuredChartLayout<MapDataTransformed, MergedMapStyle> {
+): MeasuredChartLayout {
   const customFigureStyle = new CustomFigureStyle(
     inputs.style,
     fitScale,

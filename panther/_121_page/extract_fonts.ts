@@ -10,10 +10,10 @@ import {
   MarkdownRenderer,
 } from "./deps.ts";
 import {
-  CustomFigureStyle,
   CustomMarkdownStyle,
   deduplicateFonts,
   type FontInfo,
+  getFontsForFigure,
 } from "./deps.ts";
 import type { PageContentItem, PageInputs } from "./types.ts";
 
@@ -50,7 +50,7 @@ function walkLayoutForFonts(
     }
     if (FigureRenderer.isType(node.data)) {
       fonts.push(
-        ...new CustomFigureStyle(node.data.style).getFontsToRegister(),
+        ...getFontsForFigure(node.data),
       );
     }
   }

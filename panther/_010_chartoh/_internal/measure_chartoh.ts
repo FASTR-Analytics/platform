@@ -28,7 +28,7 @@ export function measureChartOH(
   // Skip content-primitive generation (probe-only); see measurePane.
   layoutOnly?: boolean,
   contentStyleMemo?: ContentStyleMemo,
-): MeasuredChartLayout<ChartOHDataTransformed, MergedChartOHStyle> {
+): MeasuredChartLayout {
   const { customFigureStyle, mergedStyle } = resolveChartOHStyleAndData(
     inputs,
     fitScale,

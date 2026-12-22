@@ -29,7 +29,7 @@ export type {
   SceneElement,
   SubScene,
 } from "./types.ts";
-export { prefixKeys, walkScene } from "./sub_scenes.ts";
+export { prefixKeys, walkPrimitives, walkScene } from "./sub_scenes.ts";
 export {
   boxHeightAt,
   measureDiagramBox,

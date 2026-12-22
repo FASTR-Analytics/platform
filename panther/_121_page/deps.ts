@@ -19,7 +19,6 @@ export type {
   RenderContext,
 } from "../_001_render_system/mod.ts";
 export { isPatternConfig, renderPattern } from "../_002_pattern/mod.ts";
-export { CustomFigureStyle } from "../_003_figure_style/mod.ts";
 export { CustomMarkdownStyle } from "../_004_markdown_style/mod.ts";
 export { CustomPageStyle } from "../_005_page_style/mod.ts";
 export type {
@@ -62,7 +61,10 @@ export type {
 } from "../_008_layouter/mod.ts";
 export { measureLogos } from "../_009_logos/mod.ts";
 export type { MeasuredLogos } from "../_009_logos/mod.ts";
-export { FigureRenderer } from "../_011_figure_renderer/mod.ts";
+export {
+  FigureRenderer,
+  getFontsForFigure,
+} from "../_011_figure_renderer/mod.ts";
 export type {
   FigureInputs,
   MeasuredFigure,

@@ -4,12 +4,12 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
-  CustomFigureStyle,
   drawFigureAsToolImage,
   type DrawnToolImage,
   drawPageAsToolImage,
   type FigureFrame,
   type FigureInputs,
+  getFontsForFigure,
   getFontsForPage,
   loadFontsWithTimeout,
   type MeasuredFigure,
@@ -44,7 +44,7 @@ export async function getFigureAsToolImageBrowser(
   frame?: FigureFrame,
 ): Promise<DrawnToolImage<MeasuredFigure>> {
   await loadFontsWithTimeout(
-    new CustomFigureStyle(inputs.style).getFontsToRegister(),
+    getFontsForFigure(inputs),
   );
   return drawFigureAsToolImage(BROWSER_SURFACE, inputs, ground, scheme, frame);
 }

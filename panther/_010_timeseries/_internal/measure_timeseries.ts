@@ -28,7 +28,7 @@ export function measureTimeseries(
   // Skip content-primitive generation (probe-only); see measurePane.
   layoutOnly?: boolean,
   contentStyleMemo?: ContentStyleMemo,
-): MeasuredChartLayout<TimeseriesDataTransformed, MergedTimeseriesStyle> {
+): MeasuredChartLayout {
   const { customFigureStyle, mergedStyle } = resolveTimeseriesStyleAndData(
     inputs,
     fitScale,

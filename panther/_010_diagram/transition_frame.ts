@@ -7,6 +7,7 @@ import {
   buildFigureScene,
   generateSurroundsPrimitives,
   lowerTransitionFrame,
+  RectCoordsDims,
   renderFigure,
 } from "./deps.ts";
 import type {
@@ -24,9 +25,11 @@ export function isMeasuredDiagram<M extends Measured<{ figureType: string }>>(
   return m.inputs.figureType === "diagram";
 }
 
-// Paints the frame as the target with the frame's scene for its own, in the
-// target's bounds and on the target's background from frame zero, and returns
-// it with that background among its elements.
+// Paints the frame as the target with the frame's scene for its own, at the
+// corner of the target's bounds and on the target's background from frame zero,
+// and returns it with that background among its elements. The background is as
+// wide and as tall as the larger of the two figures each way, since a holder
+// whose height follows the move shows more than a shorter target's own bounds.
 export function renderDiagramTransitionFrame<TBuilder>(
   rc: RenderContext,
   from: MeasuredDiagramOf<TBuilder>,
@@ -39,7 +42,16 @@ export function renderDiagramTransitionFrame<TBuilder>(
     transitionSide(to),
     ph,
   );
-  const scene = buildFigureScene(to.measuredSurrounds, frame.elements);
+  const bounds = new RectCoordsDims({
+    x: 0,
+    y: 0,
+    w: Math.max(from.bounds.w(), to.bounds.w()),
+    h: Math.max(from.bounds.h(), to.bounds.h()),
+  });
+  const scene = buildFigureScene(
+    { ...to.measuredSurrounds, bounds },
+    frame.elements,
+  );
   renderFigure(rc, { ...to, scene });
   return { ...frame, elements: scene.elements };
 }

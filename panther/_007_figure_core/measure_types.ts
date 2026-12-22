@@ -206,10 +206,8 @@ export type MeasuredFigureBase<TInputs> = Measured<TInputs> & {
 // A chart's body laid out at one scale: its primitives and the causes of what
 // it lays out that does not fit its place, with the detail its renderer and its
 // probes read.
-export type MeasuredChartLayout<TData, TStyle> = {
+export type MeasuredChartLayout = {
   primitives: Primitive[];
   overflowCauses: BodyOverflowCause[];
   paneLayouts: PaneLayout[];
-  transformedData: TData;
-  mergedStyle: TStyle;
 };

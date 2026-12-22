@@ -4,7 +4,7 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import { composeAffines, IDENTITY_AFFINE } from "./deps.ts";
-import type { Affine } from "./deps.ts";
+import type { Affine, Primitive } from "./deps.ts";
 import { isSubScene } from "./types.ts";
 import type { Scene, SceneElement } from "./types.ts";
 
@@ -15,6 +15,16 @@ export function walkScene(
   scene: Scene,
 ): { element: SceneElement; affine: Affine }[] {
   return walkElements(scene.elements, IDENTITY_AFFINE);
+}
+
+// The primitives among them: what the scene draws, each with the affine from
+// the DU of the scene that holds it into the root's.
+export function walkPrimitives(
+  scene: Scene,
+): { primitive: Primitive; affine: Affine }[] {
+  return walkScene(scene).flatMap(({ element, affine }) =>
+    isSubScene(element) ? [] : [{ primitive: element, affine }]
+  );
 }
 
 // Every key in the scene and in its sub-scenes, at any depth, made

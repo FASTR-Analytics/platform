@@ -18,7 +18,7 @@ import {
   readLineParts,
   underlineOf,
 } from "./marked_source.ts";
-import { indentLines } from "./move_blocks.ts";
+import { indentLines, outdentLines } from "./move_blocks.ts";
 import { applyChanges, type SourceChange, toInsert } from "./source_changes.ts";
 import { findMarkerEscape } from "./write_chars.ts";
 import { readWrittenChars, toDrawnString } from "./written_chars.ts";
@@ -38,7 +38,7 @@ export function takeOffMarker(
     case "heading":
       return { written: takeOffHeading(marks, text), drawn };
     case "list-item":
-      return { written: [takeOffItem(marks, text, depth)], drawn };
+      return { written: takeOffItem(marks, text, depth), drawn };
     case "blockquote":
       return { written: [takeOffQuote(marks, text, depth)], drawn };
   }
@@ -77,11 +77,13 @@ function takeOffHeading(marks: MarkedSource, text: MarkedText): WrittenEdit[] {
     : [write([])];
 }
 
+// What the item holds can be set in further than its text is, which an item that
+// comes to be above it would hold.
 function takeOffItem(
   marks: MarkedSource,
   text: MarkedText,
   depth: number,
-): WrittenEdit {
+): WrittenEdit[] {
   const held = text.marked.slice(0, depth + 1);
   const { firstLine: first, lastLine: last } = held[depth].markers[0];
   const { from, to } = readLineParts(marks, first, held)[depth];
@@ -89,15 +91,16 @@ function takeOffItem(
     hasSibling(marks, held[depth], step)
   );
   const lines = { from: first + 1, to: last };
-  return {
+  const indented = indentLines(
+    marks,
+    lines,
+    held,
+    (at) => at === depth ? 0 : itemIndent(marks, held, at),
+  );
+  return [[], outdentLines(marks, lines, held)].map((outdented) => ({
     source: applyChanges(marks.source, [
       { from, to, insert: "" },
-      ...indentLines(
-        marks,
-        lines,
-        held,
-        (at) => at === depth ? 0 : itemIndent(marks, held, at),
-      ),
+      ...[...indented, ...outdented].toSorted((a, b) => a.from - b.from),
     ]),
     blockLines: { first, lasts: [last] },
     // What is typed next on the line of an empty item is no more of the text
@@ -105,7 +108,7 @@ function takeOffItem(
     blankLines: isMiddle || isEmptyBlock(text)
       ? { before: true, after: isMiddle }
       : undefined,
-  };
+  }));
 }
 
 function hasSibling(

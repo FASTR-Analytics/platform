@@ -53,7 +53,6 @@ export {
 export type { MembersAlongAxis } from "../_006_scene/mod.ts";
 export {
   defineFigureRenderer,
-  estimateMinSurroundsWidth,
   getColumnNamedTwiceIssues,
   getColumnNotInRowsIssues,
   getDimensionFields,
@@ -67,9 +66,10 @@ export {
   getRowColumns,
   getTwoRowsOneValueIssues,
   measureFigure,
-  measureSurrounds,
+  PROBE_HEIGHT,
   resolveFigureAutofitOptions,
   resolveFigureFloorScale,
+  sizingSurroundsAt,
 } from "../_007_figure_core/mod.ts";
 export type {
   DataConfigField,

@@ -12,7 +12,7 @@ import type {
   PrimitivePart,
   TranslatableString,
 } from "../deps.ts";
-import { isSubScene, walkScene } from "../deps.ts";
+import { walkPrimitives } from "../deps.ts";
 import {
   type Excess,
   excessOf,
@@ -1093,8 +1093,8 @@ function drawsKey(
     case "chart-oh":
       return inputs.figureType === "chart-oh" && cause.members !== undefined
         ? "chart-oh-categories"
-        : walkScene(measured.scene).some(({ element }) =>
-            !isSubScene(element) && element.type === "chart-bar"
+        : walkPrimitives(measured.scene).some(({ primitive }) =>
+            primitive.type === "chart-bar"
           )
         ? "plot-short-bars"
         : "plot-short-plotted";

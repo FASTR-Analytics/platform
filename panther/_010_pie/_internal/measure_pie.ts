@@ -77,7 +77,7 @@ export function measurePie(
   fitScale?: number,
   // Lay out the panes and stop: the probes read the geometry alone.
   layoutOnly?: boolean,
-): MeasuredChartLayout<PieDataTransformed, MergedPieStyle> {
+): MeasuredChartLayout {
   const customFigureStyle = new CustomFigureStyle(inputs.style, fitScale);
   const mergedStyle = customFigureStyle.getMergedPieStyle();
 

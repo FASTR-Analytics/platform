@@ -44,6 +44,7 @@ export * from "./_legend/utils.ts";
 export * from "./_surrounds/generate_figure_background_primitive.ts";
 export * from "./_surrounds/generate_surrounds_primitives.ts";
 export * from "./_surrounds/measure_surrounds.ts";
+export * from "./_surrounds/sizing_surrounds.ts";
 export * from "./autofit.ts";
 export * from "./chart_size_helpers.ts";
 export * from "./common_data_transform.ts";

@@ -7,12 +7,12 @@ import {
   type Canvas,
   type CreateCanvas,
   createCanvas,
-  CustomFigureStyle,
   drawFigureAsToolImage,
   type DrawnToolImage,
   drawPageAsToolImage,
   type FigureFrame,
   type FigureInputs,
+  getFontsForFigure,
   getFontsForPage,
   type MeasuredFigure,
   type MeasuredPage,
@@ -47,7 +47,7 @@ export async function getFigureAsToolImageDeno(
   frame?: FigureFrame,
 ): Promise<DrawnToolImage<MeasuredFigure>> {
   await registerFontsWithSkiaIfNeeded(
-    new CustomFigureStyle(inputs.style).getFontsToRegister(),
+    getFontsForFigure(inputs),
   );
   return drawFigureAsToolImage(SKIA_SURFACE, inputs, ground, scheme, frame);
 }

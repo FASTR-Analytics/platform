@@ -61,7 +61,7 @@ export function restyleText(
     restyled.flatMap(({ chars }) => chars),
   );
   return {
-    written: ways.values().map((way) => ({
+    written: ways.map((way) => ({
       source: applyChanges(source, write(way)),
     })),
     drawn: {

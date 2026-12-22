@@ -41,7 +41,7 @@ export type {
   MergedContentStyle,
   TickLabelFormatterOption,
 } from "../_003_figure_style/mod.ts";
-export { isSubScene, walkScene } from "../_006_scene/mod.ts";
+export { walkPrimitives } from "../_006_scene/mod.ts";
 export {
   getSubChartMembers,
   getValueAxisOfSeries,

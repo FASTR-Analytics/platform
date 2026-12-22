@@ -151,12 +151,11 @@ export type {
 } from "../_003_figure_style/mod.ts";
 export {
   computeFloorScale,
-  isSubScene,
   memoizeByScale,
   renderScene,
   runFitSearch,
   settleMinWidth,
-  walkScene,
+  walkPrimitives,
 } from "../_006_scene/mod.ts";
 export type {
   MembersAlongAxis,

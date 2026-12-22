@@ -4,17 +4,15 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
-  type Affine,
   figureOverflow,
   type FigureOverflowCause,
   isSubScene,
   type MeasuredFigureBase,
-  type Primitive,
   RectCoordsDims,
   type Scene,
   type SceneElement,
   type SubScene,
-  walkScene,
+  walkPrimitives,
 } from "../deps.ts";
 
 // A part of a figure's own primitive drawn past its rect is a leftover where
@@ -39,14 +37,15 @@ export function figureOverflowCauses(
     ? []
     : measured.bodyOverflowCauses.filter((cause) => cause.where !== "element");
   const stated = new Set(elements.map((cause) => cause.element.key));
-  const annotationRects = placedPrimitives(
-    scene,
-    (sub) => sub.holds === undefined,
+  const annotationRects = walkPrimitives(
+    withSubScenes(scene, (sub) => sub.holds === undefined),
   ).filter(({ primitive }) => primitive.type === "annotation-rect");
   const annotations = new Set(annotationRects.map((p) => p.primitive));
-  const own = floor.length > 0 || places.length > 0 ? [] : placedPrimitives(
-    scene,
-    (sub) => sub.key === undefined || !stated.has(sub.key),
+  const own = floor.length > 0 || places.length > 0 ? [] : walkPrimitives(
+    withSubScenes(
+      scene,
+      (sub) => sub.key === undefined || !stated.has(sub.key),
+    ),
   ).filter(({ primitive }) => !annotations.has(primitive));
   return [
     ...floor,
@@ -58,20 +57,7 @@ export function figureOverflowCauses(
   ];
 }
 
-type PlacedPrimitive = { primitive: Primitive; affine: Affine };
-
-// The primitives of the scene and, at any depth, of its sub-scenes that `reads`
-// admits, each with the affine from its own scene's DU into the root's.
-function placedPrimitives(
-  scene: Scene,
-  reads: (sub: SubScene) => boolean,
-): PlacedPrimitive[] {
-  return walkScene(withSubScenes(scene, reads)).flatMap(
-    ({ element, affine }) =>
-      isSubScene(element) ? [] : [{ primitive: element, affine }],
-  );
-}
-
+// The scene with, at any depth, only the sub-scenes `reads` admits.
 function withSubScenes(
   scene: Scene,
   reads: (sub: SubScene) => boolean,

@@ -114,13 +114,19 @@ export function countTrimmedSpaces(
 }
 
 // The style typed text takes between two chars of a line: that of the one
-// before it, or of the one after it at the line's start.
+// before it, or the bold and italic of the one after it at the line's start. Code
+// and a link there do not hold it, as they hold nothing typed before them inside a
+// line.
 export function readJoinedStyle(
   before: StyledChar | undefined,
   after: StyledChar | undefined,
 ): Pick<StyledChar, "style" | "link"> {
-  const joined = [before, after].find((char) => char && char.char !== "\n");
-  return joined
-    ? { style: joined.style, link: joined.link }
-    : { style: PLAIN_STYLE };
+  if (before && before.char !== "\n") {
+    return { style: before.style, link: before.link };
+  }
+  if (after && after.char !== "\n") {
+    const { bold, italic } = after.style;
+    return { style: { bold, italic, code: false } };
+  }
+  return { style: PLAIN_STYLE };
 }

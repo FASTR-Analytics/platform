@@ -124,11 +124,12 @@ export function deleteMarkdownBackward(
     if (countTrimmedSpaces(marks, place) > 0) {
       return takeOutBetween(marks, { from: offset - 1, to: offset });
     }
+    const text = marks.texts[index];
     if (char > 0) {
-      const start = { text: index, char: char - 1, offset };
+      const { from } = text.chars[char - 1];
+      const start = { text: index, char: char - 1, offset: from };
       return replaceText(marks, { start, end: place }, "");
     }
-    const text = marks.texts[index];
     if (isUndrawn(text)) {
       return replaceText(marks, { start: place, end: place }, "");
     }

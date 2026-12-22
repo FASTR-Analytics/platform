@@ -12,14 +12,15 @@ import {
   type SurfacePointer,
 } from "./_internal/canvas_surface.tsx";
 import {
-  CustomFigureStyle,
   effectiveScheme,
   FigureRenderer,
   findElementAt,
+  getFontsForFigure,
   isMeasuredDiagram,
   lerp,
   lowerScene,
   measureFigureInFrame,
+  RectCoordsDims,
   renderDiagramTransitionFrame,
   resolveTransition,
   runWithDarkKeyColors,
@@ -129,7 +130,7 @@ export function FigureHolder(p: Props) {
     }),
     inputs: () => p.figureInputs,
     repaintOn: () => [p.scheme, effectiveScheme()],
-    fonts: (inputs) => new CustomFigureStyle(inputs.style).getFontsToRegister(),
+    fonts: getFontsForFigure,
     measure: (rc, canvasSizing, inputs) => {
       const next = runScoped(() => measureInFrame(rc, canvasSizing, inputs));
       const onMeasured = p.onMeasured;
@@ -217,7 +218,8 @@ function canTweenFigures(from: MeasuredFigure, to: MeasuredFigure): boolean {
 // Under height "ideal" the frame's height follows the move from the height
 // the transition started at to the target's, so no transition frame is
 // clipped. What the canvas then shows is the target with the frame's own
-// scene, so a click, or a further change, starts from where the picture is.
+// scene and bounds, so a click, or a further change, starts from the picture as
+// it is.
 function paintFigureTransitionFrame(
   from: Shown<MeasuredFigure>,
   to: Shown<MeasuredFigure>,
@@ -238,10 +240,12 @@ function paintFigureTransitionFrame(
     frame,
     (rc) => renderDiagramTransitionFrame(rc, source, target, phases),
   );
+  const bounds = new RectCoordsDims([0, 0, frame.w, frame.h]);
   return {
     measured: {
       ...target,
-      scene: { frame: target.scene.frame, elements: painted.elements },
+      bounds,
+      scene: { frame: bounds.asObject(), elements: painted.elements },
       diagram: { scene: painted.scene, affine: painted.affine },
     },
     frame,
