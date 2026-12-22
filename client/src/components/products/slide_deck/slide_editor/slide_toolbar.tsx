@@ -310,7 +310,9 @@ export function SlideToolbar(p: Props) {
   };
   // A text block, being typed into or just selected.
   const textBlockId = () => {
-    if (p.textEditor) return getContentItemId(p.textEditor.target);
+    if (p.textEditor) {
+      return getContentItemId(p.textEditor.target);
+    }
     return selectedBlock()?.type === "text" ? p.selectedBlockId : undefined;
   };
   // Any block's kind and its layout menu, the head of its segment.

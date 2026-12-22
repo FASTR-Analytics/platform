@@ -270,11 +270,15 @@ export function SlideEditor(p: Props) {
   // would write over it: the edit starts again on the text there is.
   function rebindText() {
     const target = editing();
-    if (target === undefined || getSharedText(target) === boundText) return;
+    if (target === undefined || getSharedText(target) === boundText) {
+      return;
+    }
     const selection = textEditor()?.selection();
     setEditing(undefined);
     setEditing(target);
-    if (selection) textEditor()?.select(selection.anchor, selection.head);
+    if (selection) {
+      textEditor()?.select(selection.anchor, selection.head);
+    }
   }
 
   function editText(target: ItemTarget) {
@@ -299,7 +303,9 @@ export function SlideEditor(p: Props) {
 
   function applyText(target: ItemTarget, text: string) {
     const held = getSlideText(tempSlide, target);
-    if (held === undefined || held === text) return;
+    if (held === undefined || held === text) {
+      return;
+    }
     const textId = getPageTextId(target);
     const f = textId && slideTextField(textId);
     const blockId = getContentItemId(target);
@@ -311,7 +317,9 @@ export function SlideEditor(p: Props) {
           fields[f.field] = text === "" && f.optional ? undefined : text;
           return;
         }
-        if (!blockId || draft.type !== "content") return;
+        if (!blockId || draft.type !== "content") {
+          return;
+        }
         const node = findNodeInDraft(draft.layout, blockId);
         if (node?.type === "item" && node.data?.type === "text") {
           node.data.markdown = text;
@@ -328,7 +336,9 @@ export function SlideEditor(p: Props) {
         // is adopted with the whole of that change once its transaction is
         // over. Applied here, before that, it would be pushed to the doc with
         // the rest of the slide as it was, over the rest of the change.
-        if (!isDocInTransaction()) applyText(edit.target, edit.text);
+        if (!isDocInTransaction()) {
+          applyText(edit.target, edit.text);
+        }
         return;
       case "divider":
         return handleDividerDrag(edit.update);
@@ -537,7 +547,9 @@ export function SlideEditor(p: Props) {
   // then, from the slide that holds the text: a conversion begun before the
   // last keystroke would bring the older text back.
   createEffect(on(editing, (_, before) => {
-    if (before === undefined) return;
+    if (before === undefined) {
+      return;
+    }
     clearTimeout(renderTimeout);
     void attemptGetPageInputs(unwrap(tempSlide));
   }, { defer: true }));
@@ -981,7 +993,9 @@ export function SlideEditor(p: Props) {
     convertCallbacks: Partial<LayoutMenuCallbacks<ContentBlock>> = {},
   ) {
     const callbacks = getLayoutCallbacks();
-    if (tempSlide.type !== "content" || !callbacks) return;
+    if (tempSlide.type !== "content" || !callbacks) {
+      return;
+    }
     const items = buildLayoutContextMenu(tempSlide.layout, blockId, {
       ...callbacks,
       ...convertCallbacks,
@@ -991,7 +1005,9 @@ export function SlideEditor(p: Props) {
 
   function handleShowLayoutMenu(x: number, y: number) {
     const blockId = selectedBlockId();
-    if (blockId) showLayoutMenu(blockId, { x, y });
+    if (blockId) {
+      showLayoutMenu(blockId, { x, y });
+    }
   }
 
   function handleCanvasContextMenu(
@@ -1000,7 +1016,9 @@ export function SlideEditor(p: Props) {
   ) {
     e.preventDefault();
     const blockId = target && getContentItemId(target);
-    if (!blockId || !canEdit()) return;
+    if (!blockId || !canEdit()) {
+      return;
+    }
     const convertTo = (type: ContentBlock["type"]) => (id: string) => {
       handleBlockTypeChange(id, type);
       selectBlock(id);
