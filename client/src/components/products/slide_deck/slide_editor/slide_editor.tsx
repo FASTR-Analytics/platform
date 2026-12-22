@@ -1031,6 +1031,15 @@ export function SlideEditor(p: Props) {
     }
   }
 
+  // The holder hears its canvas alone, and the grey around the slide, its
+  // letterbox's margins included, is this editor's: a press there clears the
+  // selection, as one on the slide's empty ground does.
+  function handleGreyPress(e: PointerEvent) {
+    if (!(e.target instanceof HTMLCanvasElement)) {
+      setSelected(undefined);
+    }
+  }
+
   function handleCanvasContextMenu(
     target: ItemTarget | undefined,
     e: MouseEvent,
@@ -1424,6 +1433,7 @@ export function SlideEditor(p: Props) {
             <div
               class="ui-pad-lg bg-base-200 h-full w-full overflow-auto"
               classList={{ hidden: readyPageInputs() === undefined }}
+              onPointerDown={handleGreyPress}
             >
               <EditablePageHolder
                 pageInputs={readyPageInputs()}
