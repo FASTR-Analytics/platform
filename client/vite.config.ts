@@ -14,7 +14,40 @@ export default defineConfig({
     dedupe: ["yjs", "y-protocols", "y-codemirror.next", "lib0"],
     alias: {
       "@timroberton/panther": path.resolve(__dirname, "../panther/mod.ui.ts"),
+      // Every CodeMirror package is here, because one that tsconfig's paths
+      // resolve instead is served as a raw file. The browser keeps a raw file
+      // for a year, so after a re-optimize it still loads the old
+      // @codemirror/state beside the new one, and every editor throws
+      // "Unrecognized extension value".
       codemirror: path.resolve(__dirname, "node_modules/codemirror"),
+      "@codemirror/autocomplete": path.resolve(
+        __dirname,
+        "node_modules/@codemirror/autocomplete",
+      ),
+      "@codemirror/commands": path.resolve(
+        __dirname,
+        "node_modules/@codemirror/commands",
+      ),
+      "@codemirror/lang-markdown": path.resolve(
+        __dirname,
+        "node_modules/@codemirror/lang-markdown",
+      ),
+      "@codemirror/language": path.resolve(
+        __dirname,
+        "node_modules/@codemirror/language",
+      ),
+      "@codemirror/lint": path.resolve(
+        __dirname,
+        "node_modules/@codemirror/lint",
+      ),
+      "@codemirror/merge": path.resolve(
+        __dirname,
+        "node_modules/@codemirror/merge",
+      ),
+      "@codemirror/search": path.resolve(
+        __dirname,
+        "node_modules/@codemirror/search",
+      ),
       "@codemirror/state": path.resolve(
         __dirname,
         "node_modules/@codemirror/state",
@@ -23,13 +56,13 @@ export default defineConfig({
         __dirname,
         "node_modules/@codemirror/view",
       ),
-      "@codemirror/lang-markdown": path.resolve(
+      "@lezer/highlight": path.resolve(
         __dirname,
-        "node_modules/@codemirror/lang-markdown",
+        "node_modules/@lezer/highlight",
       ),
-      "@codemirror/merge": path.resolve(
+      "y-codemirror.next": path.resolve(
         __dirname,
-        "node_modules/@codemirror/merge",
+        "node_modules/y-codemirror.next",
       ),
       "solid-js": path.resolve(__dirname, "node_modules/solid-js"),
       "@solidjs/router": path.resolve(
