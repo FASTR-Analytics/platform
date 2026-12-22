@@ -207,20 +207,26 @@ export function PopoverMenuProvider() {
     }
   }
 
+  // The menu is the topmost thing and does not take the focus, so it hears the
+  // key on its way down, before what has the focus. preventDefault as well as
+  // stopPropagation: the close watcher of an enclosing <dialog> runs as the
+  // default action.
   function handleKeyDown(e: KeyboardEvent) {
     if (e.key === "Escape" && menuState()) {
+      e.preventDefault();
+      e.stopPropagation();
       hideMenu();
     }
   }
 
   onMount(() => {
     document.addEventListener("mousedown", handleClickOutside);
-    document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("keydown", handleKeyDown, true);
   });
 
   onCleanup(() => {
     document.removeEventListener("mousedown", handleClickOutside);
-    document.removeEventListener("keydown", handleKeyDown);
+    document.removeEventListener("keydown", handleKeyDown, true);
   });
 
   return (

@@ -95,13 +95,7 @@ export function paintEditOverlay(
     paintCaretLabel(brush, peerText, readColor);
   }
   if (textMarks?.caret !== undefined) {
-    const { caret } = textMarks;
-    const ringed = insetRcd(
-      getCaretRcd(caret, duPerCssPx),
-      -CARET_RING_PX * duPerCssPx,
-    );
-    paintRect(brush, ringed, { fill: { color: tokens.base100, opacity: 1 } });
-    paintCaret(brush, caret, tokens.baseContent);
+    paintCaret(brush, textMarks.caret, textMarks.caret.color);
   }
 }
 
@@ -166,7 +160,6 @@ const TEXT_MARGIN_PX = 4;
 const TEXT_LINE_PX = 1;
 const TEXT_SELECTION_OPACITY = 0.25;
 const CARET_PX = 2;
-const CARET_RING_PX = 1;
 
 function setLine(
   ctx: CanvasRenderingContext2D,

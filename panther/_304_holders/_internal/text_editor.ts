@@ -93,6 +93,9 @@ export type TextEditor = {
   press: (point: Pt, count: number, isExtending: boolean) => void;
   // Extends the selection by what was pressed, a char, a word or a text.
   dragTo: (point: Pt) => void;
+  // Makes typed text of what an input method composes, which ends the
+  // composition.
+  settle: () => void;
   destroy: () => void;
 };
 
@@ -518,9 +521,20 @@ export function createTextEditor(config: TextEditorConfig): TextEditor {
     }
   }
 
+  // A browser ends a composition where the focus leaves it.
+  function endComposition(): void {
+    const isOpen = view.compositionStarted;
+    if (isOpen) {
+      view.contentDOM.blur();
+    }
+    settle();
+    if (isOpen) {
+      focus();
+    }
+  }
+
   // What a command changes in a text still being composed would be taken for some
-  // of it, so the composition is ended first, which a browser does where the focus
-  // leaves it.
+  // of it.
   function command<Args extends unknown[]>(
     act: (...args: Args) => void,
   ): (...args: Args) => void {
@@ -529,10 +543,7 @@ export function createTextEditor(config: TextEditorConfig): TextEditor {
         return;
       }
       untrack(() => {
-        if (view.compositionStarted) {
-          view.contentDOM.blur();
-        }
-        settle();
+        endComposition();
         act(...args);
         focus();
       });
@@ -566,6 +577,7 @@ export function createTextEditor(config: TextEditorConfig): TextEditor {
     isActive: () => view.root.activeElement === view.contentDOM,
     press,
     dragTo,
+    settle: endComposition,
     destroy: () => {
       isDestroyed = true;
       clearTimeout(settling);

@@ -24,7 +24,8 @@ export type ComposedText = {
 };
 
 // The text composed once a change is made while it is. A change of another
-// author, as a binding makes one, is none of it, and moves it.
+// author, as a binding makes one, is none of it, and moves it; one inside it
+// leaves none to settle.
 export function followComposedText(
   composed: ComposedText | undefined,
   transaction: Transaction,
@@ -90,13 +91,18 @@ function addWritten(
   };
 }
 
-// Text another author writes at an edge of it stays outside it.
+// Text another author writes at an edge of it stays outside it. Text they write
+// inside it cannot be told from it by its two ends, so it all stays as it reads.
 function moveComposed(
   { from, to, replaced }: ComposedText,
   changes: ChangeDesc,
-): ComposedText {
+): ComposedText | undefined {
+  let isChanged = false;
+  changes.iterChangedRanges((changedFrom, changedTo) => {
+    isChanged ||= changedFrom < to && changedTo > from;
+  });
   const movedFrom = changes.mapPos(from, 1);
-  return {
+  return isChanged ? undefined : {
     from: movedFrom,
     to: Math.max(movedFrom, changes.mapPos(to, -1)),
     replaced,

@@ -49,14 +49,23 @@ export type TextGeometryLine = {
   caretBottom: number;
   bottom: number;
   spaceWidth: number;
+  // That of the text it is a line of, whatever its runs are drawn in.
+  color: string;
   // The offsets a caret stands at on the line, in source order. None where the
   // text draws no char.
   caretStops: { offset: number; x: number }[];
-  // The chars it draws and the source of each, a run of spaces being one.
+  // The chars it draws and the source of each, a run of spaces being one, and a
+  // letter with its accents, and a joined emoji.
   charBoxes: { from: number; to: number; x0: number; x1: number }[];
 };
 
-export type CaretBox = { x: number; top: number; bottom: number };
+// `color` is that of the text it stands in.
+export type CaretBox = {
+  x: number;
+  top: number;
+  bottom: number;
+  color: string;
+};
 
 // The geometry of a markdown whose scene `affine` places.
 export function measureMarkdownTextGeometry(
@@ -100,6 +109,7 @@ export function measurePlainTextGeometry(
       caretBottom: bottom,
       bottom,
       spaceWidth: space.width,
+      color: ti.color,
       runs: [{ text, x, width: w, ti }],
     };
   });
@@ -304,6 +314,7 @@ function toDrawnLines(
         : Math.max(...runs.map(({ descent }) => descent))),
     bottom: top + formattedLineHeight(ti),
     spaceWidth: space.width,
+    color: ti.color,
     runs,
   }));
 }
@@ -319,7 +330,7 @@ function measureSpace(
 
 function placeLine(
   affine: Affine,
-  { top, caretBottom, bottom, spaceWidth, caretStops, charBoxes }:
+  { top, caretBottom, bottom, spaceWidth, color, caretStops, charBoxes }:
     TextGeometryLine,
 ): TextGeometryLine {
   const toX = (x: number) => applyAffine(affine, { x, y: 0 }).x;
@@ -329,6 +340,7 @@ function placeLine(
     caretBottom: toY(caretBottom),
     bottom: toY(bottom),
     spaceWidth: affine.sf * spaceWidth,
+    color,
     caretStops: caretStops.map(({ offset, x }) => ({ offset, x: toX(x) })),
     charBoxes: charBoxes.map(({ from, to, x0, x1 }) => ({
       from,
@@ -366,7 +378,7 @@ function findCaret(
       isUnder: false,
     };
   }
-  const { top, caretBottom, bottom, spaceWidth } = lines[line];
+  const { top, caretBottom, bottom, spaceWidth, color } = lines[line];
   const typedWidth = countTypedSpaces(undrawn) * spaceWidth;
   if (breaks > 0) {
     const down = breaks * (bottom - top);
@@ -375,6 +387,7 @@ function findCaret(
         x: emptyLineX + typedWidth,
         top: top + down,
         bottom: caretBottom + down,
+        color,
       },
       line,
       isUnder: true,
@@ -393,10 +406,10 @@ function hasCaretStops({ caretStops }: TextGeometryLine): boolean {
 }
 
 function toBox(
-  { top, caretBottom }: TextGeometryLine,
+  { top, caretBottom, color }: TextGeometryLine,
   { x }: { x: number },
 ): CaretBox {
-  return { x, top, bottom: caretBottom };
+  return { x, top, bottom: caretBottom, color };
 }
 
 function countBreaks(source: string): number {

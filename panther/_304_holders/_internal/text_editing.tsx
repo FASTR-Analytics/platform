@@ -354,8 +354,11 @@ export function createTextEditing(
     props.onEditingChange?.(target);
   }
 
+  // What is still being composed is reported as typed text before the consumer
+  // leaves the target.
   function end(by: FocusedBy): void {
     endedBy = by;
+    editor()?.settle();
     props.onEditingChange?.(undefined);
   }
 

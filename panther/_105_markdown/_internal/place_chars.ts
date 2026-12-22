@@ -39,9 +39,10 @@ export function placeChars(
     const charBoxes: TextGeometryLine["charBoxes"] = [];
     const xOfStop = new Map<number, number>();
     for (const run of runs) {
-      const edges = measureEdges(rc, run, line.spaceWidth);
-      [...run.text].forEach((drawn, k) => {
-        const { start, end } = findDrawnChars(chars, at, drawn);
+      const clusters = splitClusters(run.text);
+      const edges = measureEdges(rc, run, clusters, line.spaceWidth);
+      clusters.forEach((cluster, k) => {
+        const { start, end } = findDrawnCluster(chars, at, cluster);
         at = end;
         if (start === end) {
           return;
@@ -76,8 +77,35 @@ export function placeChars(
 
 type DrawnRun = { text: string; x: number; width: number; ti: TextInfoUnkeyed };
 
+// From one place among a text's chars to another, the same where it holds none.
+type CharRange = { start: number; end: number };
+
+const CLUSTERS = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+// What a reader takes for one char each: a letter with its accents, an emoji
+// joined of several.
+function splitClusters(text: string): string[] {
+  return Array.from(CLUSTERS.segment(text), ({ segment }) => segment);
+}
+
 function endOfBreak(chars: SourceChar[], at: number): number {
   return chars.findIndex(({ char }, i) => i >= at && char === "\n") + 1;
+}
+
+// From the first char a cluster draws to the last, each looked for past the one
+// before it.
+function findDrawnCluster(
+  chars: SourceChar[],
+  at: number,
+  cluster: string,
+): CharRange {
+  return [...cluster].reduce<CharRange>((found, drawn) => {
+    const next = findDrawnChars(chars, found.end, drawn);
+    if (next.start === next.end) {
+      return found;
+    }
+    return found.start === found.end ? next : { ...next, start: found.start };
+  }, { start: at, end: at });
 }
 
 // The chars that a drawn one stands for: a space, for all of the spaces it is
@@ -88,7 +116,7 @@ function findDrawnChars(
   chars: SourceChar[],
   at: number,
   drawn: string,
-): { start: number; end: number } {
+): CharRange {
   if (drawn === " ") {
     let end = at;
     while (
@@ -110,16 +138,16 @@ function findDrawnChars(
     : { start: at, end: at };
 }
 
-// The left edge of each char of a run, and the right edge of its last. A
+// The left edge of each cluster of a run, and the right edge of its last. A
 // measured text is trimmed at its end, so the width of a space there is added.
 function measureEdges(
   rc: RenderContext,
-  { text, x, width, ti }: DrawnRun,
+  { x, width, ti }: DrawnRun,
+  clusters: string[],
   spaceWidth: number,
 ): number[] {
-  const chars = [...text];
-  const lefts = chars.map((_, k) => {
-    const before = chars.slice(0, k).join("");
+  const lefts = clusters.map((_, k) => {
+    const before = clusters.slice(0, k).join("");
     const trimmed = before.trimEnd();
     return x + rc.mText(trimmed, ti, Infinity).dims.w() +
       (before.length - trimmed.length) * spaceWidth;

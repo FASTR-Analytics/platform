@@ -136,7 +136,8 @@ export type CanvasSurfaceConfig<I, M> = {
   // The pointer canvas's cursor.
   cursor?: () => string;
   // Given, the pointer canvas takes the focus by the keyboard, under this label,
-  // and a press on it leaves the focus where it is: the holder moves it.
+  // and a press on it leaves the focus and the browser's selection where they
+  // are: the holder moves them.
   focusable?: { label: () => string };
   // Hears a key on the frame box itself, so one it stops reaches no listener
   // outside the holder.
@@ -577,7 +578,13 @@ export function createCanvasSurface<I, M extends { scene: Scene }>(
       <canvas
         ref={c.ref}
         class={c.class}
-        classList={{ "ui-focusable": config.focusable !== undefined }}
+        classList={{
+          // On a Mac, while an editable text has the selection, WebKit and
+          // Chromium select what a context menu is asked for on, the mousedown's
+          // default prevented or not, and an editor without the selection hears
+          // no typing, though it has the focus.
+          "ui-focusable select-none": config.focusable !== undefined,
+        }}
         id={config.canvasElementId()}
         tabindex={config.focusable && 0}
         aria-label={config.focusable?.label()}
