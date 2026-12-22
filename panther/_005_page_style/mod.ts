@@ -23,7 +23,6 @@ export {
   type LogosPlacementPosition,
   type LogosSizing,
   type LogosSizingOptions,
-  type PageBackgroundStyle,
   type PageNumberBackground,
   type SplitConfig,
   type SplitPlacement,

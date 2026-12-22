@@ -9,10 +9,12 @@ import type {
   LabelCollisionConfig,
   LabelHalo,
   MeasuredText,
+  PrimitiveItem,
 } from "../deps.ts";
 import {
   Coordinates,
   Dimensions,
+  hitIdentity,
   labelBoxRcd,
   Padding,
   withDataLabelColor,
@@ -101,16 +103,22 @@ export function generateResolvedFigureLabelPrimitives(
 
 // A figure label is hit on its label box, with its halo's padding, alone.
 export function withFigureLabelBounds(
-  label: Omit<FigureLabelPrimitive, "bounds" | "hitBounds">,
+  item: PrimitiveItem | undefined,
+  part: "label" | "value",
+  label: Omit<FigureLabelPrimitive, "bounds" | "item" | "part" | "hitBounds">,
 ): FigureLabelPrimitive {
   return withPaintedBounds({
     ...label,
-    hitBounds: labelBoxRcd(
-      label.mText,
-      label.position,
-      label.alignH,
-      label.alignV,
-      label.halo?.padding,
+    ...hitIdentity(
+      item,
+      part,
+      labelBoxRcd(
+        label.mText,
+        label.position,
+        label.alignH,
+        label.alignV,
+        label.halo?.padding,
+      ),
     ),
   });
 }
@@ -404,7 +412,7 @@ function placeInside(
   );
 
   return placed.map(({ candidate, halo, label }) =>
-    withFigureLabelBounds({
+    withFigureLabelBounds(candidate.item, "label", {
       ...baseLabelPrimitive(
         candidate,
         geometry,
@@ -485,7 +493,7 @@ function placeOutsideNearest(
       }
       : undefined;
 
-    return withFigureLabelBounds({
+    return withFigureLabelBounds(candidate.item, "label", {
       ...baseLabelPrimitive(
         candidate,
         geometry,
@@ -548,7 +556,7 @@ function placeOutside(
     const elbowRun = geometry.outsideClearance / 2;
     const elbowX = box.side === "left" ? nearX + elbowRun : nearX - elbowRun;
 
-    return withFigureLabelBounds({
+    return withFigureLabelBounds(candidate.item, "label", {
       ...baseLabelPrimitive(
         candidate,
         geometry,
@@ -581,6 +589,8 @@ function baseLabelPrimitive(
 ): Omit<
   FigureLabelPrimitive,
   | "bounds"
+  | "item"
+  | "part"
   | "hitBounds"
   | "position"
   | "alignH"
@@ -595,8 +605,6 @@ function baseLabelPrimitive(
     type: "figure-label",
     key:
       `${meta.keyPrefix}-${meta.i_pane}-${meta.i_tier}-${meta.i_lane}${indicatorPart}-${candidate.id}`,
-    item: candidate.item,
-    part: "label",
     mText: withDataLabelColor(
       candidate.mText,
       candidate.dataLabel,

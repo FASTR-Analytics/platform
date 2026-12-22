@@ -96,11 +96,9 @@ export function generateMapAreaPrimitives(
     if (pathSegments.length === 0) continue;
 
     const hasStroke = style.strokeColor !== "none" && style.strokeWidth > 0;
-    const prim: MapAreaPrimitive = withPaintedHitBounds({
+    const prim: MapAreaPrimitive = withPaintedHitBounds(item, "body", {
       type: "map-area",
       key: `map-area-${i_pane}-${i_tier}-${i_lane}-${featureId}`,
-      item,
-      part: "body",
       plotAreaRcd,
       zIndex: Z_INDEX.MAP_REGION,
       meta: {

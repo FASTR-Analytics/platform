@@ -13,8 +13,9 @@ export type MarkdownTableOrImage = {
   line: number;
 };
 
-// The first markdown block a markdown item cannot draw, in a quote or an item
-// at any depth: a table, or an image that is its paragraph's only content.
+// The first markdown block a markdown content item cannot draw, in a quote or
+// an item at any depth: a table, or an image that is its paragraph's only
+// content.
 export function findUndrawableMarkdownBlock(
   markdown: string,
 ): MarkdownTableOrImage | undefined {
@@ -34,8 +35,8 @@ export function findUndrawableBlock(
   return undefined;
 }
 
-// The first table or image, an image inside a line too, which a markdown item
-// drops.
+// The first table or image, an image inside a line too, which a markdown
+// content item drops.
 export function findMarkdownTableOrImage(
   markdown: string,
 ): MarkdownTableOrImage | undefined {

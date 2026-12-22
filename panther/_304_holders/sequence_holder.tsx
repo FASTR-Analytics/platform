@@ -11,15 +11,18 @@ import {
   Show,
 } from "solid-js";
 import { resolveSequence, transitionTotalMs } from "./deps.ts";
-import type { MeasuredFigure, PrimitiveItem, SequenceInputs } from "./deps.ts";
+import type { MeasuredFigure, SequenceInputs } from "./deps.ts";
 import { FigureHolder } from "./figure_holder.tsx";
+import type { HolderPointer } from "./holder_pointer.ts";
 
 type Props = {
   sequenceInputs: SequenceInputs;
   // Controlled when given; otherwise the holder keeps its own.
   index?: number;
   onIndexChange?: (i: number) => void;
-  onElementClick?: (item: PrimitiveItem) => void;
+  // As FigureHolder's, for the entry shown. A click is reported before it steps
+  // ahead.
+  onPointer?: (pointer: HolderPointer) => void;
   // The overflow notice is for the sequence's author, not an audience.
   hideOverflowNotice?: boolean;
   // Called with an entry's measured figure and its index at the paint that
@@ -105,7 +108,7 @@ export function SequenceHolder(p: Props) {
             zoomFrameWidthDu={p.sequenceInputs.frame.w}
             scheme="light"
             transition={transition()}
-            onElementClick={p.onElementClick}
+            onPointer={p.onPointer}
             hideOverflowNotice={p.hideOverflowNotice}
             onMeasured={reportFor(index())}
           />

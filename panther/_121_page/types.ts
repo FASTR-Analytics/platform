@@ -13,7 +13,6 @@ import type {
   LayoutNode,
   LayoutNodeId,
   LayoutOverflowCause,
-  LineStyle,
   MarkdownRendererInput,
   Measured,
   MeasuredFigure,
@@ -27,49 +26,8 @@ import type {
   PageBackgroundStyle,
   RectCoordsDims,
   RenderContext,
+  Scene,
 } from "./deps.ts";
-
-// =============================================================================
-// Page Primitives (for rendering page decoration elements)
-// =============================================================================
-
-export type PagePrimitive =
-  | PagePrimitiveBackground
-  | PagePrimitiveText
-  | PagePrimitiveImage
-  | PagePrimitiveLine;
-
-export type PagePrimitiveBackground = {
-  type: "background";
-  id: string;
-  rcd: RectCoordsDims;
-  background: PageBackgroundStyle;
-};
-
-export type PagePrimitiveText = {
-  type: "text";
-  id: string; // e.g., "coverTitle", "headerText", "footerText"
-  mText: MeasuredText;
-  x: number;
-  y: number;
-  alignH: "left" | "center" | "right";
-  alignV?: "top" | "middle" | "bottom";
-  maxWidth?: number; // Available width constraint (for full-width hit areas)
-};
-
-export type PagePrimitiveImage = {
-  type: "image";
-  id: string; // e.g., "coverOverlay", "headerLogo1"
-  image: HTMLImageElement;
-  rcd: RectCoordsDims;
-};
-
-export type PagePrimitiveLine = {
-  type: "line";
-  id: string; // e.g., "headerBorder"
-  points: [[number, number], [number, number]];
-  style: LineStyle;
-};
 
 // =============================================================================
 // Page Content Items
@@ -92,8 +50,8 @@ export type PageContentItem =
   | PageImageInputs
   | PageSpacerInputs;
 
-// A content item measured into its content rect. A spacer draws nothing, so
-// it has none.
+// A content item measured in a frame of its own, the size of its content rect
+// and its corner at the origin. A spacer draws nothing, so it has none.
 export type MeasuredPageContentItem =
   | { type: "markdown"; mMarkdown: MeasuredMarkdown }
   | { type: "figure"; mFigure: MeasuredFigure }
@@ -195,8 +153,8 @@ export type PageRenderContext = { rc: RenderContext; s: MergedFreeformStyle };
 // =============================================================================
 
 // A text or the logo row of a cover's or a section's stack. A text's id is the
-// id its page primitive and hit target carry; the logo row's primitives are
-// coverLogo0 to coverLogo<n-1>.
+// id its page text stands for; the logo row's images are coverLogo0 to
+// coverLogo<n-1>.
 export type PageStackPartId =
   | "coverLogos"
   | "coverTitle"
@@ -209,8 +167,8 @@ export type PageStackPartId =
 export type PageStackPartNeed = { id: PageStackPartId; need: number };
 
 // A text or the logo row of a freeform page's header or footer. A text's id
-// is the id its page primitive and hit target carry; the header's logo row's
-// primitives are headerLogo0 to headerLogo<n-1>, the footer's footerLogo0 to
+// is the id its page text stands for; the header's logo row's images are
+// headerLogo0 to headerLogo<n-1>, the footer's footerLogo0 to
 // footerLogo<n-1>.
 export type PageHeaderFooterPartId =
   | "headerText"
@@ -260,10 +218,12 @@ type MeasuredPageBase = Measured<PageInputs> & {
   overflow: boolean;
   overflowCauses: PageOverflowCause[];
   fullPageBounds: RectCoordsDims;
-  mWatermark?: MeasuredText;
   measuredSplitImage?: MeasuredImage;
   splitImageBounds?: RectCoordsDims;
   splitBackground?: PageBackgroundStyle;
+  // All the page draws, in the order it is painted, in the DU of the full
+  // page's bounds, their corner at the origin.
+  scene: Scene;
 };
 
 // Cover page specific measured data
@@ -271,7 +231,6 @@ export type MeasuredCoverPage = MeasuredPageBase & {
   type: "cover";
   inputs: CoverPageInputs;
   style: MergedCoverStyle;
-  primitives: PagePrimitive[];
   mTitle?: MeasuredText;
   mSubtitle?: MeasuredText;
   mAuthor?: MeasuredText;
@@ -283,7 +242,6 @@ export type MeasuredSectionPage = MeasuredPageBase & {
   type: "section";
   inputs: SectionPageInputs;
   style: MergedSectionStyle;
-  primitives: PagePrimitive[];
   mSectionTitle?: MeasuredText;
   mSectionSubtitle?: MeasuredText;
 };
@@ -293,7 +251,6 @@ export type MeasuredFreeformPage = MeasuredPageBase & {
   type: "freeform";
   inputs: FreeformPageInputs;
   style: MergedFreeformStyle;
-  primitives: PagePrimitive[];
   header?: {
     mHeader?: MeasuredText;
     mSubHeader?: MeasuredText;
@@ -301,20 +258,16 @@ export type MeasuredFreeformPage = MeasuredPageBase & {
     rcdHeaderOuter: RectCoordsDims;
     yOffsetHeader: number;
     yOffsetRightPlacementLogos: number;
-    // The width the logo row is drawn in: its own where it fits beside the
-    // texts' widest word, the room they leave where it does not.
-    logosMaxWidth: number;
   };
   footer?: {
     mFooter?: MeasuredText;
     rcdFooterOuter: RectCoordsDims;
-    logosMaxWidth: number;
   };
   // Each item as it is measured: its autofit floor is the page's
   // content.minFontSize, unless its own autofit names one or is off.
   mLayout: MeasuredLayoutNode<PageContentItem>;
-  // Each item of mLayout measured into its content rect, by layout node id,
-  // which every drawing of the page draws. A spacer has none.
+  // The measure of each item of mLayout, by layout node id: what its sub-scene
+  // in the page's scene draws. A spacer has none.
   mItems: Map<LayoutNodeId, MeasuredPageContentItem>;
   rcdContentOuter: RectCoordsDims;
   rcdContentInner: RectCoordsDims;
@@ -326,6 +279,19 @@ export type MeasuredPage =
   | MeasuredCoverPage
   | MeasuredSectionPage
   | MeasuredFreeformPage;
+
+// A page as the measure of its type gives it, in the room its split leaves,
+// with what the page scene holds of it, in that scene's DU.
+export type MeasuredByPageType<T extends MeasuredPage> =
+  & Omit<
+    T,
+    | "fullPageBounds"
+    | "measuredSplitImage"
+    | "splitImageBounds"
+    | "splitBackground"
+    | "scene"
+  >
+  & Pick<Scene, "elements" | "dividers">;
 
 // =============================================================================
 // Content Item Type Detection

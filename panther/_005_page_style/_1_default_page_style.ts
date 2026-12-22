@@ -8,12 +8,12 @@ import type {
   AlignV,
   ColorKeyOrString,
   PaddingOptions,
+  PageBackgroundStyle,
 } from "./deps.ts";
 import type {
   DefaultSplitConfig,
   LogosPlacement,
   LogosSizing,
-  PageBackgroundStyle,
   PageNumberBackground,
 } from "./types.ts";
 import { typed } from "./deps.ts";

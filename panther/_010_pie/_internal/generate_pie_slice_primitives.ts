@@ -19,7 +19,6 @@ import {
   getSubChartMembers,
   itemCoordinate,
   subChartItemCoordinates,
-  withPaintedBounds,
   withPaintedHitBounds,
   Z_INDEX,
 } from "../deps.ts";
@@ -292,50 +291,43 @@ export function generatePieSlicePrimitives(
     if (pathSegments.length === 0) continue;
 
     const strokeWidth = slice.style.strokeWidth;
-    const unbounded: Omit<PieSlicePrimitive, "bounds" | "part" | "hitBounds"> =
-      {
-        type: "pie-slice",
-        key:
-          `pie-slice-${indices.i_pane}-${indices.i_tier}-${indices.i_lane}-${indices.i_indicator}-${
-            slice.isRemainder ? "remainder" : sliceId(slice)
-          }`,
-        item: slice.item,
-        zIndex: Z_INDEX.PIE_SLICE,
-        meta: {
-          seriesMember: slice.seriesMember,
-          i_pane: indices.i_pane,
-          i_tier: indices.i_tier,
-          i_lane: indices.i_lane,
-          i_indicator: indices.i_indicator,
-          ...members,
-          value: slice.value,
-          share: slice.share,
-          isRemainder: slice.isRemainder,
+    primitives.push(withPaintedHitBounds(slice.item, "body", {
+      type: "pie-slice",
+      key:
+        `pie-slice-${indices.i_pane}-${indices.i_tier}-${indices.i_lane}-${indices.i_indicator}-${
+          slice.isRemainder ? "remainder" : sliceId(slice)
+        }`,
+      zIndex: Z_INDEX.PIE_SLICE,
+      meta: {
+        seriesMember: slice.seriesMember,
+        i_pane: indices.i_pane,
+        i_tier: indices.i_tier,
+        i_lane: indices.i_lane,
+        i_indicator: indices.i_indicator,
+        ...members,
+        value: slice.value,
+        share: slice.share,
+        isRemainder: slice.isRemainder,
+      },
+      cx,
+      cy,
+      innerR,
+      outerR,
+      startAngle: slice.angles.startAngle,
+      endAngle: slice.angles.endAngle,
+      pathSegments,
+      pathStyle: {
+        fill: slice.style.fillColor === "none" ? undefined : {
+          color: slice.style.fillColor,
+          // A doughnut ring is drawn as two concentric subpaths; even-odd is
+          // what punches the hole.
+          fillRule: "evenodd",
         },
-        cx,
-        cy,
-        innerR,
-        outerR,
-        startAngle: slice.angles.startAngle,
-        endAngle: slice.angles.endAngle,
-        pathSegments,
-        pathStyle: {
-          fill: slice.style.fillColor === "none" ? undefined : {
-            color: slice.style.fillColor,
-            // A doughnut ring is drawn as two concentric subpaths; even-odd is
-            // what punches the hole.
-            fillRule: "evenodd",
-          },
-          stroke: slice.style.strokeColor === "none" || strokeWidth <= 0
-            ? undefined
-            : { color: slice.style.strokeColor, width: strokeWidth },
-        },
-      };
-    primitives.push(
-      slice.isRemainder
-        ? withPaintedBounds(unbounded)
-        : withPaintedHitBounds({ ...unbounded, part: "body" as const }),
-    );
+        stroke: slice.style.strokeColor === "none" || strokeWidth <= 0
+          ? undefined
+          : { color: slice.style.strokeColor, width: strokeWidth },
+      },
+    }));
   }
 
   return primitives;

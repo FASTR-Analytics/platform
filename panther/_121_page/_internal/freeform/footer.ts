@@ -4,20 +4,27 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
+  type Affine,
+  affineRect,
+  Coordinates,
   type MeasuredText,
   measureLogos,
   type MergedFreeformStyle,
   Padding,
   RectCoordsDims,
   type RenderContext,
+  type SceneElement,
 } from "../../deps.ts";
-import { RectCoordsDims as RCD } from "../../deps.ts";
+import {
+  backgroundSurrounds,
+  logoSurrounds,
+  textSurround,
+} from "../surrounds.ts";
 import { allotLogoRow } from "./logo_row.ts";
 import type {
   FreeformPageInputs,
   HeaderFooterInputs,
   PageOverflowCause,
-  PagePrimitive,
 } from "../../types.ts";
 
 export type MeasuredFooter = {
@@ -88,43 +95,35 @@ export function measureFooter(
   };
 }
 
-export function buildFooterPrimitives(
+export function buildFooterSurrounds(
   measured: MeasuredFooter,
   inputs: FreeformPageInputs,
   s: MergedFreeformStyle,
-): PagePrimitive[] {
-  const primitives: PagePrimitive[] = [];
-  const padFooter = new Padding(s.footer.padding);
+  intoScene: Affine,
+): SceneElement[] {
+  const rcdFooterOuter = affineRect(intoScene, measured.rcdFooterOuter);
+  const elements: SceneElement[] = [
+    ...backgroundSurrounds(
+      "footerBackground",
+      rcdFooterOuter,
+      s.footer.background,
+    ),
+  ];
 
-  // Background
-  if (s.footer.background !== "none") {
-    primitives.push({
-      type: "background",
-      id: "footerBackground",
-      rcd: measured.rcdFooterOuter,
-      background: s.footer.background,
-    });
-  }
+  const paddedRcd = rcdFooterOuter.getPadded(new Padding(s.footer.padding));
 
-  const paddedRcd = measured.rcdFooterOuter.getPadded(padFooter);
-
-  // Footer text
   if (measured.mFooter) {
     const x = s.footer.alignH === "center"
       ? paddedRcd.x() + measured.maxWidthForFooterText / 2
       : s.footer.alignH === "right"
       ? paddedRcd.x() + measured.maxWidthForFooterText
       : paddedRcd.x();
-    primitives.push({
-      type: "text",
-      id: "footerText",
+    elements.push(textSurround("footerText", {
       mText: measured.mFooter,
-      x,
-      y: paddedRcd.centerY(),
+      position: new Coordinates([x, paddedRcd.centerY()]),
       alignH: s.footer.alignH,
       alignV: "middle",
-      maxWidth: measured.maxWidthForFooterText,
-    });
+    }, measured.maxWidthForFooterText));
   }
 
   // Footer logos (right-aligned, vertically centered)
@@ -136,17 +135,8 @@ export function buildFooterPrimitives(
       alignV: "middle",
       rowMaxWidth: measured.logosMaxWidth,
     });
-
-    for (let i = 0; i < mLogos.items.length; i++) {
-      const logo = mLogos.items[i];
-      primitives.push({
-        type: "image",
-        id: `footerLogo${i}`,
-        image: logo.image,
-        rcd: new RCD([logo.x, logo.y, logo.width, logo.height]),
-      });
-    }
+    elements.push(...logoSurrounds("footerLogo", mLogos));
   }
 
-  return primitives;
+  return elements;
 }

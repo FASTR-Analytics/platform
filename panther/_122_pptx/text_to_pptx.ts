@@ -4,220 +4,282 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
+  type Affine,
+  affineRect,
   type AlignH,
-  type FormattedRunStyle,
+  type AlignV,
+  applyAffine,
+  assertNever,
+  getAlignedX,
+  getAlignedY,
+  isSubScene,
   type LetterSpacing,
-  type MeasuredFormattedText,
+  type MarkdownBlockPrimitive,
+  type MarkdownBlockText,
+  markdownRunRcd,
   type MeasuredMarkdown,
-  type MeasuredMarkdownBlock,
-  type MeasuredMarkdownBlockquote,
-  type MeasuredMarkdownEmptyLine,
-  type MeasuredMarkdownList,
-  type MeasuredMarkdownListItem,
-  type MeasuredText,
+  type PageTextPrimitive,
   RectCoordsDims,
+  type SceneElement,
   type TextInfoUnkeyed,
 } from "./deps.ts";
 import type { PptxSlide } from "./types.ts";
 import {
-  pixelsToInches,
   pixelsToPoints,
   pptxColor,
   pptxHighlight,
   rcdToSlidePosition,
 } from "./pptx_units.ts";
 import { mapFontForPptx } from "./font_mapping.ts";
+import { addLineToSlide, addRectToSlide } from "./shapes_to_pptx.ts";
+
+// `w` is the width the text may take, not the width it was measured to take, so
+// that PowerPoint's font metrics, which differ from the measured ones, do not
+// wrap a line the measure kept whole.
+export function addMeasuredTextToSlide(
+  slide: PptxSlide,
+  { mText, position, alignH, alignV }: PlacedText,
+  w: number,
+): void {
+  const h = mText.dims.h();
+  addPlainTextToSlide(
+    slide,
+    mText.lines.map((line) => line.text).join("\n"),
+    mText.ti,
+    new RectCoordsDims({
+      x: getAlignedX(position.x(), -w, alignH),
+      y: getAlignedY(position.y(), -h, alignV),
+      w,
+      h,
+    }),
+    alignH,
+    alignV,
+  );
+}
+
+// `affine` places the markdown's scene on the slide.
+export function addMeasuredMarkdownToSlide(
+  slide: PptxSlide,
+  mMarkdown: MeasuredMarkdown,
+  affine: Affine,
+): void {
+  addBlocksToSlide(
+    slide,
+    mMarkdown.scene.elements.filter(isMarkdownBlock),
+    affine,
+  );
+}
+
+type PlacedText = Pick<
+  PageTextPrimitive,
+  "mText" | "position" | "alignH" | "alignV"
+>;
 
 type TextRun = { text: string; options?: Record<string, unknown> };
 
-// w is the container's width, not the text's measured width, so that
-// PowerPoint's font metrics, which differ from the measured ones, do not wrap
-// a line the measure kept whole.
-export function addMeasuredTextToSlide(
+function addPlainTextToSlide(
   slide: PptxSlide,
-  mText: MeasuredText,
-  x: number,
-  y: number,
-  w: number,
+  text: string,
+  ti: TextInfoUnkeyed,
+  rcd: RectCoordsDims,
   align: AlignH,
+  valign: AlignV,
 ): void {
-  const text = mText.lines.map((line) => line.text).join("\n");
-  if (!text.trim()) return;
+  if (!text.trim()) {
+    return;
+  }
 
-  const ti = mText.ti;
   const charSpacing = getCharSpacingPts(ti.letterSpacing, ti.fontSize);
 
   slide.addText(text, {
-    x: pixelsToInches(x),
-    y: pixelsToInches(y),
-    w: pixelsToInches(w),
-    h: pixelsToInches(mText.dims.h()),
+    ...rcdToSlidePosition(rcd),
     fontFace: mapFontForPptx(ti.font.fontFamily),
     fontSize: pixelsToPoints(ti.fontSize),
     ...pptxColor(ti.color),
     bold: ti.font.weight >= 700,
     italic: ti.font.italic ?? false,
     align,
-    valign: "top",
+    valign,
     margin: 0,
     lineSpacingMultiple: ti.lineHeight / 1.2,
     ...(charSpacing !== undefined ? { charSpacing } : {}),
   });
 }
 
-export function addMeasuredMarkdownToSlide(
-  slide: PptxSlide,
-  mMarkdown: MeasuredMarkdown,
-  bounds: RectCoordsDims,
-): void {
-  addMarkdownBlocksToSlide(slide, mMarkdown.blocks, bounds);
+function isMarkdownBlock(el: SceneElement): el is MarkdownBlockPrimitive {
+  return !isSubScene(el) && el.type === "markdown-block";
 }
 
-// A paragraph of a text box: a markdown block's text or an empty line.
-type TextBoxParagraph = MeasuredMarkdownEmptyLine & {
+type TextBoxParagraph = {
+  text: MarkdownBlockText;
   bullet?: Record<string, unknown>;
 };
 
+// `blocks` are all of a markdown's or all that one quote holds, so the first
+// stands at their left edge, is as wide as their column and is in no list item
+// among them.
+//
 // The text of consecutive blocks, and of the items that start with a paragraph
-// or are empty, is one text box as wide as `column`, so that it is edited as one
-// text. pptxgenjs gives a paragraph a left margin only with a bullet, so any
-// other text in an item is a text box of its own at its measured place, and an
-// item PowerPoint cannot give its marker to has the marker as one too.
-function addMarkdownBlocksToSlide(
+// or are empty, is one text box as wide as the column, so that it is edited as
+// one text. pptxgenjs gives a paragraph a left margin only with a bullet, so
+// any other text in an item is a text box of its own at its measured place, and
+// an item PowerPoint cannot give its marker to has the marker as one too.
+function addBlocksToSlide(
   slide: PptxSlide,
-  blocks: MeasuredMarkdownBlock[],
-  column: RectCoordsDims,
+  blocks: MarkdownBlockPrimitive[],
+  affine: Affine,
 ): void {
+  if (blocks.length === 0) {
+    return;
+  }
+  const { hitBounds: column, meta: { listItemDepth } } = blocks[0];
   let pending: TextBoxParagraph[] = [];
 
   const flush = () => {
-    addTextBoxToSlide(slide, pending, column);
+    addTextBoxToSlide(slide, pending, column, affine);
     pending = [];
   };
 
-  const addBlock = (block: MeasuredMarkdownBlock, isInItem: boolean) => {
-    if (block.type === "list") {
-      block.items.forEach((item) => addItem(block, item));
-      return;
-    }
-    if (
-      (block.type === "paragraph" || block.type === "heading") && !isInItem
-    ) {
-      pending.push(block);
-      return;
-    }
+  const addAlone = (text: MarkdownBlockText) => {
     flush();
-    switch (block.type) {
+    addTextBoxToSlide(slide, [{ text }], text.alignRcd, affine);
+  };
+
+  for (const { block, held } of groupByQuote(blocks)) {
+    const { meta, texts } = block;
+    switch (meta.blockType) {
       case "paragraph":
       case "heading":
-        addTextBoxToSlide(slide, [block], block.bounds);
+        for (const text of texts) {
+          if (meta.listItemDepth > listItemDepth) {
+            addAlone(text);
+          } else {
+            pending.push({ text });
+          }
+        }
         break;
+      case "list-item": {
+        const text = texts.at(0);
+        const bullet = text && listItemBullet(block, text);
+        if (bullet) {
+          pending.push({ text, bullet });
+          break;
+        }
+        flush();
+        addMarkerToSlide(slide, block, affine);
+        if (text) {
+          addAlone(text);
+        }
+        break;
+      }
       case "blockquote":
-        addBlockquoteToSlide(slide, block);
-        break;
-      case "code-block":
-        addCodeBlockToSlide(slide, block);
+        flush();
+        addBackgroundToSlide(slide, block, affine);
+        addBarToSlide(slide, block, affine);
+        texts.forEach(addAlone);
+        addBlocksToSlide(slide, held, affine);
         break;
       case "horizontal-rule":
-        addHorizontalRuleToSlide(slide, block);
+        flush();
+        addBarToSlide(slide, block, affine);
         break;
+      case "code-block":
+        flush();
+        addBackgroundToSlide(slide, block, affine);
+        for (const text of texts) {
+          addCodeToSlide(slide, text, affine);
+        }
+        break;
+      default:
+        assertNever(meta);
     }
-  };
-
-  const addItem = (
-    list: MeasuredMarkdownList,
-    item: MeasuredMarkdownListItem,
-  ) => {
-    const { blocks, emptyLine } = item;
-    const text = emptyLine ??
-      (blocks[0].type === "paragraph" ? blocks[0] : undefined);
-    const bullet = text && listItemBullet(list, item, text);
-    if (bullet) {
-      pending.push({ ...text, bullet });
-      blocks.slice(1).forEach((block) => addBlock(block, true));
-      return;
-    }
-    flush();
-    addMarkerToSlide(slide, item);
-    if (emptyLine) {
-      addEmptyLineToSlide(slide, emptyLine);
-    }
-    blocks.forEach((block) => addBlock(block, true));
-  };
-
-  blocks.forEach((block) => addBlock(block, false));
+  }
   flush();
+}
+
+type BlockWithHeld = {
+  block: MarkdownBlockPrimitive;
+  held: MarkdownBlockPrimitive[];
+};
+
+// The blocks no quote among them holds, each quote with those it holds, which
+// follow it.
+function groupByQuote(blocks: MarkdownBlockPrimitive[]): BlockWithHeld[] {
+  const groups: BlockWithHeld[] = [];
+  for (const block of blocks) {
+    const last = groups.at(-1);
+    if (last && block.meta.quoteDepth > last.block.meta.quoteDepth) {
+      last.held.push(block);
+    } else {
+      groups.push({ block, held: [] });
+    }
+  }
+  return groups;
 }
 
 function addTextBoxToSlide(
   slide: PptxSlide,
   paragraphs: TextBoxParagraph[],
   column: RectCoordsDims,
+  affine: Affine,
 ): void {
   if (paragraphs.length === 0) return;
 
-  const top = (p: TextBoxParagraph) => p.position.y();
-  const bottom = (p: TextBoxParagraph) => top(p) + p.mFormattedText.dims.h();
-  const first = paragraphs[0];
-  const last = paragraphs[paragraphs.length - 1];
+  const rcds = paragraphs.map(({ text }) => text.alignRcd);
+  const top = rcds[0].y();
+  const bottom = rcds[rcds.length - 1].bottomY();
 
-  const runs = paragraphs.flatMap((paragraph, i) => {
-    const paragraphRuns = withParagraphOptions(
-      formattedTextToRuns(paragraph.mFormattedText),
-      {
-        ...paragraph.bullet,
-        ...(i > 0
-          ? {
-            paraSpaceBefore: pixelsToPoints(
-              top(paragraph) - bottom(paragraphs[i - 1]),
-            ),
-          }
-          : {}),
-      },
-    );
-    return paragraph === last ? paragraphRuns : withBreakLine(paragraphRuns);
+  const runs = paragraphs.flatMap(({ text, bullet }, i) => {
+    const paragraphRuns = withParagraphOptions(textToRuns(text), {
+      ...bullet,
+      ...(i > 0
+        ? {
+          paraSpaceBefore: pixelsToPoints(
+            rcds[i].y() - rcds[i - 1].bottomY(),
+          ),
+        }
+        : {}),
+    });
+    return i === paragraphs.length - 1
+      ? paragraphRuns
+      : withBreakLine(paragraphRuns);
   });
 
   slide.addText(runs, {
-    x: pixelsToInches(column.x()),
-    y: pixelsToInches(top(first)),
-    w: pixelsToInches(column.w()),
-    h: pixelsToInches(bottom(last) - top(first)),
-    align: first.mFormattedText.alignH,
+    ...rcdToSlidePosition(affineRect(
+      affine,
+      new RectCoordsDims({
+        x: column.x(),
+        y: top,
+        w: column.w(),
+        h: bottom - top,
+      }),
+    )),
+    align: paragraphs[0].text.alignH,
     valign: "top",
     margin: 0,
   });
 }
 
-function addEmptyLineToSlide(
-  slide: PptxSlide,
-  emptyLine: MeasuredMarkdownEmptyLine,
-): void {
-  const { mFormattedText, position } = emptyLine;
-  addTextBoxToSlide(
-    slide,
-    [emptyLine],
-    new RectCoordsDims({
-      x: position.x(),
-      y: position.y(),
-      w: mFormattedText.maxWidth,
-      h: mFormattedText.dims.h(),
-    }),
-  );
-}
-
 function addMarkerToSlide(
   slide: PptxSlide,
-  { marker, bounds }: MeasuredMarkdownListItem,
+  { marker, hitBounds }: MarkdownBlockPrimitive,
+  affine: Affine,
 ): void {
-  const x = marker.position.x();
-  addMeasuredTextToSlide(
+  if (marker === undefined) {
+    return;
+  }
+  const rcd = markdownRunRcd(marker);
+  addPlainTextToSlide(
     slide,
-    marker.mText,
-    x,
-    marker.position.y(),
-    bounds.x() + bounds.w() - x,
+    marker.text,
+    marker.ti,
+    affineRect(
+      affine,
+      rcd.getAdjusted({ w: hitBounds.rightX() - rcd.x() }),
+    ),
     "left",
+    "top",
   );
 }
 
@@ -252,37 +314,40 @@ const MAX_INDENT_LEVEL = 8;
 // text's left margin to the bullet's indent times one more than the level, so
 // each level's text indent is the model's wherever every level steps in by the
 // same indent, as the model's defaults do. Undefined where PowerPoint has no
-// such number or level.
+// such number or level, or the item draws no marker.
 function listItemBullet(
-  list: MeasuredMarkdownList,
-  item: MeasuredMarkdownListItem,
-  text: MeasuredMarkdownEmptyLine,
+  { meta, marker }: MarkdownBlockPrimitive,
+  text: MarkdownBlockText,
 ): Record<string, unknown> | undefined {
-  if (list.level > MAX_INDENT_LEVEL) {
+  const char = marker?.text.codePointAt(0);
+  if (
+    meta.blockType !== "list-item" || marker === undefined ||
+    char === undefined || meta.level > MAX_INDENT_LEVEL
+  ) {
     return undefined;
   }
-  const indent = pixelsToPoints(text.position.x() - item.marker.position.x());
-  const marker = item.marker.mText.lines.map((l) => l.text).join("");
-  if (list.listType === "bullet") {
+  const { listType, level, listIndex } = meta;
+  const indent = pixelsToPoints(text.alignRcd.x() - marker.x);
+  if (listType === "bullet") {
     return {
-      indentLevel: list.level,
+      indentLevel: level,
       bullet: {
-        characterCode: (marker.codePointAt(0) ?? 0x2022).toString(16)
-          .toUpperCase().padStart(4, "0"),
+        characterCode: char.toString(16).toUpperCase().padStart(4, "0"),
         indent,
       },
     };
   }
-  const number = Number.parseInt(marker);
-  if (number < 1 || number > MAX_AUTO_NUMBER) {
+  if (
+    listIndex === undefined || listIndex < 1 || listIndex > MAX_AUTO_NUMBER
+  ) {
     return undefined;
   }
   return {
-    indentLevel: list.level,
+    indentLevel: level,
     bullet: {
       type: "number",
-      style: autoNumberStyle(marker),
-      numberStartAt: number,
+      style: autoNumberStyle(marker.text),
+      numberStartAt: listIndex,
       indent,
     },
   };
@@ -298,93 +363,58 @@ function autoNumberStyle(marker: string): string {
 
 function addBackgroundToSlide(
   slide: PptxSlide,
-  background: { rcd: RectCoordsDims; color: string },
+  { background }: MarkdownBlockPrimitive,
+  affine: Affine,
 ): void {
-  slide.addShape("rect", {
-    ...rcdToSlidePosition(background.rcd),
-    fill: pptxColor(background.color),
-    line: { ...pptxColor(background.color), width: 0 },
+  if (background === undefined) {
+    return;
+  }
+  addRectToSlide(slide, affineRect(affine, background.rcd), {
+    fillColor: background.color,
   });
 }
 
-function addBlockquoteToSlide(
+function addBarToSlide(
   slide: PptxSlide,
-  block: MeasuredMarkdownBlockquote,
+  { bar }: MarkdownBlockPrimitive,
+  affine: Affine,
 ): void {
-  if (block.background) {
-    addBackgroundToSlide(slide, block.background);
+  if (bar === undefined) {
+    return;
   }
-
-  // Add border line
-  slide.addShape("line", {
-    x: pixelsToInches(block.border.line.start.x()),
-    y: pixelsToInches(block.border.line.start.y()),
-    w: 0,
-    h: pixelsToInches(block.border.line.end.y() - block.border.line.start.y()),
-    line: {
-      ...pptxColor(block.border.style.strokeColor),
-      width: pixelsToPoints(block.border.style.strokeWidth),
+  addLineToSlide(
+    slide,
+    [
+      applyAffine(affine, bar.from.asObject()),
+      applyAffine(affine, bar.to.asObject()),
+    ],
+    {
+      strokeColor: bar.color,
+      strokeWidth: bar.strokeWidth,
+      lineDash: "solid",
     },
-  });
-
-  if (block.emptyLine) {
-    addEmptyLineToSlide(slide, block.emptyLine);
-  } else {
-    addMarkdownBlocksToSlide(slide, block.blocks, block.blocks[0].bounds);
-  }
+  );
 }
 
-function addCodeBlockToSlide(
+function addCodeToSlide(
   slide: PptxSlide,
-  block: MeasuredMarkdownBlock & { type: "code-block" },
+  { lines, ti, alignRcd }: MarkdownBlockText,
+  affine: Affine,
 ): void {
-  addBackgroundToSlide(slide, block.background);
-
-  const codeText = block.lines
-    .flatMap((line) => line.mText.lines.map((l) => l.text))
+  const codeText = lines
+    .flatMap((line) => line.runs.map((run) => run.text))
     .join("\n");
-
-  if (codeText) {
-    const firstLine = block.lines[0];
-    const lastLine = block.lines[block.lines.length - 1];
-    const ti = firstLine.mText.ti;
-
-    // Calculate content height from first line to bottom of last line
-    const contentHeight = lastLine.y + lastLine.mText.dims.h() - firstLine.y;
-
-    slide.addText(codeText, {
-      x: pixelsToInches(block.contentPosition.x()),
-      y: pixelsToInches(block.contentPosition.y()),
-      w: pixelsToInches(
-        block.bounds.w() - (block.contentPosition.x() - block.bounds.x()) * 2,
-      ),
-      h: pixelsToInches(contentHeight),
-      fontFace: mapFontForPptx(ti.font.fontFamily),
-      fontSize: pixelsToPoints(ti.fontSize),
-      ...pptxColor(ti.color),
-      valign: "top",
-      margin: 0,
-    });
+  if (codeText === "") {
+    return;
   }
-}
 
-function addHorizontalRuleToSlide(
-  slide: PptxSlide,
-  block: MeasuredMarkdownBlock & { type: "horizontal-rule" },
-): void {
-  const color = typeof block.style.strokeColor === "string"
-    ? block.style.strokeColor
-    : "#cccccc";
-
-  slide.addShape("line", {
-    x: pixelsToInches(block.line.start.x()),
-    y: pixelsToInches(block.line.start.y()),
-    w: pixelsToInches(block.line.end.x() - block.line.start.x()),
-    h: 0,
-    line: {
-      ...pptxColor(color),
-      width: pixelsToPoints(block.style.strokeWidth),
-    },
+  slide.addText(codeText, {
+    ...rcdToSlidePosition(affineRect(affine, alignRcd)),
+    fontFace: mapFontForPptx(ti.font.fontFamily),
+    fontSize: pixelsToPoints(ti.fontSize),
+    ...pptxColor(ti.color),
+    valign: "top",
+    margin: 0,
   });
 }
 
@@ -394,22 +424,18 @@ const NO_BREAK_SPACE = "\u00a0";
 // where the measure did. A line with no run is a no-break space, because
 // PowerPoint draws no bullet on a paragraph with no text and gives a line with
 // none the height of its own default font.
-function formattedTextToRuns(mFormattedText: MeasuredFormattedText): TextRun[] {
-  const { baseStyle, lines } = mFormattedText;
-
+function textToRuns({ lines, ti: baseStyle }: MarkdownBlockText): TextRun[] {
   return lines.flatMap((line, lineIdx) => {
-    const lineRuns = line.runs
-      .map((run): TextRun => ({
-        text: run.mText.lines.map((l) => l.text).join(""),
-        options: {
-          ...textStyleOptions(run.mText.ti, baseStyle),
-          ...(run.link ? { hyperlink: { url: run.link.url } } : {}),
-          ...(run.background
-            ? { highlight: pptxHighlight(run.background.color) }
-            : {}),
-        },
-      }))
-      .filter((run) => run.text !== "");
+    const lineRuns = line.runs.map((run): TextRun => ({
+      text: run.text,
+      options: {
+        ...textStyleOptions(run.ti, baseStyle),
+        ...(run.link ? { hyperlink: { url: run.link } } : {}),
+        ...(run.codeBackground
+          ? { highlight: pptxHighlight(run.codeBackground) }
+          : {}),
+      },
+    }));
     const written = lineRuns.length > 0 ? lineRuns : [{
       text: NO_BREAK_SPACE,
       options: textStyleOptions(baseStyle, baseStyle),
@@ -427,7 +453,6 @@ function textStyleOptions(
   ti: TextInfoUnkeyed,
   baseStyle: TextInfoUnkeyed,
 ): Record<string, unknown> {
-  const runStyle = getRunStyle(ti.font.weight, ti.font.italic ?? false);
   const charSpacing = getCharSpacingPts(
     baseStyle.letterSpacing,
     baseStyle.fontSize,
@@ -436,19 +461,11 @@ function textStyleOptions(
     fontFace: mapFontForPptx(ti.font.fontFamily),
     fontSize: pixelsToPoints(ti.fontSize),
     ...pptxColor(ti.color),
-    bold: runStyle === "bold" || runStyle === "bold-italic",
-    italic: runStyle === "italic" || runStyle === "bold-italic",
+    bold: ti.font.weight >= 700,
+    italic: ti.font.italic ?? false,
     lineSpacingMultiple: baseStyle.lineHeight / 1.2,
     ...(charSpacing !== undefined ? { charSpacing } : {}),
   };
-}
-
-function getRunStyle(weight: number, italic: boolean): FormattedRunStyle {
-  const isBold = weight >= 700;
-  if (isBold && italic) return "bold-italic";
-  if (isBold) return "bold";
-  if (italic) return "italic";
-  return "normal";
 }
 
 function getCharSpacingPts(

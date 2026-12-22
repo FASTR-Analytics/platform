@@ -27,6 +27,7 @@ import type {
   DiagramBoxStyle,
   FigureLabelPrimitive,
   LabelHalo,
+  MarkdownBlockRun,
 } from "./types.ts";
 
 export function computeBoundsForPoint(
@@ -556,6 +557,38 @@ export function pathExtent(
   return boxRcd(box);
 }
 
+// The furthest a curve may lie from its chords, in the path's DU.
+const MAX_CHORD_ERROR = 0.1;
+
+// Wang's formula: a chord across a step h of the parameter lies within h² / 8 of
+// the curve's greatest second derivative, which for a cubic is at most 6 times
+// the greater second difference of its control points.
+function chordSteps({ p0, c1, c2, p1 }: Extract<Piece, { kind: "cubic" }>) {
+  const bend = Math.max(
+    Math.hypot(p0.x - 2 * c1.x + c2.x, p0.y - 2 * c1.y + c2.y),
+    Math.hypot(c1.x - 2 * c2.x + p1.x, c1.y - 2 * c2.y + p1.y),
+  );
+  return Math.max(1, Math.ceil(Math.sqrt((0.75 * bend) / MAX_CHORD_ERROR)));
+}
+
+// One polyline for each subpath, through the ends of its segments and points on
+// its curves. No subpath is closed.
+export function flattenPathSegments(segments: PathSegment[]): Pt[][] {
+  return pathSubpaths(segments).map((pieces) => [
+    pieces[0].p0,
+    ...pieces.flatMap((piece) => {
+      if (piece.kind === "line") {
+        return [piece.p1];
+      }
+      const steps = chordSteps(piece);
+      return Array.from(
+        { length: steps },
+        (_, i) => cubicAt(piece, (i + 1) / steps),
+      );
+    }),
+  ]);
+}
+
 // Wings extend backward from the tip at ±150° from the forward direction, ±30°
 // from the backward one: the V the painter strokes, tip in the middle.
 export function arrowheadCoords(arrowhead: Arrowhead): Coordinates[] {
@@ -716,4 +749,48 @@ export function figureLabelLeaderCoords(
     return via ? [from, via, shortenedTo] : [from, shortenedTo];
   }
   return via ? [from, via] : undefined;
+}
+
+// A markdown run's text box: its width, from its ascent to its descent.
+export function markdownRunRcd(
+  run: Pick<
+    MarkdownBlockRun,
+    "x" | "baseline" | "width" | "ascent" | "descent"
+  >,
+): RectCoordsDims {
+  return new RectCoordsDims({
+    x: run.x,
+    y: run.baseline - run.ascent,
+    w: run.width,
+    h: run.ascent + run.descent,
+  });
+}
+
+const MARKDOWN_UNDERLINE_STROKE_WIDTH = 1;
+
+export function markdownRunUnderline(
+  { x, width, underline }: MarkdownBlockRun,
+): { coords: Coordinates[]; style: LineStyle } | undefined {
+  return underline && {
+    coords: [
+      new Coordinates({ x, y: underline.y }),
+      new Coordinates({ x: x + width, y: underline.y }),
+    ],
+    style: {
+      strokeColor: underline.color,
+      strokeWidth: MARKDOWN_UNDERLINE_STROKE_WIDTH,
+      lineDash: "solid",
+    },
+  };
+}
+
+// A run of spaces paints nothing but its underline.
+export function markdownRunExtent(
+  run: MarkdownBlockRun,
+): RectCoordsDims | undefined {
+  const underline = markdownRunUnderline(run);
+  return unionExtents([
+    run.text.trim() === "" ? undefined : markdownRunRcd(run),
+    underline && lineExtent(underline.coords, underline.style),
+  ]);
 }

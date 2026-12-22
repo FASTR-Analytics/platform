@@ -4,21 +4,29 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import type {
+  Affine,
   AlignH,
   AlignV,
   LogosPlacement,
-  MeasuredImage,
   MeasuredLogos,
   MeasuredText,
   MergedCoverStyle,
+  PageTextId,
   RectCoordsDims,
   RenderContext,
+  SceneElement,
 } from "../../deps.ts";
-import { measureLogos, Padding, RectCoordsDims as RCD } from "../../deps.ts";
+import {
+  affineRect,
+  Coordinates,
+  measureLogos,
+  Padding,
+  RectCoordsDims as RCD,
+} from "../../deps.ts";
 import type {
   CoverPageInputs,
+  MeasuredByPageType,
   MeasuredCoverPage,
-  PagePrimitive,
   PageStackPartId,
 } from "../../types.ts";
 import {
@@ -27,17 +35,22 @@ import {
   type StackPart,
 } from "../page_overflow.ts";
 import { getStartY, getTextX } from "../stack_placement.ts";
+import {
+  backgroundSurrounds,
+  imageSurround,
+  logoSurrounds,
+  textSurround,
+} from "../surrounds.ts";
 
 export function measureCover(
   rc: RenderContext,
   bounds: RectCoordsDims,
   inputs: CoverPageInputs,
   style: MergedCoverStyle,
-  fullPageBounds: RectCoordsDims,
-  measuredSplitImage: MeasuredImage | undefined,
-  mWatermark: MeasuredText | undefined,
-): MeasuredCoverPage {
-  const paddedBounds = bounds.getPadded(style.padding);
+  intoScene: Affine,
+): MeasuredByPageType<MeasuredCoverPage> {
+  const sceneBounds = affineRect(intoScene, bounds);
+  const paddedBounds = sceneBounds.getPadded(style.padding);
   const textMaxWidth = paddedBounds.w();
 
   const mTitle = inputs.title?.trim()
@@ -56,10 +69,10 @@ export function measureCover(
     ? rc.mText(inputs.date.trim(), style.text.coverDate, textMaxWidth)
     : undefined;
 
-  const { primitives, totalH, parts } = buildCoverPrimitives(
-    bounds,
+  const { elements, totalH, parts } = buildCoverStack(
+    sceneBounds,
     paddedBounds,
-    inputs,
+    inputs.titleLogos,
     style,
     mTitle,
     mSubtitle,
@@ -73,82 +86,59 @@ export function measureCover(
     bounds,
     style,
     ...pageOverflow(stackOverflow(parts, totalH, paddedBounds)),
-    fullPageBounds,
-    measuredSplitImage,
-    mWatermark,
-    primitives,
     mTitle,
     mSubtitle,
     mAuthor,
     mDate,
+    elements: [
+      ...backgroundSurrounds("coverBackground", sceneBounds, style.background),
+      ...(inputs.overlay
+        ? [imageSurround("coverOverlay", inputs.overlay, sceneBounds)]
+        : []),
+      ...elements,
+    ],
   };
 }
 
-type CoverResult = {
-  primitives: PagePrimitive[];
+type CoverStack = {
+  elements: SceneElement[];
   totalH: number;
   parts: StackPart[];
 };
 
-function buildCoverPrimitives(
+type StackTextId = Extract<PageStackPartId, PageTextId>;
+
+function buildCoverStack(
   bounds: RectCoordsDims,
   paddedBounds: RectCoordsDims,
-  inputs: CoverPageInputs,
+  titleLogos: HTMLImageElement[] | undefined,
   s: MergedCoverStyle,
   mTitle?: MeasuredText,
   mSubtitle?: MeasuredText,
   mAuthor?: MeasuredText,
   mDate?: MeasuredText,
-): CoverResult {
-  const primitives: PagePrimitive[] = [];
-
-  if (s.background !== "none") {
-    primitives.push({
-      type: "background",
-      id: "coverBackground",
-      rcd: bounds,
-      background: s.background,
-    });
-  }
-
-  if (inputs.overlay) {
-    primitives.push({
-      type: "image",
-      id: "coverOverlay",
-      image: inputs.overlay,
-      rcd: bounds,
-    });
-  }
-
-  const hasLogos = inputs.titleLogos && inputs.titleLogos.length > 0;
-  const isFixed = isFixedPlacement(s.logosPlacement);
-
-  if (hasLogos && isFixed) {
-    const result = buildFixedLogosCover(
+): CoverStack {
+  const logos = titleLogos && titleLogos.length > 0 ? titleLogos : undefined;
+  return logos && isFixedPlacement(s.logosPlacement)
+    ? buildFixedLogosCover(
       bounds,
       paddedBounds,
-      inputs.titleLogos!,
+      logos,
+      s,
+      mTitle,
+      mSubtitle,
+      mAuthor,
+      mDate,
+    )
+    : buildFlowCover(
+      paddedBounds,
+      logos,
       s,
       mTitle,
       mSubtitle,
       mAuthor,
       mDate,
     );
-    primitives.push(...result.primitives);
-    return { ...result, primitives };
-  }
-
-  const result = buildFlowCover(
-    paddedBounds,
-    hasLogos ? inputs.titleLogos : undefined,
-    s,
-    mTitle,
-    mSubtitle,
-    mAuthor,
-    mDate,
-  );
-  primitives.push(...result.primitives);
-  return { ...result, primitives };
 }
 
 function isFixedPlacement(p: LogosPlacement): boolean {
@@ -164,8 +154,7 @@ function buildFixedLogosCover(
   mSubtitle?: MeasuredText,
   mAuthor?: MeasuredText,
   mDate?: MeasuredText,
-): CoverResult {
-  const primitives: PagePrimitive[] = [];
+): CoverStack {
   const padding = s.padding;
   const placement = s.logosPlacement;
 
@@ -178,16 +167,6 @@ function buildFixedLogosCover(
     alignH: logoAlignH,
     alignV: logoAlignV,
   });
-
-  for (let i = 0; i < mLogos.items.length; i++) {
-    const logo = mLogos.items[i];
-    primitives.push({
-      type: "image",
-      id: `coverLogo${i}`,
-      image: logo.image,
-      rcd: new RCD([logo.x, logo.y, logo.width, logo.height]),
-    });
-  }
 
   const logoSpace = mLogos.totalHeight + placement.gap;
   const isTop = placement.position.startsWith("top-");
@@ -210,7 +189,7 @@ function buildFixedLogosCover(
     ? new Padding([0, padding.pr(), padding.pb(), padding.pl()])
     : new Padding([padding.pt(), padding.pr(), 0, padding.pl()]);
 
-  const contentResult = buildContentStack(
+  const content = buildContentStack(
     contentBounds,
     contentPadding,
     s.alignH,
@@ -223,10 +202,9 @@ function buildFixedLogosCover(
     s.subtitleBottomPadding,
     s.authorBottomPadding,
   );
-  primitives.push(...contentResult.primitives);
 
-  const totalH = contentResult.totalH > 0
-    ? logoSpace + contentResult.totalH
+  const totalH = content.totalH > 0
+    ? logoSpace + content.totalH
     : mLogos.totalHeight;
   const logoRow: StackPart = {
     id: "coverLogos",
@@ -234,11 +212,9 @@ function buildFixedLogosCover(
     width: 0,
   };
   return {
-    primitives,
+    elements: [...logoSurrounds("coverLogo", mLogos), ...content.elements],
     totalH,
-    parts: isTop
-      ? [logoRow, ...contentResult.parts]
-      : [...contentResult.parts, logoRow],
+    parts: isTop ? [logoRow, ...content.parts] : [...content.parts, logoRow],
   };
 }
 
@@ -250,8 +226,8 @@ function buildFlowCover(
   mSubtitle?: MeasuredText,
   mAuthor?: MeasuredText,
   mDate?: MeasuredText,
-): CoverResult {
-  const primitives: PagePrimitive[] = [];
+): CoverStack {
+  const elements: SceneElement[] = [];
   const placement = s.logosPlacement;
   const textMaxWidth = paddedBounds.w();
 
@@ -265,48 +241,42 @@ function buildFlowCover(
     });
   }
 
-  type StackItem = {
-    id: PageStackPartId;
-    h: number;
-    gap: number;
-    mText?: MeasuredText;
-  };
+  type StackItem =
+    & { h: number; gap: number }
+    & (
+      | { id: StackTextId; mText: MeasuredText }
+      | { id: "coverLogos"; mText?: undefined }
+    );
   const items: StackItem[] = [];
 
-  const addItem = (
-    id: PageStackPartId,
-    h: number,
+  const addItem = (item: StackItem) => {
+    if (item.h > 0) {
+      items.push(item);
+    }
+  };
+  const addText = (
+    id: StackTextId,
+    mText: MeasuredText | undefined,
     gap: number,
-    mText?: MeasuredText,
   ) => {
-    if (h > 0) {
-      items.push({ id, h, gap, mText });
+    if (mText) {
+      addItem({ id, h: mText.dims.h(), gap, mText });
     }
   };
 
   if (placement.position === "above-content" && mLogos) {
-    addItem("coverLogos", mLogos.totalHeight, placement.gap);
+    addItem({ id: "coverLogos", h: mLogos.totalHeight, gap: placement.gap });
   }
 
-  addItem("coverTitle", mTitle?.dims.h() ?? 0, s.titleBottomPadding, mTitle);
-  addItem(
-    "coverSubtitle",
-    mSubtitle?.dims.h() ?? 0,
-    s.subtitleBottomPadding,
-    mSubtitle,
-  );
-  addItem(
-    "coverAuthor",
-    mAuthor?.dims.h() ?? 0,
-    s.authorBottomPadding,
-    mAuthor,
-  );
-  addItem("coverDate", mDate?.dims.h() ?? 0, 0, mDate);
+  addText("coverTitle", mTitle, s.titleBottomPadding);
+  addText("coverSubtitle", mSubtitle, s.subtitleBottomPadding);
+  addText("coverAuthor", mAuthor, s.authorBottomPadding);
+  addText("coverDate", mDate, 0);
 
   if (placement.position === "below-content" && mLogos) {
     const last = items.at(-1);
     if (last) last.gap = placement.gap;
-    addItem("coverLogos", mLogos.totalHeight, 0);
+    addItem({ id: "coverLogos", h: mLogos.totalHeight, gap: 0 });
   }
 
   let totalH = 0;
@@ -324,35 +294,25 @@ function buildFlowCover(
     const item = items[i];
 
     if (item.mText) {
-      primitives.push({
-        type: "text",
-        id: item.id,
+      elements.push(textSurround(item.id, {
         mText: item.mText,
-        x: textX,
-        y: currentY,
+        position: new Coordinates([textX, currentY]),
         alignH: s.alignH,
         alignV: "top",
-        maxWidth: textMaxWidth,
-      });
+      }, textMaxWidth));
     } else if (logos) {
-      const positioned = measureLogos(
-        new RCD([paddedBounds.x(), currentY, textMaxWidth, item.h]),
-        {
-          images: logos,
-          style: s.logosSizing,
-          alignH: s.alignH,
-          alignV: "top",
-        },
-      );
-      for (let j = 0; j < positioned.items.length; j++) {
-        const logo = positioned.items[j];
-        primitives.push({
-          type: "image",
-          id: `coverLogo${j}`,
-          image: logo.image,
-          rcd: new RCD([logo.x, logo.y, logo.width, logo.height]),
-        });
-      }
+      elements.push(...logoSurrounds(
+        "coverLogo",
+        measureLogos(
+          new RCD([paddedBounds.x(), currentY, textMaxWidth, item.h]),
+          {
+            images: logos,
+            style: s.logosSizing,
+            alignH: s.alignH,
+            alignV: "top",
+          },
+        ),
+      ));
     }
 
     currentY += item.h;
@@ -362,7 +322,7 @@ function buildFlowCover(
   }
 
   return {
-    primitives,
+    elements,
     totalH,
     parts: items.map(({ id, h, mText }) => ({
       id,
@@ -384,12 +344,12 @@ function buildContentStack(
   titleGap: number = 0,
   subtitleGap: number = 0,
   authorGap: number = 0,
-): CoverResult {
-  const primitives: PagePrimitive[] = [];
+): CoverStack {
+  const elements: SceneElement[] = [];
   const paddedBounds = bounds.getPadded(padding);
   const textMaxWidth = paddedBounds.w();
 
-  type StackItem = { id: PageStackPartId; mText: MeasuredText; gap: number };
+  type StackItem = { id: StackTextId; mText: MeasuredText; gap: number };
   const items: StackItem[] = [];
 
   if (mTitle) {
@@ -418,16 +378,12 @@ function buildContentStack(
 
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
-    primitives.push({
-      type: "text",
-      id: item.id,
+    elements.push(textSurround(item.id, {
       mText: item.mText,
-      x: textX,
-      y: currentY,
+      position: new Coordinates([textX, currentY]),
       alignH,
       alignV: "top",
-      maxWidth: textMaxWidth,
-    });
+    }, textMaxWidth));
     currentY += item.mText.dims.h();
     if (i < items.length - 1) {
       currentY += item.gap;
@@ -435,7 +391,7 @@ function buildContentStack(
   }
 
   return {
-    primitives,
+    elements,
     totalH,
     parts: items.map(({ id, mText }) => ({
       id,

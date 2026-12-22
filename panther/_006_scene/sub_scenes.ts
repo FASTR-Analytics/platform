@@ -8,6 +8,14 @@ import type { Affine, Primitive } from "./deps.ts";
 import { isSubScene } from "./types.ts";
 import type { Scene, SceneElement } from "./types.ts";
 
+// The order renderScene paints a scene's elements in, a sub-scene as one, and
+// the reverse of the order the hit index tries them in: by zIndex alone, a
+// stable sort, so an element's primitives, emitted together at one z, stay
+// together.
+export function elementsInPaintOrder(scene: Scene): SceneElement[] {
+  return scene.elements.toSorted((a, b) => (a.zIndex ?? 0) - (b.zIndex ?? 0));
+}
+
 // Every element of a scene and of its sub-scenes, depth first in emitted
 // order, a sub-scene before what it holds, each with the affine from its own
 // scene's DU into the root's.

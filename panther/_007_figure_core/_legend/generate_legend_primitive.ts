@@ -6,6 +6,7 @@
 import {
   buildItem,
   Coordinates,
+  hitIdentity,
   itemCoordinate,
   labelBoxRcd,
   RectCoordsDims,
@@ -13,7 +14,7 @@ import {
   withPaintedBounds,
   Z_INDEX,
 } from "../deps.ts";
-import type { FigureLegendPrimitive, NestedIdentity } from "../deps.ts";
+import type { FigureLegendPrimitive, HitIdentity } from "../deps.ts";
 import { legendSymbol } from "./legend_symbol.ts";
 import type { MeasuredLegend } from "./measure_legend.ts";
 
@@ -88,9 +89,10 @@ function entryIdentity(
   seriesDimension: string | undefined,
   seriesMember: FigureLegendPrimitive["entries"][number]["seriesMember"],
   slotAndLabel: RectCoordsDims,
-): NestedIdentity {
-  const item = buildItem([itemCoordinate(seriesDimension, seriesMember)]);
-  return item === undefined
-    ? {}
-    : { item, part: "header", hitBounds: slotAndLabel };
+): HitIdentity<"header"> {
+  return hitIdentity(
+    buildItem([itemCoordinate(seriesDimension, seriesMember)]),
+    "header",
+    slotAndLabel,
+  );
 }

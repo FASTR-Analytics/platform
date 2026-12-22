@@ -4,24 +4,38 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 export { DEFAULT_MIN_FONT_SIZE_DU } from "../_000_sizing/mod.ts";
-export { debugLog } from "../_000_utils/mod.ts";
+export { assertNever, debugLog } from "../_000_utils/mod.ts";
 export type { FontWeight, TextInfoUnkeyed } from "../_001_font/mod.ts";
 export {
+  affineRect,
+  applyAffine,
   Coordinates,
   Dimensions,
+  getAlignedX,
   isOverflow,
   Padding,
   RectCoordsDims,
 } from "../_001_geometry/mod.ts";
-export type { AlignH, PaddingOptions } from "../_001_geometry/mod.ts";
+export type { Affine, AlignH, PaddingOptions } from "../_001_geometry/mod.ts";
 export {
+  hitIdentity,
+  LINK_ITEM_KEY,
+  MARKDOWN_BLOCK_ITEM_KEY,
+  MARKDOWN_ORDINAL_ITEM_KEY,
   MARKDOWN_TABLE_COLUMN_DIMENSION,
   MARKDOWN_TABLE_ROW_DIMENSION,
+  markdownRunRcd,
+  withPaintedBounds,
 } from "../_001_render_system/mod.ts";
 export type {
-  LineStyle,
+  Hittable,
+  MarkdownBlockLine,
+  MarkdownBlockPrimitive,
+  MarkdownBlockRun,
+  MarkdownBlockText,
   Measured,
   MeasuredText,
+  PageTextPrimitive,
   RenderContext,
   Renderer,
   SizeConstraints,
@@ -35,6 +49,8 @@ export type {
   MergedListLevel,
   MergedMarkdownStyle,
 } from "../_004_markdown_style/mod.ts";
+export { renderScene, walkPrimitives } from "../_006_scene/mod.ts";
+export type { Scene } from "../_006_scene/mod.ts";
 export { createItemNode } from "../_008_layouter/mod.ts";
 export type { LayoutNode } from "../_008_layouter/mod.ts";
 export { TableRenderer } from "../_010_table/mod.ts";

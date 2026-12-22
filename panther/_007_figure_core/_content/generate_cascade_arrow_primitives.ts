@@ -227,12 +227,10 @@ function computeCascadeArrow(
       "vertical",
     );
 
-  return withPaintedHitBounds({
+  return withPaintedHitBounds(fromBar.item, "link", {
     type: "chart-cascade-arrow",
     key:
       `chart-cascade-arrow-${ctx.subChart.i_pane}-${ctx.subChart.i_tier}-${ctx.subChart.i_lane}-${arrow.from.i_series}-${arrow.from.i_value}`,
-    item: fromBar.item,
-    part: "link",
     plotAreaRcd: ctx.subChart.plotAreaRcd,
     zIndex: Z_INDEX.CASCADE_ARROW,
     meta: {

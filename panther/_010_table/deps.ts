@@ -15,6 +15,7 @@ export { Coordinates, RectCoordsDims } from "../_001_geometry/mod.ts";
 export {
   buildItem,
   createDimensionMember,
+  hitIdentity,
   itemCoordinate,
   measureWidestWord,
   sortDimensionMembers,

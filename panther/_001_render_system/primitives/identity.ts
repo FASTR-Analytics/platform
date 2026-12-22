@@ -3,7 +3,8 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import type { DimensionMember } from "../deps.ts";
+import type { DimensionMember, RectCoordsDims } from "../deps.ts";
+import type { HitIdentity } from "./types.ts";
 
 // The part a hittable primitive reports where it is hit, and the parts a
 // primitive paints (getPrimitiveParts): its body, a mark's label, and an
@@ -26,6 +27,13 @@ export type PrimitiveItem = Readonly<Record<string, string>>;
 export const FIGURE_TEXT_ITEM_KEY = "@figure-text";
 export const REFERENCE_LINE_ITEM_KEY = "@reference-line";
 export const SUB_CHART_TEXT_ITEM_KEY = "@sub-chart-text";
+// A block is its parsed content first and its place among equals second.
+export const MARKDOWN_BLOCK_ITEM_KEY = "@markdown-block";
+export const MARKDOWN_ORDINAL_ITEM_KEY = "@markdown-ordinal";
+export const LINK_ITEM_KEY = "@link";
+// A page surround is its fixed id; a content item is its layout node.
+export const PAGE_ITEM_KEY = "@page";
+export const LAYOUT_NODE_ITEM_KEY = "@layout-node";
 
 export type ItemCoordinate =
   | readonly [dimension: string, id: string]
@@ -41,7 +49,17 @@ export function itemCoordinate(
 }
 
 // Undefined when no coordinate is defined, never `{}`, so primitives that
-// stand for no data member never share an item.
+// stand for no data member never share an item. A list that ends in a defined
+// coordinate, as one with a reserved key does, always gives one.
+export function buildItem(
+  coordinates: readonly [
+    ...ItemCoordinate[],
+    Exclude<ItemCoordinate, undefined>,
+  ],
+): PrimitiveItem;
+export function buildItem(
+  coordinates: readonly ItemCoordinate[],
+): PrimitiveItem | undefined;
 export function buildItem(
   coordinates: readonly ItemCoordinate[],
 ): PrimitiveItem | undefined {
@@ -57,6 +75,14 @@ export function buildItem(
     item[dimension] = id;
   }
   return Object.keys(item).length > 0 ? item : undefined;
+}
+
+export function hitIdentity<P extends PrimitivePart>(
+  item: PrimitiveItem | undefined,
+  part: P,
+  hitBounds: RectCoordsDims,
+): HitIdentity<P> {
+  return item === undefined ? {} : { item, part, hitBounds };
 }
 
 // The item's [dimension, id] pairs sorted by dimension in code-unit order

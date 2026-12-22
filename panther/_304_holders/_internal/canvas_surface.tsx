@@ -15,6 +15,7 @@ import {
   Show,
 } from "solid-js";
 import {
+  buildHitIndex,
   CANVAS_INHERITED_TEXT_RESET,
   CanvasRenderContext,
   createCanvasBrowser,
@@ -22,6 +23,7 @@ import {
   getFontInfoId,
   getFrameWidthDu,
   getScreenCanvasBacking,
+  hitTest,
   loadFontsWithTimeout,
   phaseProgress,
   releaseCanvasGPUMemory,
@@ -31,8 +33,11 @@ import {
 } from "../deps.ts";
 import type {
   FontInfo,
+  Hit,
+  HitIndex,
   PhaseProgress,
   Pt,
+  Scene,
   SizingMode,
   Transition,
 } from "../deps.ts";
@@ -80,15 +85,17 @@ export type Paint = <T>(
 
 // One pointer event on the pointer canvas: its kind, its point in the DU of
 // the frame shown (undefined while nothing is shown), and the event, typed as
-// the browser delivers that kind.
+// the browser delivers that kind. A press is two events: "down", which has the
+// pointer to capture, and then "mousedown", whose event's `detail` counts the
+// presses made in a row.
 export type SurfacePointer =
   | [kind: PointerEventKind, point: Pt | undefined, event: PointerEvent]
   | [kind: MouseEventKind, point: Pt | undefined, event: MouseEvent];
 
 type PointerEventKind = "enter" | "move" | "leave" | "down" | "up" | "cancel";
-type MouseEventKind = "click" | "contextmenu";
+type MouseEventKind = "mousedown" | "click" | "dblclick" | "contextmenu";
 
-export type CanvasSurfaceConfig<I, M, H> = {
+export type CanvasSurfaceConfig<I, M> = {
   // Names the holder in console errors and in the canvas tracker.
   name: string;
   // Whether an overlay canvas lies over the main canvas; fixed when the
@@ -113,7 +120,6 @@ export type CanvasSurfaceConfig<I, M, H> = {
   // paint, at a cut and at a transition's last frame; never at a transition
   // frame between, nor at the measure before a cut.
   onShown?: (measured: M) => void;
-  buildHits: (measured: M) => H;
   transition?: {
     get: () => Transition | undefined;
     canTween: (from: M, to: M) => boolean;
@@ -129,9 +135,17 @@ export type CanvasSurfaceConfig<I, M, H> = {
   onPointer?: (...pointer: SurfacePointer) => void;
   // The pointer canvas's cursor.
   cursor?: () => string;
+  // Given, the pointer canvas takes the focus by the keyboard, under this label,
+  // and a press on it leaves the focus where it is: the holder moves it.
+  focusable?: { label: () => string };
+  // Hears a key on the frame box itself, so one it stops reaches no listener
+  // outside the holder.
+  onKeyDown?: (event: KeyboardEvent) => void;
+  // What the holder has of its own in the frame box, over the canvases.
+  FrameBoxContent?: () => JSX.Element;
 };
 
-export type CanvasSurface<M, H> = {
+export type CanvasSurface<M> = {
   // The container and its canvases. Its children, the holder's notice, are
   // drawn over the canvases.
   View: (p: { children?: JSX.Element }) => JSX.Element;
@@ -140,22 +154,43 @@ export type CanvasSurface<M, H> = {
   error: () => string | undefined;
   canvasSizing: () => CanvasSizing | undefined;
   shown: () => Shown<M> | undefined;
-  hits: () => H | undefined;
+  // The hit index of the picture shown.
+  hitIndex: () => HitIndex | undefined;
+  // What a point of the picture shown hits, a stroke's and a point's reach
+  // being for the size it is shown at. A point that has no place, while nothing
+  // is shown, hits nothing.
+  hitAt: (point: Pt | undefined) => Hit | undefined;
+  // The place of a pointer event in the DU of the frame shown: undefined while
+  // nothing is shown.
+  pointAt: (event: MouseEvent) => Pt | undefined;
   // Sizes the overlay canvas's backing and sets its transform as the main
   // canvas's are for the frame shown, clears it and draws, given the canvas
   // sizing the main canvas was painted at; nothing while nothing is shown.
   paintOverlay: (
     draw: (ctx: CanvasRenderingContext2D, canvasSizing: CanvasSizing) => void,
   ) => void;
+  // Measures something of the picture shown, on the context the picture was
+  // measured on; undefined while nothing is shown.
+  measureShown: <T>(
+    measure: (rc: CanvasRenderContext, measured: M) => T,
+  ) => T | undefined;
+  // Runs at once a render that waits for its animation frame, so what is shown
+  // is of the inputs.
+  renderPending: () => void;
   setPointerCapture: (pointerId: number) => void;
   releasePointerCapture: (pointerId: number) => void;
+  // Gives the pointer canvas the focus as a press on it does, with no focus
+  // ring, or as the keyboard does, with it. Nothing scrolls to it.
+  focus: (by: FocusedBy) => void;
 };
+
+export type FocusedBy = "press" | "keyboard";
 
 const RESIZE_DEBOUNCE_MS = 10;
 
-export function createCanvasSurface<I, M, H>(
-  config: CanvasSurfaceConfig<I, M, H>,
-): CanvasSurface<M, H> {
+export function createCanvasSurface<I, M extends { scene: Scene }>(
+  config: CanvasSurfaceConfig<I, M>,
+): CanvasSurface<M> {
   let container!: HTMLDivElement;
   let mainCanvas!: HTMLCanvasElement;
   let overlayCanvas: HTMLCanvasElement | undefined;
@@ -447,16 +482,31 @@ export function createCanvasSurface<I, M, H>(
     cancelCut();
   }
 
-  let built: { of: Shown<M>; hits: H } | undefined;
-  function hits(): H | undefined {
+  let built: { of: Shown<M>; index: HitIndex } | undefined;
+  function hitIndex(): HitIndex | undefined {
     const s = shown();
     if (s === undefined) {
       return undefined;
     }
     if (built?.of !== s) {
-      built = { of: s, hits: config.buildHits(s.measured) };
+      built = { of: s, index: buildHitIndex(s.measured.scene) };
     }
-    return built.hits;
+    return built.index;
+  }
+
+  function hitAt(point: Pt | undefined): Hit | undefined {
+    const index = hitIndex();
+    const s = shown();
+    const sizing = canvasSizing();
+    if (
+      point === undefined || index === undefined || s === undefined ||
+      sizing === undefined
+    ) {
+      return undefined;
+    }
+    // The frame shown and not the canvas sizing's, which is already the next
+    // one's while a resize waits for a cut or a font.
+    return hitTest(index, point, sizing.displayedWidthPx / s.frame.w);
   }
 
   function paintOverlay(
@@ -470,7 +520,28 @@ export function createCanvasSurface<I, M, H>(
     draw(overlayCtx, last.canvasSizing);
   }
 
+  function measureShown<T>(
+    measure: (rc: CanvasRenderContext, measured: M) => T,
+  ): T | undefined {
+    const s = shown();
+    return s && measure(renderContext, s.measured);
+  }
+
+  function renderPending(): void {
+    if (renderFrame !== undefined) {
+      cancelRenderFrame();
+      render();
+    }
+  }
+
   const pointerCanvas = (): HTMLCanvasElement => overlayCanvas ?? mainCanvas;
+
+  function focus(by: FocusedBy): void {
+    // Kept apart from the call, since TypeScript 5's FocusOptions has no
+    // focusVisible and refuses it in a literal.
+    const options = { preventScroll: true, focusVisible: by === "keyboard" };
+    pointerCanvas().focus(options);
+  }
 
   function pointAt(event: MouseEvent): Pt | undefined {
     const s = shown();
@@ -491,6 +562,13 @@ export function createCanvasSurface<I, M, H>(
   const listenMouse = (kind: MouseEventKind) =>
     onPointer &&
     ((event: MouseEvent) => onPointer(kind, pointAt(event), event));
+  const listenMouseDown = () => {
+    const report = listenMouse("mousedown");
+    return config.focusable === undefined ? report : (event: MouseEvent) => {
+      event.preventDefault();
+      report?.(event);
+    };
+  };
 
   function PointerCanvas(
     c: { ref: (el: HTMLCanvasElement) => void; class: string },
@@ -499,7 +577,10 @@ export function createCanvasSurface<I, M, H>(
       <canvas
         ref={c.ref}
         class={c.class}
+        classList={{ "ui-focusable": config.focusable !== undefined }}
         id={config.canvasElementId()}
+        tabindex={config.focusable && 0}
+        aria-label={config.focusable?.label()}
         style={{ ...CANVAS_INHERITED_TEXT_RESET, cursor: config.cursor?.() }}
         onPointerEnter={listenPointer("enter")}
         onPointerMove={listenPointer("move")}
@@ -507,7 +588,9 @@ export function createCanvasSurface<I, M, H>(
         onPointerDown={listenPointer("down")}
         onPointerUp={listenPointer("up")}
         onPointerCancel={listenPointer("cancel")}
+        onMouseDown={listenMouseDown()}
         onClick={listenMouse("click")}
+        onDblClick={listenMouse("dblclick")}
         onContextMenu={listenMouse("contextmenu")}
       />
     );
@@ -576,10 +659,18 @@ export function createCanvasSurface<I, M, H>(
           "overflow-hidden": sizingPolicy().containerFit === "width-and-height",
         }}
       >
+        {
+          /* ui-focusable raises what shows its ring, and the box is its own
+          stack, so it is raised over nothing the app lays over the holder. */
+        }
         <div
           class="relative"
-          classList={{ "mx-auto": sizingPolicy().containerFit === "letterbox" }}
+          classList={{
+            "mx-auto": sizingPolicy().containerFit === "letterbox",
+            isolate: config.focusable !== undefined,
+          }}
           style={frameBoxStyle()}
+          on:keydown={config.onKeyDown}
         >
           <Show
             when={config.overlay}
@@ -600,6 +691,7 @@ export function createCanvasSurface<I, M, H>(
               class="absolute inset-0 h-full w-full"
             />
           </Show>
+          {config.FrameBoxContent?.()}
         </div>
         {p.children}
       </div>
@@ -611,12 +703,17 @@ export function createCanvasSurface<I, M, H>(
     error,
     canvasSizing,
     shown,
-    hits,
+    hitIndex,
+    hitAt,
+    pointAt,
     paintOverlay,
+    measureShown,
+    renderPending,
     setPointerCapture: (pointerId) =>
       pointerCanvas().setPointerCapture(pointerId),
     releasePointerCapture: (pointerId) =>
       pointerCanvas().releasePointerCapture(pointerId),
+    focus,
   };
 }
 

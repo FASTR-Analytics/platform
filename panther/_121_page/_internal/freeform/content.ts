@@ -13,13 +13,11 @@ import {
   measureLayout,
   type MergedFreeformStyle,
   type RectCoordsDims,
-  renderContainerStyle,
   type RenderContext,
   walkLayout,
 } from "../../deps.ts";
 import { withPageFontFloor } from "./font_floor.ts";
 import { itemMeasurer, measureContentItem } from "./item_measurer.ts";
-import { renderContentItem } from "./item_renderer.ts";
 import type {
   FreeformPageInputs,
   MeasuredPageContentItem,
@@ -77,17 +75,4 @@ export function measureContentItems(
     if (mItem) mItems.set(node.id, mItem);
   });
   return mItems;
-}
-
-export function renderContent(
-  rc: RenderContext,
-  mLayout: MeasuredLayoutNode<PageContentItem>,
-  mItems: Map<LayoutNodeId, MeasuredPageContentItem>,
-): void {
-  walkLayout(mLayout, (node) => {
-    renderContainerStyle(rc, node);
-    if (node.type !== "item") return;
-    const mItem = mItems.get(node.id);
-    if (mItem) renderContentItem(rc, mItem, node.contentRcd);
-  });
 }

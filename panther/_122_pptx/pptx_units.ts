@@ -32,22 +32,34 @@ export function rcdToSlidePosition(rcd: RectCoordsDims): SlidePosition {
   };
 }
 
+// `sourceRcd` is the part of the image that is drawn, in its own pixels, the
+// whole of it when absent.
 export function imageToDataUrl(
   img: HTMLImageElement,
   createCanvasRenderContext: CreateCanvasRenderContext,
-  crop?: { sx: number; sy: number; sw: number; sh: number },
+  sourceRcd?: RectCoordsDims,
 ): string {
   const imgWidth = img.naturalWidth ?? img.width;
   const imgHeight = img.naturalHeight ?? img.height;
-  const width = crop?.sw ?? imgWidth;
-  const height = crop?.sh ?? imgHeight;
+  const width = sourceRcd?.w() ?? imgWidth;
+  const height = sourceRcd?.h() ?? imgHeight;
   const { canvas, rc } = createCanvasRenderContext(
     new RectCoordsDims([0, 0, width, height]),
     1,
   );
 
-  if (crop) {
-    rc.rImage(img, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, width, height);
+  if (sourceRcd) {
+    rc.rImage(
+      img,
+      sourceRcd.x(),
+      sourceRcd.y(),
+      width,
+      height,
+      0,
+      0,
+      width,
+      height,
+    );
   } else {
     rc.rImage(img, 0, 0, imgWidth, imgHeight);
   }

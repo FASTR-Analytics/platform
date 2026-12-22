@@ -6,6 +6,7 @@
 import type {
   AlignV,
   ColorKeyOrString,
+  LayoutGap,
   Padding,
   PaddingOptions,
   RectCoordsDims,
@@ -167,39 +168,17 @@ export type MeasureLayoutResult<U> = {
   gaps: LayoutGap[];
 };
 
-export type LayoutGapRowGap = {
-  type: "row-gap";
-  afterRowIndex: number;
-  rcd: RectCoordsDims;
-};
-
-export type LayoutGapColGap = {
-  type: "col-gap";
-  rowIndex: number;
-  afterColIndex: number;
-  rcd: RectCoordsDims;
-};
-
-export type LayoutGapColDivider = {
-  type: "col-divider";
-  colsNodeId: LayoutNodeId;
-  rowIndex: number;
-  afterColIndex: number;
-  line: { x: number; y1: number; y2: number };
-  snapPositions: number[]; // Global column grid positions (11 positions for 12-column grid)
-  leftStartColumn: number; // Which column (0-11) the left node starts at in the global grid
-  leftSpan: number; // Current span of left node
-  rightSpan: number; // Current span of right node
-};
-
-export type LayoutGap = LayoutGapRowGap | LayoutGapColGap | LayoutGapColDivider;
-
 export type DividerDragUpdate = {
   colsNodeId: LayoutNodeId;
   leftNodeId: LayoutNodeId;
   rightNodeId: LayoutNodeId;
   suggestedSpans: { left: number; right: number };
   totalSpans: number;
+};
+
+export type LayoutItemSwapUpdate = {
+  sourceNodeId: LayoutNodeId;
+  targetNodeId: LayoutNodeId;
 };
 
 export function isRowsLayoutNode<U>(

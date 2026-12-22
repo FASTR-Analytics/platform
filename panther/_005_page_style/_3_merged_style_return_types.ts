@@ -3,11 +3,16 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import type { AlignH, AlignV, Padding, TextInfoUnkeyed } from "./deps.ts";
+import type {
+  AlignH,
+  AlignV,
+  Padding,
+  PageBackgroundStyle,
+  TextInfoUnkeyed,
+} from "./deps.ts";
 import type {
   LogosPlacement,
   LogosSizing,
-  PageBackgroundStyle,
   PageNumberBackground,
 } from "./types.ts";
 

@@ -3,20 +3,33 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import {
-  CustomPageStyle,
-  ImageRenderer,
-  type MergedSplitConfig,
-  type PageBackgroundStyle,
-  type RectCoordsDims,
-  type RenderContext,
+import { affineRect, CustomPageStyle, ImageRenderer } from "../deps.ts";
+import type {
+  Affine,
+  MergedSplitConfig,
+  RectCoordsDims,
+  RenderContext,
+  SceneElement,
 } from "../deps.ts";
-import type { MeasuredImage, MeasuredText } from "../deps.ts";
+import type {
+  MeasuredByPageType,
+  MeasuredCoverPage,
+  MeasuredFreeformPage,
+  MeasuredPage,
+  MeasuredSectionPage,
+  PageInputs,
+} from "../types.ts";
+import { buildAnnotationRects } from "./annotation_rects.ts";
 import { measureCover } from "./cover/measure_cover.ts";
 import { measureFreeform } from "./freeform/measure_freeform.ts";
+import { measurePageNumber } from "./page_number.ts";
 import { measureSection } from "./section/measure_section.ts";
 import { computeSplitBounds } from "./split_bounds.ts";
-import type { MeasuredPage, PageInputs } from "../types.ts";
+import {
+  backgroundSurrounds,
+  imageSurround,
+  watermarkSurround,
+} from "./surrounds.ts";
 
 export function measurePage(
   rc: RenderContext,
@@ -24,106 +37,157 @@ export function measurePage(
   inputs: PageInputs,
 ): MeasuredPage {
   const pageStyle = new CustomPageStyle(inputs.style);
-  const fullPageBounds = bounds;
+  // The bounds' DU into the scene's, whose origin is the bounds' corner.
+  const intoScene = { sf: 1, origin: { x: -bounds.x(), y: -bounds.y() } };
+  const split = measureSplit(
+    rc,
+    bounds,
+    getSplitConfig(inputs.type, pageStyle),
+    inputs.splitImage,
+    intoScene,
+  );
+  const { elements, dividers, ...measured } = measureByPageType(
+    rc,
+    split.contentBounds,
+    inputs,
+    pageStyle,
+    intoScene,
+  );
+  const { style } = measured;
+  const frame = affineRect(intoScene, bounds);
+  const watermark = inputs.watermark?.trim();
+  return {
+    ...measured,
+    ...split.fields,
+    fullPageBounds: bounds,
+    scene: {
+      frame: frame.asObject(),
+      elements: [
+        ...split.surrounds,
+        ...elements,
+        ...(watermark
+          ? [
+            watermarkSurround(
+              rc.mText(watermark, style.text.watermark, frame.w()),
+              frame,
+            ),
+          ]
+          : []),
+        ...(inputs.pageNumber
+          ? [
+            measurePageNumber(
+              rc,
+              inputs.pageNumber,
+              style.text.pageNumber,
+              style.pageNumber,
+              frame,
+            ),
+          ]
+          : []),
+        ...buildAnnotationRects(
+          inputs.annotations ?? [],
+          frame,
+          style.alreadyScaledValue,
+        ),
+      ],
+      dividers,
+    },
+  };
+}
 
-  let boundsForPageType: RectCoordsDims = bounds;
-  let measuredSplitImage: MeasuredImage | undefined;
-  let splitImageBounds: RectCoordsDims | undefined;
-  let splitBackground: PageBackgroundStyle | undefined;
-
-  const splitConfig = getSplitConfig(inputs.type, pageStyle);
-
-  if (splitConfig.placement !== "none") {
-    const split = computeSplitBounds(bounds, splitConfig);
-    boundsForPageType = split.contentBounds;
-    splitImageBounds = split.splitBounds;
-    splitBackground = splitConfig.background;
-    if (inputs.splitImage) {
-      measuredSplitImage = ImageRenderer.measure(rc, split.splitBounds, {
-        image: inputs.splitImage,
-        fit: "cover",
-      });
-    }
-  }
-
-  let result: MeasuredPage;
+function measureByPageType(
+  rc: RenderContext,
+  bounds: RectCoordsDims,
+  inputs: PageInputs,
+  pageStyle: CustomPageStyle,
+  intoScene: Affine,
+):
+  | MeasuredByPageType<MeasuredCoverPage>
+  | MeasuredByPageType<MeasuredSectionPage>
+  | MeasuredByPageType<MeasuredFreeformPage> {
   switch (inputs.type) {
-    case "cover": {
-      const style = pageStyle.getMergedCoverStyle();
-      const mWatermark: MeasuredText | undefined = inputs.watermark?.trim()
-        ? rc.mText(
-          inputs.watermark.trim(),
-          style.text.watermark,
-          fullPageBounds.w(),
-        )
-        : undefined;
-      result = measureCover(
+    case "cover":
+      return measureCover(
         rc,
-        boundsForPageType,
+        bounds,
         inputs,
-        style,
-        fullPageBounds,
-        measuredSplitImage,
-        mWatermark,
+        pageStyle.getMergedCoverStyle(),
+        intoScene,
       );
-      break;
-    }
-    case "section": {
-      const style = pageStyle.getMergedSectionStyle();
-      const mWatermark: MeasuredText | undefined = inputs.watermark?.trim()
-        ? rc.mText(
-          inputs.watermark.trim(),
-          style.text.watermark,
-          fullPageBounds.w(),
-        )
-        : undefined;
-      result = measureSection(
+    case "section":
+      return measureSection(
         rc,
-        boundsForPageType,
+        bounds,
         inputs,
-        style,
-        fullPageBounds,
-        measuredSplitImage,
-        mWatermark,
+        pageStyle.getMergedSectionStyle(),
+        intoScene,
       );
-      break;
-    }
-    case "freeform": {
-      const style = pageStyle.getMergedFreeformStyle();
-      const mWatermark: MeasuredText | undefined = inputs.watermark?.trim()
-        ? rc.mText(
-          inputs.watermark.trim(),
-          style.text.watermark,
-          fullPageBounds.w(),
-        )
-        : undefined;
-      result = measureFreeform(
+    case "freeform":
+      return measureFreeform(
         rc,
-        boundsForPageType,
+        bounds,
         inputs,
-        style,
-        fullPageBounds,
-        measuredSplitImage,
-        mWatermark,
+        pageStyle.getMergedFreeformStyle(),
+        intoScene,
       );
-      break;
-    }
     default: {
       const _exhaustive: never = inputs;
       throw new Error(`Unknown page type: ${_exhaustive}`);
     }
   }
+}
 
-  if (splitConfig.placement !== "none") {
-    result.splitImageBounds = splitImageBounds;
-    result.splitBackground = splitBackground;
+type MeasuredSplit = {
+  contentBounds: RectCoordsDims;
+  fields: Pick<
+    MeasuredPage,
+    "measuredSplitImage" | "splitImageBounds" | "splitBackground"
+  >;
+  surrounds: SceneElement[];
+};
+
+function measureSplit(
+  rc: RenderContext,
+  bounds: RectCoordsDims,
+  config: MergedSplitConfig,
+  image: HTMLImageElement | undefined,
+  intoScene: Affine,
+): MeasuredSplit {
+  if (config.placement === "none") {
+    return { contentBounds: bounds, fields: {}, surrounds: [] };
   }
-
-  return result;
+  const { splitBounds, contentBounds } = computeSplitBounds(bounds, config);
+  const measuredSplitImage = image &&
+    ImageRenderer.measure(rc, splitBounds, { image, fit: "cover" });
+  return {
+    contentBounds,
+    fields: {
+      measuredSplitImage,
+      splitImageBounds: splitBounds,
+      splitBackground: config.background,
+    },
+    surrounds: [
+      ...backgroundSurrounds(
+        "splitBackground",
+        affineRect(intoScene, splitBounds),
+        config.background,
+      ),
+      ...(measuredSplitImage
+        ? [
+          imageSurround(
+            "splitImage",
+            measuredSplitImage.inputs.image,
+            affineRect(intoScene, measuredSplitImage.bounds),
+            measuredSplitImage.sourceRcd,
+          ),
+        ]
+        : []),
+    ],
+  };
 }
 
 function getSplitConfig(
-  pageType: "cover" | "section" | "freeform",
+  pageType: PageInputs["type"],
   pageStyle: CustomPageStyle,
 ): MergedSplitConfig {
   switch (pageType) {

@@ -3,9 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import type { ColorKeyOrString, PatternConfig } from "./deps.ts";
-
-export type PageBackgroundStyle = ColorKeyOrString | PatternConfig;
+import type { PageBackgroundStyle } from "./deps.ts";
 
 export type SplitPlacement = "left" | "right" | "top" | "bottom";
 

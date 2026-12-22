@@ -9,16 +9,14 @@ import {
   createCanvasSurface,
   type Paint,
   type Shown,
-  type SurfacePointer,
 } from "./_internal/canvas_surface.tsx";
+import { reportPointer } from "./_internal/report_pointer.ts";
 import {
   effectiveScheme,
   FigureRenderer,
-  findElementAt,
   getFontsForFigure,
   isMeasuredDiagram,
   lerp,
-  lowerScene,
   measureFigureInFrame,
   RectCoordsDims,
   renderDiagramTransitionFrame,
@@ -30,11 +28,10 @@ import type {
   FigureInputs,
   MeasuredFigure,
   PhaseProgress,
-  PlacedScene,
-  PrimitiveItem,
   SizingMode,
   Transition,
 } from "./deps.ts";
+import type { HolderPointer } from "./holder_pointer.ts";
 import { HolderNotice } from "./_holder_notice.tsx";
 
 type Props = {
@@ -68,10 +65,10 @@ type Props = {
   // keeps the old picture and cuts to the new at half the transition's total.
   // Without one the change repaints at once.
   transition?: Partial<Transition>;
-  // A click on a diagram, resolved by findElementAt to the item of the topmost
-  // element with one under it, a figure it embeds being one element. A click on
-  // any other figure, or on no such element, reports nothing.
-  onElementClick?: (item: PrimitiveItem) => void;
+  // Called at every move, leave, click and context menu on the canvas, with what
+  // it hits in the figure shown (hitTest). A figure a diagram embeds is one
+  // thing: the hit is the figure, and what is hit inside it is its `inner`.
+  onPointer?: (pointer: HolderPointer) => void;
 };
 
 export function FigureHolder(p: Props) {
@@ -100,24 +97,7 @@ export function FigureHolder(p: Props) {
     reporters.get(measured)?.(measured);
   }
 
-  function reportClick(...[kind, point]: SurfacePointer): void {
-    const onElementClick = p.onElementClick;
-    if (kind !== "click" || point === undefined || !onElementClick) {
-      return;
-    }
-    const lowered = surface.hits();
-    const hit = lowered &&
-      findElementAt(lowered.scene.elements, lowered.affine, point.x, point.y);
-    if (hit !== undefined) {
-      onElementClick(hit.item);
-    }
-  }
-
-  const surface = createCanvasSurface<
-    FigureInputs,
-    MeasuredFigure,
-    PlacedScene | undefined
-  >({
+  const surface = createCanvasSurface<FigureInputs, MeasuredFigure>({
     name: "FigureHolder",
     overlay: false,
     canvasElementId: () => p.canvasElementId,
@@ -142,7 +122,6 @@ export function FigureHolder(p: Props) {
     render: (rc, measured) =>
       runScoped(() => FigureRenderer.render(rc, measured)),
     onShown: reportShown,
-    buildHits: buildFigureHits,
     transition: {
       get: () => p.transition && resolveTransition(p.transition),
       canTween: canTweenFigures,
@@ -157,7 +136,7 @@ export function FigureHolder(p: Props) {
           )
         ),
     },
-    onPointer: reportClick,
+    onPointer: (...pointer) => reportPointer(pointer, surface, p.onPointer),
   });
 
   const errorText = () => {
@@ -218,8 +197,8 @@ function canTweenFigures(from: MeasuredFigure, to: MeasuredFigure): boolean {
 // Under height "ideal" the frame's height follows the move from the height
 // the transition started at to the target's, so no transition frame is
 // clipped. What the canvas then shows is the target with the frame's own
-// scene and bounds, so a click, or a further change, starts from the picture as
-// it is.
+// scene and bounds, so the pointer hits, and a further change starts from, the
+// picture as it is.
 function paintFigureTransitionFrame(
   from: Shown<MeasuredFigure>,
   to: Shown<MeasuredFigure>,
@@ -250,12 +229,4 @@ function paintFigureTransitionFrame(
     },
     frame,
   };
-}
-
-function buildFigureHits(measured: MeasuredFigure): PlacedScene | undefined {
-  if (!isMeasuredDiagram(measured)) {
-    return undefined;
-  }
-  const { scene, affine } = measured.diagram;
-  return { scene: lowerScene(scene), affine };
 }

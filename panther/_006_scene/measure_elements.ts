@@ -7,6 +7,7 @@ import {
   boundsOfPoints,
   buildItem,
   Coordinates,
+  hitIdentity,
   insetRect,
   paintedBounds,
   pullBack,
@@ -25,6 +26,7 @@ import type {
   DiagramRegionPrimitive,
   DiagramSide,
   DiagramTextPrimitive,
+  HitIdentity,
   MeasuredText,
   PrimitiveItem,
   PrimitivePart,
@@ -93,15 +95,8 @@ function identity<P extends PrimitivePart>(
   item: PrimitiveItem | undefined,
   part: P,
   hitBounds: RectCoordsDims,
-): { item: PrimitiveItem; part: P; hitBounds: RectCoordsDims } | {
-  item?: never;
-  part?: never;
-  hitBounds?: never;
-} {
-  const resolved = item === undefined
-    ? undefined
-    : buildItem(Object.entries(item));
-  return resolved === undefined ? {} : { item: resolved, part, hitBounds };
+): HitIdentity<P> {
+  return hitIdentity(item && buildItem(Object.entries(item)), part, hitBounds);
 }
 
 ////////////////////////////////////////////////////////////////////////////////

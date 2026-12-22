@@ -11,13 +11,14 @@ import {
   getMinWidthAtScale,
   widestOverrun,
 } from "./_internal/autofit.ts";
+import { identifyBlocks } from "./_internal/block_identity.ts";
 import { measureMarkdown } from "./_internal/measure_markdown.ts";
-import { renderMarkdown } from "./_internal/render_markdown.ts";
 import {
   isOverflow,
   RectCoordsDims,
   type RenderContext,
   type Renderer,
+  renderScene,
   type SizeConstraints,
 } from "./deps.ts";
 import type {
@@ -30,20 +31,25 @@ function measureWithAutofit(
   rc: RenderContext,
   bounds: RectCoordsDims,
   input: MarkdownRendererInput,
+  scale: number,
 ): MeasuredMarkdown {
-  const scales = getAutofitScales(input);
+  const scales = getAutofitScales(input, scale);
   const autofitScale = scales &&
     findOptimalScale(rc, bounds.w(), bounds.h(), input, scales);
-  const scale = autofitScale ?? 1;
-  const measured = measureMarkdown(rc, bounds, input, scale);
+  const { blocks, height } = measureMarkdown(
+    rc,
+    bounds.w(),
+    input,
+    autofitScale ?? 1,
+  );
   // A line past its block's width is one unbreakable run, so the rect's width
   // and the widest overrun are the width getMinWidthAtScale measures at 0,
   // read from the blocks already measured.
   const causes: MarkdownOverflowCause[] = [
-    { axis: "height", need: measured.bounds.h(), available: bounds.h() },
+    { axis: "height", need: height, available: bounds.h() },
     {
       axis: "width",
-      need: bounds.w() + widestOverrun(measured.blocks),
+      need: bounds.w() + widestOverrun(blocks),
       available: bounds.w(),
     },
   ];
@@ -51,11 +57,31 @@ function measureWithAutofit(
     isOverflow(need, available)
   );
   return {
-    ...measured,
+    inputs: input,
+    bounds: new RectCoordsDims({
+      x: bounds.x(),
+      y: bounds.y(),
+      w: bounds.w(),
+      h: height,
+    }),
+    scene: {
+      frame: { x: 0, y: 0, w: bounds.w(), h: bounds.h() },
+      elements: identifyBlocks(blocks),
+    },
     ...(autofitScale === undefined ? {} : { autofitScale }),
     overflow: overflowCauses.length > 0,
     overflowCauses,
   };
+}
+
+function renderMeasured(
+  rc: RenderContext,
+  { bounds, scene }: MeasuredMarkdown,
+): void {
+  rc.withTransform(
+    { sf: 1, origin: { x: bounds.x(), y: bounds.y() } },
+    () => renderScene(rc, scene),
+  );
 }
 
 export const MarkdownRenderer: Renderer<
@@ -75,22 +101,19 @@ export const MarkdownRenderer: Renderer<
     rc: RenderContext,
     bounds: RectCoordsDims,
     input: MarkdownRendererInput,
+    scale = 1,
   ): MeasuredMarkdown {
-    return measureWithAutofit(rc, bounds, input);
+    return measureWithAutofit(rc, bounds, input, scale);
   },
 
-  render(rc: RenderContext, measured: MeasuredMarkdown): void {
-    renderMarkdown(rc, measured);
-  },
+  render: renderMeasured,
 
   measureAndRender(
     rc: RenderContext,
     bounds: RectCoordsDims,
     input: MarkdownRendererInput,
-  ): MeasuredMarkdown {
-    const measured = measureWithAutofit(rc, bounds, input);
-    renderMarkdown(rc, measured);
-    return measured;
+  ): void {
+    renderMeasured(rc, measureWithAutofit(rc, bounds, input, 1));
   },
 
   getIdealHeight(
@@ -98,7 +121,7 @@ export const MarkdownRenderer: Renderer<
     width: number,
     input: MarkdownRendererInput,
   ): SizeConstraints {
-    const scales = getAutofitScales(input);
+    const scales = getAutofitScales(input, 1);
 
     const minComfortableWidth = getMinComfortableWidth(rc, input);
     const neededScalingToFitWidth: "none" | number =
@@ -114,9 +137,7 @@ export const MarkdownRenderer: Renderer<
       return { ...constraints, neededScalingToFitWidth, minComfortableWidth };
     }
 
-    const bounds = new RectCoordsDims({ x: 0, y: 0, w: width, h: 99999 });
-    const measured = measureMarkdown(rc, bounds, input);
-    const h = measured.bounds.h();
+    const h = measureMarkdown(rc, width, input, 1).height;
 
     // Empty markdown should be growable (like placeholder)
     const maxH = input.markdown.trim() === "" ? Infinity : h;

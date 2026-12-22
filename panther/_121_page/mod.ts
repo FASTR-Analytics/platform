@@ -41,15 +41,17 @@ export type {
   PageNumberFormat,
 } from "./build_freeform_pages.ts";
 
-export { buildHitRegions, findHitTarget } from "./hit_regions.ts";
-export type {
-  PageHitTarget,
-  PageHitTargetColDivider,
-  PageHitTargetColGap,
-  PageHitTargetLayoutItem,
-  PageHitTargetRowGap,
-  PageHitTargetText,
-} from "./hit_regions.ts";
+export { getContentItemScene } from "./content_items.ts";
+
+export {
+  contentItemTarget,
+  getContentItemId,
+  getPageTextId,
+  pageTextTarget,
+} from "./page_targets.ts";
+export { applyPageEdit, getTargetText } from "./page_edit.ts";
+export type { PageEdit, TargetText } from "./page_edit.ts";
+export { measureTargetTextGeometry } from "./target_text_geometry.ts";
 
 export { optimizePageLayout } from "./optimize_page_layout.ts";
 export type { OptimizePageLayoutResult } from "./optimize_page_layout.ts";

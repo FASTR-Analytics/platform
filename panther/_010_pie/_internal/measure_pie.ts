@@ -26,6 +26,7 @@ import {
   figureBackgroundOf,
   generateResolvedFigureLabelPrimitives,
   getDimensionMembers,
+  hitIdentity,
   hostOverflowAxes,
   insideLabelBoxDims,
   measureChart,
@@ -186,17 +187,19 @@ export function measurePie(
           type: "chart-header",
           key:
             `indicator-header-${prim.meta.i_pane}-${prim.meta.i_tier}-${prim.meta.i_lane}-${k}`,
-          item: buildItem(
-            pieItemCoordinates(
-              transformedData,
-              getPieMembers(transformedData, {
-                ...prim.meta,
-                i_indicator: k,
-              }),
+          ...hitIdentity(
+            buildItem(
+              pieItemCoordinates(
+                transformedData,
+                getPieMembers(transformedData, {
+                  ...prim.meta,
+                  i_indicator: k,
+                }),
+              ),
             ),
+            "header",
+            alignRcd,
           ),
-          part: "header",
-          hitBounds: alignRcd,
           alignRcd,
           zIndex: Z_INDEX.LABEL,
           meta: {
@@ -660,12 +663,10 @@ function generateCenterLabel(
   const labelX = cx + offset.x;
   const labelY = cy + offset.y;
 
-  return withFigureLabelBounds({
+  return withFigureLabelBounds(pie.item, "value", {
     type: "figure-label",
     key:
       `pie-center-${indices.i_pane}-${indices.i_tier}-${indices.i_lane}-${indices.i_indicator}`,
-    item: pie.item,
-    part: "value",
     zIndex: Z_INDEX.FIGURE_LABEL,
     meta: {
       id: "--center",

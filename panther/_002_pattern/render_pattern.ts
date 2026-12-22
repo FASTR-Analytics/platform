@@ -3,8 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import type { RectCoordsDims, RenderContext } from "./deps.ts";
-import type { PatternConfig } from "./types.ts";
+import type { PatternConfig, RectCoordsDims, RenderContext } from "./deps.ts";
 import { createSeededRandom, resolveToHex } from "./color_utils.ts";
 import { renderOvals } from "./_internal/ovals.ts";
 import { renderCircles } from "./_internal/circles.ts";
@@ -25,9 +24,7 @@ export function renderPattern(
   const baseHex = resolveToHex(config.baseColor);
   const scale = config.scale ?? 1;
   const contrast = config.contrast ?? 1;
-  const random = config.seed !== undefined
-    ? createSeededRandom(config.seed)
-    : Math.random;
+  const random = createSeededRandom(config.seed ?? 0);
 
   rc.withClip(bounds, () => {
     switch (config.type) {

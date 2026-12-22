@@ -6,6 +6,7 @@
 import {
   buildItem,
   Coordinates,
+  hitIdentity,
   itemCoordinate,
   type Primitive,
   RectCoordsDims,
@@ -65,9 +66,11 @@ export function generateTablePrimitives(
       primitives.push(withPaintedBounds({
         type: "table-col-header",
         key: `table-col-group-header-${i_colGroup}`,
-        item: buildItem([itemCoordinate(d.cols?.groupDimension, member)]),
-        part: "header",
-        hitBounds: rcd,
+        ...hitIdentity(
+          buildItem([itemCoordinate(d.cols?.groupDimension, member)]),
+          "header",
+          rcd,
+        ),
         rcd,
         zIndex: Z_INDEX.TABLE_HEADER_BG,
         meta: {
@@ -133,15 +136,17 @@ export function generateTablePrimitives(
       primitives.push(withPaintedBounds({
         type: "table-col-header",
         key: `table-col-header-${chi.index}`,
-        item: buildItem([
-          itemCoordinate(d.cols?.dimension, member),
-          itemCoordinate(
-            d.cols?.groupDimension,
-            colGroupMembers[chi.index],
-          ),
-        ]),
-        part: "header",
-        hitBounds: rcd,
+        ...hitIdentity(
+          buildItem([
+            itemCoordinate(d.cols?.dimension, member),
+            itemCoordinate(
+              d.cols?.groupDimension,
+              colGroupMembers[chi.index],
+            ),
+          ]),
+          "header",
+          rcd,
+        ),
         rcd,
         zIndex: Z_INDEX.TABLE_HEADER_BG,
         meta: {
@@ -194,19 +199,21 @@ export function generateTablePrimitives(
       primitives.push(withPaintedBounds({
         type: "table-row-header",
         key,
-        item: buildItem(
-          rhi.index === "group-header"
-            ? [itemCoordinate(d.rows?.groupDimension, member)]
-            : [
-              itemCoordinate(d.rows?.dimension, member),
-              itemCoordinate(
-                d.rows?.groupDimension,
-                rowGroupMembers[rhi.index],
-              ),
-            ],
+        ...hitIdentity(
+          buildItem(
+            rhi.index === "group-header"
+              ? [itemCoordinate(d.rows?.groupDimension, member)]
+              : [
+                itemCoordinate(d.rows?.dimension, member),
+                itemCoordinate(
+                  d.rows?.groupDimension,
+                  rowGroupMembers[rhi.index],
+                ),
+              ],
+          ),
+          "header",
+          rcd,
         ),
-        part: "header",
-        hitBounds: rcd,
         rcd,
         zIndex: Z_INDEX.TABLE_TEXT,
         meta: {
@@ -246,14 +253,16 @@ export function generateTablePrimitives(
         primitives.push(withPaintedBounds({
           type: "table-cell",
           key: `table-cell-${ci.i_row}-${ci.i_col}`,
-          item: buildItem([
-            itemCoordinate(d.rows?.dimension, ci.rowMember),
-            itemCoordinate(d.rows?.groupDimension, ci.rowGroupMember),
-            itemCoordinate(d.cols?.dimension, ci.colMember),
-            itemCoordinate(d.cols?.groupDimension, ci.colGroupMember),
-          ]),
-          part: "body",
-          hitBounds: rcd,
+          ...hitIdentity(
+            buildItem([
+              itemCoordinate(d.rows?.dimension, ci.rowMember),
+              itemCoordinate(d.rows?.groupDimension, ci.rowGroupMember),
+              itemCoordinate(d.cols?.dimension, ci.colMember),
+              itemCoordinate(d.cols?.groupDimension, ci.colGroupMember),
+            ]),
+            "body",
+            rcd,
+          ),
           rcd,
           zIndex: Z_INDEX.TABLE_CELL_BG,
           meta: {
@@ -265,6 +274,7 @@ export function generateTablePrimitives(
             colGroupMember: ci.colGroupMember,
           },
           annotationGroup: cell.cellStyle.annotationGroup,
+          annotationBounds: cell.cellStyle.annotationGroup ? rcd : undefined,
           backgroundColor: cell.cellStyle.backgroundColor,
           mText: cell.mText,
           alignRcd: new RectCoordsDims({

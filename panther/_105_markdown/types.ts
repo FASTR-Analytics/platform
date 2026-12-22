@@ -5,14 +5,10 @@
 
 import type {
   AlignH,
-  Coordinates,
   CustomMarkdownStyleOptions,
-  Dimensions,
   FigureInputs,
-  LineStyle,
   Measured,
-  MeasuredText,
-  RectCoordsDims,
+  Scene,
   TextInfoUnkeyed,
 } from "./deps.ts";
 
@@ -207,139 +203,6 @@ export type FormattedText = {
   codeStyle?: InlineCodeStyle;
 };
 
-export type MeasuredFormattedRun = {
-  mText: MeasuredText;
-  x: number;
-  underline?: {
-    yOffset: number;
-    color: string;
-  };
-  link?: {
-    url: string;
-  };
-  // Padded background behind the run (inline code); the run's `x` is the
-  // background's left edge, text starts `paddingLeft` inside it. Adjacent
-  // runs of one span share a box, so only its outer edges carry padding.
-  background?: {
-    color: string;
-    paddingLeft: number;
-    paddingRight: number;
-    paddingV: number;
-    radius: number;
-  };
-};
-
-export type MeasuredFormattedLine = {
-  runs: MeasuredFormattedRun[];
-  y: number;
-  totalWidth: number;
-  maxBaseline: number;
-};
-
-export type MeasuredFormattedText = {
-  lines: MeasuredFormattedLine[];
-  dims: Dimensions;
-  baseStyle: TextInfoUnkeyed;
-  linkUnderline: boolean;
-  maxWidth: number;
-  alignH: "left" | "center" | "right";
-};
-
-// =============================================================================
-// Measured Markdown Blocks
-// =============================================================================
-
-export type MeasuredMarkdownBlock =
-  | MeasuredMarkdownParagraph
-  | MeasuredMarkdownHeading
-  | MeasuredMarkdownList
-  | MeasuredMarkdownBlockquote
-  | MeasuredMarkdownHorizontalRule
-  | MeasuredMarkdownCodeBlock;
-
-export type MeasuredMarkdownParagraph = {
-  type: "paragraph";
-  bounds: RectCoordsDims;
-  mFormattedText: MeasuredFormattedText;
-  position: Coordinates;
-};
-
-export type MeasuredMarkdownHeading = {
-  type: "heading";
-  level: 1 | 2 | 3 | 4 | 5 | 6;
-  bounds: RectCoordsDims;
-  mFormattedText: MeasuredFormattedText;
-  position: Coordinates;
-};
-
-export type MeasuredMarkdownList = {
-  type: "list";
-  listType: "bullet" | "numbered";
-  // How many lists hold it within its quote.
-  level: number;
-  bounds: RectCoordsDims;
-  items: MeasuredMarkdownListItem[];
-};
-
-export type MeasuredMarkdownListItem = {
-  bounds: RectCoordsDims;
-  marker: {
-    mText: MeasuredText;
-    position: Coordinates;
-  };
-  blocks: MeasuredMarkdownBlock[];
-  // An empty item's line, whose text would start at its position. A quote has
-  // one too.
-  emptyLine?: MeasuredMarkdownEmptyLine;
-};
-
-// What a blockquote or an item holds: its blocks or, where it is empty, a line.
-export type HeldMarkdownBlocks = Pick<
-  MeasuredMarkdownListItem,
-  "blocks" | "emptyLine"
->;
-
-export type MeasuredMarkdownEmptyLine = {
-  mFormattedText: MeasuredFormattedText;
-  position: Coordinates;
-};
-
-export type MeasuredMarkdownBlockquote = {
-  type: "blockquote";
-  bounds: RectCoordsDims;
-  border: {
-    line: { start: Coordinates; end: Coordinates };
-    style: { strokeColor: string; strokeWidth: number };
-  };
-  background?: {
-    rcd: RectCoordsDims;
-    color: string;
-  };
-  blocks: MeasuredMarkdownBlock[];
-  emptyLine?: MeasuredMarkdownEmptyLine;
-};
-
-export type MeasuredMarkdownHorizontalRule = {
-  type: "horizontal-rule";
-  bounds: RectCoordsDims;
-  line: { start: Coordinates; end: Coordinates };
-  style: LineStyle;
-};
-
-export type MeasuredMarkdownCodeBlock = {
-  type: "code-block";
-  bounds: RectCoordsDims;
-  background: {
-    rcd: RectCoordsDims;
-    color: string;
-  };
-  lines: {
-    mText: MeasuredText;
-    y: number;
-  }[];
-  contentPosition: Coordinates;
-};
-
 // =============================================================================
 // Measured Markdown (Renderer output)
 // =============================================================================
@@ -352,8 +215,11 @@ export type MarkdownOverflowCause = {
   available: number;
 };
 
+// Its bounds are the rect its content fills.
 export type MeasuredMarkdown = Measured<MarkdownRendererInput> & {
-  blocks: MeasuredMarkdownBlock[];
+  // Its blocks in the DU of its bounds, their corner at the origin, its frame
+  // the size of the rect it was measured into.
+  scene: Scene;
   autofitScale?: number;
   overflow: boolean;
   overflowCauses: MarkdownOverflowCause[];

@@ -3,44 +3,31 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import {
-  CustomMarkdownStyle,
-  type RectCoordsDims,
-  type RenderContext,
-} from "../deps.ts";
+import { CustomMarkdownStyle, type RenderContext } from "../deps.ts";
 import type {
   DrawableMarkdownBlock,
   MarkdownRendererInput,
-  MeasuredMarkdown,
   ParsedMarkdownBlock,
 } from "../types.ts";
 import { findUndrawableBlock } from "../find_undrawable.ts";
 import { parseMarkdown } from "../parser.ts";
-import { measureMarkdownBlocks } from "./measure_blocks.ts";
+import {
+  type MeasuredBlocks,
+  measureMarkdownBlocks,
+} from "./measure_blocks.ts";
 
 export function measureMarkdown(
   rc: RenderContext,
-  bounds: RectCoordsDims,
+  width: number,
   input: MarkdownRendererInput,
-  fitScale?: number,
-  _debug = false,
-): Omit<MeasuredMarkdown, "overflow" | "overflowCauses"> {
-  const blocks = parseTextMarkdown(input.markdown);
-  const styleInstance = new CustomMarkdownStyle(input.style, fitScale);
-  const style = styleInstance.getMergedMarkdownStyle();
-  const result = measureMarkdownBlocks(
+  fitScale: number,
+): MeasuredBlocks {
+  return measureMarkdownBlocks(
     rc,
-    bounds,
-    blocks,
-    style,
-    style.alignH,
-    _debug,
+    width,
+    parseTextMarkdown(input.markdown),
+    new CustomMarkdownStyle(input.style, fitScale).getMergedMarkdownStyle(),
   );
-  return {
-    inputs: input,
-    bounds: result.bounds,
-    blocks: result.blocks,
-  };
 }
 
 function parseTextMarkdown(markdown: string): DrawableMarkdownBlock[] {

@@ -14,13 +14,13 @@ import {
   type LabelHalo,
   type MeasuredText,
   type MergedContentStyle,
+  paintedBounds,
   type RectCoordsDims,
   REFERENCE_LINE_ITEM_KEY,
   type ReferenceLineInfo,
   type RenderContext,
   type TextInfoUnkeyed,
   withDataLabelColor,
-  withPaintedHitBounds,
   Z_INDEX,
 } from "../deps.ts";
 import { axisRangeInsets, gridRcd } from "../_axes/grid_lines.ts";
@@ -227,15 +227,15 @@ export function generateReferenceLinePrimitives(
         new Coordinates([coord, lineRcd.y()]),
         new Coordinates([coord, lineRcd.bottomY()]),
       ];
-    return withPaintedHitBounds({
-      type: "chart-reference-line",
+    const unbounded = {
+      type: "chart-reference-line" as const,
       key:
         `reference-line-${line.valueAxis}-${ctx.i_pane}-${ctx.i_tier}-${ctx.i_lane}-${line.i_line}`,
       item: buildItem([
         ...subChartItemCoordinates(ctx.itemDataDimensions, ctx.members),
         [REFERENCE_LINE_ITEM_KEY, line.info.id],
       ]),
-      part: "body",
+      part: "body" as const,
       plotAreaRcd: ctx.plotAreaRcd,
       zIndex: Z_INDEX.CONTENT_REFERENCE_LINE,
       meta: { referenceLine: line.info },
@@ -260,7 +260,9 @@ export function generateReferenceLinePrimitives(
         line.label.side,
         at,
       ),
-    });
+    };
+    const bounds = paintedBounds(unbounded);
+    return { ...unbounded, bounds, hitBounds: bounds };
   });
 }
 

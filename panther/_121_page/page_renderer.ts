@@ -4,7 +4,7 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import { measurePage } from "./_internal/measure_page.ts";
-import { renderPage } from "./_internal/render_page.ts";
+import { renderScene } from "./deps.ts";
 import type { RectCoordsDims, RenderContext } from "./deps.ts";
 import type { MeasuredPage, PageInputs } from "./types.ts";
 
@@ -43,16 +43,23 @@ export const PageRenderer: PageRendererType = {
     return measurePage(rc, bounds, inputs);
   },
 
-  render(rc: RenderContext, mPage: MeasuredPage): void {
-    renderPage(rc, mPage);
-  },
+  render: renderMeasured,
 
   measureAndRender(
     rc: RenderContext,
     bounds: RectCoordsDims,
     inputs: PageInputs,
   ): void {
-    const mPage = measurePage(rc, bounds, inputs);
-    renderPage(rc, mPage);
+    renderMeasured(rc, measurePage(rc, bounds, inputs));
   },
 };
+
+function renderMeasured(
+  rc: RenderContext,
+  { fullPageBounds, scene }: MeasuredPage,
+): void {
+  rc.withTransform(
+    { sf: 1, origin: { x: fullPageBounds.x(), y: fullPageBounds.y() } },
+    () => renderScene(rc, scene),
+  );
+}

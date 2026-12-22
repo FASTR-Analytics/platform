@@ -9,12 +9,12 @@ import {
   assert,
   type ColorKeyOrString,
   type PaddingOptions,
+  type PageBackgroundStyle,
 } from "./deps.ts";
 import type { PageTextStyleOptions } from "./text_style_keys.ts";
 import type {
   LogosPlacementOptions,
   LogosSizingOptions,
-  PageBackgroundStyle,
   PageNumberBackground,
   SplitConfig,
 } from "./types.ts";

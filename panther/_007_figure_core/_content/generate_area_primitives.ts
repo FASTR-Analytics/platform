@@ -115,14 +115,13 @@ export function generateAreaPrimitives(
         areas.push({ coords: currentCoords });
       }
 
+      const item = chartSeriesItem(ctx.itemDataDimensions, seriesInfo);
       for (let i_area = 0; i_area < areas.length; i_area++) {
         if (areas[i_area].coords.length === 0) continue;
 
-        primitives.push(withPaintedHitBounds({
+        primitives.push(withPaintedHitBounds(item, "body", {
           type: "chart-area-series",
           key: `area-${i_pane}-${i_tier}-${i_lane}-${i_series}-${i_area}`,
-          item: chartSeriesItem(ctx.itemDataDimensions, seriesInfo),
-          part: "body",
           plotAreaRcd: ctx.subChart.plotAreaRcd,
           zIndex: Z_INDEX.CONTENT_AREA,
           meta: {
@@ -287,12 +286,11 @@ function generateDiffPairPrimitives(
     const i_series = order === "over" ? pair.series[0] : pair.series[1];
     const { info: seriesInfo, area: areaStyle } =
       content.resolvedSeries[i_series];
-    primitives.push(withPaintedHitBounds({
+    const item = chartSeriesItem(ctx.itemDataDimensions, seriesInfo);
+    primitives.push(withPaintedHitBounds(item, "body", {
       type: "chart-area-series",
       key:
         `area-diff-${i_pane}-${i_tier}-${i_lane}-${i_pair}-${order}-${i_area}`,
-      item: chartSeriesItem(ctx.itemDataDimensions, seriesInfo),
-      part: "body",
       plotAreaRcd: ctx.subChart.plotAreaRcd,
       zIndex: Z_INDEX.CONTENT_AREA,
       meta: {

@@ -7,7 +7,9 @@ import {
   type AlignH,
   type AlignV,
   Coordinates,
+  cutRcd,
   type DataLabel,
+  hitIdentity,
   type Primitive,
   RectCoordsDims,
   type ResolvedPointStyle,
@@ -59,13 +61,18 @@ export function generatePointPrimitives(
       primitives.push(withPaintedBounds({
         type: "chart-data-point",
         key: `point-${i_pane}-${i_tier}-${i_lane}-${i_series}-${i_value}`,
-        item: chartValueItem(ctx.itemDataDimensions, resolvedValue.info),
-        part: "marker",
-        hitBounds: pointBounds,
+        ...hitIdentity(
+          chartValueItem(ctx.itemDataDimensions, resolvedValue.info),
+          "marker",
+          pointBounds,
+        ),
         plotAreaRcd: ctx.subChart.plotAreaRcd,
         zIndex: Z_INDEX.CONTENT_POINT,
         meta: { value: resolvedValue.info },
         annotationGroup: pointStyle.annotationGroup,
+        annotationBounds: pointStyle.annotationGroup
+          ? cutRcd(pointBounds, ctx.subChart.plotAreaRcd)
+          : undefined,
         coords: mappedValue.coords,
         style: pointStyle,
         dataLabel: label?.owner === "points"

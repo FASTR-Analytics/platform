@@ -5,8 +5,6 @@
 
 export type {
   FigureMap,
-  FormattedRun,
-  FormattedRunStyle,
   ImageMap,
   MarkdownAutofitOptions,
   MarkdownEdit,
@@ -16,18 +14,7 @@ export type {
   MarkdownRendererInput,
   MarkdownSelection,
   MarkdownTypingStyle,
-  MeasuredFormattedLine,
-  MeasuredFormattedText,
   MeasuredMarkdown,
-  MeasuredMarkdownBlock,
-  MeasuredMarkdownBlockquote,
-  MeasuredMarkdownCodeBlock,
-  MeasuredMarkdownEmptyLine,
-  MeasuredMarkdownHeading,
-  MeasuredMarkdownHorizontalRule,
-  MeasuredMarkdownList,
-  MeasuredMarkdownListItem,
-  MeasuredMarkdownParagraph,
   ParsedMarkdown,
   ParsedMarkdownBlock,
   ParsedMarkdownListItem,
@@ -66,6 +53,18 @@ export {
   markdownVisibleBounds,
   markdownWordAt,
 } from "./edit_readers.ts";
+
+export {
+  caretAt,
+  lineEdgeOffset,
+  measureMarkdownTextGeometry,
+  measurePlainTextGeometry,
+  offsetAt,
+  selectionRects,
+  stepOffset,
+  verticalOffset,
+} from "./text_geometry.ts";
+export type { CaretBox, TextGeometry } from "./text_geometry.ts";
 
 export {
   findMarkdownTableOrImage,

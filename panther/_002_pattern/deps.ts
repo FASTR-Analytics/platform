@@ -6,4 +6,8 @@
 export { Color, getColor } from "../_001_color/mod.ts";
 export type { ColorKeyOrString } from "../_001_color/mod.ts";
 export { RectCoordsDims } from "../_001_geometry/mod.ts";
-export type { RenderContext } from "../_001_render_system/mod.ts";
+export type {
+  PatternConfig,
+  PatternType,
+  RenderContext,
+} from "../_001_render_system/mod.ts";

@@ -226,7 +226,7 @@ showMenu({ anchor: rect, items })        // right-click / card context menus onl
 - **Form:** `Button`, `Input`, `TextArea`, `Select`, `SelectV2`, `MultiSelect`, `Checkbox` (incl. `indeterminate`), `RadioGroup`, `Slider`, `ButtonGroup`, `FileInput`; `Field` around any control the kit does not label.
 - **Layout:** `FrameTop`, `FrameLeft` / `FrameRight` (+ resizable variants), `HeadingBar`, `TabsNavigation`, `getStepper` + `StepperChipsWithTitles`, collapsible sections.
 - **Display:** `Badge`, `Callout` (with `title`, `actions` / `onClose`), `Card`, `EmptyState`.
-- **Data:** `Table` (sortable/filterable/searchable/selectable, with a toolbar), `SelectionActions`, `DataGrid`, `PresenceGrid`, `FigureHolder`, `PageHolder`.
+- **Data:** `Table` (sortable/filterable/searchable/selectable, with a toolbar), `SelectionActions`, `DataGrid`, `PresenceGrid`, `FigureHolder`, `PageHolder`, `EditablePageHolder`.
 - **State/feedback:** `StateHolderWrapper`, `StateHolderFormError`, editor/alert helpers, `ModalContainer` (with `actions` / `onCancel`), `MenuButton` / `ActionMenuButton`, loading/progress indicators.
 
 ### Standard data view

@@ -3,7 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import { buildItem, RectCoordsDims, Z_INDEX } from "../deps.ts";
+import { buildItem, hitIdentity, RectCoordsDims, Z_INDEX } from "../deps.ts";
 import type {
   CustomDraw,
   Primitive,
@@ -28,7 +28,7 @@ export function elementSubScene(
   o: PlaceOptions,
 ): SubScene {
   const item = o.item && buildItem(Object.entries(o.item));
-  const placed: SubScene = {
+  return {
     kind: "sub-scene",
     holds,
     scene: {
@@ -38,10 +38,8 @@ export function elementSubScene(
     affine: { sf: 1, origin: { x: rect.x(), y: rect.y() } },
     zIndex: o.zIndex ?? Z_INDEX.DIAGRAM_ELEMENT,
     opacity: o.opacity,
+    ...hitIdentity(item, "body", rect),
   };
-  return item === undefined
-    ? placed
-    : { ...placed, item, part: "body", hitBounds: rect };
 }
 
 // An element an author draws: the draw is called here, at build, so it draws in

@@ -4,11 +4,16 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import { Coordinates, cutRcd, RectCoordsDims, unionExtents } from "../deps.ts";
-import type { PrimitivePart } from "./identity.ts";
+import {
+  hitIdentity,
+  type PrimitiveItem,
+  type PrimitivePart,
+} from "./identity.ts";
 import {
   type DataLabel,
   type FigureBackgroundPrimitive,
   type FigureLegendPrimitive,
+  type HitIdentity,
   type Primitive,
   SCALE_LEGEND_GRADIENT_SLICE_OVERLAP,
   SCALE_LEGEND_TICK_STROKE_WIDTH,
@@ -22,6 +27,7 @@ import {
   labelWithHaloExtent,
   lineExtent,
   lineWithArrowheadsExtent,
+  markdownRunExtent,
   pathExtent,
   pointExtent,
   polygonFillExtent,
@@ -111,11 +117,12 @@ function noDataExtent(
 
 // Each part a primitive paints, with its painted extent: its body (the mark,
 // shape, text, legend or background itself, a diagram box's rect, texts and
-// badges' pills, a connector's shaft and heads), a mark's label (a data label,
-// a line's point labels, each with its halo), a diagram connector's label with
-// its halo and a region's label, and an axis's line (its axis line and tick
-// lines), its tick labels and its axis label. A part that paints nothing is
-// left out.
+// badges' pills, a connector's shaft and heads, a markdown block's background,
+// bar, marker and texts, a page number's badge and text), a mark's label (a
+// data label, a line's point labels, each with its halo), a diagram connector's
+// label with its halo and a region's label, and an axis's line (its axis line
+// and tick lines), its tick labels and its axis label. A part that paints
+// nothing is left out.
 export function getPrimitiveParts(
   p: UnboundedPrimitive,
 ): PrimitivePartExtent[] {
@@ -397,6 +404,46 @@ export function getPrimitiveParts(
           ),
         ],
       ]);
+    case "markdown-block":
+      return painted([
+        [
+          "body",
+          unionExtents([
+            p.background?.rcd,
+            p.bar &&
+            polylineStrokeExtent([p.bar.from, p.bar.to], p.bar.strokeWidth),
+            p.marker && markdownRunExtent(p.marker),
+            ...p.texts.flatMap((text) => [
+              ...text.boxes.map((box) => box.rcd),
+              ...text.lines.flatMap((line) => line.runs.map(markdownRunExtent)),
+            ]),
+          ]),
+        ],
+      ]);
+    case "page-background":
+    case "page-image":
+      return painted([["body", p.rcd]]);
+    case "content-item-background":
+      return painted([["body", rectExtent(p.rcd, p.style)]]);
+    case "page-line":
+      return painted([["body", lineExtent(p.points, p.style)]]);
+    case "page-text":
+      return painted([
+        ["body", textExtent(p.mText, p.position, p.alignH, p.alignV)],
+      ]);
+    case "page-number":
+      return painted([
+        [
+          "body",
+          unionExtents([
+            p.badge && ("rcd" in p.badge ? p.badge.rcd : pathExtent(
+              p.badge.path,
+              { fill: { color: p.badge.color } },
+            )),
+            textExtent(p.mText, p.position, p.alignH, "bottom"),
+          ]),
+        ],
+      ]);
     case "annotation-rect":
       return painted([
         [
@@ -522,8 +569,11 @@ export function getDrawnParts(p: UnboundedPrimitive): PrimitivePartExtent[] {
 
 // A primitive's bounds is the union of its drawn parts. One that draws nothing
 // has bounds of no extent, which overflows nothing: at its plot area's corner
-// if it is a mark, else at its own rect's, else at the origin.
-export function paintedBounds(p: UnboundedPrimitive): RectCoordsDims {
+// if it is a mark, else at its own rect's, else at its hit rect's, else at the
+// origin.
+export function paintedBounds(
+  p: UnboundedPrimitive & { hitBounds?: RectCoordsDims },
+): RectCoordsDims {
   const anchor = plotAreaOf(p) ?? ownRcd(p);
   return unionExtents(getDrawnParts(p).map((part) => part.extent)) ??
     new RectCoordsDims({
@@ -534,19 +584,20 @@ export function paintedBounds(p: UnboundedPrimitive): RectCoordsDims {
     });
 }
 
-function ownRcd(p: UnboundedPrimitive): RectCoordsDims | undefined {
+function ownRcd(
+  p: UnboundedPrimitive & { hitBounds?: RectCoordsDims },
+): RectCoordsDims | undefined {
   if ("rcd" in p) {
     return p.rcd;
   }
   if ("alignRcd" in p) {
     return p.alignRcd;
   }
-  return undefined;
+  return p.hitBounds;
 }
 
-// A mark is never hit where it is not drawn: its hitBounds are cut at its plot
-// area, to which it is clipped. Every other primitive is drawn whole, so its
-// hitBounds stand.
+// A mark's hitBounds are cut at its plot area, to which it is clipped. Every
+// other primitive is drawn whole, so its hitBounds stand.
 export function withPaintedBounds<
   P extends UnboundedPrimitive & { hitBounds?: RectCoordsDims },
 >(p: P): P & { bounds: RectCoordsDims } {
@@ -558,11 +609,16 @@ export function withPaintedBounds<
   return { ...p, ...hit, bounds };
 }
 
-// A hittable primitive with no rect of its own is reported wherever it is
-// drawn.
-export function withPaintedHitBounds<P extends UnboundedPrimitive>(
+// A primitive with no rect of its own is reported, where it stands for an
+// item, wherever it is drawn.
+export function withPaintedHitBounds<
+  Part extends PrimitivePart,
+  P extends Extract<UnboundedPrimitive, { item?: never }>,
+>(
+  item: PrimitiveItem | undefined,
+  part: Part,
   p: P,
-): P & { bounds: RectCoordsDims; hitBounds: RectCoordsDims } {
+): P & { bounds: RectCoordsDims } & HitIdentity<Part> {
   const bounds = paintedBounds(p);
-  return { ...p, bounds, hitBounds: bounds };
+  return { ...p, bounds, ...hitIdentity(item, part, bounds) };
 }

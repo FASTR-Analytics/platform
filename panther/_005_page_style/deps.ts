@@ -25,4 +25,4 @@ export type {
 } from "../_001_font/mod.ts";
 export { msPadding, Padding } from "../_001_geometry/mod.ts";
 export type { AlignH, AlignV, PaddingOptions } from "../_001_geometry/mod.ts";
-export type { PatternConfig } from "../_002_pattern/mod.ts";
+export type { PageBackgroundStyle } from "../_001_render_system/mod.ts";

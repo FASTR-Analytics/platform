@@ -10,7 +10,10 @@ export {
 } from "../_001_color/mod.ts";
 export type { KeyColors } from "../_001_color/mod.ts";
 export type { AlignH, AlignV, PaddingOptions } from "../_001_geometry/mod.ts";
-export type { PatternConfig } from "../_002_pattern/mod.ts";
+export type {
+  PageBackgroundStyle,
+  PatternConfig,
+} from "../_001_render_system/mod.ts";
 export type {
   ContentStyleOptions,
   CoverStyleOptions,
@@ -20,7 +23,6 @@ export type {
   HeaderStyleOptions,
   LogosPlacementOptions,
   LogosSizingOptions,
-  PageBackgroundStyle,
   SectionStyleOptions,
   SplitPlacement,
 } from "../_005_page_style/mod.ts";

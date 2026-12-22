@@ -5,7 +5,7 @@
 
 import { Match, Show, Switch } from "solid-js";
 
-type Props = {
+export type HolderNoticeProps = {
   error?: string;
   overflow: boolean;
   simple?: boolean;
@@ -13,7 +13,7 @@ type Props = {
 
 // The notice lets the pointer through, so a click on the canvas beneath it
 // still reaches the canvas.
-export function HolderNotice(p: Props) {
+export function HolderNotice(p: HolderNoticeProps) {
   return (
     <Show when={p.error || p.overflow}>
       <Switch>

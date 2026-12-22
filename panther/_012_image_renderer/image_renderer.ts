@@ -4,6 +4,7 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
+  assertNever,
   type Measured,
   RectCoordsDims,
   type RenderContext,
@@ -48,16 +49,10 @@ export type ImageInputs = {
   align?: "center" | "top" | "bottom" | "left" | "right";
 };
 
+// Its bounds are the rect it is drawn in.
 export type MeasuredImage = Measured<ImageInputs> & {
-  drawX: number;
-  drawY: number;
-  drawW: number;
-  drawH: number;
-  // Source crop coordinates (for cover mode)
-  srcX?: number;
-  srcY?: number;
-  srcW?: number;
-  srcH?: number;
+  // The part of the image a cover fit draws, in the image's own pixels.
+  sourceRcd?: RectCoordsDims;
 };
 
 // =============================================================================
@@ -116,126 +111,104 @@ function measureImage(
   inputs: ImageInputs,
 ): MeasuredImage {
   const fit = inputs.fit ?? "contain";
-  const align = inputs.align ?? "center";
-
   const imgW = typeof inputs.image === "string"
     ? inputs.width!
     : inputs.image.width;
   const imgH = typeof inputs.image === "string"
     ? inputs.height!
     : inputs.image.height;
-  const imgAspect = imgW / imgH;
-  const boundsAspect = bounds.w() / bounds.h();
 
-  let drawW: number;
-  let drawH: number;
-  let drawX: number;
-  let drawY: number;
-  let srcX: number | undefined;
-  let srcY: number | undefined;
-  let srcW: number | undefined;
-  let srcH: number | undefined;
-
-  if (fit === "fill") {
-    drawW = bounds.w();
-    drawH = bounds.h();
-    drawX = bounds.x();
-    drawY = bounds.y();
-  } else if (fit === "cover") {
-    // For cover: draw fills bounds exactly, but we crop the source image
-    drawX = bounds.x();
-    drawY = bounds.y();
-    drawW = bounds.w();
-    drawH = bounds.h();
-
-    // IMPORTANT: Source cropping only works with HTMLImageElement, not data URL strings.
-    // For data URLs, cover falls back to fill behavior (image stretched to bounds).
-    // See ImageInputs type documentation for full explanation and workarounds.
-    if (typeof inputs.image !== "string") {
-      // Calculate which portion of source image to use (centered crop)
-      if (imgAspect > boundsAspect) {
-        // Image is wider - crop horizontally
-        srcH = imgH;
-        srcW = imgH * boundsAspect;
-        srcX = (imgW - srcW) / 2;
-        srcY = 0;
-      } else {
-        // Image is taller - crop vertically
-        srcW = imgW;
-        srcH = imgW / boundsAspect;
-        srcX = 0;
-        srcY = (imgH - srcH) / 2;
-      }
-    }
-  } else {
-    // contain (default)
-    if (imgAspect > boundsAspect) {
-      drawW = bounds.w();
-      drawH = drawW / imgAspect;
-    } else {
-      drawH = bounds.h();
-      drawW = drawH * imgAspect;
-    }
-
-    if (align === "left") {
-      drawX = bounds.x();
-      drawY = bounds.y() + (bounds.h() - drawH) / 2;
-    } else if (align === "right") {
-      drawX = bounds.x() + bounds.w() - drawW;
-      drawY = bounds.y() + (bounds.h() - drawH) / 2;
-    } else if (align === "top") {
-      drawX = bounds.x() + (bounds.w() - drawW) / 2;
-      drawY = bounds.y();
-    } else if (align === "bottom") {
-      drawX = bounds.x() + (bounds.w() - drawW) / 2;
-      drawY = bounds.y() + bounds.h() - drawH;
-    } else {
-      drawX = bounds.x() + (bounds.w() - drawW) / 2;
-      drawY = bounds.y() + (bounds.h() - drawH) / 2;
-    }
+  switch (fit) {
+    case "fill":
+      return { inputs, bounds };
+    // A data URL cannot be cut, so it is drawn whole, as "fill" draws it (see
+    // ImageInputs).
+    case "cover":
+      return {
+        inputs,
+        bounds,
+        sourceRcd: typeof inputs.image === "string"
+          ? undefined
+          : coverSourceRcd(imgW, imgH, bounds),
+      };
+    case "contain":
+      return {
+        inputs,
+        bounds: containRcd(imgW / imgH, bounds, inputs.align ?? "center"),
+      };
+    default:
+      return assertNever(fit);
   }
-
-  return {
-    inputs,
-    bounds: new RectCoordsDims({ x: drawX, y: drawY, w: drawW, h: drawH }),
-    drawX,
-    drawY,
-    drawW,
-    drawH,
-    srcX,
-    srcY,
-    srcW,
-    srcH,
-  };
 }
 
-function renderImage(rc: RenderContext, measured: MeasuredImage): void {
-  if (
-    measured.srcX !== undefined &&
-    measured.srcY !== undefined &&
-    measured.srcW !== undefined &&
-    measured.srcH !== undefined
-  ) {
-    // Use 9-param version for source cropping (cover mode)
-    rc.rImage(
-      measured.inputs.image,
-      measured.srcX,
-      measured.srcY,
-      measured.srcW,
-      measured.srcH,
-      measured.drawX,
-      measured.drawY,
-      measured.drawW,
-      measured.drawH,
-    );
-  } else {
-    // Use 5-param version (contain/fill modes)
-    rc.rImage(
-      measured.inputs.image,
-      measured.drawX,
-      measured.drawY,
-      measured.drawW,
-      measured.drawH,
-    );
+// The largest part of the image, about its centre, with the bounds'
+// proportions.
+function coverSourceRcd(
+  imgW: number,
+  imgH: number,
+  bounds: RectCoordsDims,
+): RectCoordsDims {
+  const boundsAspect = bounds.w() / bounds.h();
+  const isWider = imgW / imgH > boundsAspect;
+  const w = isWider ? imgH * boundsAspect : imgW;
+  const h = isWider ? imgH : imgW / boundsAspect;
+  return new RectCoordsDims([(imgW - w) / 2, (imgH - h) / 2, w, h]);
+}
+
+// The largest rect of the image's proportions inside the bounds.
+function containRcd(
+  imgAspect: number,
+  bounds: RectCoordsDims,
+  align: NonNullable<ImageInputs["align"]>,
+): RectCoordsDims {
+  const isWider = imgAspect > bounds.w() / bounds.h();
+  const w = isWider ? bounds.w() : bounds.h() * imgAspect;
+  const h = isWider ? bounds.w() / imgAspect : bounds.h();
+  const centredX = bounds.x() + (bounds.w() - w) / 2;
+  const centredY = bounds.y() + (bounds.h() - h) / 2;
+  switch (align) {
+    case "center":
+      return new RectCoordsDims([centredX, centredY, w, h]);
+    case "left":
+      return new RectCoordsDims([bounds.x(), centredY, w, h]);
+    case "right":
+      return new RectCoordsDims([
+        bounds.x() + bounds.w() - w,
+        centredY,
+        w,
+        h,
+      ]);
+    case "top":
+      return new RectCoordsDims([centredX, bounds.y(), w, h]);
+    case "bottom":
+      return new RectCoordsDims([
+        centredX,
+        bounds.y() + bounds.h() - h,
+        w,
+        h,
+      ]);
+    default:
+      return assertNever(align);
   }
+}
+
+function renderImage(
+  rc: RenderContext,
+  { inputs, bounds, sourceRcd }: MeasuredImage,
+): void {
+  if (sourceRcd === undefined) {
+    rc.rImage(inputs.image, bounds.x(), bounds.y(), bounds.w(), bounds.h());
+    return;
+  }
+  rc.rImage(
+    inputs.image,
+    sourceRcd.x(),
+    sourceRcd.y(),
+    sourceRcd.w(),
+    sourceRcd.h(),
+    bounds.x(),
+    bounds.y(),
+    bounds.w(),
+    bounds.h(),
+  );
 }

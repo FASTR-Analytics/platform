@@ -14,6 +14,7 @@ export {
 } from "../_001_geometry/mod.ts";
 export type { AlignV, PaddingOptions } from "../_001_geometry/mod.ts";
 export type {
-  RenderContext,
+  LayoutGap,
+  LayoutGapColDivider,
   SizeConstraints,
 } from "../_001_render_system/mod.ts";

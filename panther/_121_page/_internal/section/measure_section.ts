@@ -3,16 +3,18 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
+import { affineRect, Coordinates } from "../../deps.ts";
 import type {
-  MeasuredImage,
+  Affine,
   MeasuredText,
   MergedSectionStyle,
   RectCoordsDims,
   RenderContext,
+  SceneElement,
 } from "../../deps.ts";
 import type {
+  MeasuredByPageType,
   MeasuredSectionPage,
-  PagePrimitive,
   SectionPageInputs,
 } from "../../types.ts";
 import {
@@ -21,17 +23,21 @@ import {
   type StackPart,
 } from "../page_overflow.ts";
 import { getStartY, getTextX } from "../stack_placement.ts";
+import {
+  backgroundSurrounds,
+  imageSurround,
+  textSurround,
+} from "../surrounds.ts";
 
 export function measureSection(
   rc: RenderContext,
   bounds: RectCoordsDims,
   inputs: SectionPageInputs,
   style: MergedSectionStyle,
-  fullPageBounds: RectCoordsDims,
-  measuredSplitImage: MeasuredImage | undefined,
-  mWatermark: MeasuredText | undefined,
-): MeasuredSectionPage {
-  const paddedBounds = bounds.getPadded(style.padding);
+  intoScene: Affine,
+): MeasuredByPageType<MeasuredSectionPage> {
+  const sceneBounds = affineRect(intoScene, bounds);
+  const paddedBounds = sceneBounds.getPadded(style.padding);
 
   const mSectionTitle = inputs.sectionTitle?.trim()
     ? rc.mText(
@@ -49,10 +55,8 @@ export function measureSection(
     )
     : undefined;
 
-  const { primitives, totalH, parts } = buildSectionPrimitives(
-    bounds,
+  const { elements, totalH, parts } = buildSectionStack(
     paddedBounds,
-    inputs,
     style,
     mSectionTitle,
     mSectionSubtitle,
@@ -64,58 +68,40 @@ export function measureSection(
     bounds,
     style,
     ...pageOverflow(stackOverflow(parts, totalH, paddedBounds)),
-    fullPageBounds,
-    measuredSplitImage,
-    mWatermark,
-    primitives,
     mSectionTitle,
     mSectionSubtitle,
+    elements: [
+      ...backgroundSurrounds(
+        "sectionBackground",
+        sceneBounds,
+        style.background,
+      ),
+      ...(inputs.overlay
+        ? [imageSurround("sectionOverlay", inputs.overlay, sceneBounds)]
+        : []),
+      ...elements,
+    ],
   };
 }
 
-function buildSectionPrimitives(
-  bounds: RectCoordsDims,
+function buildSectionStack(
   paddedBounds: RectCoordsDims,
-  inputs: SectionPageInputs,
-  s: MergedSectionStyle,
-  mSectionTitle?: import("../../deps.ts").MeasuredText,
-  mSectionSubtitle?: import("../../deps.ts").MeasuredText,
+  { alignH, alignV, sectionTitleBottomPadding }: MergedSectionStyle,
+  mSectionTitle: MeasuredText | undefined,
+  mSectionSubtitle: MeasuredText | undefined,
 ): {
-  primitives: PagePrimitive[];
+  elements: SceneElement[];
   totalH: number;
   parts: StackPart[];
 } {
-  const primitives: PagePrimitive[] = [];
+  const elements: SceneElement[] = [];
   const parts: StackPart[] = [];
-  const alignH = s.alignH;
-  const alignV = s.alignV;
 
-  // Background
-  if (s.background !== "none") {
-    primitives.push({
-      type: "background",
-      id: "sectionBackground",
-      rcd: bounds,
-      background: s.background,
-    });
-  }
-
-  // Overlay
-  if (inputs.overlay) {
-    primitives.push({
-      type: "image",
-      id: "sectionOverlay",
-      image: inputs.overlay,
-      rcd: bounds,
-    });
-  }
-
-  // Calculate layout
   const sectionTitleH = mSectionTitle ? mSectionTitle.dims.h() : 0;
   const sectionSubtitleH = mSectionSubtitle ? mSectionSubtitle.dims.h() : 0;
 
   const titleGap = sectionTitleH > 0 && sectionSubtitleH > 0
-    ? s.sectionTitleBottomPadding
+    ? sectionTitleBottomPadding
     : 0;
   const totalH = sectionTitleH + titleGap + sectionSubtitleH;
 
@@ -124,18 +110,13 @@ function buildSectionPrimitives(
 
   const textMaxWidth = paddedBounds.w();
 
-  // Section Title
   if (mSectionTitle && sectionTitleH > 0) {
-    primitives.push({
-      type: "text",
-      id: "sectionTitle",
+    elements.push(textSurround("sectionTitle", {
       mText: mSectionTitle,
-      x: textX,
-      y: currentY,
-      alignH: alignH,
+      position: new Coordinates([textX, currentY]),
+      alignH,
       alignV: "top",
-      maxWidth: textMaxWidth,
-    });
+    }, textMaxWidth));
     parts.push({
       id: "sectionTitle",
       height: sectionTitleH,
@@ -144,18 +125,13 @@ function buildSectionPrimitives(
     currentY += sectionTitleH + titleGap;
   }
 
-  // Section Subtitle
   if (mSectionSubtitle && sectionSubtitleH > 0) {
-    primitives.push({
-      type: "text",
-      id: "sectionSubtitle",
+    elements.push(textSurround("sectionSubtitle", {
       mText: mSectionSubtitle,
-      x: textX,
-      y: currentY,
-      alignH: alignH,
+      position: new Coordinates([textX, currentY]),
+      alignH,
       alignV: "top",
-      maxWidth: textMaxWidth,
-    });
+    }, textMaxWidth));
     parts.push({
       id: "sectionSubtitle",
       height: sectionSubtitleH,
@@ -163,5 +139,5 @@ function buildSectionPrimitives(
     });
   }
 
-  return { primitives, totalH, parts };
+  return { elements, totalH, parts };
 }

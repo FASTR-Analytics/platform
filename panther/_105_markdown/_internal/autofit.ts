@@ -7,16 +7,13 @@ import {
   CustomMarkdownStyle,
   DEFAULT_MIN_FONT_SIZE_DU,
   isOverflow,
-  RectCoordsDims,
   type RenderContext,
 } from "../deps.ts";
 import type {
-  HeldMarkdownBlocks,
   MarkdownAutofitOptions,
   MarkdownRendererInput,
-  MeasuredFormattedText,
-  MeasuredMarkdownBlock,
 } from "../types.ts";
+import type { UnidentifiedBlock } from "./block_identity.ts";
 import { measureMarkdown } from "./measure_markdown.ts";
 
 type ResolvedAutofitOptions = {
@@ -51,22 +48,25 @@ function resolveAutofitOptions(
 
 // The scales shrink-to-fit chooses among, largest first: maxScale, the whole
 // point sizes below its font size (with base 14 and maxScale 1, 13/14,
-// 12/14, …), then the floor, the larger of minScale and minFontSize /
-// baseFontSize (a 1 DU font when both are 0), never above maxScale. The floor
-// is the last scale even where it falls between two whole points, so the minH
-// measured there is a height the fit can reach. There is no grow path.
+// 12/14, …), then the floor, the larger of minScale and minFontSize over the
+// base font size as drawn, at the cumulative scale (a 1 DU font when both are
+// 0), never above maxScale. The floor is the last scale even where it falls
+// between two whole points, so the minH measured there is a height the fit can
+// reach. There is no grow path.
 export function getAutofitScales(
   input: MarkdownRendererInput,
+  cumulativeScale: number,
 ): number[] | undefined {
   const options = resolveAutofitOptions(input.autofit);
   if (!options) return undefined;
   const baseFontSize = paragraphFontSize(input);
+  const drawnFontSize = baseFontSize * cumulativeScale;
   const stated = Math.max(
     options.minScale,
-    options.minFontSize / baseFontSize,
+    options.minFontSize / drawnFontSize,
   );
   const floor = Math.min(
-    stated > 0 ? stated : 1 / baseFontSize,
+    stated > 0 ? stated : 1 / drawnFontSize,
     options.maxScale,
   );
   if (floor >= options.maxScale) return [options.maxScale];
@@ -89,9 +89,8 @@ export function getHeightAtScale(
   input: MarkdownRendererInput,
   scale: number,
 ): number {
-  const bounds = new RectCoordsDims({ x: 0, y: 0, w: width, h: 99999 });
   // scale is threaded as the fitScale (shrink-to-fit factor), not style.scale.
-  return measureMarkdown(rc, bounds, input, scale).bounds.h();
+  return measureMarkdown(rc, width, input, scale).height;
 }
 
 // Measured at width 0, every unbreakable run sits on a line of its own, so
@@ -101,8 +100,7 @@ export function getMinWidthAtScale(
   input: MarkdownRendererInput,
   scale: number,
 ): number {
-  const bounds = new RectCoordsDims({ x: 0, y: 0, w: 0, h: 99999 });
-  return widestOverrun(measureMarkdown(rc, bounds, input, scale).blocks);
+  return widestOverrun(measureMarkdown(rc, 0, input, scale).blocks);
 }
 
 // A line this many times the paragraph font size long, about 40 characters,
@@ -139,14 +137,7 @@ function getUnwrappedWidth(
   rc: RenderContext,
   input: MarkdownRendererInput,
 ): number {
-  const bounds = new RectCoordsDims({
-    x: 0,
-    y: 0,
-    w: UNWRAPPED_WIDTH,
-    h: 99999,
-  });
-  return measureMarkdown(rc, bounds, input, 1).blocks
-    .flatMap(textWidths)
+  return lineWidths(measureMarkdown(rc, UNWRAPPED_WIDTH, input, 1).blocks)
     .reduce(
       (width, { lineW, maxW }) =>
         Math.max(width, lineW + (UNWRAPPED_WIDTH - maxW)),
@@ -157,14 +148,12 @@ function getUnwrappedWidth(
 // How far the widest line reaches past the width its block gives its text: the
 // block's width less its insets (a list's indent, a blockquote's border and
 // padding, a code block's padding). 0 where every line fits.
-export function widestOverrun(blocks: MeasuredMarkdownBlock[]): number {
-  return blocks
-    .flatMap(textWidths)
-    .reduce(
-      (overrun, { lineW, maxW }) =>
-        lineW > 0 ? Math.max(overrun, lineW - maxW) : overrun,
-      0,
-    );
+export function widestOverrun(blocks: UnidentifiedBlock[]): number {
+  return lineWidths(blocks).reduce(
+    (overrun, { lineW, maxW }) =>
+      lineW > 0 ? Math.max(overrun, lineW - maxW) : overrun,
+    0,
+  );
 }
 
 export function findOptimalScale(
@@ -234,37 +223,13 @@ function largestFittingScale(
   return best;
 }
 
-type TextWidth = { lineW: number; maxW: number };
-
-function textWidths(block: MeasuredMarkdownBlock): TextWidth[] {
-  switch (block.type) {
-    case "paragraph":
-    case "heading":
-      return [formattedTextWidth(block)];
-    case "list":
-      return block.items.flatMap(heldTextWidths);
-    case "blockquote":
-      return heldTextWidths(block);
-    case "code-block": {
-      const inset = block.contentPosition.x() - block.bounds.x();
-      const maxW = block.bounds.w() - 2 * inset;
-      return block.lines.map((l) => ({ lineW: l.mText.dims.w(), maxW }));
-    }
-    case "horizontal-rule":
-      return [];
-  }
-}
-
-function heldTextWidths(
-  { blocks, emptyLine }: HeldMarkdownBlocks,
-): TextWidth[] {
-  return emptyLine
-    ? [formattedTextWidth(emptyLine)]
-    : blocks.flatMap(textWidths);
-}
-
-function formattedTextWidth(
-  { mFormattedText }: { mFormattedText: MeasuredFormattedText },
-): TextWidth {
-  return { lineW: mFormattedText.dims.w(), maxW: mFormattedText.maxWidth };
+// Each line's width beside the width its text is wrapped at.
+function lineWidths(
+  blocks: UnidentifiedBlock[],
+): { lineW: number; maxW: number }[] {
+  return blocks.flatMap(({ texts }) =>
+    texts.flatMap(({ lines, alignRcd }) =>
+      lines.map((line) => ({ lineW: line.width, maxW: alignRcd.w() }))
+    )
+  );
 }

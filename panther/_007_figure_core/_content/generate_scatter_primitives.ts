@@ -5,7 +5,9 @@
 
 import {
   Coordinates,
+  cutRcd,
   type FigureLabelPrimitive,
+  hitIdentity,
   labelBoxRcd,
   type LabelCollisionConfig,
   type Primitive,
@@ -101,21 +103,27 @@ export function generateScatterPrimitives(
 
   const points: Primitive[] = shown.map(({ point, coords }) => {
     const { info, style } = point;
+    const pointBounds = new RectCoordsDims({
+      x: coords.x() - style.radius,
+      y: coords.y() - style.radius,
+      w: style.radius * 2,
+      h: style.radius * 2,
+    });
     return withPaintedBounds({
       type: "scatter-point",
       key: `scatter-point-${keySuffix(point)}`,
-      item: scatterPointItem(itemDataDimensions, info),
-      part: "marker",
-      hitBounds: new RectCoordsDims({
-        x: coords.x() - style.radius,
-        y: coords.y() - style.radius,
-        w: style.radius * 2,
-        h: style.radius * 2,
-      }),
+      ...hitIdentity(
+        scatterPointItem(itemDataDimensions, info),
+        "marker",
+        pointBounds,
+      ),
       plotAreaRcd: subChart.plotAreaRcd,
       zIndex: Z_INDEX.CONTENT_POINT,
       meta: { point: info },
       annotationGroup: style.annotationGroup,
+      annotationBounds: style.annotationGroup
+        ? cutRcd(pointBounds, subChart.plotAreaRcd)
+        : undefined,
       coords,
       style,
     });
@@ -139,11 +147,10 @@ export function generateScatterPrimitives(
       collision.x + textOffset.dx,
       collision.y + textOffset.dy,
     ]);
-    return withFigureLabelBounds({
+    const item = scatterPointItem(itemDataDimensions, point.info);
+    return withFigureLabelBounds(item, "label", {
       type: "figure-label",
       key: `scatter-label-${keySuffix(point)}`,
-      item: scatterPointItem(itemDataDimensions, point.info),
-      part: "label",
       plotAreaRcd: subChart.plotAreaRcd,
       zIndex: Z_INDEX.FIGURE_LABEL,
       meta: {

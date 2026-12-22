@@ -32,6 +32,7 @@ import type {
   ReferenceLineInfo,
   ScatterPointInfo,
 } from "../chart_info_types.ts";
+import type { PageBackgroundStyle } from "../page_background_types.ts";
 import type { PrimitiveItem, PrimitivePart } from "./identity.ts";
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -112,9 +113,10 @@ export type BasePrimitive = {
   annotationBounds?: RectCoordsDims;
 };
 
-// A primitive with a part stands for a thing and reports it where it is hit:
-// at hitBounds, which may differ from the rect it paints.
+// A part implies an item: what has a part stands for its item and reports it
+// where it is hit, at hitBounds, which may differ from the rect it paints.
 export type Hittable<P extends PrimitivePart> = {
+  item: PrimitiveItem;
   part: P;
   hitBounds: RectCoordsDims;
 };
@@ -131,10 +133,10 @@ export type Decoration = {
   hitBounds?: never;
 };
 
-// Data inside one primitive that stands for its own thing (a legend's entry,
-// an axis's tick) carries an identity of its own, or none.
-export type NestedIdentity =
-  | { item: PrimitiveItem; part: "header"; hitBounds: RectCoordsDims }
+// The identity of a thing whose emitter may know no item for it (hitIdentity):
+// hittable with one, and none of the three without.
+export type HitIdentity<P extends PrimitivePart> =
+  | Hittable<P>
   | { item?: never; part?: never; hitBounds?: never };
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -174,7 +176,7 @@ export type BarStackingMode = "stacked" | "imposed" | "diff" | "grouped";
 
 export type ChartDataPointPrimitive =
   & BasePrimitive
-  & Hittable<"marker">
+  & HitIdentity<"marker">
   & Mark
   & {
     type: "chart-data-point";
@@ -189,7 +191,7 @@ export type ChartDataPointPrimitive =
 
 export type ChartLineSeriesPrimitive =
   & BasePrimitive
-  & Hittable<"body">
+  & HitIdentity<"body">
   & Mark
   & {
     type: "chart-line-series";
@@ -208,7 +210,7 @@ export type ChartLineSeriesPrimitive =
 
 export type ChartAreaSeriesPrimitive =
   & BasePrimitive
-  & Hittable<"body">
+  & HitIdentity<"body">
   & Mark
   & {
     type: "chart-area-series";
@@ -223,7 +225,7 @@ export type ChartAreaSeriesPrimitive =
 
 export type ChartConnectorPrimitive =
   & BasePrimitive
-  & Hittable<"link">
+  & HitIdentity<"link">
   & Mark
   & {
     type: "chart-connector";
@@ -241,7 +243,7 @@ export type ChartConnectorPrimitive =
 
 export type ChartBarPrimitive =
   & BasePrimitive
-  & Hittable<"body">
+  & HitIdentity<"body">
   & Mark
   & {
     type: "chart-bar";
@@ -263,7 +265,7 @@ export type ChartBarPrimitive =
 
 export type ChartErrorBarPrimitive =
   & BasePrimitive
-  & Hittable<"marker">
+  & HitIdentity<"marker">
   & Mark
   & {
     type: "chart-error-bar";
@@ -281,7 +283,7 @@ export type ChartErrorBarPrimitive =
 
 export type ChartErrorBandPrimitive =
   & BasePrimitive
-  & Hittable<"body">
+  & HitIdentity<"body">
   & Mark
   & {
     type: "chart-error-band";
@@ -297,7 +299,7 @@ export type ChartErrorBandPrimitive =
 
 export type ChartCascadeArrowPrimitive =
   & BasePrimitive
-  & Hittable<"link">
+  & HitIdentity<"link">
   & Mark
   & {
     type: "chart-cascade-arrow";
@@ -378,7 +380,7 @@ export type ChartAxisPrimitive =
     // or one period carries that member's identity. A tick line's
     // `strokeWidth` is its own where it is not `tickStyle`'s.
     ticks: Array<
-      & NestedIdentity
+      & HitIdentity<"header">
       & {
         position: Coordinates;
         tickLine?: {
@@ -438,7 +440,7 @@ export type ChartGridPrimitive =
 
 export type ChartHeaderPrimitive =
   & BasePrimitive
-  & Hittable<"header">
+  & HitIdentity<"header">
   & {
     type: "chart-header";
     meta: {
@@ -507,7 +509,7 @@ export type SankeyLinkPrimitive =
 
 export type MapAreaPrimitive =
   & BasePrimitive
-  & Hittable<"body">
+  & HitIdentity<"body">
   & Mark
   & {
     type: "map-area";
@@ -537,7 +539,7 @@ export type MapAreaPrimitive =
 // A remainder slice stands for no series, so it has no identity.
 export type PieSlicePrimitive =
   & BasePrimitive
-  & (Hittable<"body"> | Decoration)
+  & HitIdentity<"body">
   & {
     type: "pie-slice";
     meta: {
@@ -572,7 +574,7 @@ export type PieSlicePrimitive =
 
 export type ScatterPointPrimitive =
   & BasePrimitive
-  & Hittable<"marker">
+  & HitIdentity<"marker">
   & Mark
   & {
     type: "scatter-point";
@@ -625,7 +627,7 @@ export type FigureLegendPrimitive =
     // Pure data - fully serializable. An entry that names a series carries
     // that series' identity.
     entries: Array<
-      & NestedIdentity
+      & HitIdentity<"header">
       & {
         seriesMember: DimensionMember | undefined;
         mText: MeasuredText;
@@ -653,7 +655,7 @@ export type FigureLegendPrimitive =
 // A scatter's and a map's labels are marks; a pie's are not.
 export type FigureLabelPrimitive =
   & BasePrimitive
-  & Hittable<"label" | "value">
+  & HitIdentity<"label" | "value">
   & Partial<Mark>
   & {
     type: "figure-label";
@@ -740,7 +742,7 @@ export type FigureScaleLegendSteppedPrimitive =
 
 export type TableCellPrimitive =
   & BasePrimitive
-  & Hittable<"body">
+  & HitIdentity<"body">
   & {
     type: "table-cell";
     meta: {
@@ -763,7 +765,7 @@ export type TableCellPrimitive =
 
 export type TableRowHeaderPrimitive =
   & BasePrimitive
-  & Hittable<"header">
+  & HitIdentity<"header">
   & {
     type: "table-row-header";
     meta: {
@@ -782,7 +784,7 @@ export type TableRowHeaderPrimitive =
 
 export type TableColHeaderPrimitive =
   & BasePrimitive
-  & Hittable<"header">
+  & HitIdentity<"header">
   & {
     type: "table-col-header";
     meta: {
@@ -850,6 +852,193 @@ export type TableHeaderBorderPrimitive =
 
 ////////////////////////////////////////////////////////////////////////////////
 //                                                                            //
+//    Markdown Primitives                                                     //
+//                                                                            //
+////////////////////////////////////////////////////////////////////////////////
+
+// One run of one style on one line: its text's left edge and its baseline. A
+// link run stands for its URL.
+export type MarkdownBlockRun =
+  & {
+    text: string;
+    x: number;
+    baseline: number;
+    width: number;
+    ti: TextInfoUnkeyed;
+    ascent: number;
+    descent: number;
+    // The URL a link run opens.
+    link?: string;
+    underline?: { y: number; color: string };
+    // An inline-code run's background colour, which its text's boxes draw. A
+    // PowerPoint run has a highlight and no box, so its writer reads it here.
+    codeBackground?: string;
+  }
+  & HitIdentity<"link">;
+
+// Its x is its left edge once aligned. The spaces that end it are runs of it
+// and are not in its width.
+export type MarkdownBlockLine = {
+  x: number;
+  top: number;
+  baseline: number;
+  width: number;
+  runs: MarkdownBlockRun[];
+};
+
+// One wrapped text. An empty one has one line with no run, where a caret can
+// stand, but for a code block's, which has no line.
+export type MarkdownBlockText = {
+  alignH: AlignH;
+  alignRcd: RectCoordsDims;
+  // The text's base style; a run's own is its ti.
+  ti: TextInfoUnkeyed;
+  // Inline code's backgrounds, adjacent runs of one span merged.
+  boxes: { rcd: RectCoordsDims; color: string; radius: number }[];
+  lines: MarkdownBlockLine[];
+};
+
+// What draws one block of a markdown: a paragraph, a heading, a quote, a rule,
+// a code block or an item of a list. It is hit at the rect the measure gives
+// it, which holds what a quote or an item holds.
+export type MarkdownBlockPrimitive =
+  & BasePrimitive
+  & Hittable<"body">
+  & {
+    type: "markdown-block";
+    meta:
+      // How many blockquotes and how many list items hold the block: 0 and 0
+      // at the markdown's top level.
+      & { quoteDepth: number; listItemDepth: number }
+      & (
+        | {
+          blockType:
+            | "paragraph"
+            | "blockquote"
+            | "horizontal-rule"
+            | "code-block";
+        }
+        | { blockType: "heading"; level: 1 | 2 | 3 | 4 | 5 | 6 }
+        | {
+          blockType: "list-item";
+          listType: "bullet" | "numbered";
+          // How many lists hold its list within its quote.
+          level: number;
+          // A numbered item's number.
+          listIndex?: number;
+        }
+      );
+    background?: { rcd: RectCoordsDims; color: string };
+    // A blockquote's left border, a horizontal rule's line.
+    bar?: {
+      from: Coordinates;
+      to: Coordinates;
+      strokeWidth: number;
+      color: string;
+    };
+    marker?: MarkdownBlockRun;
+    // A paragraph, a heading and a code block have one; a list item one where
+    // it is empty or starts with a paragraph; a blockquote one where it is
+    // empty; and a rule none. What else a quote or an item holds is a block of
+    // its own, after it.
+    texts: MarkdownBlockText[];
+  };
+
+////////////////////////////////////////////////////////////////////////////////
+//                                                                            //
+//    Page Primitives                                                         //
+//                                                                            //
+////////////////////////////////////////////////////////////////////////////////
+
+// The texts of a page an editor reads by id.
+export const PAGE_TEXT_IDS = [
+  "coverTitle",
+  "coverSubtitle",
+  "coverAuthor",
+  "coverDate",
+  "sectionTitle",
+  "sectionSubtitle",
+  "headerText",
+  "subHeaderText",
+  "dateText",
+  "footerText",
+] as const;
+
+export type PageTextId = (typeof PAGE_TEXT_IDS)[number];
+
+export function isPageTextId(id: string | undefined): id is PageTextId {
+  return PAGE_TEXT_IDS.some((textId) => textId === id);
+}
+
+export type PageBackgroundPrimitive =
+  & BasePrimitive
+  & Decoration
+  & {
+    type: "page-background";
+    rcd: RectCoordsDims;
+    background: PageBackgroundStyle;
+  };
+
+// A content item's background and border, which lie behind it and stand for it.
+export type ContentItemBackgroundPrimitive =
+  & BasePrimitive
+  & Decoration
+  & {
+    type: "content-item-background";
+    rcd: RectCoordsDims;
+    style: RectStyle;
+  };
+
+export type PageImagePrimitive =
+  & BasePrimitive
+  & Decoration
+  & {
+    type: "page-image";
+    image: HTMLImageElement | string;
+    rcd: RectCoordsDims;
+    // The part of the image that is drawn, in its own pixels, where a cover
+    // fit cuts it; the whole of it when absent.
+    sourceRcd?: RectCoordsDims;
+  };
+
+export type PageLinePrimitive =
+  & BasePrimitive
+  & Decoration
+  & {
+    type: "page-line";
+    points: [Coordinates, Coordinates];
+    style: LineStyle;
+  };
+
+// A page text's hit rect is as wide as the text may be and as tall as it is. The
+// watermark has no part, so it is never hit.
+export type PageTextPrimitive =
+  & BasePrimitive
+  & (Hittable<"label"> | Decoration)
+  & {
+    type: "page-text";
+    mText: MeasuredText;
+    position: Coordinates;
+    alignH: AlignH;
+    alignV: AlignV;
+  };
+
+export type PageNumberPrimitive =
+  & BasePrimitive
+  & Decoration
+  & {
+    type: "page-number";
+    mText: MeasuredText;
+    // The text stands on it.
+    position: Coordinates;
+    alignH: AlignH;
+    badge?:
+      | { rcd: RectCoordsDims; rectRadius?: number; color: string }
+      | { path: PathSegment[]; color: string };
+  };
+
+////////////////////////////////////////////////////////////////////////////////
+//                                                                            //
 //    Annotation Primitives                                                   //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
@@ -859,7 +1048,9 @@ export type AnnotationRectPrimitive =
   & Decoration
   & {
     type: "annotation-rect";
-    meta: { group: string };
+    // What it is drawn around: a figure's annotation group, or the rect a
+    // page's annotation names, as its author wrote it.
+    meta: { group: string } | { rect: string };
     rcd: RectCoordsDims;
     style: RectStyle;
     text?: {
@@ -875,11 +1066,6 @@ export type AnnotationRectPrimitive =
 //    Diagram Primitives                                                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
-
-// A diagram element stands for a thing only when its author gives it an item.
-type DiagramIdentity<P extends PrimitivePart> =
-  | ({ item: PrimitiveItem } & Hittable<P>)
-  | ({ item?: never } & Decoration);
 
 export type DiagramSide = "top" | "bottom" | "left" | "right";
 export type DiagramConnectorHeads = "end" | "start" | "both" | "none";
@@ -931,7 +1117,7 @@ export type DiagramBoxStyle = {
 // style is the badge's.
 export type DiagramBoxPrimitive =
   & BasePrimitive
-  & DiagramIdentity<"body">
+  & HitIdentity<"body">
   & {
     type: "diagram-box";
     // Measured from, with bounds, the box's rect.
@@ -958,7 +1144,7 @@ export type DiagramBoxPrimitive =
 
 export type DiagramConnectorPrimitive =
   & BasePrimitive
-  & DiagramIdentity<"link">
+  & HitIdentity<"link">
   & {
     type: "diagram-connector";
     // Measured from.
@@ -996,7 +1182,7 @@ export type DiagramConnectorPrimitive =
 // `at`, and centred on that length.
 export type DiagramRegionPrimitive =
   & BasePrimitive
-  & DiagramIdentity<"body">
+  & HitIdentity<"body">
   & {
     type: "diagram-region";
     // Measured from. rect is what a panel, a band or a ring fills and what a
@@ -1035,7 +1221,7 @@ export type DiagramRegionPrimitive =
 
 export type DiagramTextPrimitive =
   & BasePrimitive
-  & DiagramIdentity<"label">
+  & HitIdentity<"label">
   & {
     type: "diagram-text";
     // Measured from, with alignRcd. Wrapped at its align rect's width, or its
@@ -1153,6 +1339,15 @@ export type Primitive =
   | TableBorderPrimitive
   | TableGridPrimitive
   | TableHeaderBorderPrimitive
+  // Markdown primitives
+  | MarkdownBlockPrimitive
+  // Page primitives
+  | PageBackgroundPrimitive
+  | ContentItemBackgroundPrimitive
+  | PageImagePrimitive
+  | PageLinePrimitive
+  | PageTextPrimitive
+  | PageNumberPrimitive
   // Annotation primitives
   | AnnotationRectPrimitive
   // Diagram primitives

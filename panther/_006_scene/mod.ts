@@ -50,8 +50,14 @@ export {
   rectHolding,
   translateElement,
 } from "./lower.ts";
-export { findElementAt } from "./element_hits.ts";
-export type { ElementHit } from "./element_hits.ts";
+export {
+  buildHitIndex,
+  getHitTarget,
+  getHitTargets,
+  hitTest,
+  isSameItemTarget,
+} from "./hit_index.ts";
+export type { Hit, HitIndex, HitTarget, ItemTarget } from "./hit_index.ts";
 export { lowerTransitionFrame, tweenScene } from "./tween.ts";
 export type { TransitionFrame, TransitionSide } from "./tween.ts";
 export { TEXT_WIDTH_EPS } from "./_internal/box_layout.ts";

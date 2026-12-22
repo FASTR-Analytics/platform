@@ -7,6 +7,5 @@ export {
   getBackgroundBaseColor,
   getPatternDefaults,
   isPatternConfig,
-} from "./types.ts";
-export type { PatternConfig, PatternType } from "./types.ts";
+} from "./pattern_config.ts";
 export { renderPattern } from "./render_pattern.ts";

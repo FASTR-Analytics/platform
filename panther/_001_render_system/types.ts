@@ -56,8 +56,8 @@ export type Renderer<TInputs, TMeasured extends Measured<TInputs>> = {
   isType(inputs: unknown): inputs is TInputs;
 
   // `scale` is the cumulative scale the measured scene will be drawn at, 1 when
-  // absent. A figure's font floor is read against it, and nothing is laid out
-  // by it.
+  // absent. A figure's and a markdown's font floor is read against it, and
+  // nothing is laid out by it.
   measure(
     rc: RenderContext,
     bounds: RectCoordsDims,

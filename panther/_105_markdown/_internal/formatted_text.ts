@@ -4,10 +4,15 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
-  Coordinates,
-  Dimensions,
+  type AlignH,
+  type Coordinates,
   type FontWeight,
-  type LineStyle,
+  hitIdentity,
+  LINK_ITEM_KEY,
+  type MarkdownBlockLine,
+  type MarkdownBlockRun,
+  type MarkdownBlockText,
+  markdownRunRcd,
   type MeasuredText,
   RectCoordsDims,
   type RenderContext,
@@ -18,23 +23,18 @@ import type {
   FormattedRunStyle,
   FormattedText,
   InlineCodeStyle,
-  MeasuredFormattedLine,
-  MeasuredFormattedRun,
-  MeasuredFormattedText,
 } from "../types.ts";
 
-// =============================================================================
-// measureFormattedText
-// =============================================================================
-
+// The text wrapped at maxWidth, its top-left corner at `position`.
 export function measureFormattedText(
   rc: RenderContext,
   text: FormattedText,
+  position: Coordinates,
   maxWidth: number,
-  alignH: "left" | "center" | "right",
+  alignH: AlignH,
   linkColor: string,
   linkUnderline: boolean,
-): MeasuredFormattedText {
+): MarkdownBlockText {
   // A space is as wide in every style variant of a face, so it is measured once.
   const spaceMText = rc.mText(" ", text.baseStyle, 99999);
   const measuredChunks = measureChunks(
@@ -52,54 +52,11 @@ export function measureFormattedText(
     linkUnderline,
     firstLineBaseline(spaceMText),
   );
-  const lineHeight = formattedLineHeight(text.baseStyle);
-  assignYPositions(lines, lineHeight);
-
-  const totalHeight = lines.length * lineHeight;
-  const maxLineWidth = Math.max(...lines.map((l) => l.totalWidth), 0);
-
-  return {
-    lines,
-    dims: new Dimensions({ w: maxLineWidth, h: totalHeight }),
-    baseStyle: text.baseStyle,
-    linkUnderline,
-    maxWidth,
-    alignH,
-  };
-}
-
-// =============================================================================
-// renderFormattedText
-// =============================================================================
-
-export function renderFormattedText(
-  rc: RenderContext,
-  mText: MeasuredFormattedText,
-  position: Coordinates,
-): void {
-  const placed = placeRuns(mText, position);
-
-  // Backgrounds first, so a padded box on one line never covers the
-  // descenders of the line above. Adjacent runs of one code span share a box.
-  for (const box of coalesceBackgrounds(placed)) {
-    rc.rRect(box.rcd, { fillColor: box.color, rectRadius: box.radius });
-  }
-
-  for (const placedRun of placed) {
-    const { run, textX, runY } = placedRun;
-    rc.rText(
-      run.mText,
-      { x: textX, y: runY },
-      "left",
-      "top",
-      run.link?.url,
-    );
-
-    const underline = underlineStroke(placedRun);
-    if (underline) {
-      rc.rLine(underline.coords, underline.style);
-    }
-  }
+  assignYPositions(lines, formattedLineHeight(text.baseStyle));
+  return placeText(
+    { lines, baseStyle: text.baseStyle, maxWidth, alignH },
+    position,
+  );
 }
 
 // How far below a text's top its first line's baseline is.
@@ -107,9 +64,64 @@ export function firstLineBaseline(mText: MeasuredText): number {
   return mText.lines.at(0)?.y ?? 0;
 }
 
-// =============================================================================
-// Internal Helpers
-// =============================================================================
+export function formattedLineHeight(baseStyle: TextInfoUnkeyed): number {
+  return baseStyle.fontSize * baseStyle.lineHeight;
+}
+
+// Each line of a measured text as a run, its left edge at x and the first
+// line's baseline at `baseline`.
+export function measuredTextToRuns(
+  mText: MeasuredText,
+  x: number,
+  baseline: number,
+): MarkdownBlockRun[] {
+  const ascent = firstLineBaseline(mText);
+  const descent = mText.dims.h() - (mText.lines.at(-1)?.y ?? 0);
+  return mText.lines.map((line) => ({
+    text: line.text,
+    x,
+    baseline: baseline + (line.y - ascent),
+    width: line.w,
+    ti: mText.ti,
+    ascent,
+    descent,
+  }));
+}
+
+type MeasuredFormattedRun = {
+  mText: MeasuredText;
+  // From its line's left.
+  x: number;
+  underline?: {
+    yOffset: number;
+    color: string;
+  };
+  link?: { url: string };
+  // Padded background behind the run (inline code); the run's `x` is the
+  // background's left edge, text starts `paddingLeft` inside it. Adjacent
+  // runs of one span share a box, so only its outer edges carry padding.
+  background?: {
+    color: string;
+    paddingLeft: number;
+    paddingRight: number;
+    paddingV: number;
+    radius: number;
+  };
+};
+
+type MeasuredFormattedLine = {
+  runs: MeasuredFormattedRun[];
+  y: number;
+  totalWidth: number;
+  maxBaseline: number;
+};
+
+type MeasuredFormattedText = {
+  lines: MeasuredFormattedLine[];
+  baseStyle: TextInfoUnkeyed;
+  maxWidth: number;
+  alignH: AlignH;
+};
 
 type PlacedRun = { run: MeasuredFormattedRun; textX: number; runY: number };
 
@@ -164,7 +176,9 @@ const INLINE_CODE_PADDING_H_EM = 0.4;
 const INLINE_CODE_PADDING_V_EM = 0.2;
 const INLINE_CODE_RADIUS_EM = 0.25;
 
-function coalesceBackgrounds(placed: PlacedRun[]): BackgroundBox[] {
+// The boxes behind one line's inline code, adjacent runs of one span sharing
+// one.
+function coalesceBackgrounds(placed: PlacedRun[]): MarkdownBlockText["boxes"] {
   const boxes: BackgroundBox[] = [];
   let open: BackgroundBox | undefined;
   let openRunY: number | undefined;
@@ -196,11 +210,7 @@ function coalesceBackgrounds(placed: PlacedRun[]): BackgroundBox[] {
     openRunY = runY;
     boxes.push(open);
   }
-  return boxes;
-}
-
-function formattedLineHeight(baseStyle: TextInfoUnkeyed): number {
-  return baseStyle.fontSize * baseStyle.lineHeight;
+  return boxes.map((box) => ({ ...box, rcd: new RectCoordsDims(box.rcd) }));
 }
 
 // The box a line's runs are placed in: at its alignment within the text's
@@ -224,40 +234,67 @@ function formattedLineBox(
 }
 
 function placeRuns(
-  mText: MeasuredFormattedText,
-  position: Coordinates,
+  line: MeasuredFormattedLine,
+  box: RectCoordsDims,
 ): PlacedRun[] {
-  const placed: PlacedRun[] = [];
-  for (const line of mText.lines) {
-    const box = formattedLineBox(mText, line, position);
-    for (const run of line.runs) {
-      const runY = box.y() + line.maxBaseline - firstLineBaseline(run.mText);
-      const textX = box.x() + run.x + (run.background?.paddingLeft ?? 0);
-      placed.push({ run, textX, runY });
-    }
-  }
-  return placed;
+  return line.runs.map((run) => ({
+    run,
+    textX: box.x() + run.x + (run.background?.paddingLeft ?? 0),
+    runY: box.y() + line.maxBaseline - firstLineBaseline(run.mText),
+  }));
 }
 
-function underlineStroke(
-  { run, textX, runY }: PlacedRun,
-): { coords: Coordinates[]; style: LineStyle } | undefined {
-  if (run.underline === undefined) {
-    return undefined;
-  }
-  const y = runY + run.underline.yOffset;
+function placeText(
+  mText: MeasuredFormattedText,
+  position: Coordinates,
+): MarkdownBlockText {
+  const placed = mText.lines.map((line) => {
+    const box = formattedLineBox(mText, line, position);
+    return { line, box, runs: placeRuns(line, box) };
+  });
   return {
-    coords: [
-      new Coordinates([textX, y]),
-      new Coordinates([textX + run.mText.dims.w(), y]),
-    ],
-    style: {
-      strokeWidth: 1,
-      strokeColor: run.underline.color,
-      lineDash: "solid",
-      show: true,
-    },
+    alignH: mText.alignH,
+    alignRcd: new RectCoordsDims({
+      x: position.x(),
+      y: position.y(),
+      w: mText.maxWidth,
+      h: mText.lines.length * formattedLineHeight(mText.baseStyle),
+    }),
+    ti: mText.baseStyle,
+    boxes: placed.flatMap(({ runs }) => coalesceBackgrounds(runs)),
+    lines: placed.map(({ line, box, runs }): MarkdownBlockLine => {
+      const baseline = box.y() + line.maxBaseline;
+      return {
+        x: box.x(),
+        top: box.y(),
+        baseline,
+        width: line.totalWidth,
+        runs: runs.flatMap((run) => placedRunToBlockRuns(run, baseline)),
+      };
+    }),
   };
+}
+
+// A formatted run is measured on one line, so it gives one block run.
+function placedRunToBlockRuns(
+  { run, textX, runY }: PlacedRun,
+  baseline: number,
+): MarkdownBlockRun[] {
+  const { mText, link, underline, background } = run;
+  return measuredTextToRuns(mText, textX, baseline).map((textRun) => ({
+    ...textRun,
+    link: link?.url,
+    underline: underline && {
+      y: runY + underline.yOffset,
+      color: underline.color,
+    },
+    codeBackground: background?.color,
+    ...hitIdentity(
+      link && { [LINK_ITEM_KEY]: link.url },
+      "link",
+      markdownRunRcd(textRun),
+    ),
+  }));
 }
 
 function resolveRunStyle(

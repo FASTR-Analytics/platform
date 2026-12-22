@@ -40,6 +40,7 @@ import type {
 import {
   buildItem,
   getDimensionMembers,
+  hitIdentity,
   itemCoordinate,
   Padding,
   RectCoordsDims,
@@ -871,9 +872,11 @@ export function measurePane<TData>(
     labelPrimitives.push(withPaintedBounds({
       type: "chart-header",
       key: `pane-header-${i_pane}`,
-      item: buildItem([itemCoordinate(pane?.name, paneMember)]),
-      part: "header",
-      hitBounds: paneHeaderRcd,
+      ...hitIdentity(
+        buildItem([itemCoordinate(pane?.name, paneMember)]),
+        "header",
+        paneHeaderRcd,
+      ),
       alignRcd: paneHeaderRcd,
       zIndex: Z_INDEX.LABEL,
       meta: { headerType: "pane", i_pane, paneMember },
@@ -1107,14 +1110,15 @@ function tierHeaderLabelPrimitives(
   if (measuredTexts.length === 0) return [];
 
   const paneMember = pane?.members[i_pane];
-  const tierIdentity = (i_tier: number, tierHeaderRcd: RectCoordsDims) => ({
-    item: buildItem([
-      itemCoordinate(pane?.name, paneMember),
-      itemCoordinate(tier?.name, tier?.members[i_tier]),
-    ]),
-    part: "header" as const,
-    hitBounds: tierHeaderRcd,
-  });
+  const tierIdentity = (i_tier: number, tierHeaderRcd: RectCoordsDims) =>
+    hitIdentity(
+      buildItem([
+        itemCoordinate(pane?.name, paneMember),
+        itemCoordinate(tier?.name, tier?.members[i_tier]),
+      ]),
+      "header",
+      tierHeaderRcd,
+    );
   const primitives: ChartHeaderPrimitive[] = [];
 
   if (tiers.headerPosition !== "left") {
@@ -1242,12 +1246,14 @@ function laneHeaderLabelPrimitives(
     primitives.push(withPaintedBounds({
       type: "chart-header",
       key: `lane-header-${i_pane}-${i_lane}`,
-      item: buildItem([
-        itemCoordinate(pane?.name, paneMember),
-        itemCoordinate(lane?.name, laneMember),
-      ]),
-      part: "header",
-      hitBounds: laneHeaderRcd,
+      ...hitIdentity(
+        buildItem([
+          itemCoordinate(pane?.name, paneMember),
+          itemCoordinate(lane?.name, laneMember),
+        ]),
+        "header",
+        laneHeaderRcd,
+      ),
       alignRcd: laneHeaderRcd,
       zIndex: Z_INDEX.LABEL,
       meta: {

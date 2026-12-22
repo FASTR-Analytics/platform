@@ -3,26 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import type { ColorKeyOrString } from "./deps.ts";
-
-export type PatternType =
-  | "ovals"
-  | "circles"
-  | "dots"
-  | "lines"
-  | "grid"
-  | "chevrons"
-  | "waves"
-  | "noise"
-  | "none";
-
-export type PatternConfig = {
-  type: PatternType;
-  baseColor: ColorKeyOrString;
-  scale?: number;
-  contrast?: number;
-  seed?: number;
-};
+import type { ColorKeyOrString, PatternConfig, PatternType } from "./deps.ts";
 
 export function isPatternConfig(
   bg: ColorKeyOrString | PatternConfig,

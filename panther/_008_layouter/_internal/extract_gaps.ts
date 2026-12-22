@@ -4,7 +4,8 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import { RectCoordsDims } from "../deps.ts";
-import type { LayoutGap, MeasuredLayoutNode } from "../types.ts";
+import type { LayoutGap } from "../deps.ts";
+import type { MeasuredLayoutNode } from "../types.ts";
 
 export function extractGaps<U>(
   node: MeasuredLayoutNode<U>,

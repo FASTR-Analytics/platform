@@ -7,6 +7,7 @@ export * from "./affine.ts";
 export * from "./alignment.ts";
 export * from "./coordinates.ts";
 export * from "./dimensions.ts";
+export * from "./hit_geometry.ts";
 export * from "./overflow.ts";
 export * from "./padding.ts";
 export * from "./path/normalize.ts";

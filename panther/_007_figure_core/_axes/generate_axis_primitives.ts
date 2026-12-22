@@ -8,9 +8,9 @@ import type {
   AlignV,
   ChartAxisPrimitive,
   ChartValueAxis,
+  HitIdentity,
   ItemCoordinate,
   MergedGridStyle,
-  NestedIdentity,
   RectCoordsDims,
   RenderContext,
 } from "../deps.ts";
@@ -18,6 +18,7 @@ import {
   buildItem,
   Coordinates,
   getPeriodIdFromTime,
+  hitIdentity,
   itemCoordinate,
   labelBoxRcd,
   withPaintedBounds,
@@ -775,21 +776,10 @@ function tickIdentity(
   axisCoordinates: ItemCoordinate[],
   member: ItemCoordinate,
   label: TickLabel,
-): NestedIdentity {
-  const item = member === undefined
-    ? undefined
-    : buildItem([...axisCoordinates, member]);
-  if (item === undefined) {
-    return {};
-  }
-  return {
-    item,
-    part: "header",
-    hitBounds: labelBoxRcd(
-      label.mText,
-      label.position,
-      label.alignH,
-      label.alignV,
-    ),
-  };
+): HitIdentity<"header"> {
+  return hitIdentity(
+    member && buildItem([...axisCoordinates, member]),
+    "header",
+    labelBoxRcd(label.mText, label.position, label.alignH, label.alignV),
+  );
 }

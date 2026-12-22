@@ -4,20 +4,30 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
+  type Affine,
+  affineRect,
+  Coordinates,
   type MeasuredText,
   measureLogos,
   type MergedFreeformStyle,
   Padding,
+  type PageTextId,
   RectCoordsDims,
   type RenderContext,
+  type SceneElement,
 } from "../../deps.ts";
-import { RectCoordsDims as RCD } from "../../deps.ts";
+import {
+  backgroundSurrounds,
+  imageSurround,
+  lineSurround,
+  logoSurrounds,
+  textSurround,
+} from "../surrounds.ts";
 import { allotLogoRow } from "./logo_row.ts";
 import type {
   FreeformPageInputs,
   HeaderFooterInputs,
   PageOverflowCause,
-  PagePrimitive,
 } from "../../types.ts";
 
 export type MeasuredHeader = {
@@ -136,65 +146,31 @@ export function measureHeader(
   };
 }
 
-export function buildHeaderPrimitives(
+export function buildHeaderSurrounds(
   measured: MeasuredHeader,
   inputs: FreeformPageInputs,
   s: MergedFreeformStyle,
-): PagePrimitive[] {
-  const primitives: PagePrimitive[] = [];
-  const padHeader = new Padding(s.header.padding);
+  intoScene: Affine,
+): SceneElement[] {
+  const rcdHeaderOuter = affineRect(intoScene, measured.rcdHeaderOuter);
+  const elements: SceneElement[] = [
+    ...backgroundSurrounds(
+      "headerBackground",
+      rcdHeaderOuter,
+      s.header.background,
+    ),
+    ...(inputs.overlay
+      ? [
+        imageSurround(
+          "headerOverlay",
+          inputs.overlay,
+          getOverlayRcd(inputs.overlay, rcdHeaderOuter),
+        ),
+      ]
+      : []),
+  ];
 
-  // Background
-  if (s.header.background !== "none") {
-    primitives.push({
-      type: "background",
-      id: "headerBackground",
-      rcd: measured.rcdHeaderOuter,
-      background: s.header.background,
-    });
-  }
-
-  // Overlay (complex sizing logic from renderHeader)
-  if (inputs.overlay) {
-    const overlayFinalWidth = measured.rcdHeaderOuter.w();
-    const overlayFinalHeight = overlayFinalWidth *
-      (inputs.overlay.height / inputs.overlay.width);
-
-    if (overlayFinalHeight > measured.rcdHeaderOuter.h()) {
-      const overlayFinalYOffset = overlayFinalHeight -
-        measured.rcdHeaderOuter.h();
-      primitives.push({
-        type: "image",
-        id: "headerOverlay",
-        image: inputs.overlay,
-        rcd: new RCD([
-          measured.rcdHeaderOuter.x(),
-          measured.rcdHeaderOuter.y() - overlayFinalYOffset,
-          overlayFinalWidth,
-          overlayFinalHeight,
-        ]),
-      });
-    } else {
-      const overlayFinalHeight = measured.rcdHeaderOuter.h();
-      const overlayFinalWidth = overlayFinalHeight *
-        (inputs.overlay.width / inputs.overlay.height);
-      const overlayFinalXOffset =
-        (overlayFinalWidth - measured.rcdHeaderOuter.w()) / 2;
-      primitives.push({
-        type: "image",
-        id: "headerOverlay",
-        image: inputs.overlay,
-        rcd: new RCD([
-          measured.rcdHeaderOuter.x() - overlayFinalXOffset,
-          measured.rcdHeaderOuter.y(),
-          overlayFinalWidth,
-          overlayFinalHeight,
-        ]),
-      });
-    }
-  }
-
-  const paddedRcd = measured.rcdHeaderOuter.getPadded(padHeader);
+  const paddedRcd = rcdHeaderOuter.getPadded(new Padding(s.header.padding));
   const x = s.header.alignH === "center"
     ? paddedRcd.x() + measured.maxWidthForHeaderText / 2
     : s.header.alignH === "right"
@@ -202,53 +178,32 @@ export function buildHeaderPrimitives(
     : paddedRcd.x();
   let currentY = paddedRcd.y() + measured.yOffsetHeader;
 
-  // Header text
-  if (measured.mHeader) {
-    primitives.push({
-      type: "text",
-      id: "headerText",
-      mText: measured.mHeader,
-      x,
-      y: currentY,
+  const addText = (id: PageTextId, mText: MeasuredText) => {
+    elements.push(textSurround(id, {
+      mText,
+      position: new Coordinates([x, currentY]),
       alignH: s.header.alignH,
       alignV: "top",
-      maxWidth: measured.maxWidthForHeaderText,
-    });
+    }, measured.maxWidthForHeaderText));
+  };
+
+  if (measured.mHeader) {
+    addText("headerText", measured.mHeader);
     currentY += measured.mHeader.dims.h() + s.header.headerBottomPadding;
   }
 
-  // Subheader text
   if (measured.mSubHeader) {
-    primitives.push({
-      type: "text",
-      id: "subHeaderText",
-      mText: measured.mSubHeader,
-      x,
-      y: currentY,
-      alignH: s.header.alignH,
-      alignV: "top",
-      maxWidth: measured.maxWidthForHeaderText,
-    });
+    addText("subHeaderText", measured.mSubHeader);
     currentY += measured.mSubHeader.dims.h() + s.header.subHeaderBottomPadding;
   }
 
-  // Date text
   if (measured.mDate) {
-    primitives.push({
-      type: "text",
-      id: "dateText",
-      mText: measured.mDate,
-      x,
-      y: currentY,
-      alignH: s.header.alignH,
-      alignV: "top",
-      maxWidth: measured.maxWidthForHeaderText,
-    });
+    addText("dateText", measured.mDate);
   }
 
   // Logos (always right-aligned)
   if (inputs.headerLogos && inputs.headerLogos.length > 0) {
-    const logoBounds = new RCD([
+    const logoBounds = new RectCoordsDims([
       paddedRcd.x(),
       paddedRcd.y() + measured.yOffsetRightPlacementLogos,
       paddedRcd.w(),
@@ -261,42 +216,39 @@ export function buildHeaderPrimitives(
       alignV: "top",
       rowMaxWidth: measured.logosMaxWidth,
     });
-
-    for (let i = 0; i < mLogos.items.length; i++) {
-      const logo = mLogos.items[i];
-      primitives.push({
-        type: "image",
-        id: `headerLogo${i}`,
-        image: logo.image,
-        rcd: new RCD([logo.x, logo.y, logo.width, logo.height]),
-      });
-    }
+    elements.push(...logoSurrounds("headerLogo", mLogos));
   }
 
   // Bottom border
   if (s.header.bottomBorderStrokeWidth > 0) {
-    primitives.push({
-      type: "line",
-      id: "headerBorder",
-      points: [
-        [
-          measured.rcdHeaderOuter.x(),
-          measured.rcdHeaderOuter.bottomY() -
-          s.header.bottomBorderStrokeWidth / 2,
-        ],
-        [
-          measured.rcdHeaderOuter.rightX(),
-          measured.rcdHeaderOuter.bottomY() -
-          s.header.bottomBorderStrokeWidth / 2,
-        ],
+    const y = rcdHeaderOuter.bottomY() - s.header.bottomBorderStrokeWidth / 2;
+    elements.push(lineSurround(
+      "headerBorder",
+      [
+        new Coordinates([rcdHeaderOuter.x(), y]),
+        new Coordinates([rcdHeaderOuter.rightX(), y]),
       ],
-      style: {
+      {
         strokeWidth: s.header.bottomBorderStrokeWidth,
         strokeColor: s.header.bottomBorderColor,
         lineDash: "solid",
       },
-    });
+    ));
   }
 
-  return primitives;
+  return elements;
+}
+
+// The overlay covers the header at its own aspect: as wide as it, reaching past
+// its top, where that is tall enough, and as tall as it, centred, where not.
+function getOverlayRcd(
+  overlay: HTMLImageElement,
+  rcdHeaderOuter: RectCoordsDims,
+): RectCoordsDims {
+  const h = rcdHeaderOuter.w() * (overlay.height / overlay.width);
+  if (h > rcdHeaderOuter.h()) {
+    return rcdHeaderOuter.getAdjusted((r) => ({ y: r.y() - (h - r.h()), h }));
+  }
+  const w = rcdHeaderOuter.h() * (overlay.width / overlay.height);
+  return rcdHeaderOuter.getAdjusted((r) => ({ x: r.x() - (w - r.w()) / 2, w }));
 }

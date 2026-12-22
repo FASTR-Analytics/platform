@@ -12,10 +12,7 @@ export type {
   IdGenerator,
   ItemLayoutNode,
   ItemSizeMeasurer,
-  LayoutGap,
-  LayoutGapColDivider,
-  LayoutGapColGap,
-  LayoutGapRowGap,
+  LayoutItemSwapUpdate,
   LayoutNode,
   LayoutNodeBase,
   LayoutNodeId,
@@ -48,8 +45,6 @@ export type { MeasureLayoutOptions } from "./measure.ts";
 
 export { findFirstItem, walkLayout } from "./walk.ts";
 export type { LayoutVisitor } from "./walk.ts";
-
-export { renderContainerStyle } from "./render.ts";
 
 export {
   cCols,

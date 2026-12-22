@@ -22,7 +22,12 @@ import type {
   FigureTextPrimitive,
   LabelHalo,
   LineStyle,
+  MarkdownBlockPrimitive,
+  MarkdownBlockRun,
   MeasuredText,
+  PageBackgroundPrimitive,
+  PageImagePrimitive,
+  PageNumberPrimitive,
   PathSegment,
   PathStyle,
   PieSlicePrimitive,
@@ -41,18 +46,24 @@ import {
   diagramFilledPathStyle,
   diagramRectStyle,
   diagramStrokedPathStyle,
+  Dimensions,
   figureLabelLeaderCoords,
+  getBackgroundBaseColor,
   haloRectStyle,
   insetRect,
+  isPatternConfig,
   labelBoxRcd,
   lineWithArrowheadsCoords,
+  markdownRunUnderline,
   plotAreaOf,
   RectCoordsDims,
+  renderPattern,
   SCALE_LEGEND_GRADIENT_SLICE_OVERLAP,
   SCALE_LEGEND_TICK_STROKE_WIDTH,
 } from "./deps.ts";
+import { elementsInPaintOrder } from "./sub_scenes.ts";
 import { isSubScene } from "./types.ts";
-import type { Scene, SceneElement, SubScene } from "./types.ts";
+import type { Scene, SubScene } from "./types.ts";
 
 ////////////////////////////////////////////////////////////////////////////////
 //                                                                            //
@@ -60,11 +71,10 @@ import type { Scene, SceneElement, SubScene } from "./types.ts";
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 
-// Sorted by zIndex alone (a stable sort, so an element's primitives, emitted
-// together at one z, stay together), a sub-scene painted whole at its own z.
+// A sub-scene is painted whole at its own z.
 export function renderScene(rc: RenderContext, scene: Scene): void {
   let primitives: Primitive[] = [];
-  for (const el of sortedByZ(scene.elements)) {
+  for (const el of elementsInPaintOrder(scene)) {
     if (isSubScene(el)) {
       paintPrimitives(rc, primitives);
       primitives = [];
@@ -85,14 +95,20 @@ export function renderPrimitive(
   paintPrimitives(rc, [primitive]);
 }
 
-function sortedByZ(elements: SceneElement[]): SceneElement[] {
-  return elements.toSorted((a, b) => (a.zIndex ?? 0) - (b.zIndex ?? 0));
-}
-
-// One opacity group, under the transform that places it.
+// One opacity group, under the transform that places it, clipped to its frame
+// where it says so. One that holds nothing, as a page's spacer, paints nothing,
+// its clip included.
 function paintSubScene(rc: RenderContext, sub: SubScene): void {
-  const { scene, affine, opacity = 1 } = sub;
-  const paint = () => rc.withTransform(affine, () => renderScene(rc, scene));
+  const { scene, affine, opacity = 1, clip } = sub;
+  if (scene.elements.length === 0) {
+    return;
+  }
+  const paintScene = () => renderScene(rc, scene);
+  const paint = () =>
+    rc.withTransform(
+      affine,
+      clip ? () => rc.withClip(scene.frame, paintScene) : paintScene,
+    );
   if (opacity >= 1) {
     paint();
   } else {
@@ -412,6 +428,39 @@ function paintPrimitive(rc: RenderContext, primitive: Primitive): void {
     case "table-grid":
     case "table-header-border":
       renderTableLinePrimitive(rc, primitive);
+      break;
+
+    case "markdown-block":
+      renderMarkdownBlockPrimitive(rc, primitive);
+      break;
+
+    case "page-background":
+      renderPageBackgroundPrimitive(rc, primitive);
+      break;
+
+    case "content-item-background":
+      rc.rRect(primitive.rcd, primitive.style);
+      break;
+
+    case "page-image":
+      renderPageImagePrimitive(rc, primitive);
+      break;
+
+    case "page-line":
+      rc.rLine(primitive.points, primitive.style);
+      break;
+
+    case "page-text":
+      rc.rText(
+        primitive.mText,
+        primitive.position,
+        primitive.alignH,
+        primitive.alignV,
+      );
+      break;
+
+    case "page-number":
+      renderPageNumberPrimitive(rc, primitive);
       break;
 
     case "annotation-rect":
@@ -1082,4 +1131,116 @@ function renderTableLinePrimitive(
       lineStyle,
     );
   }
+}
+
+////////////////////////////////////////////////////////////////////////////////
+//                                                                            //
+//    Markdown Block Rendering                                                //
+//                                                                            //
+////////////////////////////////////////////////////////////////////////////////
+
+function renderMarkdownBlockPrimitive(
+  rc: RenderContext,
+  { background, bar, marker, texts }: MarkdownBlockPrimitive,
+): void {
+  if (background) {
+    rc.rRect(background.rcd, { fillColor: background.color });
+  }
+  if (bar) {
+    rc.rLine([bar.from, bar.to], {
+      strokeColor: bar.color,
+      strokeWidth: bar.strokeWidth,
+      lineDash: "solid",
+    });
+  }
+  if (marker) {
+    renderMarkdownRun(rc, marker);
+  }
+  for (const text of texts) {
+    // A text's boxes come before all its runs, so a padded box on one line
+    // never covers the descenders of the line above.
+    for (const box of text.boxes) {
+      rc.rRect(box.rcd, { fillColor: box.color, rectRadius: box.radius });
+    }
+    for (const line of text.lines) {
+      for (const run of line.runs) {
+        renderMarkdownRun(rc, run);
+      }
+    }
+  }
+}
+
+// The run's text is handed over with its baseline at its own top, so the
+// place it is drawn at is the baseline.
+function renderMarkdownRun(rc: RenderContext, run: MarkdownBlockRun): void {
+  rc.rText(
+    {
+      lines: [{ text: run.text, w: run.width, y: 0 }],
+      dims: new Dimensions({ w: run.width, h: run.ascent + run.descent }),
+      ti: run.ti,
+      rotation: "horizontal",
+    },
+    { x: run.x, y: run.baseline },
+    "left",
+    "top",
+    run.link,
+  );
+  const underline = markdownRunUnderline(run);
+  if (underline) {
+    rc.rLine(underline.coords, underline.style);
+  }
+}
+
+////////////////////////////////////////////////////////////////////////////////
+//                                                                            //
+//    Page Rendering                                                          //
+//                                                                            //
+////////////////////////////////////////////////////////////////////////////////
+
+function renderPageBackgroundPrimitive(
+  rc: RenderContext,
+  { rcd, background }: PageBackgroundPrimitive,
+): void {
+  rc.rRect(rcd, { fillColor: getBackgroundBaseColor(background) });
+  if (isPatternConfig(background)) {
+    renderPattern(rc, rcd, background);
+  }
+}
+
+function renderPageImagePrimitive(
+  rc: RenderContext,
+  { image, rcd, sourceRcd }: PageImagePrimitive,
+): void {
+  if (sourceRcd === undefined) {
+    rc.rImage(image, rcd.x(), rcd.y(), rcd.w(), rcd.h());
+  } else {
+    rc.rImage(
+      image,
+      sourceRcd.x(),
+      sourceRcd.y(),
+      sourceRcd.w(),
+      sourceRcd.h(),
+      rcd.x(),
+      rcd.y(),
+      rcd.w(),
+      rcd.h(),
+    );
+  }
+}
+
+function renderPageNumberPrimitive(
+  rc: RenderContext,
+  { badge, mText, position, alignH }: PageNumberPrimitive,
+): void {
+  if (badge) {
+    if ("rcd" in badge) {
+      rc.rRect(badge.rcd, {
+        fillColor: badge.color,
+        rectRadius: badge.rectRadius,
+      });
+    } else {
+      rc.rPath(badge.path, { fill: { color: badge.color } });
+    }
+  }
+  rc.rText(mText, position, alignH, "bottom");
 }

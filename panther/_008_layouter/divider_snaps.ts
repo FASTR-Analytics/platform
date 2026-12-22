@@ -4,9 +4,9 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import { getMinimumSpan } from "./_internal/normalize.ts";
+import type { LayoutGapColDivider } from "./deps.ts";
 import type {
   DividerDragUpdate,
-  LayoutGapColDivider,
   LayoutNodeId,
   MeasuredColsLayoutNode,
   MeasuredLayoutNode,

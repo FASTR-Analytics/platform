@@ -225,6 +225,54 @@ const PRIMITIVE_TYPE_WORDS: Readonly<Record<Primitive["type"], NounForms>> = {
     },
     th: { a: "เส้นใต้หัวตาราง" },
   },
+  "markdown-block": {
+    en: { a: "a block of text" },
+    fr: { a: "un bloc de texte", de: "d'un bloc de texte" },
+    pt: { a: "um bloco de texto", de: "de um bloco de texto" },
+    th: { a: "บล็อกข้อความ" },
+  },
+  "page-background": {
+    en: { a: "the page's background" },
+    fr: { a: "le fond de la page", de: "du fond de la page" },
+    pt: { a: "o fundo da página", de: "do fundo da página" },
+    th: { a: "พื้นหลังของหน้า" },
+  },
+  "content-item-background": {
+    en: { a: "the background of a piece of content" },
+    fr: {
+      a: "le fond d'un élément de contenu",
+      de: "du fond d'un élément de contenu",
+    },
+    pt: {
+      a: "o fundo de um elemento de conteúdo",
+      de: "do fundo de um elemento de conteúdo",
+    },
+    th: { a: "พื้นหลังของเนื้อหา" },
+  },
+  "page-image": {
+    en: { a: "an image on the page" },
+    fr: { a: "une image de la page", de: "d'une image de la page" },
+    pt: { a: "uma imagem da página", de: "de uma imagem da página" },
+    th: { a: "รูปภาพในหน้า" },
+  },
+  "page-line": {
+    en: { a: "a line on the page" },
+    fr: { a: "un trait de la page", de: "d'un trait de la page" },
+    pt: { a: "uma linha da página", de: "de uma linha da página" },
+    th: { a: "เส้นในหน้า" },
+  },
+  "page-text": {
+    en: { a: "a text on the page" },
+    fr: { a: "un texte de la page", de: "d'un texte de la page" },
+    pt: { a: "um texto da página", de: "de um texto da página" },
+    th: { a: "ข้อความในหน้า" },
+  },
+  "page-number": {
+    en: { a: "the page number" },
+    fr: { a: "le numéro de la page", de: "du numéro de la page" },
+    pt: { a: "o número da página", de: "do número da página" },
+    th: { a: "เลขหน้า" },
+  },
   "annotation-rect": {
     en: { a: "an annotation" },
     fr: { a: "une annotation", de: "d'une annotation" },

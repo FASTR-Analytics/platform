@@ -131,11 +131,10 @@ type AnnotationTarget = {
   item: PrimitiveItem | undefined;
 };
 
-// An annotation encloses its targets' marks: a mark's annotation bounds, else
-// the rect it is hit at, else what it paints, so a data label stays outside
-// it: a bar's and a line's annotation bounds leave theirs out, as a point's
-// hit rect does. A target inside a sub-scene, at any depth, is enclosed where
-// it is placed.
+// An annotation encloses its targets: a target's annotation bounds, else what
+// it paints. A bar's, a line's and a point's annotation bounds leave out its
+// data label, and a table cell's are the cell, never its text alone. A target
+// inside a sub-scene, at any depth, is enclosed where it is placed.
 function collectAnnotationGroups(
   scene: Scene,
 ): Map<string, AnnotationTarget[]> {
@@ -146,10 +145,7 @@ function collectAnnotationGroups(
     }
     const arr = groups.get(p.annotationGroup) ?? [];
     arr.push({
-      bounds: affineRect(
-        affine,
-        p.annotationBounds ?? p.hitBounds ?? p.bounds,
-      ),
+      bounds: affineRect(affine, p.annotationBounds ?? p.bounds),
       item: p.item,
     });
     groups.set(p.annotationGroup, arr);

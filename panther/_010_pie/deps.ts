@@ -10,6 +10,7 @@ export {
   buildItem,
   compareBlankLast,
   getDimensionMembers,
+  hitIdentity,
   isBlankMember,
   itemCoordinate,
   withPaintedBounds,

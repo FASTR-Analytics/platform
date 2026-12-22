@@ -36,6 +36,7 @@ export {
   DIAGRAM_GROUP_DIMENSION,
   DIAGRAM_NODE_DIMENSION,
   DIAGRAM_TEXT_DIMENSION,
+  hitIdentity,
   withPaintedBounds,
   Z_INDEX,
 } from "../_001_render_system/mod.ts";

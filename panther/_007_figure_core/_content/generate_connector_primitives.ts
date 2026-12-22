@@ -62,13 +62,12 @@ export function generateConnectorPrimitives(
       strokeWidth: style.strokeWidth,
       lineDash: style.lineDash,
     };
-    primitives.push(withPaintedHitBounds({
+    const item = chartConnectorItem(ctx.itemDataDimensions, info);
+    primitives.push(withPaintedHitBounds(item, "link", {
       type: "chart-connector",
       key: `${
         info.valueAxis === "first" ? "connector" : "connector-second"
       }-${i_pane}-${i_tier}-${i_lane}-${info.i_value}`,
-      item: chartConnectorItem(ctx.itemDataDimensions, info),
-      part: "link",
       plotAreaRcd: ctx.subChart.plotAreaRcd,
       zIndex: Z_INDEX.CONTENT_CONNECTOR,
       annotationGroup: style.annotationGroup,

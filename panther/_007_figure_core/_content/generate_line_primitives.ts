@@ -61,13 +61,12 @@ export function generateLinePrimitives(
       (i_value) => mapped[i_series][i_value],
       ctx.contentStyle.lines.joinAcrossGaps,
     );
+    const item = chartSeriesItem(ctx.itemDataDimensions, seriesInfo);
     const lines = segments.map((segment, i_seg): Primitive => {
       const coords = segment.map(({ drawn }) => drawn.coords);
-      return withPaintedHitBounds({
+      return withPaintedHitBounds(item, "body", {
         type: "chart-line-series",
         key: `line-${i_pane}-${i_tier}-${i_lane}-${i_series}-${i_seg}`,
-        item: chartSeriesItem(ctx.itemDataDimensions, seriesInfo),
-        part: "body",
         plotAreaRcd: ctx.subChart.plotAreaRcd,
         zIndex: Z_INDEX.CONTENT_LINE,
         meta: {
@@ -134,11 +133,9 @@ export function generateLinePrimitives(
     closedPath.push(closedPath[0]);
     return [
       ...lines,
-      withPaintedHitBounds({
+      withPaintedHitBounds(item, "body", {
         type: "chart-error-band",
         key: `error-band-${i_pane}-${i_tier}-${i_lane}-${i_series}`,
-        item: chartSeriesItem(ctx.itemDataDimensions, seriesInfo),
-        part: "body",
         plotAreaRcd: ctx.subChart.plotAreaRcd,
         zIndex: Z_INDEX.CONTENT_AREA,
         meta: { series: seriesInfo },

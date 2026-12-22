@@ -17,6 +17,7 @@ import type {
 } from "../deps.ts";
 import {
   Coordinates,
+  hitIdentity,
   isOverflow,
   RectCoordsDims,
   withPaintedBounds,
@@ -263,9 +264,7 @@ export function makeErrorBarPrimitive(params: {
   const common = {
     type: "chart-error-bar" as const,
     key: params.key,
-    item: params.item,
-    part: "marker" as const,
-    hitBounds,
+    ...hitIdentity(params.item, "marker", hitBounds),
     plotAreaRcd: params.plotAreaRcd,
     zIndex: params.zIndex,
     meta: params.meta,

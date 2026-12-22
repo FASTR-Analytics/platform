@@ -10,6 +10,7 @@ import {
   type ItemSizeMeasurer,
   MarkdownRenderer,
   type MeasuredItemLayoutNode,
+  RectCoordsDims,
   type SizeConstraints,
 } from "../../deps.ts";
 import {
@@ -20,6 +21,12 @@ import {
 } from "../../types.ts";
 import { withContentItemFontFloor } from "./font_floor.ts";
 
+// The rect a content item is measured in: the size of its content rect, its
+// corner at the origin, so its measure is the same wherever the layout puts it.
+export function getItemFrame(contentRcd: RectCoordsDims): RectCoordsDims {
+  return new RectCoordsDims([0, 0, contentRcd.w(), contentRcd.h()]);
+}
+
 // With the page's font floor, as itemMeasurer measures, so an item is
 // measured as the page draws it whether or not its layout carries the floor.
 export function measureContentItem(
@@ -27,26 +34,26 @@ export function measureContentItem(
   node: MeasuredItemLayoutNode<PageContentItem>,
 ): MeasuredPageContentItem | undefined {
   const item = withContentItemFontFloor(node.data, src.s.content.minFontSize);
-  const contentRcd = node.contentRcd;
+  const frame = getItemFrame(node.contentRcd);
 
   if (MarkdownRenderer.isType(item)) {
     return {
       type: "markdown",
-      mMarkdown: MarkdownRenderer.measure(src.rc, contentRcd, item),
+      mMarkdown: MarkdownRenderer.measure(src.rc, frame, item),
     };
   }
 
   if (FigureRenderer.isType(item)) {
     return {
       type: "figure",
-      mFigure: FigureRenderer.measure(src.rc, contentRcd, item),
+      mFigure: FigureRenderer.measure(src.rc, frame, item),
     };
   }
 
   if (ImageRenderer.isType(item)) {
     return {
       type: "image",
-      mImage: ImageRenderer.measure(src.rc, contentRcd, item),
+      mImage: ImageRenderer.measure(src.rc, frame, item),
     };
   }
 

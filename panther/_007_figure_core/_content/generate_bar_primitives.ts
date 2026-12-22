@@ -6,6 +6,7 @@
 import {
   type ChartBarPrimitive,
   type ChartValueAxis,
+  hitIdentity,
   isOverflow,
   withDataLabelColor,
   withPaintedBounds,
@@ -196,9 +197,11 @@ export function generateBarPrimitives(
       primitives.push(withPaintedBounds({
         type: "chart-bar",
         key: `bar-${i_pane}-${i_tier}-${i_lane}-${i_series}-${i_value}`,
-        item: chartValueItem(ctx.itemDataDimensions, resolvedValue.info),
-        part: "body",
-        hitBounds: barRcd,
+        ...hitIdentity(
+          chartValueItem(ctx.itemDataDimensions, resolvedValue.info),
+          "body",
+          barRcd,
+        ),
         plotAreaRcd: ctx.subChart.plotAreaRcd,
         zIndex: Z_INDEX.CONTENT_BAR,
         meta: { value: resolvedValue.info },
