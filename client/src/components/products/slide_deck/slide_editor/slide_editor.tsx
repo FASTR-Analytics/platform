@@ -121,6 +121,7 @@ import { getSlideText, slideTextField } from "./slide_fields";
 import {
   bindSharedText,
   bindUnsharedText,
+  carryOffset,
   findSharedText,
   trackTransactions,
 } from "./shared_text";
@@ -250,6 +251,8 @@ export function SlideEditor(p: Props) {
   // The shared text the edit is bound to: none where no room had synced as it
   // began, and the edit is of the working slide's text alone.
   let boundText: Y.Text | undefined;
+  // The text the editor holds.
+  let editedText = "";
 
   function getSharedText(target: ItemTarget): Y.Text | undefined {
     const s = session();
@@ -259,25 +262,38 @@ export function SlideEditor(p: Props) {
   function bindText(target: ItemTarget): HolderTextBinding {
     const s = session();
     boundText = getSharedText(target);
-    return s && boundText
+    const binding = s && boundText
       ? bindSharedText(boundText, s)
       : bindUnsharedText(getSlideText(tempSlide, target) ?? "");
+    editedText = binding.text;
+    return binding;
   }
 
-  // An edit keeps the shared text it began on. Where the slide's text is
-  // another by now (the room has synced or re-seeded, a peer moved the block),
-  // what peers type would no longer reach the editor, and its next keystroke
-  // would write over it: the edit starts again on the text there is.
+  // Whether the editor holds the slide's text for the target. A shared text
+  // keeps its editor the same as itself; with none, nothing does.
+  function isTextBound(target: ItemTarget): boolean {
+    const shared = getSharedText(target);
+    return shared === boundText &&
+      (shared !== undefined || getSlideText(tempSlide, target) === editedText);
+  }
+
+  // Where the slide's text is another than the edit began on (the room has
+  // synced or re-seeded, a peer or the copilot moved the block), or was written
+  // past an editor bound to none, nothing more of it would reach the editor,
+  // whose next keystroke would write over it: the edit starts again on the text
+  // there is.
   function rebindText() {
     const target = editing();
-    if (target === undefined || getSharedText(target) === boundText) {
+    if (target === undefined || isTextBound(target)) {
       return;
     }
+    const before = editedText;
     const selection = textEditor()?.selection();
     setEditing(undefined);
     setEditing(target);
     if (selection) {
-      textEditor()?.select(selection.anchor, selection.head);
+      const carry = (offset: number) => carryOffset(offset, before, editedText);
+      textEditor()?.select(carry(selection.anchor), carry(selection.head));
     }
   }
 
@@ -332,6 +348,7 @@ export function SlideEditor(p: Props) {
   function handleEdit(edit: PageEdit) {
     switch (edit.kind) {
       case "text":
+        editedText = edit.text;
         // A text the doc changed under its editor (a peer's update, an undo)
         // is adopted with the whole of that change once its transaction is
         // over. Applied here, before that, it would be pushed to the doc with
@@ -579,6 +596,10 @@ export function SlideEditor(p: Props) {
         skipId ? { skipFigureConfigForBlockIds: new Set([skipId]) } : undefined,
       );
     }
+    // Every write of the slide comes by here, whoever makes it. Not in the effect
+    // itself, where two sets of a signal are told as one: the holder would see
+    // no edit end, and start none again.
+    queueMicrotask(rebindText);
 
     // Re-render the preview for both local and remote changes.
     clearTimeout(renderTimeout);

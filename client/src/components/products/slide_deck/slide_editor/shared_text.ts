@@ -1,6 +1,6 @@
 // The shared texts of a slide: each of its texts as the slide's Yjs doc has it,
-// the target of the slide's page that shows it, and what an edit of it on the
-// canvas is bound to.
+// the target of the slide's page that shows it, what an edit of it on the
+// canvas is bound to, and where a place in it is once it is another text.
 
 import { history, historyKeymap } from "@codemirror/commands";
 import { keymap } from "@codemirror/view";
@@ -69,6 +69,20 @@ export function bindSharedText(
 
 export function bindUnsharedText(text: string): HolderTextBinding {
   return { text, extensions: [history(), keymap.of(historyKeymap)] };
+}
+
+// Where an offset of a text is in the text that takes its place: by what is the
+// same before it, or else after it. The offset itself where neither is.
+export function carryOffset(
+  offset: number,
+  before: string,
+  after: string,
+): number {
+  if (after.startsWith(before.slice(0, offset))) {
+    return offset;
+  }
+  const rest = before.slice(offset);
+  return after.endsWith(rest) ? after.length - rest.length : offset;
 }
 
 // Whether the doc is in a transaction, or tells its observers of one.
