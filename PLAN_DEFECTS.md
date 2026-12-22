@@ -6,6 +6,12 @@ Severity: **High**, a wrong figure or visibly corrupted content from a common ac
 
 Lines are of 391800dc8; wb-fastr-modules lines are of 43eeaa0.
 
+## Easy: no plan
+
+Each is a contained edit.
+
+- **Low.** (Lines of 67c559718.) `client/src/components/products/slide_deck/slide_editor/inline_text_editor.tsx:678` `onPointerDown`: the click count goes to `rangeForClick` (`:634-661`) as `e.detail`, which is 0 on every `pointerdown`, and the handler's `preventDefault` (`:668`) stops the `mousedown` that would carry it, so while a text is being edited a double-click selects no word and a triple-click no paragraph: each puts the caret where it lands. Edit: the overlay keeps the count. Beside `dragAnchor` (`:631`) it holds the last press's `timeStamp`, `clientX`, `clientY` and count; `onPointerDown` counts one more for a press within 500 ms and 5 px of the last and starts again at 1 for any other, and passes that count to `rangeForClick` in place of `e.detail`.
+
 ## Needs deeper thinking and review
 
 - **High.** `lib/rollup.ts:103-113` `isRollupEligibleResultsValue`, `lib/get_fetch_config_from_po.ts:99-103`: the app applies a metric's one `valueFunc` to every value prop, so it sums the credible bounds `ppi_lwr` and `ppi_upr` of the four band metrics (`m11-01-01` to `m11-01-04`, `valueFunc: "SUM"`) wherever it sums their rows. The module says the bounds "do not add up from a finer level" (`wb-fastr-modules/m011/_band_chart.ts:6-9`), which is why it ships one metric per admin level. Two cases: a roll-up row on `m11-01-02`, `m11-01-03` or `m11-01-04`; and any of the four grouped by quarter or year, or pooled over months (nothing ties the disruptions chart to `period_id`). Effect: the band on that row is too wide, so a real deficit or surplus draws as normal. Edit, in `wb-fastr-modules` and here together: a metric names the value props that add (`observed`, `expected`); the roll-up gate and the fetch read it; a roll-up row or a pooled row leaves the others blank, and the band chart draws none there. Why a plan: a new field in `lib/types/_module_definition_github.ts` and `_metric_installed.ts` crosses all three persistence layers (stored metric JSON, Valkey prefix, stored FigureInputs), and the fetch must learn when a query pools rows coarser than the results file's period.
