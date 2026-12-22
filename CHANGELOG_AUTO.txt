@@ -1,3 +1,6 @@
+[TBD] [user] [fixed] - Fixed slide text formatting issues with empty list items
+[TBD] [admin] [fixed] - Slide text with empty list items now displays correctly after upgrade
+[TBD] [admin] [internal] - Slide text editing engine migrated to updated rendering library
 [TBD] [admin] [internal] - Removed internal AI debugging tools from the copilot
 [TBD] [admin] [changed] - Allowed AI beta features now stay in sync automatically with platform updates
 [TBD] [user] [changed] - Import error messages now display consistently across all data sources
