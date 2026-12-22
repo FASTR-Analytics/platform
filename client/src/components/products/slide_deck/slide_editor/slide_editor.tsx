@@ -12,7 +12,6 @@ import type {
   SectionSlide,
   Slide,
   SlideDeckConfig,
-  SlideType,
 } from "lib";
 import {
   canonicalJson,
@@ -27,27 +26,33 @@ import {
 import type { FigureBundle } from "lib";
 import type {
   DividerDragUpdate,
+  HolderTextBinding,
+  HolderTextEditor,
+  ItemTarget,
   LayoutItemSwapUpdate,
   LayoutNode,
+  LayoutNodeId,
   MarkdownTableOrImage,
-  MeasuredLayoutNode,
-  MeasuredPage,
+  PageEdit,
+  PageTextId,
 } from "panther";
 import {
   APIResponseWithData,
   applyDividerDragUpdate,
-  buildHitRegions,
-  Button,
+  assertNever,
+  contentItemTarget,
   createItemNode,
+  EditablePageHolder,
   findById,
-  findHitTarget,
   findNodeInDraft,
+  getContentItemId,
   getEditorWrapper,
+  getPageTextId,
   getQueryStateFromApiResponse,
   openAlert,
   openComponent,
-  PageHolder,
   PageInputs,
+  pageTextTarget,
   showMenu,
   StateHolder,
 } from "panther";
@@ -56,7 +61,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  For,
+  on,
   onCleanup,
   onMount,
   Show,
@@ -72,7 +77,10 @@ import {
   unwrap,
 } from "solid-js/store";
 import { ConflictResolutionModal } from "./conflict_resolution_modal";
-import { buildLayoutContextMenu } from "./build_context_menu";
+import {
+  buildLayoutContextMenu,
+  type LayoutMenuCallbacks,
+} from "./build_context_menu";
 import {
   type FigureSource,
   openFigurePicker,
@@ -96,7 +104,6 @@ import {
   collabSocketOpen,
   docSaveFailing,
   openSlideSession,
-  otherPeers,
   reconnectForStaleEditAuth,
   setCollabView,
   type SlideSession,
@@ -110,18 +117,14 @@ import { convertBlockType } from "../slide_transforms/mod.ts";
 import { convertSlideType } from "../slide_transforms/mod.ts";
 import { updateBlockInLayout } from "../slide_transforms/mod.ts";
 import { SlideToolbar } from "./slide_toolbar";
-import { SLIDE_TEXT_FIELDS, slideTextField } from "./slide_fields";
+import { getSlideText, slideTextField } from "./slide_fields";
 import {
-  type InlineEditTarget,
-  type InlineTextApi,
-  InlineTextEditor,
-} from "./inline_text_editor";
-
-// The title primitives panther draws, and the slide field each one shows.
-const INLINE_TITLE_FIELDS: Record<
-  string,
-  { field: string; slideType: SlideType }
-> = Object.fromEntries(SLIDE_TEXT_FIELDS.map((f) => [f.primitiveId, f]));
+  bindSharedText,
+  bindUnsharedText,
+  findSharedText,
+  trackTransactions,
+} from "./shared_text";
+import { createSlidePeers } from "./slide_peers";
 
 // Shown in place of the canvas when a text block holds what panther cannot
 // draw, since panther's own error names its functions, not the block.
@@ -217,171 +220,130 @@ export function SlideEditor(p: Props) {
     status: "loading",
     msg: "Rendering...",
   });
-  const [selectedBlockId, setSelectedBlockId] = createSignal<
-    string | undefined
-  >();
-  // The root title/header text field this user is editing (a panther text-
-  // primitive id, e.g. "coverTitle"). Mutually exclusive with selectedBlockId;
-  // broadcast so collaborators get an "editing" highlight on title fields too.
-  const [selectedTextTarget, setSelectedTextTarget] = createSignal<
-    string | undefined
-  >();
-  // Selecting a body block and editing a title field are mutually exclusive.
-  function selectTextTarget(targetId: string | undefined) {
-    if (targetId) setSelectedBlockId(undefined);
-    setSelectedTextTarget(targetId);
+  const readyPageInputs = () => {
+    const state = pageInputs();
+    return state.status === "ready" ? state.data : undefined;
+  };
+  // What is selected on the canvas: a body block or a title of the slide.
+  const [selected, setSelected] = createSignal<ItemTarget>();
+  const selectedTargets = () => {
+    const target = selected();
+    return target ? [target] : [];
+  };
+  const selectedBlockId = (): LayoutNodeId | undefined => {
+    const target = selected();
+    return target && getContentItemId(target);
+  };
+  const selectedTextTarget = (): PageTextId | undefined => {
+    const target = selected();
+    return target && getPageTextId(target);
+  };
+  function selectBlock(id: LayoutNodeId | undefined) {
+    setSelected(id === undefined ? undefined : contentItemTarget(id));
   }
-  function selectBlock(id: string | undefined) {
-    if (id) setSelectedTextTarget(undefined);
-    setSelectedBlockId(id);
-  }
-  const [measuredPage, setMeasuredPage] = createSignal<MeasuredPage>();
 
   // ── Typing on the canvas ────────────────────────────────────────────────────
-  // Double-click a text block or title (or press Enter with one selected) to
-  // type straight onto the slide: see inline_text_editor.tsx. A fresh object
-  // per session remounts the editor for each one.
-  const [inlineEdit, setInlineEdit] = createSignal<
-    | {
-      target: InlineEditTarget;
-      point?: { x: number; y: number };
-      selectAll?: boolean;
-    }
-    | undefined
-  >();
-  // The open inline editor's commands, for the toolbar's formatting buttons.
-  const [inlineApi, setInlineApi] = createSignal<InlineTextApi>();
+  // The target whose text is being typed, and the holder's editor of it, which
+  // the toolbar's formatting buttons drive.
+  const [editing, setEditing] = createSignal<ItemTarget>();
+  const [textEditor, setTextEditor] = createSignal<HolderTextEditor>();
+  // The shared text the edit is bound to: none where no room had synced as it
+  // began, and the edit is of the working slide's text alone.
+  let boundText: Y.Text | undefined;
 
-  function textOfTarget(t: InlineEditTarget): string | undefined {
-    if (t.kind === "block") {
-      if (tempSlide.type !== "content") return undefined;
-      const hit = findById(tempSlide.layout, t.id);
-      const data = hit?.node.type === "item" ? hit.node.data : undefined;
-      return data?.type === "text" ? data.markdown : undefined;
-    }
-    if (INLINE_TITLE_FIELDS[t.primitiveId]?.slideType !== tempSlide.type) {
-      return undefined;
-    }
-    return ((tempSlide as unknown as Record<string, unknown>)[t.field] as
-      | string
-      | undefined) ?? "";
+  function getSharedText(target: ItemTarget): Y.Text | undefined {
+    const s = session();
+    return s?.isReady() ? findSharedText(s.doc, target) : undefined;
   }
 
-  function startInlineEdit(
-    target: InlineEditTarget,
-    point?: { x: number; y: number },
-    selectAll?: boolean,
-  ) {
-    if (!canEdit() || textOfTarget(target) === undefined) return;
-    if (target.kind === "block") {
-      selectBlock(target.id);
-    } else {
-      selectTextTarget(target.primitiveId);
-    }
-    setInlineEdit({ target, point, selectAll });
+  function bindText(target: ItemTarget): HolderTextBinding {
+    const s = session();
+    boundText = getSharedText(target);
+    return s && boundText
+      ? bindSharedText(boundText, s)
+      : bindUnsharedText(getSlideText(tempSlide, target) ?? "");
   }
 
-  // Text menu → an absent title field: seed it with its name (an empty field
-  // draws nothing to click) and start typing over it.
-  function addTitleField(primitiveId: string) {
-    const f = slideTextField(primitiveId);
-    const target = titleTarget(primitiveId);
-    if (!f || !target || tempSlide.type !== f.slideType) return;
+  // An edit keeps the shared text it began on. Where the slide's text is
+  // another by now (the room has synced or re-seeded, a peer moved the block),
+  // what peers type would no longer reach the editor, and its next keystroke
+  // would write over it: the edit starts again on the text there is.
+  function rebindText() {
+    const target = editing();
+    if (target === undefined || getSharedText(target) === boundText) return;
+    const selection = textEditor()?.selection();
+    setEditing(undefined);
+    setEditing(target);
+    if (selection) textEditor()?.select(selection.anchor, selection.head);
+  }
+
+  function editText(target: ItemTarget) {
+    batch(() => {
+      setSelected(target);
+      setEditing(target);
+    });
+  }
+
+  // Insert menu → an absent title field: seed it with its name (an empty field
+  // draws nothing to click) and start typing over it. A field emptied as it is
+  // typed is absent too, and its edit ends first, for the next to begin on the
+  // seed.
+  function addTitleField(id: PageTextId) {
+    const target = pageTextTarget(id);
+    const label = slideTextField(id)?.label() ?? "";
+    setEditing(undefined);
+    applyText(target, label);
+    editText(target);
+    textEditor()?.select(0, label.length);
+  }
+
+  function applyText(target: ItemTarget, text: string) {
+    const held = getSlideText(tempSlide, target);
+    if (held === undefined || held === text) return;
+    const textId = getPageTextId(target);
+    const f = textId && slideTextField(textId);
+    const blockId = getContentItemId(target);
     manuallyUpdateTempSlide(
       produce((draft) => {
-        (draft as unknown as Record<string, unknown>)[f.field] = f.label();
+        if (f) {
+          // An emptied optional field is removed.
+          const fields: Record<string, unknown> = draft;
+          fields[f.field] = text === "" && f.optional ? undefined : text;
+          return;
+        }
+        if (!blockId || draft.type !== "content") return;
+        const node = findNodeInDraft(draft.layout, blockId);
+        if (node?.type === "item" && node.data?.type === "text") {
+          node.data.markdown = text;
+        }
       }),
     );
-    // Opened after the seeded text reaches the canvas, so the editor binds to
-    // it with the placeholder selected.
-    setInlineEdit(undefined);
-    queueMicrotask(() => startInlineEdit(target, undefined, true));
   }
 
-  function inlineTargetAt(x: number, y: number): InlineEditTarget | undefined {
-    const m = measuredPage();
-    if (!m) return undefined;
-    const hit = findHitTarget(buildHitRegions(m), x, y);
-    if (!hit) return undefined;
-    if (hit.type === "layoutItem") {
-      return { kind: "block", id: hit.node.id };
-    }
-    return titleTarget(hit.type);
-  }
-
-  function titleTarget(primitiveId: string): InlineEditTarget | undefined {
-    const f = INLINE_TITLE_FIELDS[primitiveId];
-    if (!f) return undefined;
-    // A deck-wide footer overrides the slide's own: not this slide's text.
-    if (
-      primitiveId === "footerText" &&
-      p.deckConfigSnapshot.globalFooterText !== undefined
-    ) {
-      return undefined;
-    }
-    return { kind: "title", field: f.field, primitiveId };
-  }
-
-  // A click on nothing (the slide's empty ground, or the grey around it)
-  // deselects, so the toolbar returns to the slide's own row. PageHolder
-  // reports hits on its own click handler, which runs before this one
-  // bubbles; a drag that ends here is not a click.
-  let canvasHit = false;
-  let canvasPress: { x: number; y: number } | undefined;
-  function handleCanvasPointerDown(e: PointerEvent) {
-    canvasPress = { x: e.clientX, y: e.clientY };
-  }
-  function handleCanvasClick(e: MouseEvent) {
-    const press = canvasPress;
-    canvasPress = undefined;
-    const hit = canvasHit;
-    canvasHit = false;
-    if (hit) return;
-    if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 4) {
-      return;
-    }
-    if (inlineEdit()) return;
-    selectBlock(undefined);
-    selectTextTarget(undefined);
-  }
-
-  function handleCanvasDblClick(e: MouseEvent) {
-    if (inlineEdit()) return;
-    const r = document
-      .getElementById("SLIDE_EDITOR_CANVAS")
-      ?.getBoundingClientRect();
-    if (!r || r.width === 0) return;
-    const s = r.width / PAGE_WIDTH_DU;
-    const point = { x: (e.clientX - r.left) / s, y: (e.clientY - r.top) / s };
-    const target = inlineTargetAt(point.x, point.y);
-    if (!target) return;
-    e.preventDefault();
-    startInlineEdit(target, point);
-  }
-
-  function applyInlineText(target: InlineEditTarget, text: string) {
-    if (textOfTarget(target) === text) return;
-    if (target.kind === "block") {
-      manuallyUpdateTempSlide(
-        produce((draft) => {
-          if (draft.type !== "content") return;
-          const node = findNodeInDraft(draft.layout, target.id);
-          if (node?.type === "item" && node.data?.type === "text") {
-            node.data.markdown = text;
-          }
-        }),
-      );
-    } else {
-      // An emptied optional field is removed, as the old side panel did.
-      const optional = slideTextField(target.primitiveId)?.optional ?? false;
-      manuallyUpdateTempSlide(
-        produce((draft) => {
-          (draft as unknown as Record<string, unknown>)[target.field] =
-            text === "" && optional ? undefined : text;
-        }),
-      );
+  let isDocInTransaction = () => false;
+  function handleEdit(edit: PageEdit) {
+    switch (edit.kind) {
+      case "text":
+        // A text the doc changed under its editor (a peer's update, an undo)
+        // is adopted with the whole of that change once its transaction is
+        // over. Applied here, before that, it would be pushed to the doc with
+        // the rest of the slide as it was, over the rest of the change.
+        if (!isDocInTransaction()) applyText(edit.target, edit.text);
+        return;
+      case "divider":
+        return handleDividerDrag(edit.update);
+      case "swap":
+        return handleLayoutItemSwap(edit.update);
+      default:
+        return assertNever(edit);
     }
   }
+
+  // A deck-wide footer is drawn in place of the slide's own, and is no text of
+  // this slide.
+  const isEditableTarget = (target: ItemTarget) =>
+    getPageTextId(target) !== "footerText" ||
+    p.deckConfigSnapshot.globalFooterText === undefined;
 
   // ── Block edits from the toolbar ──────────────────────────────────────────
 
@@ -434,10 +396,13 @@ export function SlideEditor(p: Props) {
   }
 
   // The block or field went away under the editor (deleted, retyped, a slide
-  // type switch, a peer's structural edit): stop editing it.
+  // type switch, a peer's structural edit): stop editing it now, since the
+  // page's inputs say so only once they are converted.
   createEffect(() => {
-    const ie = inlineEdit();
-    if (ie && textOfTarget(ie.target) === undefined) setInlineEdit(undefined);
+    const target = editing();
+    if (target && getSlideText(tempSlide, target) === undefined) {
+      setEditing(undefined);
+    }
   });
 
   // Live co-editing (Milestone 3). The editor keeps mutating `tempSlide`; a
@@ -446,13 +411,17 @@ export function SlideEditor(p: Props) {
   // no-op, and `tempSlide` is saved by the deck's `flush` before a slide swap
   // and by the unmount save in onCleanup.
   const [collabReady, setCollabReady] = createSignal(false);
-  // Signal (not a bare let) so the panel reactively picks up the session once it
-  // opens: needed to bind the CodeMirror text editor to the block's Y.Text.
-  const [session, setSession] = createSignal<SlideSession | null>(null);
+  // Set again with the same handle at a lineage reset, which swaps the doc and
+  // the awareness the handle holds: what listens to them listens to the new
+  // ones.
+  const [session, setSession] = createSignal<SlideSession | null>(null, {
+    equals: false,
+  });
+  const peers = createSlidePeers(() => p.slideId, session);
   let removeLastUpdatedListener: (() => void) | null = null;
   // Count of sub-editors/modals (e.g. the visualization editor) currently open
-  // over the slide canvas. While > 0 the peer-selection overlay is suppressed so
-  // its body-portaled boxes don't float on top of that modal.
+  // over the slide canvas. While > 0 undo is the sub-editor's, and this slide's
+  // live cursors are neither sent nor drawn.
   const [subEditorOpen, setSubEditorOpen] = createSignal(0);
   // The layout-block id whose figure editor modal is currently open (co-editing
   // its config live in the shared doc). While set, the host's full-slide push
@@ -472,10 +441,10 @@ export function SlideEditor(p: Props) {
 
   // ── Per-user undo/redo ──────────────────────────────────────────────────────
   // One unified per-user stack for the whole slide, owned by the session
-  // (see SlideSession.undoManager): structural pushes AND text typed in the
-  // CodeMirror textboxes land in the same history, so the toolbar buttons and
-  // in-textbox Ctrl+Z pop the same stack. Undoing never reverts a
-  // collaborator's edit.
+  // (see SlideSession.undoManager): structural pushes AND text typed on the
+  // canvas land in the same history, so the toolbar buttons and Ctrl+Z, while
+  // typing or not, pop the same stack. Undoing never reverts a collaborator's
+  // edit.
   let undoMgr: Y.UndoManager | undefined;
   let detachUndoPop: (() => void) | undefined;
   let onLineageReset: (() => void) | undefined;
@@ -495,33 +464,12 @@ export function SlideEditor(p: Props) {
   }
 
   // Document-level so Ctrl+Z works regardless of what's focused (a wrapper's
-  // onKeyDown misses the common case of focus sitting on the canvas or page
-  // body). Bails while a sub-editor covers the canvas: the figure modal
-  // installs its OWN document handler, and both firing would undo twice, in
-  // two different docs. CM textboxes handle Ctrl+Z via their own keymap
-  // (popping this same shared stack); native inputs keep native undo.
+  // onKeyDown misses the common case of focus sitting on the page body). Bails
+  // while a sub-editor covers the canvas: the figure modal installs its OWN
+  // document handler, and both firing would undo twice, in two different docs.
+  // A text typed on the canvas handles Ctrl+Z itself (popping this same shared
+  // stack); native inputs keep native undo.
   function handleEditorKeyDown(e: KeyboardEvent) {
-    if (
-      e.key === "Enter" && !e.ctrlKey && !e.metaKey && !e.altKey &&
-      !inlineEdit() && subEditorOpen() === 0
-    ) {
-      const el = e.target as HTMLElement | null;
-      const typing = el?.closest(
-        ".cm-editor, input, textarea, select, button, [contenteditable='true'], [role='dialog']",
-      );
-      const block = selectedBlockId();
-      const title = selectedTextTarget();
-      const target: InlineEditTarget | undefined = block
-        ? { kind: "block", id: block }
-        : title
-        ? titleTarget(title)
-        : undefined;
-      if (!typing && target && textOfTarget(target) !== undefined) {
-        e.preventDefault();
-        startInlineEdit(target);
-        return;
-      }
-    }
     if (!undoMgr || !canUndoRedo() || subEditorOpen() > 0) return;
     const mod = e.ctrlKey || e.metaKey;
     if (!mod || e.key.toLowerCase() !== "z") return;
@@ -581,8 +529,18 @@ export function SlideEditor(p: Props) {
   }
 
   // Debounced re-render on changes (100ms)
-  let renderTimeout: ReturnType<typeof setTimeout> | null = null;
+  let renderTimeout: ReturnType<typeof setTimeout> | undefined;
   let firstRun = true;
+
+  // The canvas draws a text as it is typed, and once its edit has ended draws
+  // it so until the page's inputs next change. So those are converted at once
+  // then, from the slide that holds the text: a conversion begun before the
+  // last keystroke would bring the older text back.
+  createEffect(on(editing, (_, before) => {
+    if (before === undefined) return;
+    clearTimeout(renderTimeout);
+    void attemptGetPageInputs(unwrap(tempSlide));
+  }, { defer: true }));
 
   createEffect(() => {
     trackStore(tempSlide);
@@ -610,16 +568,8 @@ export function SlideEditor(p: Props) {
       );
     }
 
-    // Re-render the preview for both local and remote changes. Typing on the
-    // canvas redraws at once: the canvas IS the text being typed.
-    if (renderTimeout) {
-      clearTimeout(renderTimeout);
-      renderTimeout = null;
-    }
-    if (untrack(inlineEdit)) {
-      void attemptGetPageInputs(unwrap(tempSlide));
-      return;
-    }
+    // Re-render the preview for both local and remote changes.
+    clearTimeout(renderTimeout);
     renderTimeout = setTimeout(() => {
       attemptGetPageInputs(unwrap(tempSlide));
     }, 100);
@@ -658,6 +608,7 @@ export function SlideEditor(p: Props) {
             canonicalJson(docSlide) === canonicalJson(normalizedSlide)
           ) {
             s.pushLocal(unwrap(tempSlide));
+            rebindText();
             return;
           }
         }
@@ -666,6 +617,7 @@ export function SlideEditor(p: Props) {
         // idempotent, so no pre-comparison is needed (a full JSON compare
         // here serialized multi-MB figure bundles twice per remote keystroke).
         setTempSlide(reconcile(docSlide));
+        rebindText();
       },
       (errMsg, fatal) => {
         console.warn("Slide collab error:", errMsg);
@@ -713,22 +665,25 @@ export function SlideEditor(p: Props) {
     // matches), so nothing echoes back.
     const onUndoPop = () => {
       manuallyUpdateTempSlide(reconcile(materializeSlide(s.doc) as Slide));
+      rebindText();
     };
-    const bindUndo = () => {
+    const bindDoc = () => {
+      isDocInTransaction = trackTransactions(s.doc);
       undoMgr = s.undoManager;
       s.undoManager.on("stack-item-popped", onUndoPop);
       detachUndoPop = () => s.undoManager.off("stack-item-popped", onUndoPop);
     };
-    bindUndo();
+    bindDoc();
     // The room re-seeded and the session swapped its doc for the server's
-    // lineage (collab.ts resetSlideLineage): the undo manager is new, an
-    // inline editor still open is bound to the old doc, and the store adopts
-    // the doc as it now stands.
+    // lineage (collab.ts resetSlideLineage): the undo manager is new, the store
+    // adopts the doc as it now stands, and only then does what follows the
+    // session hear of it, since the push that brings on must change nothing.
     onLineageReset = () => {
       detachUndoPop?.();
-      bindUndo();
-      setInlineEdit(undefined);
+      bindDoc();
       manuallyUpdateTempSlide(reconcile(materializeSlide(s.doc) as Slide));
+      setSession(s);
+      rebindText();
     };
     document.addEventListener("keydown", handleEditorKeyDown);
 
@@ -744,25 +699,21 @@ export function SlideEditor(p: Props) {
   });
 
   // Advertise which slide/block/title-field this user is editing so
-  // collaborators see it. A selected body block takes precedence over a title
-  // field (they are set mutually exclusively, but guard here too).
+  // collaborators see it.
   createEffect(() => {
-    const block = selectedBlockId();
     const editingFig = editingFigureBlockId();
     setCollabView({
       deckId: p.productId,
       slideId: p.slideId,
-      selectedBlockId: editingFig ?? block,
-      selectedTextTarget: block ? undefined : selectedTextTarget(),
+      selectedBlockId: editingFig ?? selectedBlockId(),
+      selectedTextTarget: selectedTextTarget(),
       editingFigureId: editingFig,
     });
   });
 
   onCleanup(() => {
     p.onApi?.(undefined);
-    if (renderTimeout) {
-      clearTimeout(renderTimeout);
-    }
+    clearTimeout(renderTimeout);
     // Detach the undo hooks BEFORE the session closes (the session destroys
     // its manager and doc on close): a late Ctrl+Z must not drive a
     // destroyed doc.
@@ -999,15 +950,15 @@ export function SlideEditor(p: Props) {
       isEmptyFigure: (block: ContentBlock) =>
         block.type === "figure" && block.bundle === undefined,
       onEditVisualization: async (blockId: string) => {
-        setSelectedBlockId(blockId);
+        selectBlock(blockId);
         await handleEditVisualization();
       },
       onCreateVisualization: async (blockId: string) => {
-        setSelectedBlockId(blockId);
+        selectBlock(blockId);
         await handleCreateVisualization("new");
       },
       onSelectVisualization: async (blockId: string) => {
-        setSelectedBlockId(blockId);
+        selectBlock(blockId);
         await handleCreateVisualization("existing");
       },
       onRemoveVisualization: (blockId: string) => {
@@ -1024,13 +975,41 @@ export function SlideEditor(p: Props) {
     };
   }
 
+  function showLayoutMenu(
+    blockId: string,
+    { x, y }: { x: number; y: number },
+    convertCallbacks: Partial<LayoutMenuCallbacks<ContentBlock>> = {},
+  ) {
+    const callbacks = getLayoutCallbacks();
+    if (tempSlide.type !== "content" || !callbacks) return;
+    const items = buildLayoutContextMenu(tempSlide.layout, blockId, {
+      ...callbacks,
+      ...convertCallbacks,
+    });
+    showMenu({ anchor: { x, y, width: 0, height: 0 }, items });
+  }
+
   function handleShowLayoutMenu(x: number, y: number) {
     const blockId = selectedBlockId();
-    if (!blockId || tempSlide.type !== "content") return;
-    const callbacks = getLayoutCallbacks();
-    if (!callbacks) return;
-    const items = buildLayoutContextMenu(tempSlide.layout, blockId, callbacks);
-    showMenu({ anchor: { x, y, width: 0, height: 0 }, items });
+    if (blockId) showLayoutMenu(blockId, { x, y });
+  }
+
+  function handleCanvasContextMenu(
+    target: ItemTarget | undefined,
+    e: MouseEvent,
+  ) {
+    e.preventDefault();
+    const blockId = target && getContentItemId(target);
+    if (!blockId || !canEdit()) return;
+    const convertTo = (type: ContentBlock["type"]) => (id: string) => {
+      handleBlockTypeChange(id, type);
+      selectBlock(id);
+    };
+    showLayoutMenu(blockId, { x: e.clientX, y: e.clientY }, {
+      onConvertToText: convertTo("text"),
+      onConvertToFigure: convertTo("figure"),
+      onConvertToImage: convertTo("image"),
+    });
   }
 
   async function handleEditVisualization() {
@@ -1245,9 +1224,8 @@ export function SlideEditor(p: Props) {
           onTypeChange={handleTypeChange}
           selectedBlockId={selectedBlockId()}
           selectedTextTarget={selectedTextTarget()}
-          editing={inlineEdit()?.target}
-          inlineApi={inlineApi()}
-          onEditText={(target) => startInlineEdit(target)}
+          textEditor={textEditor()}
+          onEditText={editText}
           onAddField={addTitleField}
           onAddSlide={p.onAddSlide}
           onShowLayoutMenu={handleShowLayoutMenu}
@@ -1400,135 +1378,35 @@ export function SlideEditor(p: Props) {
               </div>
             </Show>
             {
-              /* Not keyed: PageHolder redraws in place on new inputs, which
-                typing on the canvas relies on (a remount per keystroke
-                blanks the canvas and loses its measured page). */
+              /* Mounted while there is no page to show too: a holder given
+                none ends the edit of its text, where one unmounted would leave
+                it to start again, and take the focus, when the page is back. */
             }
-            <Show
-              when={pageInputs().status === "ready"
-                ? (pageInputs() as { status: "ready"; data: PageInputs }).data
-                : undefined}
+            <div
+              class="ui-pad-lg bg-base-200 h-full w-full overflow-auto"
+              classList={{ hidden: readyPageInputs() === undefined }}
             >
-              {(readyPageInputs) => (
-                <div
-                  class="ui-pad-lg bg-base-200 h-full w-full overflow-auto"
-                  onPointerDown={handleCanvasPointerDown}
-                  onClick={handleCanvasClick}
-                  onDblClick={handleCanvasDblClick}
-                >
-                  <PageHolder
-                    pageInputs={readyPageInputs()}
-                    canvasElementId="SLIDE_EDITOR_CANVAS"
-                    pageWidthDu={PAGE_WIDTH_DU}
-                    pageHeightDu={PAGE_HEIGHT_DU}
-                    fitWithin={true}
-                    onMeasured={(m) => setMeasuredPage(m)}
-                    hoverStyle={{
-                      fillColor: "rgba(0, 112, 243, 0.1)",
-                      strokeColor: "rgba(0, 112, 243, 0.8)",
-                      strokeWidth: 2,
-                      showLayoutBoundaries: true,
-                    }}
-                    onClick={(target) => {
-                      canvasHit = true;
-                      if (target.type === "layoutItem") {
-                        selectBlock(target.node.id);
-                      } else if (
-                        target.type === "headerText" ||
-                        target.type === "subHeaderText" ||
-                        target.type === "dateText" ||
-                        target.type === "footerText" ||
-                        target.type === "coverTitle" ||
-                        target.type === "coverSubtitle" ||
-                        target.type === "coverAuthor" ||
-                        target.type === "coverDate" ||
-                        target.type === "sectionTitle" ||
-                        target.type === "sectionSubtitle"
-                      ) {
-                        // Clicking a title target on the canvas both switches to
-                        // the slide tab and highlights it for collaborators.
-                        selectTextTarget(target.type);
-                      }
-                    }}
-                    onDividerDrag={canEdit() ? handleDividerDrag : undefined}
-                    onLayoutItemSwap={canEdit()
-                      ? handleLayoutItemSwap
-                      : undefined}
-                    onContextMenu={(e, target) => {
-                      if (!canEdit() || target.type !== "layoutItem") return;
-                      const callbacks = getLayoutCallbacks();
-                      if (!callbacks) return;
-                      const items = buildLayoutContextMenu(
-                        (tempSlide as ContentSlide).layout,
-                        target.node.id,
-                        {
-                          ...callbacks,
-                          onEditVisualization: async (blockId) => {
-                            setSelectedBlockId(blockId);
-                            await handleEditVisualization();
-                          },
-                          onConvertToText: (blockId) => {
-                            handleBlockTypeChange(blockId, "text");
-                            setSelectedBlockId(blockId);
-                          },
-                          onConvertToFigure: (blockId) => {
-                            handleBlockTypeChange(blockId, "figure");
-                            setSelectedBlockId(blockId);
-                          },
-                          onConvertToImage: (blockId) => {
-                            handleBlockTypeChange(blockId, "image");
-                            setSelectedBlockId(blockId);
-                          },
-                        },
-                      );
-                      showMenu({
-                        anchor: {
-                          x: e.clientX,
-                          y: e.clientY,
-                          width: 0,
-                          height: 0,
-                        },
-                        items,
-                      });
-                    }}
-                  />
-                  <PeerSelectionOverlay
-                    measured={measuredPage()}
-                    slideId={p.slideId}
-                    suppressed={subEditorOpen() > 0}
-                    self={inlineEdit()
-                      ? { blockId: undefined, textTarget: undefined }
-                      : {
-                        blockId: selectedBlockId(),
-                        textTarget: selectedTextTarget(),
-                      }}
-                  />
-                </div>
-              )}
-            </Show>
-            <Show when={inlineEdit()} keyed>
-              {(ie) => (
-                <InlineTextEditor
-                  target={ie.target}
-                  measured={measuredPage()}
-                  canvasId="SLIDE_EDITOR_CANVAS"
-                  session={session()}
-                  collabReady={collabReady()}
-                  initialText={untrack(() => textOfTarget(ie.target)) ?? ""}
-                  initialPoint={ie.point}
-                  onText={(text) => applyInlineText(ie.target, text)}
-                  onExit={() => setInlineEdit(undefined)}
-                  covered={subEditorOpen() > 0}
-                  selectAll={ie.selectAll}
-                  onApi={setInlineApi}
-                />
-              )}
-            </Show>
-            {
-              /* Figma-style live cursors. Outside the <Show> above (which
-                unmounts while a render errors) so the sprites, and their
-                transform transitions, survive re-renders. */
-            }
+              <EditablePageHolder
+                pageInputs={readyPageInputs()}
+                canvasElementId="SLIDE_EDITOR_CANVAS"
+                pageWidthDu={PAGE_WIDTH_DU}
+                pageHeightDu={PAGE_HEIGHT_DU}
+                fitWithin={true}
+                showLayoutBoundaries={true}
+                readOnly={!canEdit()}
+                isEditable={isEditableTarget}
+                selected={selectedTargets()}
+                onSelectedChange={(targets) => setSelected(targets.at(-1))}
+                editing={editing()}
+                onEditingChange={setEditing}
+                bindText={bindText}
+                onTextEditor={setTextEditor}
+                peers={peers()}
+                onEdit={handleEdit}
+                onContextMenu={handleCanvasContextMenu}
+              />
+            </div>
+            {/* Figma-style live cursors. */}
             <SlideEditorCursors
               slideId={p.slideId}
               awareness={() => session()?.awareness}
@@ -1539,262 +1417,5 @@ export function SlideEditor(p: Props) {
         </div>
       </div>
     </EditorWrapper>
-  );
-}
-
-// Map each block's layout-node id to its rectangle in page (DU) coordinates.
-// Mirrors panther's collectItemHitRegions (cols children take the parent column
-// height) so highlight boxes line up exactly with the canvas hit regions.
-function buildIdRectMap<U>(
-  root: MeasuredLayoutNode<U>,
-): Map<string, { x: number; y: number; w: number; h: number }> {
-  const map = new Map<string, { x: number; y: number; w: number; h: number }>();
-  function walk(node: MeasuredLayoutNode<U>) {
-    if (node.type === "item") {
-      map.set(node.id, {
-        x: node.rcd.x(),
-        y: node.rcd.y(),
-        w: node.rcd.w(),
-        h: node.rcd.h(),
-      });
-    } else if (node.type === "cols") {
-      for (const child of node.children) {
-        if (child.type === "item") {
-          map.set(child.id, {
-            x: child.rcd.x(),
-            y: child.rcd.y(),
-            w: child.rcd.w(),
-            h: node.rcd.h(),
-          });
-        } else {
-          walk(child);
-        }
-      }
-    } else {
-      for (const child of node.children) walk(child);
-    }
-  }
-  walk(root);
-  return map;
-}
-
-// Draws a colored border around the block each remote peer has selected on the
-// slide currently being edited, and around this user's OWN selection in the
-// canvas's hover blue (the outline they saw while hovering stays once they
-// click, without the hover fill), so what a click selected is never in doubt.
-// It goes while the element is being typed into. A DOM overlay is required
-// because panther's canvas (PageHolder) is unmodifiable and exposes no
-// highlight-by-id API. The boxes are positioned in viewport coordinates
-// inside a Portal so a transformed modal ancestor cannot offset them, and
-// recompute on resize/scroll.
-const OWN_SELECTION_COLOR = "rgba(0, 112, 243, 0.8)";
-
-function PeerSelectionOverlay(p: {
-  measured: MeasuredPage | undefined;
-  slideId: string;
-  suppressed: boolean;
-  // This user's selection on the slide (a body block, or a title field);
-  // neither while it is being typed into.
-  self: { blockId: string | undefined; textTarget: string | undefined };
-}) {
-  const [tick, setTick] = createSignal(0);
-  const bump = () => setTick((t) => t + 1);
-
-  // The covering backstop below only re-runs when something bumps, and a
-  // modal or editor opening over the canvas (the deck's settings, a modal in
-  // <body>) is a DOM change, not a resize or scroll: it left the frame
-  // showing until the next click. So DOM changes bump too, coalesced to one
-  // per frame (typing on the canvas mutates the DOM constantly).
-  let bodyObserver: MutationObserver | undefined;
-  let bumpFrame: number | undefined;
-  const bumpSoon = () => {
-    if (bumpFrame !== undefined) return;
-    bumpFrame = requestAnimationFrame(() => {
-      bumpFrame = undefined;
-      bump();
-    });
-  };
-  onMount(() => {
-    window.addEventListener("resize", bump);
-    window.addEventListener("scroll", bump, true);
-    bodyObserver = new MutationObserver(bumpSoon);
-    bodyObserver.observe(document.body, { childList: true, subtree: true });
-  });
-  onCleanup(() => {
-    window.removeEventListener("resize", bump);
-    window.removeEventListener("scroll", bump, true);
-    bodyObserver?.disconnect();
-    if (bumpFrame !== undefined) cancelAnimationFrame(bumpFrame);
-  });
-
-  const boxes = () => {
-    tick(); // recompute when the canvas moves (resize/scroll)
-    if (p.suppressed) return []; // a sub-editor/modal is open over the canvas
-    const m = p.measured;
-    if (!m) return [];
-    const peers = otherPeers().filter(
-      (peer) =>
-        peer.slideId === p.slideId &&
-        (peer.selectedBlockId || peer.selectedTextTarget),
-    );
-    const own = p.self.blockId || p.self.textTarget ? p.self : undefined;
-    if (peers.length === 0 && !own) return [];
-    const canvas = document.getElementById("SLIDE_EDITOR_CANVAS");
-    if (!canvas) return [];
-    const r = canvas.getBoundingClientRect();
-    if (r.width === 0 || r.height === 0) return [];
-    // Backstop for any other covering modal: if the slide canvas isn't the
-    // topmost element at its own center, something is over it: suppress.
-    const topEl = document.elementFromPoint(
-      r.left + r.width / 2,
-      r.top + r.height / 2,
-    );
-    if (topEl && topEl !== canvas && !topEl.contains(canvas)) return [];
-    const sx = r.width / PAGE_WIDTH_DU;
-    const sy = r.height / PAGE_HEIGHT_DU;
-    // Body blocks (freeform layout items) keyed by node id.
-    const blockRects = m.type === "freeform"
-      ? buildIdRectMap(m.mLayout)
-      : new Map<string, { x: number; y: number; w: number; h: number }>();
-    // Root title/header text fields keyed by their panther text-primitive id
-    // ("coverTitle", "headerText", …). Rects come straight from panther's hit
-    // regions so they line up exactly with the rendered text on the canvas.
-    const textRects = new Map<
-      string,
-      { x: number; y: number; w: number; h: number }
-    >();
-    for (const region of buildHitRegions(m)) {
-      const rcd = region.rcd;
-      textRects.set(region.type, {
-        x: rcd.x(),
-        y: rcd.y(),
-        w: rcd.w(),
-        h: rcd.h(),
-      });
-    }
-    // One box per TARGET ELEMENT (not per peer): when several people edit the
-    // same block/title, their name tags must sit side by side above it, not
-    // overlap at the same spot.
-    const out: {
-      key: string;
-      left: number;
-      top: number;
-      width: number;
-      height: number;
-      // The outer frame's colour: this user's own when the element is theirs.
-      color: string;
-      editors: { name: string; color: string; editingFigure: boolean }[];
-    }[] = [];
-    const byTarget = new Map<string, (typeof out)[number]>();
-    const entryFor = (
-      blockId: string | undefined,
-      textTarget: string | undefined,
-      color: string,
-    ) => {
-      const targetKey = blockId ? `block:${blockId}` : `text:${textTarget}`;
-      const rcd = blockId
-        ? blockRects.get(blockId)
-        : textRects.get(textTarget!);
-      if (!rcd) return undefined;
-      let entry = byTarget.get(targetKey);
-      if (!entry) {
-        // A 2px border centred on the element's edge, where the canvas
-        // strokes its hover outline: one px out, one px in.
-        entry = {
-          key: targetKey,
-          left: r.left + rcd.x * sx - 1,
-          top: r.top + rcd.y * sy - 1,
-          width: rcd.w * sx + 2,
-          height: rcd.h * sy + 2,
-          color,
-          editors: [],
-        };
-        byTarget.set(targetKey, entry);
-        out.push(entry);
-      }
-      return entry;
-    };
-    // This user's own frame first, so its colour is the outer border and a
-    // collaborator on the same element takes the inset ring.
-    if (own) entryFor(own.blockId, own.textTarget, OWN_SELECTION_COLOR);
-    for (const peer of peers) {
-      const entry = entryFor(
-        peer.selectedBlockId || undefined,
-        peer.selectedTextTarget || undefined,
-        peer.color,
-      );
-      if (!entry) continue;
-      // Same user in two tabs = two connections; show their name once.
-      if (!entry.editors.some((e) => e.name === peer.name)) {
-        entry.editors.push({
-          name: peer.name,
-          color: peer.color,
-          editingFigure: peer.editingFigureId === peer.selectedBlockId &&
-            !!peer.editingFigureId,
-        });
-      }
-    }
-    // Stable label order so tags don't swap places between presence updates.
-    for (const entry of out) {
-      entry.editors.sort((a, b) => a.name.localeCompare(b.name));
-    }
-    return out;
-  };
-
-  return (
-    <Portal mount={document.body}>
-      <div class="pointer-events-none fixed inset-0 z-[80]">
-        <For each={boxes()}>
-          {(b) => (
-            <div
-              class="pointer-events-none absolute rounded-sm"
-              style={{
-                left: `${b.left}px`,
-                top: `${b.top}px`,
-                width: `${b.width}px`,
-                height: `${b.height}px`,
-                border: `2px solid ${b.color}`,
-              }}
-            >
-              {
-                /* Co-editors get concentric inset borders so every editor's
-                  colour stays visible on the shared element. */
-              }
-              <For each={b.editors.filter((e) => e.color !== b.color)}>
-                {(e, i) => (
-                  <div
-                    class="pointer-events-none absolute rounded-sm"
-                    style={{
-                      inset: `${(i() + 1) * 2}px`,
-                      border: `2px solid ${e.color}`,
-                    }}
-                  />
-                )}
-              </For>
-              <div class="absolute -top-[18px] left-0 flex gap-1">
-                <For each={b.editors}>
-                  {(e) => (
-                    <div
-                      class="font-700 rounded px-1 text-xs whitespace-nowrap"
-                      style={{ "background-color": e.color, color: "#ffffff" }}
-                    >
-                      {e.name}
-                      {e.editingFigure
-                        ? " " +
-                          t3({
-                            en: "✎ visualization",
-                            fr: "✎ visualisation",
-                            pt: "✎ visualização",
-                          })
-                        : ""}
-                    </div>
-                  )}
-                </For>
-              </div>
-            </div>
-          )}
-        </For>
-      </div>
-    </Portal>
   );
 }

@@ -2,8 +2,8 @@
 // Docs style): a menu row (Slide, Text, Split panel) above one row that
 // follows the selection: text formatting while typing on the canvas, a title's
 // size and weight, or the selected block's type, layout and figure/image
-// controls. It replaces the old left-hand panel; text itself is edited on the
-// canvas (inline_text_editor.tsx).
+// controls. Text itself is edited on the canvas, by the page holder, whose
+// editor the text controls drive.
 
 import {
   MenuDivider,
@@ -28,8 +28,21 @@ import type {
   TextBlock,
 } from "lib";
 import { SPLIT_SIZES_PCT, t3 } from "lib";
-import type { PatternType } from "panther";
-import { findById, Icon } from "panther";
+import type {
+  HolderTextEditor,
+  ItemTarget,
+  PageTextId,
+  PatternType,
+} from "panther";
+import {
+  contentItemTarget,
+  findById,
+  getContentItemId,
+  getPageTextId,
+  Icon,
+  KEEPS_EDITING_ATTRIBUTE,
+  pageTextTarget,
+} from "panther";
 import {
   createSignal,
   For,
@@ -48,11 +61,6 @@ import {
   showFigureSourceMenu,
 } from "~/components/products/_shared/mod.ts";
 import { instanceState } from "~/state/instance/t1_store";
-import {
-  INLINE_EDIT_KEEP_ATTR,
-  type InlineEditTarget,
-  type InlineTextApi,
-} from "./inline_text_editor";
 import { NEW_SLIDE_KINDS } from "../_shared/mod.ts";
 import { SLIDE_TEXT_FIELDS, slideTextField } from "./slide_fields";
 
@@ -73,12 +81,11 @@ type Props = {
   selectedBlockId: string | undefined;
   /** Selected title primitive id ("coverTitle", "headerText", ...). */
   selectedTextTarget: string | undefined;
-  /** What is being typed on the canvas right now, and its commands. */
-  editing: InlineEditTarget | undefined;
-  inlineApi: InlineTextApi | undefined;
-  onEditText: (target: InlineEditTarget) => void;
+  /** The editor of the text being typed on the canvas right now. */
+  textEditor: HolderTextEditor | undefined;
+  onEditText: (target: ItemTarget) => void;
   /** Show an absent title field: seed it and start typing into it. */
-  onAddField: (primitiveId: string) => void;
+  onAddField: (primitiveId: PageTextId) => void;
   /** Add a slide after the open one, as the header's Add slide does. */
   onAddSlide?: (slide: Slide) => Promise<void>;
   onShowLayoutMenu: (x: number, y: number) => void;
@@ -243,21 +250,15 @@ export function SlideToolbar(p: Props) {
   // The title whose size/weight the toolbar shows: the one being typed into,
   // else the selected one.
   const activeTitle = () => {
-    const e = p.editing;
-    const id = e?.kind === "title"
-      ? e.primitiveId
-      : e
-      ? undefined
+    const id = p.textEditor
+      ? getPageTextId(p.textEditor.target)
       : p.selectedTextTarget;
     return id ? slideTextField(id) : undefined;
   };
 
   // ── What the text controls act on ─────────────────────────────────────────
-  // Typing in a body block: its inline editor's commands.
-  const typing = () =>
-    p.editing?.kind === "block" && p.inlineApi?.isMarkdown
-      ? p.inlineApi
-      : undefined;
+  // Typing in a body block: its editor's commands.
+  const typing = () => p.textEditor?.isMarkdown ? p.textEditor : undefined;
   // A title with a look of its own (cover/section titles): size, bold,
   // italic live on the slide as fields.
   const styledTitle = () => {
@@ -303,16 +304,14 @@ export function SlideToolbar(p: Props) {
   // A figure or image: its controls replace the text controls.
   const embedBlockId = () => {
     const t = selectedBlock()?.type;
-    return !p.editing && (t === "figure" || t === "image")
+    return !p.textEditor && (t === "figure" || t === "image")
       ? p.selectedBlockId
       : undefined;
   };
   // A text block, being typed into or just selected.
   const textBlockId = () => {
-    if (p.editing?.kind === "block") return p.editing.id;
-    return !p.editing && selectedBlock()?.type === "text"
-      ? p.selectedBlockId
-      : undefined;
+    if (p.textEditor) return getContentItemId(p.textEditor.target);
+    return selectedBlock()?.type === "text" ? p.selectedBlockId : undefined;
   };
   // Any block's kind and its layout menu, the head of its segment.
   const blockKindControls = (blockId: string) => (
@@ -427,7 +426,7 @@ export function SlideToolbar(p: Props) {
   // While typing on the canvas, a click in the toolbar must not take focus
   // from the (hidden) text editor.
   const keepFocus = (e: MouseEvent) => {
-    if (p.editing && (e.target as Element).closest("button")) {
+    if (p.textEditor && (e.target as Element).closest("button")) {
       e.preventDefault();
     }
   };
@@ -436,11 +435,11 @@ export function SlideToolbar(p: Props) {
   // own name and menus (Google Slides' one header) through `menuRowHost`;
   // alone, it sits above the toolbar row.
   // The menus flow as items of the deck header's MenuRow, after the deck's
-  // own; this wrapper only keeps the inline editor's focus on a menu click.
+  // own; this wrapper only keeps the edited text and its focus on a menu click.
   const menuRow = () => (
     <div
       class="contents"
-      {...{ [INLINE_EDIT_KEEP_ATTR]: "" }}
+      {...{ [KEEPS_EDITING_ATTRIBUTE]: "" }}
       onMouseDown={keepFocus}
     >
       <ToolbarPopover
@@ -594,11 +593,7 @@ export function SlideToolbar(p: Props) {
                       onClick={() => {
                         close();
                         if (present()) {
-                          p.onEditText({
-                            kind: "title",
-                            field: f.field,
-                            primitiveId: f.primitiveId,
-                          });
+                          p.onEditText(pageTextTarget(f.primitiveId));
                         } else {
                           p.onAddField(f.primitiveId);
                         }
@@ -787,7 +782,7 @@ export function SlideToolbar(p: Props) {
   return (
     <ToolbarRow
       data-tour="slide-format-toolbar"
-      {...{ [INLINE_EDIT_KEEP_ATTR]: "" }}
+      {...{ [KEEPS_EDITING_ATTRIBUTE]: "" }}
       onMouseDown={keepFocus}
     >
       <Show when={p.menuRowHost} fallback={menuRow()}>
@@ -1006,10 +1001,9 @@ export function SlideToolbar(p: Props) {
                 <ToolbarDivider />
                 {blockKindControls(blockId())}
                 <ToolbarDivider />
-                <Show when={!p.editing}>
+                <Show when={!p.textEditor}>
                   <TextButton
-                    onClick={() =>
-                      p.onEditText({ kind: "block", id: blockId() })}
+                    onClick={() => p.onEditText(contentItemTarget(blockId()))}
                   >
                     <Icon iconName="pencil" class="h-4 w-4" />
                     {t3({

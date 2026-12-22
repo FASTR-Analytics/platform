@@ -10,7 +10,7 @@ Lines are of 391800dc8; wb-fastr-modules lines are of 43eeaa0.
 
 Each is a contained edit.
 
-- **Low.** (Lines of 67c559718.) `client/src/components/products/slide_deck/slide_editor/inline_text_editor.tsx:678` `onPointerDown`: the click count goes to `rangeForClick` (`:634-661`) as `e.detail`, which is 0 on every `pointerdown`, and the handler's `preventDefault` (`:668`) stops the `mousedown` that would carry it, so while a text is being edited a double-click selects no word and a triple-click no paragraph: each puts the caret where it lands. Edit: the overlay keeps the count. Beside `dragAnchor` (`:631`) it holds the last press's `timeStamp`, `clientX`, `clientY` and count; `onPointerDown` counts one more for a press within 500 ms and 5 px of the last and starts again at 1 for any other, and passes that count to `rangeForClick` in place of `e.detail`.
+- **Low.** (Lines of db7ca9c64.) `client/src/components/_shared/collab_markdown_editor.tsx:17-18, 112`: two comments say that the slide editor's text blocks and titles are edited in it, where its one caller is the figure editor's caption fields (`_shared/figure_editor/editor_panel_text.tsx:64`). Edit: "Shared by the slide editor (text-block body + title/header fields) and the figure editor (caption fields)" is "The figure editor's caption fields are edited in it", and "used for title/header/caption fields" is "used for caption fields".
 
 ## Needs deeper thinking and review
 

@@ -1,12 +1,19 @@
-import type { CoverSlide, SectionSlide, SlideTextStyle, SlideType } from "lib";
+import type {
+  CoverSlide,
+  SectionSlide,
+  Slide,
+  SlideTextStyle,
+  SlideType,
+} from "lib";
 import { COVER_TEXT_STYLES, SECTION_TEXT_STYLES, t3 } from "lib";
-import type { PageHitTargetText } from "panther";
+import type { ItemTarget, PageTextId } from "panther";
+import { findById, getContentItemId, getPageTextId } from "panther";
 
 // The title-level text of each slide type: the panther text primitive that
 // draws it, the slide field it shows, and (for cover and section fields) its
 // size and emphasis keys.
 export type SlideTextField = {
-  primitiveId: PageHitTargetText["type"];
+  primitiveId: PageTextId;
   field: string;
   slideType: SlideType;
   label: () => string;
@@ -105,4 +112,30 @@ export function slideTextField(
   primitiveId: string,
 ): SlideTextField | undefined {
   return SLIDE_TEXT_FIELDS.find((f) => f.primitiveId === primitiveId);
+}
+
+// The text a slide has for a target of its page: "" for a title of its type
+// that it leaves out, undefined for a target it has no text for.
+export function getSlideText(
+  slide: Slide,
+  target: ItemTarget,
+): string | undefined {
+  const textId = getPageTextId(target);
+  if (textId !== undefined) {
+    const f = slideTextField(textId);
+    if (f?.slideType !== slide.type) {
+      return undefined;
+    }
+    const fields: Record<string, unknown> = slide;
+    const text = fields[f.field];
+    return typeof text === "string" ? text : "";
+  }
+  const blockId = getContentItemId(target);
+  if (blockId === undefined || slide.type !== "content") {
+    return undefined;
+  }
+  const node = findById(slide.layout, blockId)?.node;
+  return node?.type === "item" && node.data?.type === "text"
+    ? node.data.markdown
+    : undefined;
 }

@@ -2049,8 +2049,8 @@ export function ReportEditor(p: Props) {
   );
 }
 
-// Presence borders around report embeds: the report counterpart of the
-// slide editor's PeerSelectionOverlay: a colored border + name tags around
+// Presence borders around report embeds: the report counterpart of what the
+// slide canvas draws of its peers: a colored border + name tags around
 // the figure/image each peer currently has selected (their embed selection,
 // broadcast via presence `selectedBlockId`). DOM-anchored: embeds are located
 // by [data-embed-id] on the editor's figure widgets, clipped to the pane's

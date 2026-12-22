@@ -18,9 +18,8 @@ import {
 // Surface glue only (coordinate mapping + scope gate); the engine is shared
 // (../live_cursors.tsx). Coordinates travel in slide DU space
 // (PAGE_WIDTH_DU × PAGE_HEIGHT_DU) so they land on the same slide CONTENT for
-// every viewer regardless of zoom/window size. The canvas is looked up by id
-// PER EVENT: it lives inside a keyed <Show> that recreates on edits, so
-// element refs would go stale. Rides the slide session's awareness; the host
+// every viewer regardless of zoom/window size. The canvas is the page holder's,
+// so it is looked up by its id. Rides the slide session's awareness; the host
 // editor disables/suppresses while a sub-editor modal covers the canvas (the
 // figure modal's own broadcaster takes over the shared "pointer" field).
 
@@ -80,7 +79,7 @@ export function SlideEditorCursors(p: {
     if (r.width === 0 || r.height === 0) {
       return null;
     }
-    // Backstop for any covering modal (see PeerSelectionOverlay).
+    // Backstop for any covering modal, which the cursors would be drawn over.
     const topEl = document.elementFromPoint(
       r.left + r.width / 2,
       r.top + r.height / 2,
