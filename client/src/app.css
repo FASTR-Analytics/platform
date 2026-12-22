@@ -541,8 +541,10 @@
     font-variant-ligatures: no-common-ligatures; */
   }
 
+  /* No border: this canvas lies over the slide's picture, and its bitmap fills
+     its content box, which a border makes smaller than the picture's. */
   #SLIDE_EDITOR_CANVAS {
-    @apply border;
+    box-shadow: 0 0 0 1px var(--color-border);
   }
 }
 
