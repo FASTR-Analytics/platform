@@ -3,6 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
+import { hasControlCharacter } from "../schema.ts";
 import { LongTableValidationError } from "../types.ts";
 
 export const EXPRESSION_FUNCTIONS = [
@@ -32,12 +33,13 @@ export const MAX_EXPRESSION_LENGTH = 2000;
 export const MAX_EXPRESSION_NODES = 500;
 export const MAX_EXPRESSION_DEPTH = 32;
 
-// `at` is the token's character position in the expression, for messages.
+// `at` is the token's character position in the expression, for messages. A
+// quoted identifier is a backtick-quoted name, taken as written.
 type Token =
   & { at: number }
   & (
     | { kind: "number"; value: number }
-    | { kind: "identifier"; name: string }
+    | { kind: "identifier"; name: string; quoted: boolean }
     | { kind: "op"; op: BinaryOperator }
     | { kind: "(" }
     | { kind: ")" }
@@ -83,8 +85,30 @@ function tokenize(expr: string): Token[] {
       if (m === null) {
         fail(`Bad identifier at position ${i} in expression`);
       }
-      tokens.push({ kind: "identifier", name: m[0], at: i });
+      tokens.push({ kind: "identifier", name: m[0], quoted: false, at: i });
       i += m[0].length;
+      continue;
+    }
+    // A backtick-quoted identifier names a column or an output name exactly
+    // as written, so a name with a space, a hyphen or an apostrophe can be an
+    // ingredient. Backticks, because a double quote needs escaping inside a
+    // JSON string. The name holds no backtick and no control character.
+    if (ch === "`") {
+      const end = expr.indexOf("`", i + 1);
+      if (end === -1) {
+        fail(`Unterminated quoted identifier at position ${i} in expression`);
+      }
+      const name = expr.slice(i + 1, end);
+      if (name.length === 0) {
+        fail(`Empty quoted identifier at position ${i} in expression`);
+      }
+      if (hasControlCharacter(name)) {
+        fail(
+          `Quoted identifier at position ${i} in expression has a control character`,
+        );
+      }
+      tokens.push({ kind: "identifier", name, quoted: true, at: i });
+      i = end + 1;
       continue;
     }
     if (ch === "+" || ch === "-" || ch === "*" || ch === "/") {
@@ -207,9 +231,10 @@ class Parser {
       return inner;
     }
     if (t.kind === "identifier") {
-      // A name followed by "(" is a call; anything else is an identifier, so
-      // a value named like a function ("abs") can still be referenced.
-      if (this.peek()?.kind === "(") {
+      // A bare name followed by "(" is a call; anything else is an
+      // identifier, so a value named like a function ("abs") can still be
+      // referenced, and a quoted name is never a call.
+      if (!t.quoted && this.peek()?.kind === "(") {
         return this.call(t.name, t.at, depth);
       }
       return this.make({ type: "identifier", name: t.name });

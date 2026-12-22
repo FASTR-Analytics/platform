@@ -34,6 +34,7 @@ import {
   EMPTY_REPLY_PLACEHOLDER,
   getUserFacingAIErrorMessage,
   hashRequestPrefix,
+  hasUnansweredServerToolUse,
   keepsCallsRunAhead,
   limitToolResultImages,
   openConfirm,
@@ -914,7 +915,8 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
         });
       }
     } finally {
-      // A Stop or a throw while a paused reply resumes leaves that reply last.
+      // A Stop or a throw after a reply that paused, or that called the app's
+      // tools too, can end the turn before its server calls are answered.
       const trimmed = trimUnansweredServerToolUse(
         tMessages(),
         STOPPED_REPLY_PLACEHOLDER,
@@ -1906,10 +1908,14 @@ export function createAIChat(configOverride?: Partial<AIChatConfig>) {
       // rendered from the queue signal until now) and their senders'
       // promises resolve when this turn finishes. A stopped turn takes none:
       // the model never answers a stopped turn's results, so what is queued
-      // drains into the next turn at the release instead.
-      const queueEntries = turn.abort.signal.aborted
-        ? []
-        : ts.queuedMessages[0]();
+      // drains into the next turn at the release instead. Nor does one whose
+      // server call has no result yet, since the API then refuses anything
+      // beside the results: what is queued joins a later round's results, or
+      // drains into the next turn.
+      const queueEntries =
+        turn.abort.signal.aborted || hasUnansweredServerToolUse(updatedMessages)
+          ? []
+          : ts.queuedMessages[0]();
       const queuedTexts = queueEntries.map((q) => q.text);
       const toolResultMsg = buildToolResultUserMessage(
         limitToolResultImages(updatedMessages, allResults),

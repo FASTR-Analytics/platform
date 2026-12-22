@@ -267,10 +267,11 @@ export function resolveContextManagement(
 //   reject it with a 400: drop the config.
 // - An explicit {type: "disabled"} must be KEPT where accepted — on Opus 5
 //   and Sonnet 5 omitting the field silently enables adaptive thinking,
-//   which the caller explicitly asked to avoid. Fable 5 / Mythos 5 and
-//   Opus 5.5 (always-on thinking) reject explicit disabled, so it is dropped
-//   there. Sonnet 5.5 rejects it too but turns thinking off with
-//   {type: "between_tools"}, which disabled becomes there.
+//   which the caller explicitly asked to avoid. The models with always-on
+//   thinking (Fable 5 / Mythos 5, Opus 5.5, Opus 5.6, Sonnet 5.6) reject
+//   explicit disabled, so it is dropped there. Sonnet 5.5 rejects it too but
+//   turns thinking off with {type: "between_tools"}, which disabled becomes
+//   there.
 //   Opus 5 accepts disabled only at effort "high" or below, and
 //   between_tools takes the same limit — that cross-parameter constraint is
 //   enforced in resolveOutputConfig, which takes the resolved thinking

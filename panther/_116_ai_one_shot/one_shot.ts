@@ -14,6 +14,7 @@ import type {
 } from "./deps.ts";
 import {
   buildToolResultContent,
+  EMPTY_REPLY_PLACEHOLDER,
   fillEmptyReplies,
   getHeadlessCapability,
   limitToolDisplayStructured,
@@ -29,6 +30,7 @@ import {
   runAIToolWithView,
   ToolError,
   toolThrowToResultParts,
+  trimUnansweredServerToolUse,
 } from "./deps.ts";
 import type {
   CallAIOptions,
@@ -196,9 +198,13 @@ export async function callAI(
   // stops on tool_use, so a reply that stops on max_tokens, a refusal or the
   // context window leaves any call it holds unanswered, which the API refuses
   // in a later request; each such call is answered so the returned messages
-  // stay sendable.
+  // stay sendable. A server call the last reply left unanswered is refused
+  // the same way and is dropped.
   const messagesOut = fillEmptyReplies(repairStrandedToolUse(
-    [...runner.params.messages] as MessageParam[],
+    trimUnansweredServerToolUse(
+      [...runner.params.messages] as MessageParam[],
+      EMPTY_REPLY_PLACEHOLDER,
+    ),
     "Tool execution stopped: the reply ended before this call ran",
   ));
 

@@ -18,7 +18,7 @@ import {
   type PageContentItem,
   type PageRenderContext,
 } from "../../types.ts";
-import { withFontFloor } from "./font_floor.ts";
+import { withContentItemFontFloor } from "./font_floor.ts";
 
 // With the page's font floor, as itemMeasurer measures, so an item is
 // measured as the page draws it whether or not its layout carries the floor.
@@ -26,7 +26,7 @@ export function measureContentItem(
   src: PageRenderContext,
   node: MeasuredItemLayoutNode<PageContentItem>,
 ): MeasuredPageContentItem | undefined {
-  const item = withFontFloor(node.data, src.s.content.minFontSize);
+  const item = withContentItemFontFloor(node.data, src.s.content.minFontSize);
   const contentRcd = node.contentRcd;
 
   if (MarkdownRenderer.isType(item)) {
@@ -67,7 +67,7 @@ export const itemMeasurer: ItemSizeMeasurer<
   node: ItemLayoutNode<PageContentItem>,
   width,
 ): SizeConstraints => {
-  const item = withFontFloor(node.data, src.s.content.minFontSize);
+  const item = withContentItemFontFloor(node.data, src.s.content.minFontSize);
 
   if (MarkdownRenderer.isType(item)) {
     return MarkdownRenderer.getIdealHeight(src.rc, width, item);

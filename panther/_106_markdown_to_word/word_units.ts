@@ -18,6 +18,10 @@ export function pixelsToTwips(pixels: number): number {
   return Math.round(pixels * (1440 / 96));
 }
 
+export function twipsToPixels(twips: number): number {
+  return twips * (96 / 1440);
+}
+
 export function lineHeightToWordSpacing(lineHeight: number): number {
   // Word line spacing: 240 = single spacing (1.0x)
   return Math.round(lineHeight * 240);

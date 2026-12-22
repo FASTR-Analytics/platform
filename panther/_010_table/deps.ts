@@ -48,14 +48,12 @@ export type {
 export {
   findFitScaleWithFloor,
   memoizeByScale,
-  runFitSearch,
   settleMinWidth,
 } from "../_006_scene/mod.ts";
 export type { MembersAlongAxis } from "../_006_scene/mod.ts";
 export {
   defineFigureRenderer,
   estimateMinSurroundsWidth,
-  generateSurroundsPrimitives,
   getColumnNamedTwiceIssues,
   getColumnNotInRowsIssues,
   getDimensionFields,
@@ -68,6 +66,7 @@ export {
   getReadRowsOrThrow,
   getRowColumns,
   getTwoRowsOneValueIssues,
+  measureFigure,
   measureSurrounds,
   resolveFigureAutofitOptions,
   resolveFigureFloorScale,

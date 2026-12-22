@@ -12,13 +12,15 @@ import {
   type PointType,
   type RectCoordsDims,
 } from "../deps.ts";
-import type { LegendEntry } from "./types.ts";
+import type { ResolvedLegendEntry } from "./types.ts";
 
 type LegendSymbol = FigureLegendPrimitive["entries"][number]["symbol"];
 
 const ORIGIN = new Coordinates([0, 0]);
 
-export function legendPointTypeOf(entry: LegendEntry): PointType | undefined {
+export function legendPointTypeOf(
+  entry: ResolvedLegendEntry,
+): PointType | undefined {
   return entry.pointStyle === undefined || entry.pointStyle === "as-block" ||
       entry.pointStyle === "as-line"
     ? undefined
@@ -26,23 +28,30 @@ export function legendPointTypeOf(entry: LegendEntry): PointType | undefined {
 }
 
 function legendPointStyle(
-  entry: LegendEntry,
+  entry: ResolvedLegendEntry,
   pointType: PointType,
   s: MergedLegendStyle,
 ): PointStyle {
+  const mark = entry.markPoint !== undefined && entry.markPoint.radius > 0
+    ? entry.markPoint
+    : undefined;
   return {
     show: true,
     pointStyle: pointType,
     radius: s.legendPointRadius,
     color: entry.color,
-    strokeWidth: s.legendPointStrokeWidth,
-    innerColorStrategy: s.legendPointInnerColorStrategy,
+    strokeWidth: mark === undefined
+      ? s.legendPointStrokeWidth
+      : mark.strokeWidth * s.legendPointRadius / mark.radius,
+    innerColorStrategy: mark === undefined
+      ? s.legendPointInnerColorStrategy
+      : mark.innerColorStrategy,
     dataLabelPosition: "top",
   };
 }
 
 function legendLineStrokeWidth(
-  entry: LegendEntry,
+  entry: ResolvedLegendEntry,
   s: MergedLegendStyle,
 ): number {
   return s.legendLineStrokeWidth * (entry.lineStrokeWidthScaleFactor ?? 1);
@@ -52,7 +61,7 @@ function legendLineStrokeWidth(
 // and a line or a point whose painted extent is centred on the row, which a
 // triangle's is not about its point.
 export function legendSymbol(
-  entry: LegendEntry,
+  entry: ResolvedLegendEntry,
   s: MergedLegendStyle,
   swatchRcd: RectCoordsDims,
 ): LegendSymbol {
@@ -95,7 +104,7 @@ export function legendSymbol(
 // What an entry's symbol paints across and along its row, beyond the swatch
 // column a block fills and the label height it takes.
 export function legendSymbolSize(
-  entry: LegendEntry,
+  entry: ResolvedLegendEntry,
   s: MergedLegendStyle,
 ): { w: number; h: number } {
   if (entry.pointStyle === "as-line") {

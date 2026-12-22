@@ -11,16 +11,19 @@ export type {
 } from "../_001_color/mod.ts";
 export type { TextInfoUnkeyed } from "../_001_font/mod.ts";
 export {
+  affineRect,
   Coordinates,
   cutRcd,
   Dimensions,
   getRectAlignmentCoords,
+  IDENTITY_AFFINE,
   Padding,
   reachPastAxes,
   RectCoordsDims,
   unionExtents,
 } from "../_001_geometry/mod.ts";
 export type {
+  Affine,
   AlignH,
   AlignV,
   CoordinatesOptions,

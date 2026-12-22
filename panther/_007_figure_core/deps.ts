@@ -40,6 +40,7 @@ export type { ColorKeyOrString } from "../_001_color/mod.ts";
 export { getAdjustedFont } from "../_001_font/mod.ts";
 export type { TextInfoUnkeyed } from "../_001_font/mod.ts";
 export {
+  affineRect,
   Coordinates,
   Dimensions,
   isOverflow,
@@ -48,10 +49,12 @@ export {
   unionRectCoordsDims,
 } from "../_001_geometry/mod.ts";
 export type {
+  Affine,
   AlignH,
   AlignV,
   PaddingOptions,
   Pt,
+  Rect,
 } from "../_001_geometry/mod.ts";
 export {
   ALL_CHART_VALUE_AXES,
@@ -69,6 +72,7 @@ export {
   sortDimensionMembers,
   SUB_CHART_TEXT_ITEM_KEY,
   textBoxInAlignRcd,
+  translatePrimitive,
   withPaintedBounds,
   withPaintedHitBounds,
   Z_INDEX,
@@ -92,6 +96,7 @@ export type {
   DataLabel,
   DimensionMember,
   DimensionMembership,
+  FigureBackgroundPrimitive,
   FigureFitReport,
   FigureLabelPrimitive,
   FigureLegendPrimitive,
@@ -146,12 +151,15 @@ export type {
 } from "../_003_figure_style/mod.ts";
 export {
   computeFloorScale,
+  isSubScene,
   memoizeByScale,
-  renderFigurePrimitives,
+  renderScene,
   runFitSearch,
   settleMinWidth,
+  walkScene,
 } from "../_006_scene/mod.ts";
 export type {
   MembersAlongAxis,
-  PlaceOverflowCauses,
+  Scene,
+  SceneElement,
 } from "../_006_scene/mod.ts";

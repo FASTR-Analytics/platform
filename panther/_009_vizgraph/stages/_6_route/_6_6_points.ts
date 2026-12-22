@@ -53,12 +53,13 @@ export const pointsStep: PipelineStep = {
   },
 };
 
-// Self-loops leave and re-enter the right side, bulging spacing.portGap into
-// the layer margin (both routing modes — a polyline self-loop is meaningless).
+// Self-loops leave and re-enter the right side, bulging spacing.portGap, or
+// the least end segment where that is longer, into the layer margin (both
+// routing modes — a polyline self-loop is meaningless).
 function buildSelfLoopPoints(redge: REdge, spacing: ResolvedSpacing): Pt[] {
   const p1 = portPoint(redge.from, redge.fromPort);
   const p2 = portPoint(redge.to, redge.toPort);
-  const x = p1.x + spacing.portGap;
+  const x = p1.x + Math.max(spacing.portGap, spacing.minEndSegment);
   return [p1, { x, y: p1.y }, { x, y: p2.y }, p2];
 }
 

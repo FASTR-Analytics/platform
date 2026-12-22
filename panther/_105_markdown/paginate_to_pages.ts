@@ -8,11 +8,8 @@ import {
   type CustomMarkdownStyleOptions,
   debugLog,
   FigureRenderer,
-  type ImageMap,
   ImageRenderer,
-  type ItemLayoutNode,
   type LayoutNode,
-  MarkdownRenderer,
   type RenderContext,
   TableRenderer,
 } from "./deps.ts";
@@ -20,10 +17,19 @@ import {
   type ContentGroup,
   contentGroupToPageContentItem,
   type ConvertedPageContent,
-  docElementToMarkdown,
-  groupDocElementsByContentType,
+  groupMarkdownBlocksByContentType,
+  listOfItems,
+  markdownBlocksToSource,
+  type ParsedMarkdownList,
 } from "./convert_to_page_content.ts";
-import type { FigureMap, ParsedMarkdownItem } from "./types.ts";
+import { MarkdownRenderer } from "./markdown_renderer.ts";
+import { parseMarkdown } from "./parser.ts";
+import type {
+  FigureMap,
+  ImageMap,
+  MarkdownRendererInput,
+  ParsedMarkdownBlock,
+} from "./types.ts";
 
 export type PageBreakRules = {
   h1AlwaysNewPage?: boolean;
@@ -43,7 +49,7 @@ export type PaginationConfig = {
 };
 
 export function paginateMarkdown(
-  elements: ParsedMarkdownItem[],
+  blocks: ParsedMarkdownBlock[],
   rc: RenderContext,
   config: PaginationConfig,
 ): LayoutNode<ConvertedPageContent>[][] {
@@ -55,7 +61,7 @@ export function paginateMarkdown(
       false,
   };
 
-  const rawGroups = groupDocElementsByContentType(elements);
+  const rawGroups = groupMarkdownBlocksByContentType(blocks);
   const groups = splitGroupsAtPageBreakHeadings(rawGroups, rules);
 
   const pages: LayoutNode<ConvertedPageContent>[][] = [];
@@ -63,6 +69,34 @@ export function paginateMarkdown(
   let currentHeight = 0;
 
   const gapY = config.gapY ?? 40;
+
+  const measureHeight = (item: ConvertedPageContent) =>
+    measureContentHeight(rc, item, config.contentWidth, config.style);
+
+  const getGap = () => currentPage.length > 0 ? gapY : 0;
+
+  const getRoomLeft = () => config.contentHeight - currentHeight - getGap();
+
+  const addItem = (item: ConvertedPageContent, height: number) => {
+    currentHeight += getGap() + height;
+    currentPage.push(createItemNode(item));
+  };
+
+  // A heading that would end the page starts the next one, and a page it was
+  // alone on is no page.
+  const startNewPage = () => {
+    const { page, orphanHeading } = rules.preventOrphanHeadings
+      ? extractOrphanHeadingFromPage(currentPage)
+      : { page: currentPage };
+    if (page.length > 0) {
+      pages.push(page);
+    }
+    currentPage = [];
+    currentHeight = 0;
+    if (orphanHeading) {
+      addItem(orphanHeading, measureHeight(orphanHeading));
+    }
+  };
 
   for (const group of groups) {
     if (shouldGroupForcePageBreak(group, rules, currentPage.length > 0)) {
@@ -81,115 +115,42 @@ export function paginateMarkdown(
     );
     if (!item) continue;
 
-    const itemHeight = measureContentHeight(
-      rc,
-      item,
-      config.contentWidth,
-      config.style,
-    );
+    const itemHeight = measureHeight(item);
 
-    // Add gap between all items (matching layout behavior)
-    const needsGap = currentPage.length > 0;
-    const heightWithGap = needsGap ? itemHeight + gapY : itemHeight;
-
-    if (currentHeight + heightWithGap <= config.contentHeight) {
-      currentPage.push(createItemNode(item));
-      currentHeight += heightWithGap;
+    if (itemHeight <= getRoomLeft()) {
+      addItem(item, itemHeight);
       continue;
     }
 
-    // Item doesn't fit on current page - try to split it
-    const remainingHeight = config.contentHeight - currentHeight -
-      (needsGap ? gapY : 0);
-    const isMarkdown = "markdown" in item;
-
-    if (isMarkdown) {
-      // For markdown, always split. If no remaining space on current page,
-      // start fresh on a new page with full height available
-      const effectiveFirstChunkHeight = remainingHeight > 0
-        ? remainingHeight
-        : config.contentHeight;
-      const startNewPage = remainingHeight <= 0;
-
-      if (startNewPage && currentPage.length > 0) {
-        pages.push(currentPage);
-        currentPage = [];
-        currentHeight = 0;
-      }
-
-      const splitItems = splitContentToFit(
-        group.elements,
-        effectiveFirstChunkHeight,
-        config.contentHeight,
-        rc,
-        config.contentWidth,
-        config.style,
-        rules.preventOrphanHeadings,
-      );
-
-      for (const splitItem of splitItems) {
-        const splitHeight = measureContentHeight(
-          rc,
-          splitItem,
-          config.contentWidth,
-          config.style,
-        );
-
-        const splitNeedsGap = currentPage.length > 0;
-        const splitHeightWithGap = splitNeedsGap
-          ? splitHeight + gapY
-          : splitHeight;
-
-        if (currentHeight + splitHeightWithGap <= config.contentHeight) {
-          currentPage.push(createItemNode(splitItem));
-          currentHeight += splitHeightWithGap;
-        } else {
-          if (currentPage.length > 0) {
-            // Check for orphan heading before finalizing page
-            const orphanHeading = rules.preventOrphanHeadings
-              ? extractOrphanHeadingFromPage(currentPage)
-              : undefined;
-            pages.push(currentPage);
-            currentPage = orphanHeading ? [orphanHeading] : [];
-            currentHeight = orphanHeading
-              ? measureContentHeight(
-                rc,
-                orphanHeading.data,
-                config.contentWidth,
-                config.style,
-              )
-              : 0;
-          }
-          currentPage.push(createItemNode(splitItem));
-          currentHeight += splitHeight;
-        }
-      }
-    } else {
+    if (group.type !== "text") {
       // Non-splittable content (table/image) - move to new page if needed
       if (currentPage.length > 0) {
-        // Check for orphan heading before finalizing page
-        const orphanHeading = rules.preventOrphanHeadings
-          ? extractOrphanHeadingFromPage(currentPage)
-          : undefined;
-        pages.push(currentPage);
-        currentPage = orphanHeading ? [orphanHeading] : [];
-        currentHeight = orphanHeading
-          ? measureContentHeight(
-            rc,
-            orphanHeading.data,
-            config.contentWidth,
-            config.style,
-          )
-          : 0;
+        startNewPage();
       }
+      addItem(item, itemHeight);
+      continue;
+    }
 
-      // Add gap if there's already content (e.g., orphan heading moved here)
-      const newPageNeedsGap = currentPage.length > 0;
-      const newPageItemHeight = newPageNeedsGap
-        ? itemHeight + gapY
-        : itemHeight;
-      currentPage.push(createItemNode(item));
-      currentHeight += newPageItemHeight;
+    let rest = group.blocks;
+    let isNewPage = currentPage.length === 0;
+    while (rest.length > 0) {
+      const { before, after } = splitContentToFit(rest, {
+        maxHeight: getRoomLeft(),
+        isNewPage,
+        pageHeight: config.contentHeight,
+        measureHeight: (blocks) =>
+          measureHeight(toTextItem(blocks, config.style)),
+        preventOrphanHeadings: rules.preventOrphanHeadings,
+      });
+      if (before.length > 0) {
+        const part = toTextItem(before, config.style);
+        addItem(part, measureHeight(part));
+      }
+      if (after.length > 0) {
+        startNewPage();
+        isNewPage = true;
+      }
+      rest = after;
     }
   }
 
@@ -198,6 +159,13 @@ export function paginateMarkdown(
   }
 
   return pages;
+}
+
+function toTextItem(
+  blocks: ParsedMarkdownBlock[],
+  style: CustomMarkdownStyleOptions | undefined,
+): MarkdownRendererInput {
+  return { markdown: markdownBlocksToSource(blocks), style };
 }
 
 function splitGroupsAtPageBreakHeadings(
@@ -212,24 +180,24 @@ function splitGroupsAtPageBreakHeadings(
       continue;
     }
 
-    let currentElements: ParsedMarkdownItem[] = [];
+    let currentBlocks: ParsedMarkdownBlock[] = [];
 
-    for (const element of group.elements) {
-      const shouldSplit = element.type === "heading" &&
-        ((element.level === 1 && rules.h1AlwaysNewPage) ||
-          (element.level === 2 && rules.h2AlwaysNewPage) ||
-          (element.level === 3 && rules.h3AlwaysNewPage));
+    for (const block of group.blocks) {
+      const shouldSplit = block.type === "heading" &&
+        ((block.level === 1 && rules.h1AlwaysNewPage) ||
+          (block.level === 2 && rules.h2AlwaysNewPage) ||
+          (block.level === 3 && rules.h3AlwaysNewPage));
 
-      if (shouldSplit && currentElements.length > 0) {
-        result.push({ type: "text", elements: currentElements });
-        currentElements = [];
+      if (shouldSplit && currentBlocks.length > 0) {
+        result.push({ type: "text", blocks: currentBlocks });
+        currentBlocks = [];
       }
 
-      currentElements.push(element);
+      currentBlocks.push(block);
     }
 
-    if (currentElements.length > 0) {
-      result.push({ type: "text", elements: currentElements });
+    if (currentBlocks.length > 0) {
+      result.push({ type: "text", blocks: currentBlocks });
     }
   }
 
@@ -243,12 +211,12 @@ function shouldGroupForcePageBreak(
 ): boolean {
   if (!hasContentOnPage) return false;
 
-  if (group.type === "text" && group.elements.length > 0) {
-    const firstElement = group.elements[0];
-    if (firstElement.type === "heading") {
-      if (firstElement.level === 1 && rules.h1AlwaysNewPage) return true;
-      if (firstElement.level === 2 && rules.h2AlwaysNewPage) return true;
-      if (firstElement.level === 3 && rules.h3AlwaysNewPage) return true;
+  if (group.type === "text" && group.blocks.length > 0) {
+    const firstBlock = group.blocks[0];
+    if (firstBlock.type === "heading") {
+      if (firstBlock.level === 1 && rules.h1AlwaysNewPage) return true;
+      if (firstBlock.level === 2 && rules.h2AlwaysNewPage) return true;
+      if (firstBlock.level === 3 && rules.h3AlwaysNewPage) return true;
     }
   }
 
@@ -283,119 +251,153 @@ function measureContentHeight(
   return 0;
 }
 
+type MarkdownCut = {
+  before: ParsedMarkdownBlock[];
+  after: ParsedMarkdownBlock[];
+};
+
+// The last cut with no more before it than fits. Where none is, nothing of the
+// text stands on a page that other content started. On a new page, any item is
+// then cut, since one that fits a page may not fit it under its headings, and
+// where that does not help either, the first block overflows.
 function splitContentToFit(
-  elements: ParsedMarkdownItem[],
-  firstChunkMaxHeight: number,
-  subsequentMaxHeight: number,
-  rc: RenderContext,
-  width: number,
-  style?: CustomMarkdownStyleOptions,
-  preventOrphanHeadings?: boolean,
-): ConvertedPageContent[] {
-  // Split at parsed-element boundaries. Each element (paragraph, heading, code
-  // block, …) is an atomic block, never split internally. Serializing the whole
-  // group to a string and splitting on blank lines (the previous approach) shred
-  // fenced code blocks, whose bodies legitimately contain blank lines.
-  const blocks = elements.map((el) => docElementToMarkdown(el));
-  const splits: ConvertedPageContent[] = [];
-  let currentChunk: string[] = [];
-  let isFirstChunk = true;
+  blocks: ParsedMarkdownBlock[],
+  { maxHeight, isNewPage, pageHeight, measureHeight, preventOrphanHeadings }: {
+    maxHeight: number;
+    isNewPage: boolean;
+    pageHeight: number;
+    measureHeight: (blocks: ParsedMarkdownBlock[]) => number;
+    preventOrphanHeadings: boolean;
+  },
+): MarkdownCut {
+  const mayEndPage = ({ before, after }: MarkdownCut) =>
+    !preventOrphanHeadings || after.length === 0 || !endsInHeading(before);
 
-  for (const block of blocks) {
-    const maxHeight = isFirstChunk ? firstChunkMaxHeight : subsequentMaxHeight;
-    const testChunk = [...currentChunk, block];
-    const testMarkdown = testChunk.join("\n\n");
-    const testHeight = measureContentHeight(
-      rc,
-      { markdown: testMarkdown },
-      width,
-      style,
-    );
-
-    if (testHeight <= maxHeight) {
-      currentChunk.push(block);
-    } else {
-      // Before finalizing chunk, check for orphan headings
-      if (preventOrphanHeadings && currentChunk.length > 0) {
-        const lastBlock = currentChunk[currentChunk.length - 1];
-        if (isHeading(lastBlock)) {
-          // Move heading to next chunk
-          currentChunk.pop();
-          if (currentChunk.length > 0) {
-            splits.push({ markdown: currentChunk.join("\n\n"), style });
-            isFirstChunk = false;
-          }
-          currentChunk = [lastBlock, block];
-          continue;
-        }
+  const getLastThatFits = (
+    cuts: Iterable<MarkdownCut>,
+  ): MarkdownCut | undefined => {
+    let last: MarkdownCut | undefined;
+    for (const cut of cuts) {
+      if (measureHeight(cut.before) > maxHeight) {
+        break;
       }
-      if (currentChunk.length > 0) {
-        splits.push({ markdown: currentChunk.join("\n\n"), style });
-        isFirstChunk = false;
-      }
-      currentChunk = [block];
-      // C13: an atomic block taller than a full page can't be split — it will
-      // overflow as a unit rather than be silently shredded. Surface it (gated
-      // by PANTHER_DEBUG).
-      const blockHeight = measureContentHeight(
-        rc,
-        { markdown: block },
-        width,
-        style,
-      );
-      if (blockHeight > subsequentMaxHeight) {
-        debugLog(
-          "[markdown pagination] atomic block exceeds page height " +
-            `(${Math.round(blockHeight)}du > ${
-              Math.round(subsequentMaxHeight)
-            }du); it will overflow rather than split.`,
-        );
+      if (mayEndPage(cut)) {
+        last = cut;
       }
     }
+    return last;
+  };
+
+  const lastThatFits = getLastThatFits(
+    getCuts(blocks, (item) => measureHeight(item) > pageHeight),
+  );
+  if (lastThatFits) {
+    return lastThatFits;
+  }
+  if (!isNewPage) {
+    return { before: [], after: blocks };
   }
 
-  if (currentChunk.length > 0) {
-    splits.push({ markdown: currentChunk.join("\n\n"), style });
+  const everyCut = () => getCuts(blocks, () => true);
+  const lastOfEvery = getLastThatFits(everyCut());
+  if (lastOfEvery) {
+    return lastOfEvery;
   }
-
-  return splits.length > 0
-    ? splits
-    : [{ markdown: blocks.join("\n\n"), style }];
+  debugLog(
+    "[markdown pagination] a block is taller than a page " +
+      `(${Math.round(pageHeight)}du); it will overflow rather than split.`,
+  );
+  for (const cut of everyCut()) {
+    if (mayEndPage(cut)) {
+      return cut;
+    }
+  }
+  return { before: blocks, after: [] };
 }
 
-function isHeading(text: string): boolean {
-  return /^#{1,6}\s/.test(text.trim());
+// Where a page may end in a run of blocks, from its first block to its last:
+// after a block, after an item of an outermost list, and, inside an item that
+// `isCut` picks, wherever it may in the item's own blocks. What such an item
+// holds after the cut follows as blocks of the text, because markdown has no
+// item without a marker.
+function* getCuts(
+  blocks: ParsedMarkdownBlock[],
+  isCut: (item: ParsedMarkdownBlock[]) => boolean,
+): Generator<MarkdownCut> {
+  for (const [i, block] of blocks.entries()) {
+    const before = blocks.slice(0, i);
+    const after = blocks.slice(i + 1);
+    if (block.type !== "list") {
+      yield { before: [...before, block], after };
+      continue;
+    }
+    for (const cut of getListCuts(block, isCut)) {
+      yield {
+        before: [...before, ...cut.before],
+        after: [...cut.after, ...after],
+      };
+    }
+  }
+}
+
+function* getListCuts(
+  list: ParsedMarkdownList,
+  isCut: (item: ParsedMarkdownBlock[]) => boolean,
+): Generator<MarkdownCut> {
+  for (const [i, item] of list.items.entries()) {
+    const itemsBefore = list.items.slice(0, i);
+    const after = listOfItems(list, i + 1, list.items.slice(i + 1));
+    if (isCut(listOfItems(list, i, [item]))) {
+      for (const cut of getCuts(item.blocks, isCut)) {
+        if (cut.after.length > 0) {
+          yield {
+            before: listOfItems(list, 0, [
+              ...itemsBefore,
+              { ...item, blocks: cut.before },
+            ]),
+            after: [...cut.after, ...after],
+          };
+        }
+      }
+    }
+    yield { before: listOfItems(list, 0, [...itemsBefore, item]), after };
+  }
+}
+
+function endsInHeading(blocks: ParsedMarkdownBlock[]): boolean {
+  const last = blocks.at(-1);
+  return last?.type === "list"
+    ? endsInHeading(last.items.at(-1)?.blocks ?? [])
+    : last?.type === "heading";
 }
 
 function extractOrphanHeadingFromPage(
   page: LayoutNode<ConvertedPageContent>[],
-): ItemLayoutNode<ConvertedPageContent> | undefined {
-  if (page.length === 0) return undefined;
-
-  const lastNode = page[page.length - 1];
-  if (lastNode.type !== "item" || !("markdown" in lastNode.data)) {
-    return undefined;
+): {
+  page: LayoutNode<ConvertedPageContent>[];
+  orphanHeading?: MarkdownRendererInput;
+} {
+  const lastNode = page.at(-1);
+  if (lastNode?.type !== "item" || !("markdown" in lastNode.data)) {
+    return { page };
   }
-
-  const markdown = lastNode.data.markdown;
-  const paragraphs = markdown.split(/\n\n+/);
-  const lastPara = paragraphs[paragraphs.length - 1];
-
-  if (!isHeading(lastPara)) return undefined;
-
-  // If entire item is just a heading, remove it from page and return it
-  if (paragraphs.length === 1) {
-    const style = lastNode.data.style;
-    page.pop();
-    return createItemNode({ markdown: lastPara, style });
+  const { markdown, style } = lastNode.data;
+  const { blocks } = parseMarkdown(markdown);
+  if (!endsInHeading(blocks)) {
+    return { page };
   }
-
-  // Remove the heading from the last item
-  paragraphs.pop();
-  const style = lastNode.data.style;
-  (lastNode.data as { markdown: string; style?: typeof style }).markdown =
-    paragraphs.join("\n\n");
-
-  // Return the heading as a new node
-  return createItemNode({ markdown: lastPara, style });
+  let lastCut: MarkdownCut = { before: [], after: blocks };
+  for (const cut of getCuts(blocks, () => true)) {
+    if (!endsInHeading(cut.before)) {
+      lastCut = cut;
+    }
+  }
+  const { before, after } = lastCut;
+  return {
+    page: [
+      ...page.slice(0, -1),
+      ...(before.length > 0 ? [createItemNode(toTextItem(before, style))] : []),
+    ],
+    orphanHeading: toTextItem(after, style),
+  };
 }

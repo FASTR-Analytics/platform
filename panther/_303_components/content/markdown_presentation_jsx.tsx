@@ -8,7 +8,7 @@ import type { CustomMarkdownStyleOptions, ImageMap } from "../deps.ts";
 import { parseMarkdown } from "../../_105_markdown/mod.ts";
 import type {
   MarkdownInline,
-  ParsedMarkdownItem,
+  ParsedMarkdownBlock,
 } from "../../_105_markdown/mod.ts";
 import {
   deriveMarkdownCssVars,
@@ -46,8 +46,8 @@ export function MarkdownPresentationJsx(p: Props) {
 
   return (
     <div class={markdownClasses(p.style)} style={allStyles()}>
-      <ElementsRenderer
-        elements={parsedDoc().items}
+      <MarkdownBlocksRenderer
+        blocks={parsedDoc().blocks}
         images={p.images}
         renderImage={p.renderImage}
       />
@@ -55,185 +55,148 @@ export function MarkdownPresentationJsx(p: Props) {
   );
 }
 
-type ElementsRendererProps = {
-  elements: ParsedMarkdownItem[];
+type MarkdownBlocksRendererProps = {
+  blocks: ParsedMarkdownBlock[];
   images?: ImageMap;
   renderImage?: MarkdownImageRenderer;
 };
 
-type ListItemElement = ParsedMarkdownItem & { type: "list-item" };
-
-type ListTree = {
-  type: "bullet" | "numbered";
-  items: { element: ListItemElement; lists: ListTree[] }[];
-};
-
-type ElementGroup =
-  | { type: "list"; list: ListTree }
-  | { type: "single"; element: ParsedMarkdownItem };
-
-// Each list item carries its level, so the items nest under the item before
-// them a level up, as each renderer of the model indents them.
-function groupElements(elements: ParsedMarkdownItem[]): ElementGroup[] {
-  const groups: ElementGroup[] = [];
-  let open: { level: number; list: ListTree }[] = [];
-
-  for (const element of elements) {
-    if (element.type !== "list-item") {
-      open = [];
-      groups.push({ type: "single", element });
-      continue;
-    }
-    open = open.filter((o) =>
-      o.level < element.level ||
-      (o.level === element.level && o.list.type === element.listType)
-    );
-    const item: ListTree["items"][number] = { element, lists: [] };
-    const top = open.at(-1);
-    if (top?.level === element.level) {
-      top.list.items.push(item);
-      continue;
-    }
-    const list: ListTree = { type: element.listType, items: [item] };
-    if (top) {
-      top.list.items.at(-1)?.lists.push(list);
-    } else {
-      groups.push({ type: "list", list });
-    }
-    open = [...open, { level: element.level, list }];
-  }
-
-  return groups;
-}
-
-function ElementsRenderer(p: ElementsRendererProps) {
-  const groups = createMemo(() => groupElements(p.elements));
-
+function MarkdownBlocksRenderer(p: MarkdownBlocksRendererProps) {
   return (
-    <For each={groups()}>
-      {(group) => (
-        <Switch>
-          <Match when={group.type === "list" && group.list}>
-            {(list) => <ListRenderer list={list()} />}
-          </Match>
-          <Match when={group.type === "single" && group.element}>
-            {(element) => (
-              <DocElementRenderer
-                element={element()}
-                images={p.images}
-                renderImage={p.renderImage}
-              />
-            )}
-          </Match>
-        </Switch>
+    <For each={p.blocks}>
+      {(block) => (
+        <MarkdownBlockRenderer
+          block={block}
+          images={p.images}
+          renderImage={p.renderImage}
+        />
       )}
     </For>
   );
 }
 
-function ListRenderer(p: { list: ListTree }) {
+type ListRendererProps = {
+  list: ParsedMarkdownBlock & { type: "list" };
+  images?: ImageMap;
+  renderImage?: MarkdownImageRenderer;
+};
+
+function ListRenderer(p: ListRendererProps) {
   const items = () => (
     <For each={p.list.items}>
       {(item) => (
-        <li data-line={item.element.line}>
-          <InlineContentRenderer content={item.element.content} />
-          <For each={item.lists}>{(list) => <ListRenderer list={list} />}</For>
+        <li data-line={item.line}>
+          <MarkdownBlocksRenderer
+            blocks={item.blocks}
+            images={p.images}
+            renderImage={p.renderImage}
+          />
         </li>
       )}
     </For>
   );
+  const start = () =>
+    p.list.listType === "numbered" && p.list.start !== 1
+      ? p.list.start
+      : undefined;
   return (
-    <Show when={p.list.type === "numbered"} fallback={<ul>{items()}</ul>}>
-      <ol>{items()}</ol>
+    <Show when={p.list.listType === "numbered"} fallback={<ul>{items()}</ul>}>
+      <ol start={start()}>{items()}</ol>
     </Show>
   );
 }
 
-type DocElementRendererProps = {
-  element: ParsedMarkdownItem;
+type MarkdownBlockRendererProps = {
+  block: ParsedMarkdownBlock;
   images?: ImageMap;
   renderImage?: MarkdownImageRenderer;
 };
 
-function DocElementRenderer(p: DocElementRendererProps) {
-  const headingElement = () =>
-    p.element as ParsedMarkdownItem & { type: "heading" };
-  const paragraphElement = () =>
-    p.element as ParsedMarkdownItem & { type: "paragraph" };
-  const blockquoteElement = () =>
-    p.element as ParsedMarkdownItem & { type: "blockquote" };
-  const tableElement = () =>
-    p.element as ParsedMarkdownItem & { type: "table" };
-  const imageElement = () =>
-    p.element as ParsedMarkdownItem & { type: "image" };
+function MarkdownBlockRenderer(p: MarkdownBlockRendererProps) {
+  const headingBlock = () =>
+    p.block as ParsedMarkdownBlock & { type: "heading" };
+  const paragraphBlock = () =>
+    p.block as ParsedMarkdownBlock & { type: "paragraph" };
+  const listBlock = () => p.block as ParsedMarkdownBlock & { type: "list" };
+  const blockquoteBlock = () =>
+    p.block as ParsedMarkdownBlock & { type: "blockquote" };
+  const tableBlock = () => p.block as ParsedMarkdownBlock & { type: "table" };
+  const imageBlock = () => p.block as ParsedMarkdownBlock & { type: "image" };
 
   return (
     <Switch>
-      <Match when={p.element.type === "heading" && p.element.level === 1}>
-        <h1 data-line={p.element.line}>
-          <InlineContentRenderer content={headingElement().content} />
+      <Match when={p.block.type === "heading" && p.block.level === 1}>
+        <h1 data-line={p.block.line}>
+          <InlineContentRenderer content={headingBlock().content} />
         </h1>
       </Match>
-      <Match when={p.element.type === "heading" && p.element.level === 2}>
-        <h2 data-line={p.element.line}>
-          <InlineContentRenderer content={headingElement().content} />
+      <Match when={p.block.type === "heading" && p.block.level === 2}>
+        <h2 data-line={p.block.line}>
+          <InlineContentRenderer content={headingBlock().content} />
         </h2>
       </Match>
-      <Match when={p.element.type === "heading" && p.element.level === 3}>
-        <h3 data-line={p.element.line}>
-          <InlineContentRenderer content={headingElement().content} />
+      <Match when={p.block.type === "heading" && p.block.level === 3}>
+        <h3 data-line={p.block.line}>
+          <InlineContentRenderer content={headingBlock().content} />
         </h3>
       </Match>
-      <Match when={p.element.type === "heading" && p.element.level === 4}>
-        <h4 data-line={p.element.line}>
-          <InlineContentRenderer content={headingElement().content} />
+      <Match when={p.block.type === "heading" && p.block.level === 4}>
+        <h4 data-line={p.block.line}>
+          <InlineContentRenderer content={headingBlock().content} />
         </h4>
       </Match>
-      <Match when={p.element.type === "heading" && p.element.level === 5}>
-        <h5 data-line={p.element.line}>
-          <InlineContentRenderer content={headingElement().content} />
+      <Match when={p.block.type === "heading" && p.block.level === 5}>
+        <h5 data-line={p.block.line}>
+          <InlineContentRenderer content={headingBlock().content} />
         </h5>
       </Match>
-      <Match when={p.element.type === "heading" && p.element.level === 6}>
-        <h6 data-line={p.element.line}>
-          <InlineContentRenderer content={headingElement().content} />
+      <Match when={p.block.type === "heading" && p.block.level === 6}>
+        <h6 data-line={p.block.line}>
+          <InlineContentRenderer content={headingBlock().content} />
         </h6>
       </Match>
-      <Match when={p.element.type === "paragraph"}>
-        <p data-line={p.element.line}>
-          <InlineContentRenderer content={paragraphElement().content} />
+      <Match when={p.block.type === "paragraph"}>
+        <p data-line={p.block.line}>
+          <InlineContentRenderer content={paragraphBlock().content} />
         </p>
       </Match>
-      <Match when={p.element.type === "image"}>
-        <ImageElementRenderer
-          src={imageElement().src}
-          alt={imageElement().alt}
-          width={imageElement().width}
-          height={imageElement().height}
-          line={imageElement().line}
+      <Match when={p.block.type === "list"}>
+        <ListRenderer
+          list={listBlock()}
           images={p.images}
           renderImage={p.renderImage}
         />
       </Match>
-      <Match when={p.element.type === "horizontal-rule"}>
-        <hr data-line={p.element.line} />
+      <Match when={p.block.type === "image"}>
+        <ImageBlockRenderer
+          src={imageBlock().src}
+          alt={imageBlock().alt}
+          width={imageBlock().width}
+          height={imageBlock().height}
+          line={imageBlock().line}
+          images={p.images}
+          renderImage={p.renderImage}
+        />
       </Match>
-      <Match when={p.element.type === "blockquote"}>
-        <blockquote data-line={p.element.line}>
-          <ElementsRenderer
-            elements={blockquoteElement().items}
+      <Match when={p.block.type === "horizontal-rule"}>
+        <hr data-line={p.block.line} />
+      </Match>
+      <Match when={p.block.type === "blockquote"}>
+        <blockquote data-line={p.block.line}>
+          <MarkdownBlocksRenderer
+            blocks={blockquoteBlock().blocks}
             images={p.images}
             renderImage={p.renderImage}
           />
         </blockquote>
       </Match>
-      <Match when={p.element.type === "table"}>
-        <TableElementRenderer element={tableElement()} />
+      <Match when={p.block.type === "table"}>
+        <TableBlockRenderer block={tableBlock()} />
       </Match>
-      <Match when={p.element.type === "code-block"}>
-        <pre data-line={p.element.line}>
+      <Match when={p.block.type === "code-block"}>
+        <pre data-line={p.block.line}>
           <code>
-            {(p.element as ParsedMarkdownItem & { type: "code-block" }).code}
+            {(p.block as ParsedMarkdownBlock & { type: "code-block" }).code}
           </code>
         </pre>
       </Match>
@@ -241,7 +204,7 @@ function DocElementRenderer(p: DocElementRendererProps) {
   );
 }
 
-type ImageElementRendererProps = {
+type ImageBlockRendererProps = {
   src?: string;
   alt?: string;
   width?: number;
@@ -251,7 +214,7 @@ type ImageElementRendererProps = {
   renderImage?: MarkdownImageRenderer;
 };
 
-function ImageElementRenderer(p: ImageElementRendererProps) {
+function ImageBlockRenderer(p: ImageBlockRendererProps) {
   const customElement = createMemo(() => {
     if (!p.src || !p.renderImage) return undefined;
     return p.renderImage(p.src, p.alt ?? "", p.line);
@@ -292,20 +255,20 @@ function ImageElementRenderer(p: ImageElementRendererProps) {
   );
 }
 
-type TableElementRendererProps = {
-  element: ParsedMarkdownItem & { type: "table" };
+type TableBlockRendererProps = {
+  block: ParsedMarkdownBlock & { type: "table" };
 };
 
-function TableElementRenderer(p: TableElementRendererProps) {
+function TableBlockRenderer(p: TableBlockRendererProps) {
   const cellStyle = (i: number) => {
-    const align = p.element.align?.[i];
+    const align = p.block.align?.[i];
     return align ? { "text-align": align } : undefined;
   };
   return (
-    <table data-line={p.element.line}>
-      <Show when={p.element.header && p.element.header.length > 0}>
+    <table data-line={p.block.line}>
+      <Show when={p.block.header && p.block.header.length > 0}>
         <thead>
-          <For each={p.element.header}>
+          <For each={p.block.header}>
             {(row) => (
               <tr>
                 <For each={row}>
@@ -320,9 +283,9 @@ function TableElementRenderer(p: TableElementRendererProps) {
           </For>
         </thead>
       </Show>
-      <Show when={p.element.rows && p.element.rows.length > 0}>
+      <Show when={p.block.rows && p.block.rows.length > 0}>
         <tbody>
-          <For each={p.element.rows}>
+          <For each={p.block.rows}>
             {(row) => (
               <tr>
                 <For each={row}>

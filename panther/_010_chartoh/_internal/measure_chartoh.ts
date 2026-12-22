@@ -4,10 +4,10 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
-  buildCategoryAndValueLegendSeries,
   buildSecondValueAxisConfig,
   type ContentStyleMemo,
   measureChart,
+  type MeasuredChartLayout,
   type MergedChartOHStyle,
   type PaneGrid,
   type RectCoordsDims,
@@ -16,15 +16,11 @@ import {
   type SimplifiedChartConfig,
 } from "../deps.ts";
 import { resolveChartOHStyleAndData } from "./get_size_info.ts";
-import type {
-  ChartOHDataTransformed,
-  ChartOHInputs,
-  MeasuredChartOH,
-} from "../types.ts";
+import type { ChartOHDataTransformed, ChartOHInputs } from "../types.ts";
 
 export function measureChartOH(
   rc: RenderContext,
-  rcdWithSurrounds: RectCoordsDims,
+  bodyRcd: RectCoordsDims,
   inputs: ChartOHInputs,
   paneGrid: PaneGrid,
   fitScale: number | undefined,
@@ -32,8 +28,8 @@ export function measureChartOH(
   // Skip content-primitive generation (probe-only); see measurePane.
   layoutOnly?: boolean,
   contentStyleMemo?: ContentStyleMemo,
-): Omit<MeasuredChartOH, "fitReport" | "floorOverflowCauses"> {
-  const { mergedStyle } = resolveChartOHStyleAndData(
+): MeasuredChartLayout<ChartOHDataTransformed, MergedChartOHStyle> {
+  const { customFigureStyle, mergedStyle } = resolveChartOHStyleAndData(
     inputs,
     fitScale,
     transformedData,
@@ -43,6 +39,7 @@ export function measureChartOH(
     ChartOHDataTransformed,
     MergedChartOHStyle
   > = {
+    customFigureStyle,
     mergedStyle,
     transformedData,
     dataDimensions: {
@@ -84,20 +81,9 @@ export function measureChartOH(
       ),
     },
     subChartTexts: transformedData.subChartTexts,
-    legendSeries: buildCategoryAndValueLegendSeries(
-      mergedStyle.content,
-      transformedData,
-    ),
     paneGrid,
     contentStyleMemo,
   };
 
-  return measureChart(
-    rc,
-    rcdWithSurrounds,
-    inputs,
-    config,
-    fitScale,
-    layoutOnly,
-  );
+  return measureChart(rc, bodyRcd, config, layoutOnly);
 }

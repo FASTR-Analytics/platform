@@ -10,7 +10,7 @@ import type {
 import type { ResolvedSpacing } from "../../types_options.ts";
 import type { ResolvedSpan } from "../../_internal/regions.ts";
 import { spanColumnExtras } from "../../_internal/regions.ts";
-import { gutterBasePad, gutterReserve } from "./_6_3_tracks.ts";
+import { gutterBasePad, gutterReserve, outerPad } from "./_6_3_tracks.ts";
 
 // Step 6.4 — x with tracks: column x positions, reserving width in each
 // gutter for its track bundle (gutterReserve). Interior gutters keep
@@ -69,7 +69,10 @@ export function assignX(
   let x = 0;
   for (let g = 0; g < layerCount + 1; g++) {
     trackBaseX[g] = x +
-      gutterBasePad(g, layerCount, spacing, proper.bandBoundaries);
+      gutterBasePad(g, layerCount, spacing, proper.bandBoundaries) +
+      (g === layerCount
+        ? outerPad(g, layerCount, trackCounts, gutterThickness, spacing)
+        : 0);
     x += gutter(g);
     if (g < layerCount) {
       columnX[g] = x;

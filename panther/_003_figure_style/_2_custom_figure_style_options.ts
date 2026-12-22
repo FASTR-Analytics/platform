@@ -13,6 +13,7 @@ import {
   type ColorAdjustmentStrategy,
   type ColorKeyOrString,
   type DiagramBadgeInfoFunc,
+  type DiagramBandInfoFunc,
   type DiagramEdgeInfoFunc,
   type DiagramNodeInfoFunc,
   type DiagramTextInfoFunc,
@@ -364,8 +365,9 @@ export type CustomFigureStyleOptions = {
       strokeWidth?: number;
       lineDash?: "solid" | "dashed";
       headSize?: number;
-      // The clearance between a box's edge and a connector's endpoint.
-      gap?: number;
+      // The clearance between a box's edge and a connector's start and its
+      // end, each taken along the connector's segment at that end.
+      gap?: { start?: number; end?: number };
       cornerRadius?: number;
       labelFillColor?: ColorKeyOrString;
       labelPadding?: PaddingOptions;
@@ -405,6 +407,7 @@ export type CustomFigureStyleOptions = {
     maxNodeTextWidth?: number;
     groupPad?: number;
     nodeInfo?: DiagramNodeInfoFunc;
+    bandInfo?: DiagramBandInfoFunc;
     badgeInfo?: DiagramBadgeInfoFunc;
     edgeInfo?: DiagramEdgeInfoFunc;
     textInfo?: DiagramTextInfoFunc;

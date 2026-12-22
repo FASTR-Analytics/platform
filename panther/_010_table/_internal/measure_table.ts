@@ -7,10 +7,7 @@ import {
   applyTextColorStrategy,
   CustomFigureStyle,
   type DimensionMember,
-  estimateMinSurroundsWidth,
   figureBackgroundOf,
-  generateSurroundsPrimitives,
-  measureSurrounds,
   measureWidestWord,
   type MergedTableStyle,
   type RectCoordsDims,
@@ -25,7 +22,6 @@ import type { ValueRange } from "../deps.ts";
 import type {
   MeasuredCellInfo,
   MeasuredRowInfo,
-  MeasuredTable,
   TableColStrip,
   TableDataTransformed,
   TableInputs,
@@ -33,7 +29,6 @@ import type {
   TableRowStrip,
 } from "../types.ts";
 import { buildExcludedRowIndices } from "./excluded_indices.ts";
-import { generateTablePrimitives } from "./generate_table_primitives.ts";
 import {
   getColGroupHeaderInfos,
   getColHeaderInfos,
@@ -60,28 +55,30 @@ export type PerScaleMeasureCache = {
   naturalWidths: Map<number, number[]>;
 };
 
+// A table's body laid out at one scale, which its size function and its
+// primitives read. `transformedData` is RESOLVED: header labels have been
+// through the header textFormatters (resolveTableHeaders), so it reproduces
+// exactly what renders.
+export type MeasuredTableLayout = {
+  measuredInfo: TableMeasuredInfo;
+  transformedData: TableDataTransformed;
+  mergedStyle: MergedTableStyle;
+};
+
+// The table laid out in `bodyRcd`, the rect the figure's surrounds leave.
 export function measureTable(
   rc: RenderContext,
-  rcdWithSurrounds: RectCoordsDims,
+  bodyRcd: RectCoordsDims,
   inputs: TableInputs,
   fitScale?: number,
   cache?: PerScaleMeasureCache,
-) {
-  const title = inputs.title;
-  const subtitle = inputs.subtitle;
-  const footnote = inputs.footnote;
+): MeasuredTableLayout {
   const customFigureStyle = new CustomFigureStyle(
     inputs.style,
     fitScale,
     inputs.autofitSurrounds,
   );
-
-  // Register the styles that you will need for this class
   const mergedStyle = customFigureStyle.getMergedTableStyle();
-
-  // Add legend entries manually
-  const legend = inputs.legend;
-
   const s = mergedStyle;
   // Label-resolution prelude — before ANY header-label read (the first is
   // hasRowGroupHeaders below, which feeds row-header width and hence column
@@ -92,18 +89,9 @@ export function measureTable(
   );
   const d = resolved.data;
 
-  const measuredSurrounds = measureSurrounds(
-    rc,
-    rcdWithSurrounds,
-    customFigureStyle,
-    title,
-    subtitle,
-    footnote,
-    legend,
+  const figureBackground = figureBackgroundOf(
+    customFigureStyle.getMergedSurroundsStyle(),
   );
-  const extraHeightDueToSurrounds = measuredSurrounds.extraHeightDueToSurrounds;
-  const bodyRcd = measuredSurrounds!.bodyRcd;
-  const figureBackground = figureBackgroundOf(measuredSurrounds.s);
 
   const colGroups = tableColGroups(d);
   const rowGroups = tableRowGroups(d);
@@ -190,27 +178,7 @@ export function measureTable(
   }
 
   const rowHeaderTotalWidth = firstCellX - rowHeadersInnerX;
-  const surroundsWidth = rcdWithSurrounds.w() - bodyRcd.w();
-  const colsTotalWidth = colsMinWidth + (nCols - 1) * s.gridLineWidth;
-  // The narrowest figure whose bottom legend lays out unshrunk and whose texts
-  // hold their widest words is in no rect of a layout at one width.
-  const surroundsMinWidth = estimateMinSurroundsWidth(
-    rc,
-    customFigureStyle,
-    title,
-    subtitle,
-    footnote,
-    legend,
-  );
-  const besideCols = rowHeaderTotalWidth + 2 * s.borderWidth + surroundsWidth;
-  const widthAtLeast = Math.max(
-    surroundsMinWidth.bottomLegend,
-    surroundsMinWidth.figureTexts,
-  );
-  const minComfortableWidth = Math.max(
-    besideCols + colsTotalWidth,
-    widthAtLeast,
-  );
+  const besideColsWidth = rowHeaderTotalWidth + 2 * s.borderWidth;
 
   const colGroupHeaderInfos = getColGroupHeaderInfos(
     rc,
@@ -374,19 +342,17 @@ export function measureTable(
   const measuredInfo: TableMeasuredInfo = {
     bodyRcd,
     finalContentH,
-    minComfortableWidth,
+    minColsWidth: colsMinWidth + (nCols - 1) * s.gridLineWidth,
+    besideColsWidth,
     membersAlong: {
-      ...(colMinWidths === undefined ||
-          besideCols + colsTotalWidth < widthAtLeast
-        ? {}
-        : {
-          width: {
-            extents: colMinWidths,
-            between: s.gridLineWidth,
-            beside: besideCols,
-            atLeast: widthAtLeast,
-          },
-        }),
+      ...(colMinWidths === undefined ? {} : {
+        width: {
+          extents: colMinWidths,
+          between: s.gridLineWidth,
+          beside: besideColsWidth,
+          atLeast: 0,
+        },
+      }),
       // A row group's header row is the group's header, not one of its rows,
       // so it takes its height beside the rows.
       height: {
@@ -395,7 +361,6 @@ export function measureTable(
         ),
         between: s.gridLineWidth,
         beside: firstCellY - bodyRcd.y() + s.borderWidth +
-          extraHeightDueToSurrounds +
           sum(
             naturalRowHeights.flatMap((h, i) =>
               rowHeaderInfos[i].index === "group-header"
@@ -418,25 +383,7 @@ export function measureTable(
     colGroupStrips,
   };
 
-  const surroundsPrimitives = generateSurroundsPrimitives(measuredSurrounds);
-
-  const mTable: Omit<MeasuredTable, "fitReport" | "floorOverflowCauses"> = {
-    inputs,
-    bounds: rcdWithSurrounds,
-    measuredInfo,
-    measuredSurrounds,
-    extraHeightDueToSurrounds,
-    primitives: [],
-    transformedData: d,
-    customFigureStyle,
-    mergedStyle,
-    columnMinMax,
-  };
-
-  const tablePrimitives = generateTablePrimitives(mTable);
-  mTable.primitives = [...surroundsPrimitives, ...tablePrimitives];
-
-  return mTable;
+  return { measuredInfo, transformedData: d, mergedStyle };
 }
 
 // Header items per row/column INDEX. The three cell-measuring passes address

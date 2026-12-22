@@ -345,69 +345,86 @@ export function buildToolResultUserMessage(
   return { role: "user", content };
 }
 
-// Server-side tools (web search, web fetch, and the code execution the
-// dynamic web tools run) put each server_tool_use and its *_tool_result in
-// one run of consecutive assistant messages, which the API reads as one turn
-// (a paused reply and its resumes). A server_tool_use with no result in its
-// run never gets one once a turn has ended, and the API refuses every later
-// request that carries it: a reply cut off mid-call (max_tokens, a refusal,
-// the pause cap, a Stop or a throw while a paused reply resumes), wherever a
-// record saved before this trim holds it. Each such block is dropped; a reply
-// left with none is stored as emptyText, since the API refuses an empty
-// assistant message. Run where a turn ends and where a record loads, never
-// before a resume. A list with nothing to drop returns by reference. The
-// block shapes come from the wire (outside our ContentBlock union), so this
-// reads them structurally.
+// A server-side tool's blocks (web search, web fetch, and the code execution
+// the dynamic web tools run) come from the wire, outside our ContentBlock
+// union, so they are read structurally. A call made by a code execution's
+// code names that execution in caller.tool_id.
+type ServerToolBlock = {
+  type: string;
+  id?: string;
+  tool_use_id?: string;
+  caller?: { tool_id?: string };
+};
+
+// The API answers a server_tool_use with a *_tool_result of its id, in the
+// same reply or at the start of the next one: a reply that pauses, or that
+// calls the app's tools too, leaves it unanswered. Until the result has come
+// the API takes nothing from the user but tool results, so a typed message
+// waits while this holds.
+export function hasUnansweredServerToolUse(messages: MessageParam[]): boolean {
+  const answered = serverToolResultIds(messages);
+  return messages.some((msg) =>
+    typeof msg.content !== "string" &&
+    (msg.content as ServerToolBlock[]).some((block) =>
+      block.type === "server_tool_use" && !answered.has(block.id)
+    )
+  );
+}
+
+// A server_tool_use still unanswered once its turn has ended never gets its
+// result, and the API refuses every later request that carries it: a reply
+// cut off mid-call (max_tokens, a refusal, a cap), a Stop or a throw before
+// the reply that would answer it, wherever a record holds it. Each such block
+// is dropped, with what the API refuses once it is gone: the calls its code
+// made and their results, and every thinking block after it, which is bound
+// to all that came before it. A reply left with nothing is stored as
+// emptyText, since the API refuses an empty assistant message. Run where a
+// turn ends and where a record loads, never within a turn. A list with
+// nothing to drop returns by reference.
 export function trimUnansweredServerToolUse(
   messages: MessageParam[],
   emptyText: string,
 ): MessageParam[] {
-  let out: MessageParam[] | undefined;
-  let start = 0;
-  while (start < messages.length) {
-    if (messages[start].role !== "assistant") {
-      start++;
-      continue;
+  const answered = serverToolResultIds(messages);
+  const dropped = new Set<string | undefined>();
+  const isKept = (block: ServerToolBlock): boolean => {
+    if (block.type === "server_tool_use") {
+      const kept = answered.has(block.id) &&
+        !dropped.has(block.caller?.tool_id);
+      if (!kept) dropped.add(block.id);
+      return kept;
     }
-    let end = start;
-    while (messages[end + 1]?.role === "assistant") end++;
-    const answered = serverToolResultIds(messages.slice(start, end + 1));
-    for (let i = start; i <= end; i++) {
-      const content = messages[i].content;
-      if (typeof content === "string") continue;
-      const kept = content.filter((block) => {
-        const b = block as { type?: string; id?: string };
-        return b.type !== "server_tool_use" ||
-          (typeof b.id === "string" && answered.has(b.id));
-      });
-      if (kept.length < content.length) {
-        out ??= messages.slice();
-        out[i] = {
-          role: "assistant",
-          content: kept.length > 0 ? kept : emptyText,
-        };
-      }
+    if (isServerToolResult(block)) return !dropped.has(block.tool_use_id);
+    return dropped.size === 0 ||
+      (block.type !== "thinking" && block.type !== "redacted_thinking");
+  };
+  const out = messages.map((msg) => {
+    if (msg.role !== "assistant" || typeof msg.content === "string") {
+      return msg;
     }
-    start = end + 1;
-  }
-  return out ?? messages;
+    const content = msg.content.filter(isKept);
+    return content.length === msg.content.length
+      ? msg
+      : { ...msg, content: content.length > 0 ? content : emptyText };
+  });
+  return dropped.size === 0 ? messages : out;
 }
 
-function serverToolResultIds(run: MessageParam[]): Set<string> {
-  const ids = new Set<string>();
-  for (const message of run) {
-    if (typeof message.content === "string") continue;
-    for (const block of message.content) {
-      const b = block as { type?: string; tool_use_id?: string };
-      if (
-        typeof b.type === "string" && b.type.endsWith("_tool_result") &&
-        typeof b.tool_use_id === "string"
-      ) {
-        ids.add(b.tool_use_id);
-      }
-    }
-  }
-  return ids;
+function isServerToolResult(block: ServerToolBlock): boolean {
+  return block.type.endsWith("_tool_result");
+}
+
+function serverToolResultIds(
+  messages: MessageParam[],
+): Set<string | undefined> {
+  return new Set(
+    messages.flatMap((msg) =>
+      typeof msg.content === "string"
+        ? []
+        : (msg.content as ServerToolBlock[]).filter(isServerToolResult)
+          .map((block) => block.tool_use_id)
+    ),
+  );
 }
 
 // A stranded list (its last message an assistant turn whose tool_use blocks

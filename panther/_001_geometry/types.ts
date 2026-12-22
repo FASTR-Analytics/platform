@@ -12,6 +12,10 @@ export type Pt = { x: number; y: number };
 
 export type Rect = { x: number; y: number; w: number; h: number };
 
+// A uniform scale and an offset, which place a scene's DU in its parent's:
+// x' = origin.x + sf * x.
+export type Affine = { sf: number; origin: Pt };
+
 // An open path's corners are its interior points' radii, corners[i] at
 // points[i + 1]; a closed ring's are every vertex's, corners[i] at points[i],
 // its closing segment implied. A path is never padded to a fixed count of

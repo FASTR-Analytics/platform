@@ -246,14 +246,17 @@ const zDiagramBuildInputs = z.object({
   customNode: z.never().optional(),
 });
 
-// A custom node is a pair of functions (cf. zLabelFormatter): accepted for
-// in-memory inputs, never survives JSON storage.
-const zDiagramCustomNode = z.custom<DiagramCustomNode>(
-  (v) =>
-    typeof v === "object" &&
-    v !== null &&
-    typeof (v as Record<string, unknown>).measure === "function" &&
-    typeof (v as Record<string, unknown>).draw === "function",
+// A custom node is functions, its `figure` optional (cf. zLabelFormatter):
+// accepted for in-memory inputs, never survives JSON storage.
+const zDiagramCustomNode = z.custom<DiagramCustomNode<FigureInputs>>(
+  (v) => {
+    if (typeof v !== "object" || v === null) {
+      return false;
+    }
+    const { measure, draw, figure } = v as Record<string, unknown>;
+    return typeof measure === "function" && typeof draw === "function" &&
+      (figure === undefined || typeof figure === "function");
+  },
 );
 
 const zDiagramDataInputs = z.object({

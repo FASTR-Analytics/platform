@@ -4,6 +4,7 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import type {
+  Affine,
   AlignH,
   AlignV,
   ColorAdjustmentStrategy,
@@ -162,6 +163,10 @@ export type RenderContext = {
   // A group alpha: what fn paints composites over what is beneath it at
   // alpha. Nested calls multiply.
   withOpacity: (alpha: number, fn: () => void) => void;
+
+  // What fn draws is mapped by the affine, then by the transform in force.
+  // Nested calls compose.
+  withTransform: (affine: Affine, fn: () => void) => void;
 };
 
 // The widest run of a text that cannot break: wrapped at no width, each run

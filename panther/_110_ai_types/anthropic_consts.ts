@@ -68,11 +68,14 @@ export const RETIRED_MODEL_IDS: string[] = [
 ];
 
 export const MODEL_OPTIONS: { value: AnthropicModel; label: string }[] = [
+  { value: "claude-fable-5-2", label: "Claude Fable 5.2" },
   { value: "claude-fable-5-1", label: "Claude Fable 5.1" },
   { value: "claude-fable-5", label: "Claude Fable 5" },
+  { value: "claude-opus-5-6", label: "Claude Opus 5.6" },
   { value: "claude-opus-5-5", label: "Claude Opus 5.5" },
   { value: "claude-opus-5", label: "Claude Opus 5" },
   { value: "claude-opus-4-8", label: "Claude Opus 4.8" },
+  { value: "claude-sonnet-5-6", label: "Claude Sonnet 5.6" },
   { value: "claude-sonnet-5-5", label: "Claude Sonnet 5.5" },
   { value: "claude-sonnet-5", label: "Claude Sonnet 5" },
   { value: "claude-opus-4-7", label: "Claude Opus 4.7" },
@@ -94,7 +97,7 @@ export const MODEL_OPTIONS: { value: AnthropicModel; label: string }[] = [
 // and the capability lists — on every model bump.
 
 export const DEFAULT_MODEL_CONFIG: AnthropicModelConfig = {
-  model: "claude-sonnet-5-5",
+  model: "claude-sonnet-5-6",
   max_tokens: 32_000,
   output_config: { effort: "high" },
 };
@@ -103,10 +106,9 @@ export function resolveModelConfig(
   partial: Partial<AnthropicModelConfig> | undefined,
 ): AnthropicModelConfig {
   return {
-    ...DEFAULT_MODEL_CONFIG,
-    // Fresh nested object so per-instance state never aliases the shared
+    // Fresh nested objects so per-instance state never aliases the shared
     // default (callers mutate their resolved copy via updateConfig).
-    output_config: { ...DEFAULT_MODEL_CONFIG.output_config },
+    ...structuredClone(DEFAULT_MODEL_CONFIG),
     ...partial,
   };
 }
@@ -188,9 +190,11 @@ export const TOOL_DISPLAY_LIMITS = {
 // (claude-mythos-5 is the Project Glasswing sibling of claude-fable-5 with
 // identical API behavior — verified against the Anthropic migration guide,
 // 2026-07.) Prefix matching is deliberate: "claude-opus-5" also covers
-// claude-opus-5-5 and "claude-fable-5" covers claude-fable-5-1, which share
-// these rules; "claude-haiku-5" covers Haiku 5.5, which takes adaptive
-// thinking and every effort level and rejects manual thinking.
+// claude-opus-5-5 and claude-opus-5-6, "claude-sonnet-5" covers
+// claude-sonnet-5-5 and claude-sonnet-5-6, and "claude-fable-5" covers
+// claude-fable-5-1 and claude-fable-5-2, which share these rules;
+// "claude-haiku-5" covers Haiku 5.5, which takes adaptive thinking and every
+// effort level and rejects manual thinking.
 const ADAPTIVE_ONLY_MODEL_PREFIXES = [
   "claude-opus-4-7",
   "claude-opus-4-8",
@@ -201,15 +205,18 @@ const ADAPTIVE_ONLY_MODEL_PREFIXES = [
   "claude-haiku-5",
 ];
 
-// Fable 5 / Mythos 5 (and their 5.1 successors) and Opus 5.5 have always-on
-// thinking: an explicit thinking: {type: "disabled"} is also rejected with a
-// 400 at every effort level — the parameter must be omitted entirely. All
-// other models accept explicit disabled. Opus 5.5 must be listed explicitly:
-// it shares the "claude-opus-5" prefix with Opus 5, which accepts disabled.
+// Fable 5 / Mythos 5 (and their 5.1 and 5.2 successors), Opus 5.5, Opus 5.6
+// and Sonnet 5.6 have always-on thinking: an explicit thinking:
+// {type: "disabled"} is also rejected with a 400 at every effort level — the
+// parameter must be omitted entirely. The Opus and Sonnet ones must be listed
+// explicitly: they share the "claude-opus-5" and "claude-sonnet-5" prefixes
+// with Opus 5 and Sonnet 5, which accept disabled.
 const ALWAYS_ON_THINKING_MODEL_PREFIXES = [
   "claude-fable-5",
   "claude-mythos-5",
   "claude-opus-5-5",
+  "claude-opus-5-6",
+  "claude-sonnet-5-6",
 ];
 
 export function supportsManualThinking(model: AnthropicModel): boolean {
@@ -235,8 +242,8 @@ export function supportsDisabledThinking(model: AnthropicModel): boolean {
 
 // Opus 5 and Haiku 5.5 accept thinking: {type: "disabled"} only at effort
 // "high" or below — pairing it with "xhigh" or "max" is rejected with a 400,
-// validated per request. (Fable 5 / Mythos 5 / Opus 5.5 reject disabled
-// entirely, see above, so the prefix match on Opus 5.5 never applies;
+// validated per request. (The always-on models above reject disabled
+// entirely, so the prefix match on Opus 5.5 and Opus 5.6 never applies;
 // earlier adaptive-only models accept disabled at any effort.)
 const DISABLED_THINKING_EFFORT_CAPPED_MODEL_PREFIXES = [
   "claude-opus-5",

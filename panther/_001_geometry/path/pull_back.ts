@@ -29,3 +29,14 @@ export function pullBackEnd(pts: Pt[], amount: number): Pt[] {
     { x: end.x - (dx / len) * pull, y: end.y - (dy / len) * pull },
   ];
 }
+
+export function pullBack(
+  pts: Pt[],
+  amount: number,
+  end: "start" | "end",
+): Pt[] {
+  if (end === "end") {
+    return pullBackEnd(pts, amount);
+  }
+  return pullBackEnd([...pts].reverse(), amount).reverse();
+}

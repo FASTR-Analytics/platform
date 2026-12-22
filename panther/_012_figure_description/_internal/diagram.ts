@@ -3,6 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
+import { nodeColumns } from "../deps.ts";
 import type { DiagramData, DiagramGroup, DiagramInputs } from "../deps.ts";
 import {
   type DescriptionParts,
@@ -140,29 +141,41 @@ export function describeDiagram(inputs: DiagramInputs): DescriptionParts {
 }
 
 // A text is drawn only where the diagram places its nodes itself: beside a
-// box, or at the head of a column of nodes, which a diagram laid out left to
-// right draws as a row.
+// box under placed and aligned, or under placed at the head of a column of
+// nodes, which a diagram laid out left to right draws as a row.
 function textSentences(
   data: DiagramData,
   boxOf: (nodeId: string) => string,
 ): DescriptionParts {
   const { layout } = data;
-  if (layout.kind !== "placed") {
+  if (layout.kind === "layered") {
     return [];
   }
+  const cols = layout.kind === "placed" ? nodeColumns(data.nodes) : undefined;
   return (data.texts ?? []).flatMap((t) => {
     if (!present(t.text)) {
       return [];
     }
     const { at } = t;
+    if ("node" in at) {
+      return [say(DIAGRAM_TEXT, {
+        text: t.text,
+        at: { kind: "beside", box: boxOf(at.node) },
+      })];
+    }
+    if (cols === undefined) {
+      return [];
+    }
     return [say(DIAGRAM_TEXT, {
       text: t.text,
-      at: "node" in at ? { kind: "beside", box: boxOf(at.node) } : {
+      at: {
         kind: "head",
         across: layout.orientation === "top-bottom" ? "column" : "row",
         boxes: [
           ...new Set(
-            data.nodes.filter((n) => n.col === at.col).map((n) => boxOf(n.id)),
+            data.nodes.filter((n) => cols.get(n.id) === at.col).map((n) =>
+              boxOf(n.id)
+            ),
           ),
         ],
       },

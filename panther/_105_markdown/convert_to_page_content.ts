@@ -8,8 +8,6 @@ import type {
   CustomMarkdownStyleOptions,
   FigureInputs,
   ImageInputs,
-  ImageMap,
-  MarkdownRendererInput,
   TableDataTransformed,
   TableInputs,
 } from "./deps.ts";
@@ -17,8 +15,29 @@ import {
   MARKDOWN_TABLE_COLUMN_DIMENSION,
   MARKDOWN_TABLE_ROW_DIMENSION,
 } from "./deps.ts";
+import {
+  codeSpan,
+  type EmphasisRun,
+  EMPTY_LINK,
+  encodeEdgeWhitespace,
+  escapeMarkdownText,
+  type InlineEmphasis,
+  LINE_BREAK_TAG,
+  linkDestination,
+  longestBacktickRun,
+  markersOf,
+  nestedEmphasisString,
+  separateEmphasisString,
+} from "./_internal/write_inlines.ts";
 import { parseMarkdown } from "./parser.ts";
-import type { FigureMap, MarkdownInline, ParsedMarkdownItem } from "./types.ts";
+import type {
+  FigureMap,
+  ImageMap,
+  MarkdownInline,
+  MarkdownRendererInput,
+  ParsedMarkdownBlock,
+  ParsedMarkdownListItem,
+} from "./types.ts";
 
 export type ConvertedPageContent =
   | MarkdownRendererInput
@@ -28,36 +47,88 @@ export type ConvertedPageContent =
 
 export type ContentGroup = {
   type: "text" | "table" | "image";
-  elements: ParsedMarkdownItem[];
+  blocks: ParsedMarkdownBlock[];
 };
 
-export function groupDocElementsByContentType(
-  elements: ParsedMarkdownItem[],
+export function groupMarkdownBlocksByContentType(
+  blocks: ParsedMarkdownBlock[],
 ): ContentGroup[] {
   const groups: ContentGroup[] = [];
-  let currentTextGroup: ParsedMarkdownItem[] = [];
+  let currentTextGroup: ParsedMarkdownBlock[] = [];
 
-  for (const element of elements) {
-    if (element.type === "table" || element.type === "image") {
+  for (const block of blocks.flatMap(cutAroundTablesAndImages)) {
+    if (block.type === "table" || block.type === "image") {
       if (currentTextGroup.length > 0) {
-        groups.push({ type: "text", elements: currentTextGroup });
+        groups.push({ type: "text", blocks: currentTextGroup });
         currentTextGroup = [];
       }
 
       groups.push({
-        type: element.type,
-        elements: [element],
+        type: block.type,
+        blocks: [block],
       });
     } else {
-      currentTextGroup.push(element);
+      currentTextGroup.push(block);
     }
   }
 
   if (currentTextGroup.length > 0) {
-    groups.push({ type: "text", elements: currentTextGroup });
+    groups.push({ type: "text", blocks: currentTextGroup });
   }
 
   return groups;
+}
+
+// A list that holds a table or an image, at any depth, is cut around it. What
+// the item holds after it follows as blocks of the text, because markdown has
+// no item without a marker; an item with nothing before it is not drawn, and
+// the items after it keep their numbers. One in a quote stays there.
+function cutAroundTablesAndImages(
+  block: ParsedMarkdownBlock,
+): ParsedMarkdownBlock[] {
+  if (block.type !== "list") {
+    return [block];
+  }
+  const parts: ParsedMarkdownBlock[] = [];
+  let items: ParsedMarkdownListItem[] = [];
+  let firstIndex = 0;
+  block.items.forEach((item, i) => {
+    const blocks = item.blocks.flatMap(cutAroundTablesAndImages);
+    const at = blocks.findIndex(({ type }) =>
+      type === "table" || type === "image"
+    );
+    if (at === -1) {
+      items.push(item);
+      return;
+    }
+    if (at > 0) {
+      items.push({ ...item, blocks: blocks.slice(0, at) });
+    }
+    parts.push(...listOfItems(block, firstIndex, items), ...blocks.slice(at));
+    items = [];
+    firstIndex = i + 1;
+  });
+  return [...parts, ...listOfItems(block, firstIndex, items)];
+}
+
+export type ParsedMarkdownList = ParsedMarkdownBlock & { type: "list" };
+
+// The part of a list that holds `items`, the first of which is at `firstIndex`
+// in it: none where there are no items.
+export function listOfItems(
+  list: ParsedMarkdownList,
+  firstIndex: number,
+  items: ParsedMarkdownListItem[],
+): ParsedMarkdownList[] {
+  if (items.length === 0) {
+    return [];
+  }
+  const part = { items, line: items[0].line };
+  return [
+    list.listType === "numbered"
+      ? { ...list, ...part, start: list.start + firstIndex }
+      : { ...list, ...part },
+  ];
 }
 
 export function contentGroupToPageContentItem(
@@ -67,26 +138,26 @@ export function contentGroupToPageContentItem(
   style?: CustomMarkdownStyleOptions,
 ): ConvertedPageContent | undefined {
   if (group.type === "table") {
-    const element = group.elements[0];
-    if (element.type !== "table") {
+    const block = group.blocks[0];
+    if (block.type !== "table") {
       return undefined;
     }
-    const tableData = convertMarkdownTableToTableData(element);
+    const tableData = convertMarkdownTableToTableData(block);
     const nCols = tableData.cols?.groups[0].cols.length ?? 0;
     return {
       figureType: "table",
       data: tableData,
       columnWidths: Array(nCols).fill("auto"),
-      style: getTableAlignStyle(element.align),
+      style: getTableAlignStyle(block.align),
     };
   }
 
   if (group.type === "image") {
-    const element = group.elements[0];
-    if (element.type !== "image") {
+    const block = group.blocks[0];
+    if (block.type !== "image") {
       return undefined;
     }
-    const imageSrc = element.src;
+    const imageSrc = block.src;
     if (!imageSrc) {
       return undefined;
     }
@@ -112,24 +183,20 @@ export function contentGroupToPageContentItem(
     return undefined;
   }
 
-  const markdown = group.elements
-    .map((el) => docElementToMarkdown(el))
-    .join("\n\n");
-
-  return { markdown, style };
+  return { markdown: markdownBlocksToSource(group.blocks), style };
 }
 
-export function docElementToPageContentItem(
-  element: ParsedMarkdownItem,
+export function markdownBlockToPageContentItem(
+  block: ParsedMarkdownBlock,
   images?: ImageMap,
   figures?: FigureMap,
   style?: CustomMarkdownStyleOptions,
 ): ConvertedPageContent | undefined {
-  const type = element.type === "table" || element.type === "image"
-    ? element.type
+  const type = block.type === "table" || block.type === "image"
+    ? block.type
     : "text";
   return contentGroupToPageContentItem(
-    { type, elements: [element] },
+    { type, blocks: [block] },
     images,
     figures,
     style,
@@ -137,11 +204,11 @@ export function docElementToPageContentItem(
 }
 
 function convertMarkdownTableToTableData(
-  element: ParsedMarkdownItem & { type: "table" },
+  block: ParsedMarkdownBlock & { type: "table" },
 ): TableDataTransformed {
   // GFM tables have exactly one header row (markdown-it emits one thead tr).
-  const headers = element.header?.[0] || [];
-  const rows = element.rows || [];
+  const headers = block.header?.[0] || [];
+  const rows = block.rows || [];
 
   const colHeaders = headers.map((cell) => inlineContentToPlainText(cell));
   const dataRows = rows.map((row) =>
@@ -196,53 +263,103 @@ function getTableAlignStyle(
   };
 }
 
-export function docElementToMarkdown(element: ParsedMarkdownItem): string {
-  switch (element.type) {
-    case "heading": {
-      const hashes = "#".repeat(element.level);
-      const text = inlineContentToString(element.content);
-      return `${hashes} ${text}`;
+// A source that parses to `blocks`, but for two things that draw nothing: the
+// seam between two inlines of one style, and a code block that ends without a
+// line break.
+export function markdownBlocksToSource(blocks: ParsedMarkdownBlock[]): string {
+  return blockRunToSource(blocks);
+}
+
+// `itemMarker` is the marker of the item the blocks start.
+function blockRunToSource(
+  blocks: ParsedMarkdownBlock[],
+  itemMarker?: ListMarker,
+): string {
+  let marker = itemMarker;
+  return blocks.map((block) => {
+    if (block.type !== "list") {
+      marker = undefined;
+      return blockToSource(block);
     }
+    marker = getListMarker(block.listType, marker);
+    return listToSource(block, marker);
+  }).join("\n\n");
+}
 
-    case "paragraph":
-      return inlineContentToString(element.content);
+type ListMarker = "-" | "*" | "." | ")";
 
-    case "list-item": {
-      const prefix = element.listType === "numbered"
-        ? `${element.listIndex ?? 1}. `
-        : "- ";
-      const indent = "  ".repeat(element.level);
-      const text = inlineContentToString(element.content);
-      return `${indent}${prefix}${text}`;
+// The other marker than the one before it: a list after a list of its type
+// would carry it on, and three empty items that start each other (`- - - `)
+// would be a rule.
+function getListMarker(
+  listType: ParsedMarkdownList["listType"],
+  before: ListMarker | undefined,
+): ListMarker {
+  if (listType === "bullet") {
+    return before === "-" ? "*" : "-";
+  }
+  return before === "." ? ")" : ".";
+}
+
+// CommonMark reads a number of more digits as text.
+const MAX_LIST_NUMBER = 999_999_999;
+
+function listToSource(list: ParsedMarkdownList, marker: ListMarker): string {
+  return list.items.map((item, i) => {
+    const start = list.listType === "numbered"
+      ? `${Math.min(list.start + i, MAX_LIST_NUMBER)}${marker} `
+      : `${marker} `;
+    return start + blockRunToSource(item.blocks, marker)
+      .replace(/\n(?!\n)/g, `\n${" ".repeat(start.length)}`);
+  }).join("\n\n");
+}
+
+function blockToSource(
+  block: Exclude<ParsedMarkdownBlock, { type: "list" }>,
+): string {
+  switch (block.type) {
+    case "heading":
+      return `${"#".repeat(block.level)} ${contentToOneLine(block.content)}`;
+
+    case "paragraph": {
+      const source = contentToSource(block.content);
+      // Nothing is no paragraph, and a tag alone on a line starts HTML.
+      return source === "" || source === LINE_BREAK_TAG
+        ? EMPTY_LINK + source
+        : source;
     }
 
     case "blockquote":
-      return element.items
-        .map(docElementToMarkdown)
-        .join("\n\n")
+      return markdownBlocksToSource(block.blocks)
         .split("\n")
         .map((line) => line === "" ? ">" : `> ${line}`)
         .join("\n");
 
     case "horizontal-rule":
-      return "---";
+      // `- ---` is a rule and no item.
+      return "___";
 
-    case "code-block":
-      return "```\n" + element.code + "```";
+    case "code-block": {
+      const fence = "`".repeat(Math.max(3, longestBacktickRun(block.code) + 1));
+      const lineEnd = block.code === "" || block.code.endsWith("\n")
+        ? ""
+        : "\n";
+      return `${fence}\n${block.code}${lineEnd}${fence}`;
+    }
 
     case "image":
-      return `![${element.alt}](${element.src})`;
+      return `![${block.alt}](${linkDestination(block.src)})`;
 
     case "table":
-      return tableToMarkdown(element);
+      return tableToMarkdown(block);
   }
 }
 
 function tableToMarkdown(
-  element: ParsedMarkdownItem & { type: "table" },
+  block: ParsedMarkdownBlock & { type: "table" },
 ): string {
-  const header = element.header?.[0] ?? [];
-  const rows = element.rows ?? [];
+  const header = block.header?.[0] ?? [];
+  const rows = block.rows ?? [];
   const nCols = Math.max(header.length, ...rows.map((row) => row.length));
   const columns = Array.from({ length: nCols }, (_, i) => i);
   const line = (cells: string[]) => `| ${cells.join(" | ")} |`;
@@ -250,15 +367,15 @@ function tableToMarkdown(
     line(columns.map((i) => tableCellToMarkdown(cells[i] ?? [])));
   return [
     row(header),
-    line(columns.map((i) => alignmentRule(element.align?.[i]))),
+    line(columns.map((i) => alignmentRule(block.align?.[i]))),
     ...rows.map(row),
   ].join("\n");
 }
 
-// A cell is one line, so its breaks are written as the `<br>` the parser reads
-// as a break; its pipes are escaped with the rest of its punctuation.
+// The splitting of a row into cells takes one backslash off each `\|`, in a
+// code span too.
 function tableCellToMarkdown(content: MarkdownInline[]): string {
-  return inlineContentToString(content).replaceAll("\n", "<br>");
+  return contentToOneLine(content).replaceAll("|", "\\|");
 }
 
 function alignmentRule(align: AlignH | undefined): string {
@@ -274,197 +391,99 @@ function alignmentRule(align: AlignH | undefined): string {
   }
 }
 
-type InlineEmphasis = (MarkdownInline & { type: "code-inline" })["style"];
+function contentToOneLine(content: MarkdownInline[]): string {
+  return contentToSource(content).replaceAll("\n", LINE_BREAK_TAG);
+}
 
-type EmphasisMarker = "*" | "**";
-
-type EmphasisRun = { markers: EmphasisMarker[]; body: string };
-
-// Bold and italic are written as nested markers, so a change of emphasis
-// closes and opens only the marker that changes, with a run's edge whitespace
-// outside them, because CommonMark reads a marker before a space as no opener
-// and one after a space as no closer. Its flanking rules still misread some
-// changes inside a word, so the string is parsed back, and a wrap per run of
-// one emphasis is the fallback.
-function inlineContentToString(content: MarkdownInline[]): string {
-  const nested = nestedEmphasisString(content);
-  return sameEmphasis(parseMarkdown(nested).items, content)
+// The emphasis is parsed back, because CommonMark misreads some of its changes,
+// and each run in markers of its own is the fallback.
+function contentToSource(content: MarkdownInline[]): string {
+  const runs = contentToRuns(content);
+  const emphasisRuns = runs.map((run): EmphasisRun => ({
+    markers: markersOf(run.emphasis),
+    body: runBody(run),
+  }));
+  const nested = linesToSource(nestedEmphasisString(emphasisRuns));
+  return runs.every((run) => run.emphasis === undefined) ||
+      parsesToRuns(nested, runs)
     ? nested
-    : perRunEmphasisString(content);
+    : linesToSource(separateEmphasisString(emphasisRuns));
 }
 
-function nestedEmphasisString(content: MarkdownInline[]): string {
-  const runs = content
-    .map((c): EmphasisRun => ({
-      markers: markersOf(emphasisOf(c)),
-      body: inlineBody(c),
-    }))
-    .filter((run) => run.body !== "");
-  const reach = markerReach(runs);
-  let out = "";
-  let open: EmphasisMarker[] = [];
-  let pendingSpace = "";
-  runs.forEach((run, i) => {
-    const core = run.body.trim();
-    if (core === "") {
-      pendingSpace += run.body;
-      return;
-    }
-    const firstToClose = open.findIndex((m) => !run.markers.includes(m));
-    const keep = firstToClose === -1 ? open.length : firstToClose;
-    out += open.slice(keep).reverse().join("");
-    open = open.slice(0, keep);
-    const toOpen = run.markers
-      .filter((m) => !open.includes(m))
-      .sort((a, b) => reach[i][b] - reach[i][a]);
-    out += pendingSpace + leadingWhitespace(run.body) + toOpen.join("") + core;
-    open = [...open, ...toOpen];
-    pendingSpace = trailingWhitespace(run.body);
-  });
-  return out + [...open].reverse().join("") + pendingSpace;
-}
+// What is drawn in one style, whatever inlines it was parsed into.
+type InlineRun = {
+  text: string;
+  emphasis: InlineEmphasis;
+  isCode: boolean;
+  url: string | undefined;
+};
 
-// How many runs from each one on keep each marker, blank runs skipped, so the
-// marker that stays open longer is opened first and closed last.
-function markerReach(
-  runs: EmphasisRun[],
-): Record<EmphasisMarker, number>[] {
-  const reach: Record<EmphasisMarker, number>[] = [];
-  let next: Record<EmphasisMarker, number> = { "*": 0, "**": 0 };
-  for (let i = runs.length - 1; i >= 0; i--) {
-    if (runs[i].body.trim() !== "") {
-      next = {
-        "*": runs[i].markers.includes("*") ? next["*"] + 1 : 0,
-        "**": runs[i].markers.includes("**") ? next["**"] + 1 : 0,
-      };
-    }
-    reach[i] = next;
-  }
-  return reach;
-}
-
-function markersOf(emphasis: InlineEmphasis): EmphasisMarker[] {
-  switch (emphasis) {
-    case "bold-italic":
-      return ["*", "**"];
-    case "bold":
-      return ["**"];
-    case "italic":
-      return ["*"];
-    case undefined:
-      return [];
-  }
-}
-
-function sameEmphasis(
-  items: ParsedMarkdownItem[],
-  content: MarkdownInline[],
-): boolean {
-  return items.length === 1 && "content" in items[0] &&
-    emphasisSignature(items[0].content) === emphasisSignature(content);
-}
-
-// Each non-whitespace character with its emphasis, and the whitespace as it
-// is, so a space written outside a marker still reads as the same content.
-function emphasisSignature(content: MarkdownInline[]): string {
-  return content.map((c) => {
-    if (c.type === "break") return "\n";
-    const emphasis = emphasisOf(c) ?? "";
-    return [...c.text].map((ch) => /\s/.test(ch) ? ch : `${ch}${emphasis}|`)
-      .join("");
-  }).join("");
-}
-
-// Consecutive inlines of one emphasis are wrapped once, because a closing
-// marker written against the next opening one merges with it into a run of
-// asterisks that no longer closes or opens anything.
-function perRunEmphasisString(content: MarkdownInline[]): string {
-  const groups: { emphasis: InlineEmphasis; body: string }[] = [];
-  for (const c of content) {
-    const emphasis = emphasisOf(c);
-    const last = groups.at(-1);
-    if (emphasis !== undefined && last?.emphasis === emphasis) {
-      last.body += inlineBody(c);
+function contentToRuns(content: MarkdownInline[]): InlineRun[] {
+  const runs: InlineRun[] = [];
+  for (const inline of content) {
+    const run = inlineToRun(inline);
+    const last = runs.at(-1);
+    if (
+      last !== undefined && last.emphasis === run.emphasis &&
+      last.isCode === run.isCode && last.url === run.url
+    ) {
+      last.text += run.text;
     } else {
-      groups.push({ emphasis, body: inlineBody(c) });
+      runs.push(run);
     }
   }
-  return groups.map((g) => emphasize(g.body, g.emphasis)).join("");
+  return runs;
 }
 
-function emphasisOf(c: MarkdownInline): InlineEmphasis {
-  switch (c.type) {
-    case "bold":
-    case "italic":
-    case "bold-italic":
-      return c.type;
-    case "code-inline":
-      return c.style;
-    default:
-      return undefined;
-  }
-}
-
-function inlineBody(c: MarkdownInline): string {
-  switch (c.type) {
+function inlineToRun(inline: MarkdownInline): InlineRun {
+  const plain = { emphasis: undefined, isCode: false, url: undefined };
+  switch (inline.type) {
     case "break":
-      return "\n";
+      return { ...plain, text: "\n" };
     case "text":
+      return { ...plain, text: inline.text };
     case "bold":
     case "italic":
     case "bold-italic":
-      return escapeMarkdownText(c.text);
-    case "link": {
-      const text = c.code ? codeSpan(c.text) : escapeMarkdownText(c.text);
-      return `[${emphasize(text, c.style)}](${c.url})`;
-    }
+      return { ...plain, text: inline.text, emphasis: inline.type };
     case "code-inline":
-      return codeSpan(c.text);
+      return {
+        ...plain,
+        text: inline.text,
+        emphasis: inline.style,
+        isCode: true,
+      };
+    case "link":
+      return {
+        text: inline.text,
+        emphasis: inline.style,
+        isCode: inline.code ?? false,
+        url: inline.url,
+      };
   }
 }
 
-// A fence one backtick longer than the longest run inside, padded with a
-// space where CommonMark would otherwise read an edge backtick as the fence
-// or strip one of the text's own edge spaces.
-function codeSpan(text: string): string {
-  const longestRun = Math.max(
-    0,
-    ...(text.match(/`+/g) ?? []).map((run) => run.length),
+function parsesToRuns(source: string, runs: InlineRun[]): boolean {
+  const [block, ...rest] = parseMarkdown(source).blocks;
+  return rest.length === 0 && block?.type === "paragraph" &&
+    JSON.stringify(contentToRuns(block.content)) === JSON.stringify(runs);
+}
+
+// A line with nothing on it would end the paragraph, so the break beside it is a
+// tag.
+function linesToSource(written: string): string {
+  const lines = written.split("\n").map(encodeEdgeWhitespace);
+  return lines.reduce((source, line, i) =>
+    source +
+    (line === "" || lines[i - 1] === "" ? LINE_BREAK_TAG : "\n") + line
   );
-  const fence = "`".repeat(longestRun + 1);
-  const pad = /^`|`$/.test(text) || /^ .*[^ ].* $/s.test(text) ? " " : "";
-  return `${fence}${pad}${text}${pad}${fence}`;
 }
 
-// The run's edge whitespace goes outside its markers, because CommonMark reads
-// a marker before a space as no opener and one after a space as no closer.
-function emphasize(text: string, style: InlineEmphasis): string {
-  const marker = style === "bold-italic"
-    ? "***"
-    : style === "bold"
-    ? "**"
-    : style === "italic"
-    ? "*"
-    : "";
-  const core = text.trim();
-  if (marker === "" || core === "") return text;
-  return `${leadingWhitespace(text)}${marker}${core}${marker}${
-    trailingWhitespace(text)
-  }`;
-}
-
-function leadingWhitespace(text: string): string {
-  return text.slice(0, text.length - text.trimStart().length);
-}
-
-function trailingWhitespace(text: string): string {
-  return text.slice(text.trimEnd().length);
-}
-
-// CommonMark lets a backslash escape any ASCII punctuation, so escaping all
-// of it writes a parsed run back as text that parses as that text alone.
-function escapeMarkdownText(text: string): string {
-  return text.replace(/[!-\/:-@[-`{-~]/g, "\\$&");
+function runBody(run: InlineRun): string {
+  const text = run.isCode ? codeSpan(run.text) : escapeMarkdownText(run.text);
+  return run.url === undefined
+    ? text
+    : `[${text}](${linkDestination(run.url)})`;
 }
 
 function inlineContentToPlainText(content: MarkdownInline[]): string {

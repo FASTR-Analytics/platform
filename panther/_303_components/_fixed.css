@@ -538,6 +538,14 @@
   initial-value: 0px;
 }
 
+/* Each list item sets --md-item-gap to its list's gap, an em of the list's
+   text; registered, it is that length in every block the item holds. */
+@property --md-item-gap {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
 /* =============================================================
    Scheme: which half of every light-dark() pair renders.
 

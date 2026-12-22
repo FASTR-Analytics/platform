@@ -5,21 +5,16 @@
 
 import {
   Coordinates,
-  Dimensions,
   pathRenderCommands,
   pathRenderCommandsClosedRing,
-  pullBackEnd,
-  RectCoordsDims,
 } from "../deps.ts";
 import type {
   Arrowhead,
-  MeasuredText,
   PathCommand,
   PathSegment,
   PathSpec,
   Pt,
-  Rect,
-  TextInfoUnkeyed,
+  RectCoordsDims,
 } from "../deps.ts";
 
 // In DU, as every length an element is measured with.
@@ -28,99 +23,6 @@ const CORNER_EPS = 0.25;
 const QUAD_TO_CUBIC = 2 / 3;
 // Bezier approximation of a quarter circle.
 const KAPPA = 0.5523;
-
-export function scalePt(p: Pt, sf: number, origin: Pt): Pt {
-  return { x: origin.x + p.x * sf, y: origin.y + p.y * sf };
-}
-
-export function scaleRect(r: Rect, sf: number, origin: Pt): RectCoordsDims {
-  return new RectCoordsDims({
-    x: origin.x + r.x * sf,
-    y: origin.y + r.y * sf,
-    w: r.w * sf,
-    h: r.h * sf,
-  });
-}
-
-export function scaleRcd(
-  r: RectCoordsDims,
-  sf: number,
-  origin: Pt,
-): RectCoordsDims {
-  return scaleRect(r.asObject(), sf, origin);
-}
-
-export function scaleCoords(
-  c: Coordinates,
-  sf: number,
-  origin: Pt,
-): Coordinates {
-  return new Coordinates([origin.x + c.x() * sf, origin.y + c.y() * sf]);
-}
-
-export function scalePath(p: PathSpec, sf: number, origin: Pt): PathSpec {
-  return {
-    points: p.points.map((q) => scalePt(q, sf, origin)),
-    corners: p.corners.map((r) => r * sf),
-  };
-}
-
-export function scaleSegments(
-  segments: PathSegment[],
-  sf: number,
-  origin: Pt,
-): PathSegment[] {
-  const x = (v: number) => origin.x + v * sf;
-  const y = (v: number) => origin.y + v * sf;
-  return segments.map((s) =>
-    s.type === "bezierCurveTo"
-      ? {
-        type: s.type,
-        cp1x: x(s.cp1x),
-        cp1y: y(s.cp1y),
-        cp2x: x(s.cp2x),
-        cp2y: y(s.cp2y),
-        x: x(s.x),
-        y: y(s.y),
-      }
-      : { type: s.type, x: x(s.x), y: y(s.y) }
-  );
-}
-
-export function scaleArrowhead(
-  a: Arrowhead,
-  sf: number,
-  origin: Pt,
-): Arrowhead {
-  return {
-    position: scaleCoords(a.position, sf, origin),
-    angle: a.angle,
-    size: a.size * sf,
-  };
-}
-
-export function scaleTextInfo(
-  ti: TextInfoUnkeyed,
-  sf: number,
-): TextInfoUnkeyed {
-  return { ...ti, fontSize: ti.fontSize * sf };
-}
-
-// The text as measured, every length times sf. Its height is the measured
-// height scaled, never rounded again at the scaled size, so a scene is the
-// same picture at every scale.
-export function scaleMText(m: MeasuredText, sf: number): MeasuredText {
-  return {
-    lines: m.lines.map((line) => ({
-      text: line.text,
-      w: line.w * sf,
-      y: line.y * sf,
-    })),
-    dims: new Dimensions({ w: m.dims.w() * sf, h: m.dims.h() * sf }),
-    ti: scaleTextInfo(m.ti, sf),
-    rotation: m.rotation,
-  };
-}
 
 export function roundedRectSegments(
   r: RectCoordsDims,
@@ -209,19 +111,6 @@ function commandsToSegments(commands: PathCommand[]): PathSegment[] {
     cursor = { x: command.x, y: command.y };
   }
   return segments;
-}
-
-// The shaft pulled back at one end by _001_geometry's pullBackEnd, so a
-// round-joined arrowhead's painted tip lands on the authored endpoint.
-export function pullBack(
-  pts: Pt[],
-  amount: number,
-  end: "start" | "end",
-): Pt[] {
-  if (end === "end") {
-    return pullBackEnd(pts, amount);
-  }
-  return pullBackEnd([...pts].reverse(), amount).reverse();
 }
 
 // Uniform inward offset of a closed rectilinear ring: each axis-aligned edge

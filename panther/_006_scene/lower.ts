@@ -4,266 +4,113 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
+  affineRect,
   boundsOfPoints,
   getPrimitiveParts,
   reachPastAxes,
   RectCoordsDims,
+  translatePrimitive,
   unionRects,
 } from "./deps.ts";
-import type {
-  DiagramBoxPrimitive,
-  DiagramConnectorPrimitive,
-  DiagramPrimitive,
-  DiagramRegionPrimitive,
-  DiagramSide,
-  DiagramTextPrimitive,
-  Pt,
-  Rect,
-} from "./deps.ts";
-import { isCustomElement } from "./types.ts";
-import type { Scene, SceneElement } from "./types.ts";
-import {
-  scaleArrowhead,
-  scaleCoords,
-  scaleMText,
-  scalePath,
-  scaleRcd,
-  scaleSegments,
-  scaleTextInfo,
-} from "./_internal/geometry.ts";
+import type { DiagramPrimitive, DiagramSide, Primitive, Rect } from "./deps.ts";
+import { isSubScene } from "./types.ts";
+import type { Scene, SceneElement, SubScene } from "./types.ts";
+import { prefixKeys } from "./sub_scenes.ts";
 
-// Places every element in the body rect (placeElement), `origin` being where
-// the scene's origin lands, and keys it by its type and its place in the
-// scene: `box-3`, `connector-4`, `region-0`, `text-7`, `custom-2`. A custom
-// element is returned with its rect placed, for drawCustomElements to draw at
-// it. An element at opacity 0 is left out, so it is neither painted nor hit
-// nor overflows, and its rect still holds its place in the frame.
-export function lowerScene(
-  scene: Scene,
-  sf: number,
-  origin: Pt,
-): SceneElement[] {
-  return scene.elements.flatMap((element, n): SceneElement[] =>
-    element.opacity === 0 ? [] : [{
-      ...placeElement(element, sf, origin),
-      key: `${keyPrefix(element)}-${n}`,
-    }]
-  );
+// Keys every element of a diagram's scene by its place there (elementKey), and
+// every key inside a sub-scene under the sub-scene's own, so a key is unique
+// within one render. An element at opacity 0 is left out, at any depth, so it
+// is neither painted nor hit nor overflows, and its rect still holds its place
+// in the frame. Nothing is placed: the affine the scene is drawn under is its
+// sub-scene's in the figure.
+export function lowerScene(scene: Scene): Scene {
+  return withoutUndrawn({
+    ...scene,
+    elements: scene.elements.map((element, n) => {
+      const key = elementKey(element, n);
+      return isSubScene(element)
+        ? { ...element, key, scene: prefixKeys(element.scene, key) }
+        : { ...element, key };
+    }),
+  });
 }
 
-function keyPrefix(element: SceneElement): string {
-  if (isCustomElement(element)) {
-    return "custom";
-  }
-  switch (element.type) {
-    case "diagram-box":
-      return "box";
-    case "diagram-connector":
-      return "connector";
-    case "diagram-region":
-      return "region";
-    case "diagram-text":
-      return "text";
-  }
+// The key lowering gives the `n`th element of a diagram's scene, its type and
+// its place: `box-3`, `connector-4`, `region-0`, `text-7`, `custom-2`,
+// `figure-5`.
+export function elementKey(element: SceneElement, n: number): string {
+  return `${keyPrefix(element)}-${n}`;
 }
 
-////////////////////////////////////////////////////////////////////////////////
-//    Placing
-////////////////////////////////////////////////////////////////////////////////
-
-// The element at sf, with the scene's origin at `origin`: x' = origin.x + x ×
-// sf for every coordinate, every length × sf, every measured text scaled. At
-// sf 1 it is the element moved by `origin`.
-export function placeElement(
+// The element of a diagram's scene moved by (dx, dy), its measured fields with
+// it, and a sub-scene by its affine and its hit rect, nothing inside it
+// touched.
+export function translateElement(
   el: SceneElement,
-  sf: number,
-  origin: Pt,
+  dx: number,
+  dy: number,
 ): SceneElement {
-  if (isCustomElement(el)) {
-    return { ...el, rect: scaleRcd(el.rect, sf, origin) };
+  if (!isSubScene(el)) {
+    if (!isDiagramPrimitive(el)) {
+      throw new Error(
+        `Only a diagram's own primitives and its sub-scenes can be moved, and not a "${el.type}"`,
+      );
+    }
+    return translatePrimitive(el, dx, dy);
   }
-  const placed = placePrimitive(el, sf, origin);
-  return placed.item === undefined
-    ? placed
-    : { ...placed, hitBounds: scaleRcd(placed.hitBounds, sf, origin) };
-}
-
-function placePrimitive(
-  el: DiagramPrimitive,
-  sf: number,
-  origin: Pt,
-): DiagramPrimitive {
-  switch (el.type) {
-    case "diagram-box":
-      return placeBox(el, sf, origin);
-    case "diagram-connector":
-      return placeConnector(el, sf, origin);
-    case "diagram-region":
-      return placeRegion(el, sf, origin);
-    case "diagram-text":
-      return placeText(el, sf, origin);
-  }
-}
-
-function placeBox(
-  el: DiagramBoxPrimitive,
-  sf: number,
-  origin: Pt,
-): DiagramBoxPrimitive {
-  const { style } = el;
-  return {
+  const { origin } = el.affine;
+  const moved = {
     ...el,
-    bounds: scaleRcd(el.bounds, sf, origin),
-    style: {
-      ...style,
-      strokeWidth: style.strokeWidth * sf,
-      rectRadius: style.rectRadius * sf,
-      padding: style.padding.toScaled(sf),
-      textGap: style.textGap * sf,
-      text: {
-        title: scaleTextInfo(style.text.title, sf),
-        sub: scaleTextInfo(style.text.sub, sf),
-        line: scaleTextInfo(style.text.line, sf),
-        badge: scaleTextInfo(style.text.badge, sf),
-      },
-      badge: {
-        ...style.badge,
-        strokeWidth: style.badge.strokeWidth * sf,
-        padding: style.badge.padding.toScaled(sf),
-        gap: style.badge.gap * sf,
-      },
-    },
-    rcd: scaleRcd(el.rcd, sf, origin),
-    path: el.path === undefined
-      ? undefined
-      : scaleSegments(el.path, sf, origin),
-    texts: el.texts.map((t) => ({
-      mText: scaleMText(t.mText, sf),
-      position: scaleCoords(t.position, sf, origin),
+    affine: { ...el.affine, origin: { x: origin.x + dx, y: origin.y + dy } },
+  };
+  return moved.item === undefined ? moved : {
+    ...moved,
+    hitBounds: moved.hitBounds.getAdjusted((r) => ({
+      x: r.x() + dx,
+      y: r.y() + dy,
     })),
-    badges: el.badges.map((b) => ({
-      ...b,
-      rcd: scaleRcd(b.rcd, sf, origin),
-      mText: scaleMText(b.mText, sf),
-    })),
-    contentH: el.contentH * sf,
   };
 }
-
-function placeConnector(
-  el: DiagramConnectorPrimitive,
-  sf: number,
-  origin: Pt,
-): DiagramConnectorPrimitive {
-  const { label, arrowheads } = el;
-  return {
-    ...el,
-    bounds: scaleRcd(el.bounds, sf, origin),
-    path: scalePath(el.path, sf, origin),
-    style: {
-      ...el.style,
-      strokeWidth: el.style.strokeWidth * sf,
-      headSize: el.style.headSize * sf,
-    },
-    label: label === undefined ? undefined : {
-      ...label,
-      ti: scaleTextInfo(label.ti, sf),
-      padding: label.padding.toScaled(sf),
-      mText: scaleMText(label.mText, sf),
-      position: scaleCoords(label.position, sf, origin),
-      rcd: scaleRcd(label.rcd, sf, origin),
-    },
-    pathSegments: scaleSegments(el.pathSegments, sf, origin),
-    arrowheads: arrowheads === undefined ? undefined : {
-      start: arrowheads.start === undefined
-        ? undefined
-        : scaleArrowhead(arrowheads.start, sf, origin),
-      end: arrowheads.end === undefined
-        ? undefined
-        : scaleArrowhead(arrowheads.end, sf, origin),
-    },
-  };
-}
-
-function placeRegion(
-  el: DiagramRegionPrimitive,
-  sf: number,
-  origin: Pt,
-): DiagramRegionPrimitive {
-  const { style, label } = el;
-  return {
-    ...el,
-    bounds: scaleRcd(el.bounds, sf, origin),
-    rect: scaleRcd(el.rect, sf, origin),
-    outline: el.outline?.map((ring) => scalePath(ring, sf, origin)),
-    style: {
-      ...style,
-      strokeWidth: style.strokeWidth * sf,
-      rectRadius: style.rectRadius * sf,
-      depth: style.depth === undefined ? undefined : style.depth * sf,
-      labelInset: style.labelInset * sf,
-    },
-    label: label === undefined ? undefined : {
-      ...label,
-      ti: scaleTextInfo(label.ti, sf),
-      at: label.at === undefined ? undefined : scaleRcd(label.at, sf, origin),
-      mText: scaleMText(label.mText, sf),
-      position: scaleCoords(label.position, sf, origin),
-    },
-    rcd: el.rcd === undefined ? undefined : scaleRcd(el.rcd, sf, origin),
-    paths: el.paths?.map((segments) => scaleSegments(segments, sf, origin)),
-  };
-}
-
-function placeText(
-  el: DiagramTextPrimitive,
-  sf: number,
-  origin: Pt,
-): DiagramTextPrimitive {
-  return {
-    ...el,
-    bounds: scaleRcd(el.bounds, sf, origin),
-    alignRcd: scaleRcd(el.alignRcd, sf, origin),
-    ti: scaleTextInfo(el.ti, sf),
-    mText: scaleMText(el.mText, sf),
-  };
-}
-
-////////////////////////////////////////////////////////////////////////////////
-//    Extents
-////////////////////////////////////////////////////////////////////////////////
 
 // The rect an element paints at scale 1, from the scene's origin, worked out
-// from its measured fields: a box's, a custom element's and a panel's, band's
-// or ring's rect, and a text's align rect; the points a connector runs
-// through, with all it paints, its stroke, its joins, its heads and its
-// label's halo; a bracket's rect with its depth on its side, with its label.
+// from its measured fields: a box's rect, and a text's align rect; a
+// sub-scene's frame, placed; the points a connector runs through, with all it
+// paints, its stroke, its joins, its heads and its label's halo; a bracket's
+// rect with its depth on its side, and a panel's, band's or ring's rect, each
+// with its label. Any other primitive's is its bounds, which are what it
+// paints.
 export function elementExtent(element: SceneElement): Rect {
-  if (isCustomElement(element)) {
-    return element.rect.asObject();
+  if (isSubScene(element)) {
+    return affineRect(
+      element.affine,
+      new RectCoordsDims(element.scene.frame),
+    ).asObject();
   }
-  const painted = (own: Rect) =>
+  const holding = (own: Rect, held: "all" | "label") =>
     rectHolding(
       own,
-      getPrimitiveParts(element).map(({ extent }) => extent.asObject()),
+      getPrimitiveParts(element)
+        .filter(({ part }) => held === "all" || part === held)
+        .map(({ extent }) => extent.asObject()),
     );
   switch (element.type) {
-    case "diagram-box":
-      return element.bounds.asObject();
     case "diagram-text":
       return element.alignRcd.asObject();
     case "diagram-connector":
-      return painted(boundsOfPoints(element.path.points, 0).asObject());
+      return holding(boundsOfPoints(element.path.points, 0).asObject(), "all");
     case "diagram-region":
       return element.shape === "bracket"
-        ? painted(
+        ? holding(
           bracketSpan(
             element.rect.asObject(),
             element.side ?? "right",
             element.style.depth ?? 0,
           ),
+          "all",
         )
-        : element.rect.asObject();
+        : holding(element.rect.asObject(), "label");
+    default:
+      return element.bounds.asObject();
   }
 }
 
@@ -275,6 +122,54 @@ export function rectHolding(r: Rect, rects: Rect[]): Rect {
     reachPastAxes(new RectCoordsDims(e), within).length > 0
   );
   return past.length === 0 ? r : unionRects([r, ...past]);
+}
+
+const DIAGRAM_KEY_PREFIXES: Readonly<Record<DiagramPrimitive["type"], string>> =
+  {
+    "diagram-box": "box",
+    "diagram-connector": "connector",
+    "diagram-region": "region",
+    "diagram-text": "text",
+  };
+
+function isDiagramPrimitive(p: Primitive): p is DiagramPrimitive {
+  return p.type in DIAGRAM_KEY_PREFIXES;
+}
+
+function keyPrefix(el: SceneElement): string {
+  if (isSubScene(el)) {
+    return subSceneKeyPrefix(el);
+  }
+  return isDiagramPrimitive(el) ? DIAGRAM_KEY_PREFIXES[el.type] : el.type;
+}
+
+function subSceneKeyPrefix({ holds, item }: SubScene): string {
+  switch (holds) {
+    case "figure":
+      return "figure";
+    case "custom-draw":
+      return "custom";
+    case undefined:
+      throw new Error(
+        `A sub-scene in a diagram's scene is keyed by what it holds, and this one does not say: ${
+          JSON.stringify({ item })
+        }`,
+      );
+  }
+}
+
+function withoutUndrawn(scene: Scene): Scene {
+  return {
+    ...scene,
+    elements: scene.elements.flatMap((el): SceneElement[] => {
+      if (el.opacity === 0) {
+        return [];
+      }
+      return [
+        isSubScene(el) ? { ...el, scene: withoutUndrawn(el.scene) } : el,
+      ];
+    }),
+  };
 }
 
 // The rect a bracket spans: the rect it groups, grown by its depth on its

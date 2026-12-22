@@ -5,6 +5,7 @@
 
 import {
   ALL_LONG_TABLE_AGGREGATES,
+  EXPRESSION_VALUE_AGGREGATES,
   VALUE_COLUMN_AGGREGATES,
   z,
   zFiscalYearRule,
@@ -19,8 +20,10 @@ import type {
   ItemsResult,
   LongTableAggregate,
   LongTableColumn,
+  LongTableColumnValue,
   LongTableDimension,
   LongTableExpression,
+  LongTableExpressionValue,
   LongTableFilter,
   LongTableOrder,
   LongTableQuery,
@@ -124,7 +127,7 @@ const _zLongTableAggregateConforms: ConformsExactly<
   LongTableAggregate
 > = true;
 
-export const zLongTableValue = z.strictObject({
+export const zLongTableColumnValue = z.strictObject({
   column: z.string().describe(
     `A column of schema.columns, or "*" with COUNT. ${
       VALUE_COLUMN_AGGREGATES.join(", ")
@@ -133,6 +136,32 @@ export const zLongTableValue = z.strictObject({
   func: zLongTableAggregate,
   as: z.string().optional(),
 });
+const _zLongTableColumnValueConforms: ConformsExactly<
+  z.infer<typeof zLongTableColumnValue>,
+  LongTableColumnValue
+> = true;
+
+// The description tells a query's writer, usually an AI, when to write an
+// expression value: the row-level arithmetic an aggregate consumes, where
+// `expressions` are arithmetic over the aggregated values.
+export const zLongTableExpressionValue = z.strictObject({
+  expr: z.string().describe(
+    "Arithmetic over numeric columns of schema.columns, computed on each row before func aggregates it: an average of per-row ratios (AVG of numerator / denominator), a difference or ratio under MIN or MAX, a COUNT of rows with a non-null result. SUM and AVG need every column listed in schema.values. A column name that is not a bare identifier is written in backticks. Arithmetic over the aggregated values is `expressions`, not this.",
+  ),
+  func: z.enum(EXPRESSION_VALUE_AGGREGATES),
+  as: z.string().describe(
+    "The output name; required, since there is no column to default from.",
+  ),
+});
+const _zLongTableExpressionValueConforms: ConformsExactly<
+  z.infer<typeof zLongTableExpressionValue>,
+  LongTableExpressionValue
+> = true;
+
+export const zLongTableValue = z.union([
+  zLongTableColumnValue,
+  zLongTableExpressionValue,
+]);
 const _zLongTableValueConforms: ConformsExactly<
   z.infer<typeof zLongTableValue>,
   LongTableValue

@@ -19,6 +19,7 @@ import type {
   MergedChartOVStyle,
   MergedChartStyleBase,
   MergedContentStyle,
+  MergedDiagramChromeOverrides,
   MergedDiagramStyle,
   MergedGridStyle,
   MergedIdealHeightStyle,
@@ -38,6 +39,7 @@ import type {
   MergedYValueAxisStyle,
 } from "./_3_merged_style_return_types.ts";
 import {
+  type DiagramNodeStyleOptions,
   type FontInfo,
   getBaseText,
   getBaseTextInfo,
@@ -1536,12 +1538,20 @@ export class CustomFigureStyle {
           g.diagram?.connectors?.headSize,
           d.diagram.connectors.headSize,
         ),
-        gap: ms(
-          sf,
-          c.diagram?.connectors?.gap,
-          g.diagram?.connectors?.gap,
-          d.diagram.connectors.gap,
-        ),
+        gap: {
+          start: ms(
+            sf,
+            c.diagram?.connectors?.gap?.start,
+            g.diagram?.connectors?.gap?.start,
+            d.diagram.connectors.gap.start,
+          ),
+          end: ms(
+            sf,
+            c.diagram?.connectors?.gap?.end,
+            g.diagram?.connectors?.gap?.end,
+            d.diagram.connectors.gap.end,
+          ),
+        },
         cornerRadius: ms(
           sf,
           c.diagram?.connectors?.cornerRadius,
@@ -1715,31 +1725,24 @@ export class CustomFigureStyle {
         g.diagram?.groupPad,
         d.diagram.groupPad,
       ),
-      nodeInfo: (info) => {
-        const raw = m(
-          c.diagram?.nodeInfo,
-          g.diagram?.nodeInfo,
-          d.diagram.nodeInfo,
-        )(info);
-        return {
-          fillColor: raw.fillColor === undefined
-            ? undefined
-            : getColor(raw.fillColor),
-          strokeColor: raw.strokeColor === undefined
-            ? undefined
-            : getColor(raw.strokeColor),
-          strokeWidth: raw.strokeWidth === undefined
-            ? undefined
-            : raw.strokeWidth * sf,
-          rectRadius: raw.rectRadius === undefined
-            ? undefined
-            : raw.rectRadius * sf,
-          textColor: raw.textColor === undefined
-            ? undefined
-            : getColor(raw.textColor),
-          opacity: raw.opacity,
-        };
-      },
+      nodeInfo: (info) =>
+        mergedChromeOverrides(
+          m(
+            c.diagram?.nodeInfo,
+            g.diagram?.nodeInfo,
+            d.diagram.nodeInfo,
+          )(info),
+          sf,
+        ),
+      bandInfo: (info) =>
+        mergedChromeOverrides(
+          m(
+            c.diagram?.bandInfo,
+            g.diagram?.bandInfo,
+            d.diagram.bandInfo,
+          )(info),
+          sf,
+        ),
       badgeInfo: (info) => {
         const raw = m(
           c.diagram?.badgeInfo,
@@ -1862,6 +1865,28 @@ export class CustomFigureStyle {
       },
     );
   }
+}
+
+function mergedChromeOverrides(
+  raw: DiagramNodeStyleOptions,
+  sf: number,
+): MergedDiagramChromeOverrides {
+  return {
+    fillColor: raw.fillColor === undefined
+      ? undefined
+      : getColor(raw.fillColor),
+    strokeColor: raw.strokeColor === undefined
+      ? undefined
+      : getColor(raw.strokeColor),
+    strokeWidth: raw.strokeWidth === undefined
+      ? undefined
+      : raw.strokeWidth * sf,
+    rectRadius: raw.rectRadius === undefined ? undefined : raw.rectRadius * sf,
+    textColor: raw.textColor === undefined
+      ? undefined
+      : getColor(raw.textColor),
+    opacity: raw.opacity,
+  };
 }
 
 // The gap and the displacement are lengths, so they scale; the iteration

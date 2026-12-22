@@ -11,12 +11,12 @@ import {
   type TextInfoUnkeyed,
 } from "../deps.ts";
 import { legendPointTypeOf, legendSymbolSize } from "./legend_symbol.ts";
-import type { LegendEntry } from "./types.ts";
+import type { ResolvedLegendEntry } from "./types.ts";
 import { getLegendEntriesInGroups, getNColumnsNeeded } from "./utils.ts";
 
 // An entry's row is as tall as the taller of its label and its symbol.
 export type MeasuredLegendEntry = {
-  legendEntry: LegendEntry;
+  legendEntry: ResolvedLegendEntry;
   mLabel: MeasuredText;
   rowH: number;
 };
@@ -42,7 +42,7 @@ type LegendLayout = {
 
 function legendLayouts(
   rc: RenderContext,
-  legendEntries: LegendEntry[],
+  legendEntries: ResolvedLegendEntry[],
   s: MergedLegendStyle,
 ) {
   const orderedEntries = s.reverseOrder
@@ -120,7 +120,7 @@ function narrowestEntriesPerColumn(
 // last-resort shrink, which a bottom legend's figure holds at its floor.
 export function measureNarrowestLegendWidth(
   rc: RenderContext,
-  legendEntries: LegendEntry[],
+  legendEntries: ResolvedLegendEntry[],
   s: MergedLegendStyle,
 ): number {
   const { measureEntries, layOut } = legendLayouts(rc, legendEntries, s);
@@ -132,7 +132,7 @@ export function measureNarrowestLegendWidth(
 
 export function measureLegend(
   rc: RenderContext,
-  legendEntries: LegendEntry[],
+  legendEntries: ResolvedLegendEntry[],
   s: MergedLegendStyle,
   availableWidth?: number,
 ): MeasuredLegend {

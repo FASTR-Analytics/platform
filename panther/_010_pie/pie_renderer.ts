@@ -18,7 +18,7 @@ import {
   type LegendInput,
   measureChartWithAutofit,
   paneAxisSides,
-  RectCoordsDims,
+  type RectCoordsDims,
   type RenderContext,
   resolveDefaultLegend,
   type SizeConstraints,
@@ -176,15 +176,17 @@ function measure(
   rc: RenderContext,
   bounds: RectCoordsDims,
   inputs: PieInputs,
+  scale: number,
 ): MeasuredPie {
   const data = getPieDataTransformed(inputs.data);
   return measureChartWithAutofit(
     rc,
     bounds,
     inputs,
-    (scale) => getPieComponentSizes(rc, inputs, data, scale),
-    (rc2, b, inp, paneGrid, fitScale) =>
-      measurePie(rc2, b, inp, data, paneGrid, fitScale),
+    scale,
+    (fitScale) => getPieComponentSizes(rc, inputs, data, fitScale),
+    (bodyRcd, paneGrid, fitScale) =>
+      measurePie(rc, bodyRcd, inputs, data, paneGrid, fitScale),
     buildPieProbeSizing(rc, inputs, data),
   );
 }
@@ -228,16 +230,8 @@ function buildPieProbeSizing(
   data: PieDataTransformed,
 ): ChartProbeSizing {
   return {
-    probeMeasure: (width, probeH, paneGrid, scale) =>
-      measurePie(
-        rc,
-        new RectCoordsDims([0, 0, width, probeH]),
-        inputs,
-        data,
-        paneGrid,
-        scale,
-        true,
-      ).paneLayouts,
+    probeMeasure: (bodyRcd, paneGrid, scale) =>
+      measurePie(rc, bodyRcd, inputs, data, paneGrid, scale, true).paneLayouts,
     resolveTarget: (info, probeLayouts) => {
       const mergedStyle = info.customFigureStyle.getMergedPieStyle();
       const subChartWidth = Math.min(

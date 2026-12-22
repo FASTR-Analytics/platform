@@ -5,24 +5,24 @@
 
 import {
   type CustomFigureStyle,
-  type FigureFitReport,
-  type FigureOverflowCause,
   isOverflow,
-  type Measured,
   type MembersAlongAxis,
   memoizeByScale,
   type MergedChartStyleBase,
-  type PlaceOverflowCauses,
   RectCoordsDims,
   type RenderContext,
-  runFitSearch,
   settleMinWidth,
   type SizeConstraints,
 } from "./deps.ts";
 import type { FigureInputsBase } from "./types.ts";
 import type { LegendInput } from "./_legend/scale_legend_types.ts";
 import type { LegendSeries } from "./_legend/types.ts";
-import type { PaneLayout } from "./measure_types.ts";
+import { measureFigure } from "./measure_figure.ts";
+import type {
+  MeasuredChartLayout,
+  MeasuredFigureBase,
+  PaneLayout,
+} from "./measure_types.ts";
 import {
   categoryAxisExtentHolding,
   type CategoryAxisMarking,
@@ -35,11 +35,9 @@ import {
   type ContentStyleMemo,
   createContentStyleMemo,
 } from "./_content/content_style_memo.ts";
+import { resolveFigureFloorScale } from "./autofit.ts";
 import {
-  resolveFigureAutofitOptions,
-  resolveFigureFloorScale,
-} from "./autofit.ts";
-import {
+  type MeasuredSurrounds,
   measureSurrounds,
   minWidthWithSurrounds,
   type SurroundsMinWidth,
@@ -180,16 +178,15 @@ export type ResolveFloorExtent = (
   paneGrid: PaneGrid,
 ) => number;
 
-// What a chart sizes itself by: its layout-only measure,
-// which probes a width and a height, and the resolvers that read a probe's
-// layouts. The renderer builds one and passes it to both
-// measureChartWithAutofit and getChartSizeConstraintsByMeasure, which read
-// every height through probeChartSizes, so the floor the fit decision checks
-// is the minH the page reads.
+// What a chart sizes itself by: its layout-only measure of its panes in the
+// rect the surrounds leave in a figure of the width and height probed, and the
+// resolvers that read a probe's layouts. The renderer builds one and passes it
+// to both measureChartWithAutofit and getChartSizeConstraintsByMeasure, which
+// read every height through probeChartSizes, so the floor the fit decision
+// checks is the minH the page reads.
 export type ChartProbeSizing = {
   probeMeasure: (
-    width: number,
-    probeH: number,
+    bodyRcd: RectCoordsDims,
     paneGrid: PaneGrid,
     scale: number,
     contentStyleMemo: ContentStyleMemo,
@@ -536,23 +533,6 @@ export function calculateChartIdealHeight(
 
   const xAxesHeight = info.xAxesHeight * nPaneRows;
 
-  const dummyBounds = new RectCoordsDims({
-    x: 0,
-    y: 0,
-    w: width,
-    h: 9999,
-  });
-  const mSurrounds = measureSurrounds(
-    rc,
-    dummyBounds,
-    info.customFigureStyle,
-    inputs.title,
-    inputs.subtitle,
-    inputs.footnote,
-    info.resolvedLegendLabels,
-    info.legendSeries,
-  );
-
   return (
     totalSubChartsHeight +
     tierGapsHeight +
@@ -560,34 +540,33 @@ export function calculateChartIdealHeight(
     subChartInsetsHeight +
     paneHeadersHeight +
     xAxesHeight +
-    mSurrounds.extraHeightDueToSurrounds
+    measureChartSurrounds(rc, width, PROBE_HEIGHT, inputs, info)
+      .extraHeightDueToSurrounds
   );
 }
 
-export function measureChartWithAutofit<
-  TInputs extends FigureInputsBase,
-  TMeasured extends Measured<TInputs> & PlaceOverflowCauses,
->(
+// `measureFigure` over the chart's `FigureBody`: the sizes its probes give, the
+// legend its component sizes hold, and its body laid out with the pane grid and
+// the content styles its probes at the same scale used.
+export function measureChartWithAutofit<TInputs extends FigureInputsBase>(
   rc: RenderContext,
   bounds: RectCoordsDims,
   inputs: TInputs,
-  getChartComponentSizes: (scale: number) => ChartComponentSizes,
-  measureFn: (
-    rc: RenderContext,
-    bounds: RectCoordsDims,
-    inputs: TInputs,
+  scale: number,
+  getChartComponentSizes: (fitScale: number) => ChartComponentSizes,
+  layoutBody: (
+    bodyRcd: RectCoordsDims,
     paneGrid: PaneGrid,
     fitScale: number,
     contentStyleMemo: ContentStyleMemo,
-  ) => TMeasured,
+  ) => Pick<
+    MeasuredChartLayout<unknown, unknown>,
+    "primitives" | "overflowCauses"
+  >,
   // The probe sizing the chart's getIdealHeight passes to
   // getChartSizeConstraintsByMeasure.
   probeSizing: ChartProbeSizing,
-): TMeasured & {
-  fitReport: FigureFitReport;
-  floorOverflowCauses: Extract<FigureOverflowCause, { where: "figure" }>[];
-} {
-  const autofitOpts = resolveFigureAutofitOptions(inputs.autofit);
+): MeasuredFigureBase<TInputs> {
   const getSizes = memoizeByScale(getChartComponentSizes);
   const getContentStyleMemo = memoizeByScale(createContentStyleMemo);
   const probedAt = (width: number) =>
@@ -604,32 +583,53 @@ export function measureChartWithAutofit<
   // natural idealH: a figure may be smaller than natural without shrinking
   // fonts.
   const probed = probedAt(bounds.w());
+  const { customFigureStyle, resolvedLegendLabels } = getSizes(1.0);
 
-  return runFitSearch(
-    bounds.w(),
-    bounds.h(),
-    {
-      ...autofitOpts,
-      baseFontSize: getSizes(1.0).customFigureStyle.baseFontSize,
-    },
-    probed.floorAt,
-    (scale, width) => {
+  return measureFigure(rc, bounds, inputs, scale, {
+    baseFontSize: customFigureStyle.baseFontSize,
+    sizeAtScale: probed.floorAt,
+    sizeInWidth: (fitScale, width) => {
       const probedInWidth = width === bounds.w() ? probed : probedAt(width);
       return {
-        ...probedInWidth.floorAt(scale),
-        membersAlong: probedInWidth.floorMembersAt(scale),
+        ...probedInWidth.floorAt(fitScale),
+        membersAlong: probedInWidth.floorMembersAt(fitScale),
       };
     },
-    (scale) =>
-      measureFn(
-        rc,
-        bounds,
-        inputs,
-        probed.gridAt(scale),
-        scale,
-        getContentStyleMemo(scale),
-      ),
-    probed.naturalHeight(),
+    naturalH: probed.naturalHeight(),
+    legend: resolvedLegendLabels,
+    legendSeries: (fitScale) => getSizes(fitScale).legendSeries,
+    layout: (fitScale, bodyRcd) => {
+      const { primitives, overflowCauses } = layoutBody(
+        bodyRcd,
+        probed.gridAt(fitScale),
+        fitScale,
+        getContentStyleMemo(fitScale),
+      );
+      return { elements: primitives, overflowCauses };
+    },
+  });
+}
+
+const PROBE_HEIGHT = 9999;
+
+// The surrounds of a chart in a figure of a width and a height, at the scale of
+// its component sizes.
+function measureChartSurrounds(
+  rc: RenderContext,
+  width: number,
+  height: number,
+  inputs: FigureInputsBase,
+  info: ChartComponentSizes,
+): MeasuredSurrounds {
+  return measureSurrounds(
+    rc,
+    new RectCoordsDims([0, 0, width, height]),
+    info.customFigureStyle,
+    inputs.title,
+    inputs.subtitle,
+    inputs.footnote,
+    info.resolvedLegendLabels,
+    info.legendSeries,
   );
 }
 
@@ -642,8 +642,11 @@ function paneGridsByScale(
   width: number,
   inputs: FigureInputsBase,
   getSizes: (scale: number) => ChartComponentSizes,
-  getContentStyleMemo: (scale: number) => ContentStyleMemo,
-  probeSizing: ChartProbeSizing,
+  probePanes: (
+    scale: number,
+    paneGrid: PaneGrid,
+    height: number,
+  ) => PaneLayout[],
 ): (scale: number) => PaneGrid {
   return memoizeByScale((scale: number) => {
     const info = getSizes(scale);
@@ -651,12 +654,10 @@ function paneGridsByScale(
       return resolvePaneGrid(info, width);
     }
     const oneColumn: PaneGrid = { nCols: 1, nRows: info.nPanes };
-    const layouts = probeSizing.probeMeasure(
-      width,
-      calculateChartIdealHeight(rc, width, info, inputs, oneColumn),
-      oneColumn,
+    const layouts = probePanes(
       scale,
-      getContentStyleMemo(scale),
+      oneColumn,
+      calculateChartIdealHeight(rc, width, info, inputs, oneColumn),
     );
     return resolvePaneGrid(info, width, floorSubChartWidth(info, layouts));
   });
@@ -685,23 +686,17 @@ function probeChartSizes(
   ) => Partial<Record<"height" | "width", MembersAlongAxis>>;
   naturalHeight: () => number;
 } {
-  const getGrid = paneGridsByScale(
-    rc,
-    width,
-    inputs,
-    getSizes,
-    getContentStyleMemo,
-    probeSizing,
-  );
+  const probePanes = (scale: number, paneGrid: PaneGrid, height: number) =>
+    probeSizing.probeMeasure(
+      measureChartSurrounds(rc, width, height, inputs, getSizes(scale)).bodyRcd,
+      paneGrid,
+      scale,
+      getContentStyleMemo(scale),
+    );
+  const getGrid = paneGridsByScale(rc, width, inputs, getSizes, probePanes);
   const probeAt = memoizeByScale((scale: number) =>
     memoizeByScale((probeH: number) =>
-      probeSizing.probeMeasure(
-        width,
-        probeH,
-        getGrid(scale),
-        scale,
-        getContentStyleMemo(scale),
-      )
+      probePanes(scale, getGrid(scale), probeH)
     )
   );
   const invertAt = (

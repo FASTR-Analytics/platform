@@ -8,6 +8,7 @@ import type {
   FigureLabelPrimitive,
   FigureOverflowCause,
   LabelCandidate,
+  MeasuredChartLayout,
   MeasuredText,
   MergedPieStyle,
   OutsideLabelPlacement,
@@ -36,7 +37,7 @@ import {
   withPaintedBounds,
   Z_INDEX,
 } from "../deps.ts";
-import type { MeasuredPie, PieDataTransformed, PieInputs } from "../types.ts";
+import type { PieDataTransformed, PieInputs } from "../types.ts";
 import {
   buildPieLabelCandidates,
   buildPieLabelGeometry,
@@ -69,14 +70,14 @@ import {
 
 export function measurePie(
   rc: RenderContext,
-  bounds: RectCoordsDims,
+  bodyRcd: RectCoordsDims,
   inputs: PieInputs,
   transformedData: PieDataTransformed,
   paneGrid: PaneGrid,
   fitScale?: number,
   // Lay out the panes and stop: the probes read the geometry alone.
   layoutOnly?: boolean,
-): Omit<MeasuredPie, "fitReport" | "floorOverflowCauses"> {
+): MeasuredChartLayout<PieDataTransformed, MergedPieStyle> {
   const customFigureStyle = new CustomFigureStyle(inputs.style, fitScale);
   const mergedStyle = customFigureStyle.getMergedPieStyle();
 
@@ -84,15 +85,13 @@ export function measurePie(
     PieDataTransformed,
     MergedPieStyle
   > = {
+    customFigureStyle,
     mergedStyle,
     transformedData,
     dataDimensions: {
       pane: transformedData.pane,
       tier: transformedData.tier,
       lane: transformedData.lane,
-      // Passed (a map has none), so measureChart's resolveDefaultLegend gives
-      // the pie a categorical legend whose swatches come from the same
-      // seriesColorFunc the slices use.
       series: transformedData.series,
     },
     // No axes: the chart core generates no content for a chart with no
@@ -102,17 +101,12 @@ export function measurePie(
     paneGrid,
   };
 
-  const chartMeasured = measureChart(
-    rc,
-    bounds,
-    inputs,
-    config,
-    fitScale,
-    layoutOnly,
-  );
-  if (layoutOnly) return { ...chartMeasured, slotOverflowCauses: [] };
+  const chart = measureChart(rc, bodyRcd, config, layoutOnly);
+  if (layoutOnly) {
+    return chart;
+  }
 
-  const grids = chartMeasured.primitives.filter(
+  const grids = chart.primitives.filter(
     (p): p is Extract<Primitive, { type: "chart-grid" }> =>
       p.type === "chart-grid",
   );
@@ -239,7 +233,7 @@ export function measurePie(
     )
     : 0;
   const figureBackground = figureBackgroundOf(
-    chartMeasured.measuredSurrounds.s,
+    customFigureStyle.getMergedSurroundsStyle(),
     mergedStyle.grid,
   );
   const emitted = drawable.map((c) =>
@@ -247,13 +241,13 @@ export function measurePie(
   );
 
   return {
-    ...chartMeasured,
+    ...chart,
     primitives: [
-      ...chartMeasured.primitives,
+      ...chart.primitives,
       ...headerPrimitives,
       ...emitted.flatMap((e) => e.primitives),
     ],
-    slotOverflowCauses: emitted.flatMap((e) => e.overflowCauses),
+    overflowCauses: emitted.flatMap((e) => e.overflowCauses),
   };
 }
 

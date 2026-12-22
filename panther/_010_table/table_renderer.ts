@@ -3,6 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
+import { generateTablePrimitives } from "./_internal/generate_table_primitives.ts";
 import {
   createPerScaleMeasureCache,
   measureTable,
@@ -11,13 +12,15 @@ import {
 import {
   CustomFigureStyle,
   defineFigureRenderer,
+  estimateMinSurroundsWidth,
   findFitScaleWithFloor,
+  measureFigure,
+  measureSurrounds,
   memoizeByScale,
   RectCoordsDims,
   type RenderContext,
   resolveFigureAutofitOptions,
   resolveFigureFloorScale,
-  runFitSearch,
   settleMinWidth,
   type SizeConstraints,
 } from "./deps.ts";
@@ -34,28 +37,32 @@ function measure(
   rc: RenderContext,
   bounds: RectCoordsDims,
   inputs: TableInputs,
+  scale: number,
 ): MeasuredTable {
-  const autofitOpts = resolveFigureAutofitOptions(inputs.autofit);
-  const baseFontSize = new CustomFigureStyle(inputs.style).baseFontSize;
   // One cache per autofit run: a column's word and natural widths depend on
-  // the scale alone, so every measure at a scale, the final one and the
-  // floor's probes at other widths among them, reads what the first at that
-  // scale measured.
+  // the fit scale alone, so every measure at one, the final one and the
+  // floor's probes at other widths among them, reads what the first at it
+  // measured.
   const cache = createPerScaleMeasureCache();
-  const getSizeAtScale = memoizeByScale((scale: number) =>
-    sizeAtScale(rc, bounds.w(), inputs, scale, cache)
+  const getSizeAtScale = memoizeByScale((fitScale: number) =>
+    sizeAtScale(rc, bounds.w(), inputs, fitScale, cache)
   );
-  return runFitSearch(
-    bounds.w(),
-    bounds.h(),
-    { ...autofitOpts, baseFontSize },
-    getSizeAtScale,
-    (scale, width) =>
+  return measureFigure(rc, bounds, inputs, scale, {
+    baseFontSize: new CustomFigureStyle(inputs.style).baseFontSize,
+    sizeAtScale: getSizeAtScale,
+    sizeInWidth: (fitScale, width) =>
       width === bounds.w()
-        ? getSizeAtScale(scale)
-        : sizeAtScale(rc, width, inputs, scale, cache),
-    (scale) => measureTable(rc, bounds, inputs, scale, cache),
-  );
+        ? getSizeAtScale(fitScale)
+        : sizeAtScale(rc, width, inputs, fitScale, cache),
+    legend: inputs.legend,
+    legendSeries: () => undefined,
+    layout: (fitScale, bodyRcd) => ({
+      elements: generateTablePrimitives(
+        measureTable(rc, bodyRcd, inputs, fitScale, cache),
+      ),
+      overflowCauses: [],
+    }),
+  });
 }
 
 function getIdealHeight(
@@ -124,6 +131,10 @@ function getIdealHeight(
   };
 }
 
+// The table with its surrounds: their padding and a right legend beside the
+// table, as a figure of this width lays them out, and their height above and
+// below it. The narrowest figure whose bottom legend lays out unshrunk and
+// whose texts hold their widest words is in no rect of a layout at one width.
 function sizeAtScale(
   rc: RenderContext,
   width: number,
@@ -135,12 +146,43 @@ function sizeAtScale(
   idealHeight: number;
   membersAlong: TableMeasuredInfo["membersAlong"];
 } {
-  const dummyRcd = new RectCoordsDims({ x: 0, y: 0, w: width, h: 9999 });
-  const mTable = measureTable(rc, dummyRcd, inputs, scale, cache);
+  const { style, title, subtitle, footnote, legend } = inputs;
+  const cs = new CustomFigureStyle(style, scale, inputs.autofitSurrounds);
+  const surrounds = measureSurrounds(
+    rc,
+    new RectCoordsDims([0, 0, width, PROBE_HEIGHT]),
+    cs,
+    title,
+    subtitle,
+    footnote,
+    legend,
+  );
+  const { bottomLegend, figureTexts } = estimateMinSurroundsWidth(
+    rc,
+    cs,
+    title,
+    subtitle,
+    footnote,
+    legend,
+  );
+  const { bodyRcd, extraHeightDueToSurrounds } = surrounds;
+  const table = measureTable(rc, bodyRcd, inputs, scale, cache).measuredInfo;
+  const { width: cols, height: rows } = table.membersAlong;
+  const besideCols = table.besideColsWidth + (width - bodyRcd.w());
+  const minWidthOfCols = besideCols + table.minColsWidth;
+  const atLeast = Math.max(bottomLegend, figureTexts);
   return {
-    minWidth: mTable.measuredInfo.minComfortableWidth,
-    idealHeight: mTable.measuredInfo.finalContentH +
-      mTable.extraHeightDueToSurrounds,
-    membersAlong: mTable.measuredInfo.membersAlong,
+    minWidth: Math.max(minWidthOfCols, atLeast),
+    idealHeight: table.finalContentH + extraHeightDueToSurrounds,
+    membersAlong: {
+      ...(cols === undefined || minWidthOfCols < atLeast
+        ? {}
+        : { width: { ...cols, beside: besideCols, atLeast } }),
+      ...(rows === undefined ? {} : {
+        height: { ...rows, beside: rows.beside + extraHeightDueToSurrounds },
+      }),
+    },
   };
 }
+
+const PROBE_HEIGHT = 9999;

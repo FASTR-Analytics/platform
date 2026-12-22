@@ -10,14 +10,16 @@ export type {
   DiagramData,
   DiagramGeometry,
   DiagramGroup,
-  DiagramInputs,
+  DiagramInputsOf,
   DiagramLayout,
   DiagramNode,
+  DiagramPort,
   DiagramText,
+  EmbeddedFigureMeasure,
   GridPt,
-  MeasuredDiagram,
+  MeasuredDiagramOf,
 } from "./types.ts";
-export { DiagramBuilder } from "./builder.ts";
+export { DiagramBuilderOf } from "./builder.ts";
 export type {
   DiagramArrowOptions,
   DiagramBoxItem,
@@ -26,6 +28,7 @@ export type {
   DiagramConnectOptions,
   DiagramCustomOptions,
   DiagramDataOptions,
+  DiagramFigureOptions,
   DiagramPanelOptions,
   DiagramPillOptions,
   DiagramRectOptions,
@@ -35,6 +38,8 @@ export {
   isMeasuredDiagram,
   renderDiagramTransitionFrame,
 } from "./transition_frame.ts";
-export { DiagramRenderer } from "./diagram_renderer.ts";
-export { placeDiagram } from "./placer.ts";
+export { defineDiagramRenderer } from "./diagram_renderer.ts";
+export { nodeColumns, placeDiagram } from "./placer.ts";
 export type { PlacedLayout, PlacerMeasure, PlacerSpacing } from "./placer.ts";
+export { alignDiagram } from "./aligned.ts";
+export type { AlignedLayout, AlignedMeasure } from "./aligned.ts";

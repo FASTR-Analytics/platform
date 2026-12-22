@@ -6,7 +6,7 @@
 export { getExportDevicePxPerDu } from "../_000_sizing/mod.ts";
 export { t3 } from "../_000_utils/mod.ts";
 export { Color, getColor } from "../_001_color/mod.ts";
-export type { LetterSpacing } from "../_001_font/mod.ts";
+export type { LetterSpacing, TextInfoUnkeyed } from "../_001_font/mod.ts";
 export { Padding, RectCoordsDims } from "../_001_geometry/mod.ts";
 export type { AlignH, AlignV } from "../_001_geometry/mod.ts";
 export type { MeasuredText, RenderContext } from "../_001_render_system/mod.ts";
@@ -33,7 +33,11 @@ export type {
   FormattedRunStyle,
   MeasuredFormattedText,
   MeasuredMarkdown,
-  MeasuredMarkdownItem,
+  MeasuredMarkdownBlock,
+  MeasuredMarkdownBlockquote,
+  MeasuredMarkdownEmptyLine,
+  MeasuredMarkdownList,
+  MeasuredMarkdownListItem,
 } from "../_105_markdown/mod.ts";
 export { PageRenderer } from "../_121_page/mod.ts";
 export type {

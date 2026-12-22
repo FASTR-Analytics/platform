@@ -3,6 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
+export * from "./affine.ts";
 export * from "./alignment.ts";
 export * from "./coordinates.ts";
 export * from "./dimensions.ts";

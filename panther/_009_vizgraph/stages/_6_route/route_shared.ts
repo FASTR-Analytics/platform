@@ -27,7 +27,8 @@ export const TRACK_PACK_PAD = 6;
 // A gutter hop with less vertical travel than this runs straight through.
 export const STRAIGHT_EPS = 0.5;
 // Self-loop ports sit at 1/3 and 2/3 of the right side; the loop extends
-// spacing.portGap into the layer margin (inside layerGap/2, clear of tracks).
+// spacing.portGap, or the least end segment where that is longer, into the
+// layer margin (inside layerGap/2, clear of tracks).
 export const SELF_LOOP_PORT_FRACTION = 1 / 3;
 
 export type EdgeKind = "forward" | "backward" | "around" | "immediate" | "self";

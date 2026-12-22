@@ -3,7 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import type { MergedContentStyle } from "../deps.ts";
+import type { MergedContentStyle, PointStyle } from "../deps.ts";
 import { getValueAxisOfSeries } from "../_axes/axis_configs.ts";
 import {
   sampleScatterPointInfos,
@@ -36,11 +36,23 @@ export function buildScatterLegendSeries(
 ): LegendSeries {
   return {
     dimension: data.series,
-    swatches: sampleScatterPointInfos(data).map((info): LegendSwatch => {
-      const point = info && content.scatterPoints.getStyle(info);
-      return { pointStyle: point?.show ? point.pointStyle : "as-block" };
-    }),
+    swatches: sampleScatterPointInfos(data).map((info) =>
+      swatchOfPoint(info && content.scatterPoints.getStyle(info))
+    ),
   };
+}
+
+function swatchOfPoint(point: PointStyle | undefined): LegendSwatch {
+  return point?.show
+    ? {
+      pointStyle: point.pointStyle,
+      markPoint: {
+        radius: point.radius,
+        strokeWidth: point.strokeWidth,
+        innerColorStrategy: point.innerColorStrategy,
+      },
+    }
+    : { pointStyle: "as-block" };
 }
 
 // A bar's block first, since a series' bars are its largest mark, then a line
@@ -56,6 +68,5 @@ function swatchOfMarks(
   if (line.show) {
     return { pointStyle: "as-line", lineDash: line.lineDash };
   }
-  const point = content.points.getStyle(sample.firstValue);
-  return { pointStyle: point.show ? point.pointStyle : "as-block" };
+  return swatchOfPoint(content.points.getStyle(sample.firstValue));
 }

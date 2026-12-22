@@ -397,6 +397,10 @@ const DIAGRAM_COVERAGE: FigureCoverage<"diagram"> = {
     notStated:
       "draws a box in the caller's own way; the box is stated by its content",
   },
+  "customNode.figure": {
+    notStated:
+      "draws a box as a figure of the caller's; the box is stated by its content",
+  },
   "data.layout": { notStated: "how the boxes are laid out, which is look" },
   "data.nodes.id": KEY,
   "data.nodes.content.title": { stated: "diagram" },
@@ -409,6 +413,7 @@ const DIAGRAM_COVERAGE: FigureCoverage<"diagram"> = {
   "data.nodes.layer": PLACE,
   "data.nodes.col": PLACE,
   "data.nodes.seq": PLACE,
+  "data.nodes.extraGapBefore": LOOK,
   "data.nodes.size.w": SIZING,
   "data.nodes.size.h": SIZING,
   "data.nodes.bandId": { stated: "diagram" },
@@ -416,6 +421,8 @@ const DIAGRAM_COVERAGE: FigureCoverage<"diagram"> = {
   "data.connectors.id": KEY,
   "data.connectors.from": { stated: "diagram" },
   "data.connectors.to": { stated: "diagram" },
+  "data.connectors.fromPort": PLACE,
+  "data.connectors.toPort": PLACE,
   "data.connectors.route": {
     notStated: "the path a line takes, which is look",
   },
@@ -425,7 +432,8 @@ const DIAGRAM_COVERAGE: FigureCoverage<"diagram"> = {
   },
   "data.connectors.label": { stated: "diagram" },
   "data.connectors.weight": {
-    notStated: "how hard the layout keeps a line short, which is look",
+    notStated:
+      "how hard a line pulls on where the layout puts its boxes, which is look",
   },
   "data.connectors.thickness": LOOK,
   "data.bands.id": KEY,
@@ -660,6 +668,7 @@ export const FIGURE_INPUTS_BASE_COVERAGE: Coverage<
   "style.diagram.maxNodeTextWidth": LOOK,
   "style.diagram.groupPad": LOOK,
   "style.diagram.nodeInfo": LOOK,
+  "style.diagram.bandInfo": LOOK,
   "style.diagram.badgeInfo": LOOK,
   "style.diagram.edgeInfo": LOOK,
   "style.diagram.textInfo": LOOK,

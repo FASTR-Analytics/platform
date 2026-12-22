@@ -4,10 +4,10 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
-  buildCategoryAndValueLegendSeries,
   buildSecondValueAxisConfig,
   type ContentStyleMemo,
   measureChart,
+  type MeasuredChartLayout,
   type MergedTimeseriesStyle,
   type PaneGrid,
   type RectCoordsDims,
@@ -16,15 +16,11 @@ import {
   type SimplifiedChartConfig,
 } from "../deps.ts";
 import { resolveTimeseriesStyleAndData } from "./get_size_info.ts";
-import type {
-  MeasuredTimeseries,
-  TimeseriesDataTransformed,
-  TimeseriesInputs,
-} from "../types.ts";
+import type { TimeseriesDataTransformed, TimeseriesInputs } from "../types.ts";
 
 export function measureTimeseries(
   rc: RenderContext,
-  rcdWithSurrounds: RectCoordsDims,
+  bodyRcd: RectCoordsDims,
   inputs: TimeseriesInputs,
   paneGrid: PaneGrid,
   fitScale: number | undefined,
@@ -32,8 +28,8 @@ export function measureTimeseries(
   // Skip content-primitive generation (probe-only); see measurePane.
   layoutOnly?: boolean,
   contentStyleMemo?: ContentStyleMemo,
-): Omit<MeasuredTimeseries, "fitReport" | "floorOverflowCauses"> {
-  const { mergedStyle } = resolveTimeseriesStyleAndData(
+): MeasuredChartLayout<TimeseriesDataTransformed, MergedTimeseriesStyle> {
+  const { customFigureStyle, mergedStyle } = resolveTimeseriesStyleAndData(
     inputs,
     fitScale,
     transformedData,
@@ -43,6 +39,7 @@ export function measureTimeseries(
     TimeseriesDataTransformed,
     MergedTimeseriesStyle
   > = {
+    customFigureStyle,
     mergedStyle,
     transformedData,
     dataDimensions: {
@@ -80,20 +77,9 @@ export function measureTimeseries(
       ),
     },
     subChartTexts: transformedData.subChartTexts,
-    legendSeries: buildCategoryAndValueLegendSeries(
-      mergedStyle.content,
-      transformedData,
-    ),
     paneGrid,
     contentStyleMemo,
   };
 
-  return measureChart(
-    rc,
-    rcdWithSurrounds,
-    inputs,
-    config,
-    fitScale,
-    layoutOnly,
-  );
+  return measureChart(rc, bodyRcd, config, layoutOnly);
 }

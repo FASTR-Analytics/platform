@@ -12,6 +12,7 @@ import type {
   PrimitivePart,
   TranslatableString,
 } from "../deps.ts";
+import { isSubScene, walkScene } from "../deps.ts";
 import {
   type Excess,
   excessOf,
@@ -30,9 +31,9 @@ type PrimitiveCause = Extract<FigureOverflowCause, { where: "primitive" }>;
 type ElementCause = Extract<FigureOverflowCause, { where: "element" }>;
 
 // Whose causes a sentence states: the figure's own, on its own or as a page
-// draws it in a block, or those a scene's custom element's draw returned,
-// against the rect the element gave it. An element is named by the item its
-// author gave it, and one given none is an element.
+// draws it in a block, or those of an element of a diagram, a figure it embeds,
+// against that figure's own rect. An element is named by the item its author
+// gave it, and one given none is an element.
 type Subject =
   | { kind: "figure"; onPage: boolean }
   | { kind: "element"; item: PrimitiveItem | undefined };
@@ -1092,7 +1093,9 @@ function drawsKey(
     case "chart-oh":
       return inputs.figureType === "chart-oh" && cause.members !== undefined
         ? "chart-oh-categories"
-        : measured.primitives.some((p) => p.type === "chart-bar")
+        : walkScene(measured.scene).some(({ element }) =>
+            !isSubScene(element) && element.type === "chart-bar"
+          )
         ? "plot-short-bars"
         : "plot-short-plotted";
     case "timeseries":

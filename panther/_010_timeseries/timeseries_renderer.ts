@@ -13,7 +13,7 @@ import {
   defineFigureRenderer,
   getChartSizeConstraintsByMeasure,
   measureChartWithAutofit,
-  RectCoordsDims,
+  type RectCoordsDims,
   type RenderContext,
   resolveValueAxisSubChartHeight,
   type SizeConstraints,
@@ -34,18 +34,20 @@ function measure(
   rc: RenderContext,
   bounds: RectCoordsDims,
   inputs: TimeseriesInputs,
+  scale: number,
 ): MeasuredTimeseries {
   const data = resolveTimeseriesStyleAndData(inputs).transformedData;
   return measureChartWithAutofit(
     rc,
     bounds,
     inputs,
-    (scale) => getTimeseriesComponentSizes(rc, inputs, data, scale),
-    (rc2, b, inp, paneGrid, fitScale, contentStyleMemo) =>
+    scale,
+    (fitScale) => getTimeseriesComponentSizes(rc, inputs, data, fitScale),
+    (bodyRcd, paneGrid, fitScale, contentStyleMemo) =>
       measureTimeseries(
-        rc2,
-        b,
-        inp,
+        rc,
+        bodyRcd,
+        inputs,
         paneGrid,
         fitScale,
         data,
@@ -79,10 +81,10 @@ function buildTimeseriesProbeSizing(
   data: TimeseriesDataTransformed,
 ): ChartProbeSizing {
   return {
-    probeMeasure: (width, probeH, paneGrid, scale, contentStyleMemo) =>
+    probeMeasure: (bodyRcd, paneGrid, scale, contentStyleMemo) =>
       measureTimeseries(
         rc,
-        new RectCoordsDims([0, 0, width, probeH]),
+        bodyRcd,
         inputs,
         paneGrid,
         scale,

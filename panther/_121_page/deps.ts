@@ -33,6 +33,7 @@ export type {
   MergedSplitConfig,
   PageBackgroundStyle,
 } from "../_005_page_style/mod.ts";
+export { withFontFloor } from "../_007_figure_core/mod.ts";
 export {
   createCachedMeasurer,
   createColsNode,

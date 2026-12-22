@@ -4,16 +4,20 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
+  affineRect,
   buildItem,
   type ColorKeyOrString,
   Coordinates,
+  isSubScene,
   Padding,
   type Primitive,
   type PrimitiveItem,
   RectCoordsDims,
   type RenderContext,
+  type Scene,
   type TextInfoUnkeyed,
   unionRectCoordsDims,
+  walkScene,
   withPaintedBounds,
   Z_INDEX,
 } from "./deps.ts";
@@ -26,10 +30,10 @@ import type {
 export function generateAnnotationPrimitives(
   rc: RenderContext,
   annotations: FigureAnnotation[],
-  primitives: Primitive[],
+  scene: Scene,
   sf: number,
 ): Primitive[] {
-  const groups = collectAnnotationGroups(primitives);
+  const groups = collectAnnotationGroups(scene);
   const result: Primitive[] = [];
 
   for (const ann of annotations) {
@@ -131,20 +135,25 @@ type AnnotationTarget = {
 // An annotation encloses its targets' marks: a mark's annotation bounds, else
 // the rect it is hit at, else what it paints, so a data label stays outside
 // it: a bar's and a line's annotation bounds leave theirs out, as a point's
-// hit rect does.
+// hit rect does. A target inside a sub-scene, at any depth, is enclosed where
+// it is placed.
 function collectAnnotationGroups(
-  primitives: Primitive[],
+  scene: Scene,
 ): Map<string, AnnotationTarget[]> {
   const groups = new Map<string, AnnotationTarget[]>();
-  for (const p of primitives) {
-    if (p.annotationGroup) {
-      const arr = groups.get(p.annotationGroup) ?? [];
-      arr.push({
-        bounds: p.annotationBounds ?? p.hitBounds ?? p.bounds,
-        item: p.item,
-      });
-      groups.set(p.annotationGroup, arr);
+  for (const { element: p, affine } of walkScene(scene)) {
+    if (isSubScene(p) || !p.annotationGroup) {
+      continue;
     }
+    const arr = groups.get(p.annotationGroup) ?? [];
+    arr.push({
+      bounds: affineRect(
+        affine,
+        p.annotationBounds ?? p.hitBounds ?? p.bounds,
+      ),
+      item: p.item,
+    });
+    groups.set(p.annotationGroup, arr);
   }
   return groups;
 }

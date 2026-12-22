@@ -10,13 +10,17 @@ export type {
   TextInfoUnkeyed,
 } from "../_001_font/mod.ts";
 export {
+  affineRect,
   boundsOfPoints,
+  composeAffines,
   isOverflow,
   Padding,
+  pullBack,
   RectCoordsDims,
   unionRects,
 } from "../_001_geometry/mod.ts";
 export type {
+  Affine,
   AlignH,
   AlignV,
   PaddingOptions,
@@ -46,19 +50,26 @@ export type {
   FigureOverflowCause,
   Measured,
   MeasuredText,
+  Primitive,
   PrimitiveItem,
   RenderContext,
+  Renderer,
   ShapeImagePrimitive,
   SizeConstraints,
 } from "../_001_render_system/mod.ts";
 export { CustomFigureStyle } from "../_003_figure_style/mod.ts";
-export type { MergedDiagramStyle } from "../_003_figure_style/mod.ts";
+export type {
+  MergedDiagramChromeOverrides,
+  MergedDiagramRegionChrome,
+  MergedDiagramStyle,
+} from "../_003_figure_style/mod.ts";
 export {
   boxHeightAt,
-  drawCustomElements,
   elementExtent,
   elementIdentityKey,
+  elementKey,
   findOptimalScale,
+  isSubScene,
   lowerScene,
   lowerTransitionFrame,
   measureDiagramBox,
@@ -66,28 +77,29 @@ export {
   measureDiagramRegion,
   measureDiagramText,
   memoizeByScale,
-  placeElement,
   rectHolding,
-  renderFigurePrimitives,
-  runFitSearch,
-  scaleRect,
   settleMinWidth,
   TEXT_WIDTH_EPS,
+  translateElement,
 } from "../_006_scene/mod.ts";
 export type {
   CustomDraw,
-  CustomDrawing,
+  PlacedScene,
   Scene,
   SceneElement,
+  SubScene,
   TransitionFrame,
   TransitionSide,
 } from "../_006_scene/mod.ts";
 export {
+  buildFigureScene,
   defineFigureRenderer,
   estimateMinSurroundsWidth,
   generateSurroundsPrimitives,
+  getBodyPlacement,
+  measureFigure,
   measureSurrounds,
-  renderFigureBackground,
+  renderFigure,
   resolveFigureAutofitOptions,
   resolveFigureFloorScale,
 } from "../_007_figure_core/mod.ts";

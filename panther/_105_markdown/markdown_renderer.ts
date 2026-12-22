@@ -36,14 +36,14 @@ function measureWithAutofit(
     findOptimalScale(rc, bounds.w(), bounds.h(), input, scales);
   const scale = autofitScale ?? 1;
   const measured = measureMarkdown(rc, bounds, input, scale);
-  // A line past its item's width is one unbreakable run, so the rect's width
+  // A line past its block's width is one unbreakable run, so the rect's width
   // and the widest overrun are the width getMinWidthAtScale measures at 0,
-  // read from the items already measured.
+  // read from the blocks already measured.
   const causes: MarkdownOverflowCause[] = [
     { axis: "height", need: measured.bounds.h(), available: bounds.h() },
     {
       axis: "width",
-      need: bounds.w() + widestOverrun(measured.markdownItems),
+      need: bounds.w() + widestOverrun(measured.blocks),
       available: bounds.w(),
     },
   ];

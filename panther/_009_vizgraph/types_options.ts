@@ -8,6 +8,11 @@ import type { Geometry } from "./types_geometry.ts";
 export type LayoutOptions = {
   orientation?: "left-right" | "top-bottom";
   spacing?: Partial<Spacing>;
+  // The least length of a turning edge's segment at its node, 0 by default:
+  // what a renderer that draws a head there, or stops the edge short of the
+  // node, needs so that both fit before the turn. No node gap is widened for
+  // it, so an edge between two nodes of one layer keeps what the gap gives.
+  minEndSegment?: number;
   ranking?: "given" | "longest-path";
   coordinateMode?: "budge" | "brandes-koepf";
   routing?: "orthogonal" | "polyline";
@@ -79,6 +84,7 @@ export type ResolvedSpacing =
     bandGapRange: GapRange;
     portGap: number;
     portGapRange: GapRange;
+    minEndSegment: number;
   };
 
 export const DEFAULT_SPACING: Spacing = {
@@ -91,12 +97,19 @@ export const DEFAULT_SPACING: Spacing = {
   groupPad: 8,
 };
 
+// Half the layer gap lies between a gutter's tracks and the nodes on each
+// side, so the gap is never less than twice the least end segment.
 export function resolveSpacing(
   input: Partial<Spacing> | undefined,
+  minEndSegment = 0,
 ): ResolvedSpacing {
   const merged = { ...DEFAULT_SPACING, ...input };
   const lg = merged.layerGap;
-  const layerGapRange = typeof lg === "number" ? { min: lg, ideal: lg } : lg;
+  const { min, ideal } = typeof lg === "number" ? { min: lg, ideal: lg } : lg;
+  const layerGapRange = {
+    min: Math.max(min, 2 * minEndSegment),
+    ideal: Math.max(ideal, 2 * minEndSegment),
+  };
   const band = merged.bandGap;
   const bandGapRange = typeof band === "number"
     ? { min: band, ideal: band }
@@ -111,5 +124,6 @@ export function resolveSpacing(
     bandGapRange,
     portGap: portGapRange.ideal,
     portGapRange,
+    minEndSegment,
   };
 }

@@ -5,72 +5,54 @@
 
 import { computeItemKey } from "./deps.ts";
 import type {
-  DiagramPrimitive,
-  FigureOverflowCause,
+  Affine,
   Primitive,
   PrimitiveItem,
-  PrimitivePart,
   Rect,
   RectCoordsDims,
   RenderContext,
 } from "./deps.ts";
 
-// Every size on an element is in the DU of the scene's frame, at scale 1;
-// lowering applies the figure's shrink factor. A diagram element is a diagram
-// primitive: it carries what it is measured from, its style resolved from the
-// merged style at scale 1, and what its measure worked out from that at
-// build, so lowering reads no style and measures nothing. A box's stroke is
-// inset by half its width within its bounds, as a vizgraph node's is.
+// A figure's scene is in the figure's DU, the corner of the bounds it is
+// measured in at the origin, and holds its background, its body sub-scene and
+// its figure texts. The body sub-scene holds its body, its legend and its
+// annotation rects, as they are painted. A diagram's body is the diagram's own
+// scene as a sub-scene, whose affine applies the figure's shrink factor. That
+// scene is in the DU of its frame, at scale 1, and its elements are diagram
+// primitives, each of which carries what it is measured from, its style
+// resolved from the merged style at scale 1, and what its measure worked out
+// from that at build, and a sub-scene for each figure it embeds and each custom
+// draw. A box's stroke is inset by half its width within its bounds, as a
+// vizgraph node's is.
 
-// Draws into a rect in placed coordinates, at the figure's shrink factor.
+// Draws an element in DU into its rect, whose corner is the origin.
 export type CustomDraw = (
   rc: RenderContext,
   rect: RectCoordsDims,
-  sf: number,
-) => CustomDrawing;
+) => Primitive[];
 
-// What a custom draw paints, and the overflow causes of what it measured to
-// paint it, as a figure it embeds names its own against the rect it is given.
-// The scene names each as an "element" cause under the element's key, and,
-// for an element that returned one, no part of its primitives drawn past the
-// scene's rect, which would state the same misfit again.
-export type CustomDrawing = {
-  primitives: Primitive[];
-  overflowCauses: FigureOverflowCause[];
-};
-
-// Held as its draw: the draw returns primitives in placed coordinates, so it
-// is called where the scene is placed. Its key is empty in a scene, as a
-// primitive's is, and lowering gives it its place in the scene, under which
-// its draw's primitives are keyed. `opacity` is a group alpha: the draw's
-// primitives composite over what is beneath them as one layer where the
-// surface can (DOC_SCENE.md "Opacity").
-export type CustomElement = {
-  kind: "custom";
-  key: string;
-  item?: PrimitiveItem;
-  rect: RectCoordsDims;
-  zIndex?: number;
-  opacity?: number;
-  draw: CustomDraw;
-};
-
-export type SceneElement = DiagramPrimitive | CustomElement;
-
-export function isCustomElement(el: SceneElement): el is CustomElement {
-  return "kind" in el && el.kind === "custom";
-}
-
-// The key two elements of one identity share: their item and the part their
-// type is, a custom element's being its body. An element with no item has
-// none.
-export function elementIdentityKey(el: SceneElement): string | undefined {
-  if (el.item === undefined) {
-    return undefined;
+// A scene placed in its parent by an affine, at one z and in one opacity
+// group there. It has an item, a part and a hit rect, in the parent's DU,
+// exactly when it stands for a thing: a hit rect may be other than its frame,
+// so it is never read off the frame. One that is an element of a diagram says
+// what it holds, which lowering keys it by; one a figure is made of says
+// nothing and has no key.
+export type SubScene =
+  & {
+    kind: "sub-scene";
+    key?: string;
+    holds?: "figure" | "custom-draw";
+    scene: Scene;
+    affine: Affine;
+    zIndex?: number;
+    opacity?: number;
   }
-  const part: PrimitivePart = isCustomElement(el) ? "body" : el.part;
-  return `${part} ${computeItemKey(el.item)}`;
-}
+  & (
+    | { item: PrimitiveItem; part: "body"; hitBounds: RectCoordsDims }
+    | { item?: never; part?: never; hitBounds?: never }
+  );
+
+export type SceneElement = Primitive | SubScene;
 
 // Elements are in DU, in emitted order: the paint order within one z. The
 // frame is the rect of the scene's DU that is drawn, its corner where content
@@ -79,3 +61,19 @@ export type Scene = {
   frame: Rect;
   elements: SceneElement[];
 };
+
+// A scene and the affine that places it in a parent.
+export type PlacedScene = { scene: Scene; affine: Affine };
+
+export function isSubScene(el: SceneElement): el is SubScene {
+  return "kind" in el && el.kind === "sub-scene";
+}
+
+// The key two elements of one identity share: their item and the part their
+// type is, a sub-scene's being its body. An element with no item, or with no
+// part, has none.
+export function elementIdentityKey(el: SceneElement): string | undefined {
+  return el.item === undefined || el.part === undefined
+    ? undefined
+    : `${el.part} ${computeItemKey(el.item)}`;
+}

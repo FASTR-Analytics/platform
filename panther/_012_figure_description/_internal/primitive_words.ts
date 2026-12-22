@@ -141,6 +141,12 @@ const PRIMITIVE_TYPE_WORDS: Readonly<Record<Primitive["type"], NounForms>> = {
     pt: { a: "um ponto", de: "de um ponto" },
     th: { a: "จุด" },
   },
+  "figure-background": {
+    en: { a: "the figure's background" },
+    fr: { a: "le fond de la figure", de: "du fond de la figure" },
+    pt: { a: "o fundo da figura", de: "do fundo da figura" },
+    th: { a: "พื้นหลังของรูป" },
+  },
   "figure-text": {
     en: { a: "a title or note" },
     fr: { a: "un titre ou une note", de: "d'un titre ou d'une note" },

@@ -4,6 +4,7 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import type {
+  ILevelsOptions,
   INumberingOptions,
   ISectionPropertiesOptions,
   IStylesOptions,
@@ -15,6 +16,7 @@ import {
   AlignmentType,
   convertInchesToTwip,
   Footer,
+  getListLevelStyle,
   LevelFormat,
   PageNumber,
   Paragraph,
@@ -31,6 +33,27 @@ import {
   pixelsToTwips,
   wordHex,
 } from "./word_units.ts";
+
+export type WordNumberedList = {
+  reference: string;
+  // The level of the reference its items are written at.
+  level: number;
+  start: number;
+};
+
+export const BULLETS_REFERENCE = "bullets";
+
+// Word has nine list levels, counted from 0.
+export const LAST_WORD_LIST_LEVEL = 8;
+
+// Word for Mac draws a "▪" that its font lacks, as Cambria does, in Apple Color
+// Emoji, whatever the text's colour. Windows and macOS both have Arial, which
+// has "•", "◦" and "▪". Word finds a font for a custom marker that Arial lacks.
+const BULLET_FONT = "Arial";
+
+// The style docx gives every paragraph that carries a marker, and so the one
+// that holds the text of a list.
+export const LIST_PARAGRAPH_STYLE_ID = "ListParagraph";
 
 function getFontFamily(wordFont: WordFont): string {
   switch (wordFont) {
@@ -124,6 +147,19 @@ export function createStylesFromMerged(
           },
         },
       },
+      listParagraph: {
+        run: {
+          size: pixelsToHalfPoints(merged.text.list.fontSize),
+          color: wordHex(merged.text.list.color),
+        },
+        paragraph: {
+          spacing: {
+            line: lineHeightToWordSpacing(
+              wordConfig.lineHeightOverride ?? merged.text.list.lineHeight,
+            ),
+          },
+        },
+      },
       heading1: headingStyle(merged.text.h1, { top: 0, bottom: 0 }),
       heading2: headingStyle(merged.text.h2, merged.margins.h2),
       heading3: headingStyle(merged.text.h3, merged.margins.h3),
@@ -134,159 +170,59 @@ export function createStylesFromMerged(
   };
 }
 
+// Bullets have no count to keep apart, so every bullet list takes one reference.
+// A numbered list takes one of its own, because docx gives an instance the start
+// of its reference's first level only (9.5.1, the floor of panther's docx
+// range) and Word counts the lists of one reference together.
 export function createNumberingFromMerged(
   merged: MergedMarkdownStyle,
-  wordConfig: WordSpecificConfig = DEFAULT_WORD_SPECIFIC_CONFIG,
+  numberedLists: WordNumberedList[],
 ): INumberingOptions {
-  const lineHeight = wordConfig.lineHeightOverride ??
-    merged.text.list.lineHeight;
-
   return {
     config: [
       {
-        reference: "bullets",
-        levels: [
-          {
-            level: 0,
-            format: LevelFormat.BULLET,
-            text: merged.bulletList.level0.marker,
-            alignment: AlignmentType.START,
-            style: {
-              paragraph: {
-                indent: {
-                  left: pixelsToTwips(merged.bulletList.level0.textIndent),
-                  hanging: pixelsToTwips(
-                    merged.bulletList.level0.textIndent -
-                      merged.bulletList.level0.markerIndent,
-                  ),
-                },
-                spacing: {
-                  before: 0,
-                  after: 0,
-                  line: lineHeightToWordSpacing(lineHeight),
-                },
-              },
-            },
-          },
-          {
-            level: 1,
-            format: LevelFormat.BULLET,
-            text: merged.bulletList.level1.marker,
-            alignment: AlignmentType.START,
-            style: {
-              paragraph: {
-                indent: {
-                  left: pixelsToTwips(merged.bulletList.level1.textIndent),
-                  hanging: pixelsToTwips(
-                    merged.bulletList.level1.textIndent -
-                      merged.bulletList.level1.markerIndent,
-                  ),
-                },
-                spacing: {
-                  before: 0,
-                  after: 0,
-                  line: lineHeightToWordSpacing(lineHeight),
-                },
-              },
-            },
-          },
-          {
-            level: 2,
-            format: LevelFormat.BULLET,
-            text: merged.bulletList.level2.marker,
-            alignment: AlignmentType.START,
-            style: {
-              paragraph: {
-                indent: {
-                  left: pixelsToTwips(merged.bulletList.level2.textIndent),
-                  hanging: pixelsToTwips(
-                    merged.bulletList.level2.textIndent -
-                      merged.bulletList.level2.markerIndent,
-                  ),
-                },
-                spacing: {
-                  before: 0,
-                  after: 0,
-                  line: lineHeightToWordSpacing(lineHeight),
-                },
-              },
-            },
-          },
-        ],
+        reference: BULLETS_REFERENCE,
+        levels: createListLevels(
+          merged.bulletList,
+          (marker) => ({ format: LevelFormat.BULLET, text: marker }),
+          BULLET_FONT,
+        ),
       },
-      {
-        reference: "numbering",
-        levels: [
-          {
-            level: 0,
-            format: LevelFormat.DECIMAL,
-            text: "%1.",
-            alignment: AlignmentType.START,
-            style: {
-              paragraph: {
-                indent: {
-                  left: pixelsToTwips(merged.numberedList.level0.textIndent),
-                  hanging: pixelsToTwips(
-                    merged.numberedList.level0.textIndent -
-                      merged.numberedList.level0.markerIndent,
-                  ),
-                },
-                spacing: {
-                  before: 0,
-                  after: 0,
-                  line: lineHeightToWordSpacing(lineHeight),
-                },
-              },
-            },
-          },
-          {
-            level: 1,
-            format: LevelFormat.DECIMAL,
-            text: "%2.",
-            alignment: AlignmentType.START,
-            style: {
-              paragraph: {
-                indent: {
-                  left: pixelsToTwips(merged.numberedList.level1.textIndent),
-                  hanging: pixelsToTwips(
-                    merged.numberedList.level1.textIndent -
-                      merged.numberedList.level1.markerIndent,
-                  ),
-                },
-                spacing: {
-                  before: 0,
-                  after: 0,
-                  line: lineHeightToWordSpacing(lineHeight),
-                },
-              },
-            },
-          },
-          {
-            level: 2,
-            format: LevelFormat.DECIMAL,
-            text: "%3.",
-            alignment: AlignmentType.START,
-            style: {
-              paragraph: {
-                indent: {
-                  left: pixelsToTwips(merged.numberedList.level2.textIndent),
-                  hanging: pixelsToTwips(
-                    merged.numberedList.level2.textIndent -
-                      merged.numberedList.level2.markerIndent,
-                  ),
-                },
-                spacing: {
-                  before: 0,
-                  after: 0,
-                  line: lineHeightToWordSpacing(lineHeight),
-                },
-              },
-            },
-          },
-        ],
-      },
+      ...numberedLists.map(({ reference, level: listLevel, start }) => ({
+        reference,
+        levels: createListLevels(merged.numberedList, (marker, level) => ({
+          format: LevelFormat.DECIMAL,
+          text: `%${level + 1}${marker}`,
+          start: level === listLevel ? start : 1,
+        })),
+      })),
     ],
   };
+}
+
+function createListLevels(
+  list: MergedMarkdownStyle["bulletList"],
+  describeMarker: (
+    marker: string,
+    level: number,
+  ) => Pick<ILevelsOptions, "format" | "text" | "start">,
+  font?: string,
+): ILevelsOptions[] {
+  return Array.from({ length: LAST_WORD_LIST_LEVEL + 1 }, (_, level) => {
+    const { marker, markerIndent, textIndent } = getListLevelStyle(list, level);
+    const left = pixelsToTwips(textIndent);
+    return {
+      level,
+      ...describeMarker(marker, level),
+      alignment: AlignmentType.START,
+      style: {
+        run: { font },
+        paragraph: {
+          indent: { left, hanging: left - pixelsToTwips(markerIndent) },
+        },
+      },
+    };
+  });
 }
 
 export function getPagePropertiesFromWordConfig(

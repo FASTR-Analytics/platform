@@ -26,20 +26,21 @@ export type {
   Renderer,
   SizeConstraints,
 } from "../_001_render_system/mod.ts";
-export { CustomMarkdownStyle } from "../_004_markdown_style/mod.ts";
+export {
+  CustomMarkdownStyle,
+  getListLevelStyle,
+} from "../_004_markdown_style/mod.ts";
 export type {
   CustomMarkdownStyleOptions,
+  MergedListLevel,
   MergedMarkdownStyle,
 } from "../_004_markdown_style/mod.ts";
 export { createItemNode } from "../_008_layouter/mod.ts";
-export type { ItemLayoutNode, LayoutNode } from "../_008_layouter/mod.ts";
+export type { LayoutNode } from "../_008_layouter/mod.ts";
 export { TableRenderer } from "../_010_table/mod.ts";
 export type { TableDataTransformed, TableInputs } from "../_010_table/mod.ts";
 export { FigureRenderer } from "../_011_figure_renderer/mod.ts";
 export type { FigureInputs } from "../_011_figure_renderer/mod.ts";
 export { ImageRenderer } from "../_012_image_renderer/mod.ts";
 export type { ImageInputs } from "../_012_image_renderer/mod.ts";
-export { MarkdownRenderer } from "./markdown_renderer.ts";
-export { createMarkdownIt } from "./parser.ts";
-export type { ImageMap, MarkdownRendererInput } from "./types.ts";
 export { default as MarkdownIt } from "markdown-it";

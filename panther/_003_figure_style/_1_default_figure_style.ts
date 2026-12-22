@@ -13,6 +13,7 @@ import {
   type ColorAdjustmentStrategy,
   type ColorKeyOrString,
   type DiagramBadgeInfoFunc,
+  type DiagramBandInfoFunc,
   type DiagramEdgeInfoFunc,
   type DiagramNodeInfoFunc,
   type DiagramTextInfoFunc,
@@ -582,10 +583,7 @@ const _DS = {
         font: typed<FontInfoOptions>({ italic: true }),
       }),
       boxLine: typed<TextKeyDefaults>({ relFontSize: 0.85 }),
-      badge: typed<TextKeyDefaults>({
-        relFontSize: 0.75,
-        font: typed<FontInfoOptions>({ weight: 500 }),
-      }),
+      badge: typed<TextKeyDefaults>({ relFontSize: 0.75 }),
       regionLabel: typed<TextKeyDefaults>({
         relFontSize: 1,
         font: typed<FontInfoOptions>({ weight: 700 }),
@@ -616,8 +614,9 @@ const _DS = {
       strokeWidth: 1.4,
       lineDash: typed<"solid" | "dashed">("solid"),
       headSize: 7,
-      // The clearance between a box's edge and a connector's endpoint.
-      gap: 1.5,
+      // The clearance between a box's edge and a connector's start and its
+      // end, each taken along the connector's segment at that end.
+      gap: { start: 1.5, end: 1.5 },
       cornerRadius: 6,
       labelFillColor: typed<ColorKeyOrString>({ key: "base100" }),
       labelPadding: typed<PaddingOptions>([1, 4]),
@@ -656,11 +655,14 @@ const _DS = {
         rectRadius: 6,
       },
     },
-    // The widest a node's text wraps where the engine allocates node widths.
+    // The widest a node's text wraps where the engine and the aligned layout
+    // size nodes from their text.
     maxNodeTextWidth: 200,
-    // Between a placed group's region and its members.
+    // Between a placed or aligned group's region and its members, and the
+    // margin a placed or aligned diagram with bands keeps around its content.
     groupPad: 8,
     nodeInfo: typed<DiagramNodeInfoFunc>(() => ({})),
+    bandInfo: typed<DiagramBandInfoFunc>(() => ({})),
     badgeInfo: typed<DiagramBadgeInfoFunc>(() => ({})),
     edgeInfo: typed<DiagramEdgeInfoFunc>(() => ({})),
     textInfo: typed<DiagramTextInfoFunc>(() => ({})),

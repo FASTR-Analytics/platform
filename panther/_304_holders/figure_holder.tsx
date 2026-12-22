@@ -29,8 +29,8 @@ import type {
   FigureInputs,
   MeasuredFigure,
   PhaseProgress,
+  PlacedScene,
   PrimitiveItem,
-  SceneElement,
   SizingMode,
   Transition,
 } from "./deps.ts";
@@ -68,8 +68,8 @@ type Props = {
   // Without one the change repaints at once.
   transition?: Partial<Transition>;
   // A click on a diagram, resolved by findElementAt to the item of the topmost
-  // element with one under it. A click on any other figure, or on no such
-  // element, reports nothing.
+  // element with one under it, a figure it embeds being one element. A click on
+  // any other figure, or on no such element, reports nothing.
   onElementClick?: (item: PrimitiveItem) => void;
 };
 
@@ -104,7 +104,9 @@ export function FigureHolder(p: Props) {
     if (kind !== "click" || point === undefined || !onElementClick) {
       return;
     }
-    const hit = findElementAt(surface.hits() ?? [], point.x, point.y);
+    const lowered = surface.hits();
+    const hit = lowered &&
+      findElementAt(lowered.scene.elements, lowered.affine, point.x, point.y);
     if (hit !== undefined) {
       onElementClick(hit.item);
     }
@@ -113,7 +115,7 @@ export function FigureHolder(p: Props) {
   const surface = createCanvasSurface<
     FigureInputs,
     MeasuredFigure,
-    SceneElement[]
+    PlacedScene | undefined
   >({
     name: "FigureHolder",
     overlay: false,
@@ -239,17 +241,17 @@ function paintFigureTransitionFrame(
   return {
     measured: {
       ...target,
-      scene: painted.scene,
-      sf: painted.sf,
-      origin: painted.origin,
-      primitives: painted.primitives,
+      scene: { frame: target.scene.frame, elements: painted.elements },
+      diagram: { scene: painted.scene, affine: painted.affine },
     },
     frame,
   };
 }
 
-function buildFigureHits(measured: MeasuredFigure): SceneElement[] {
-  return isMeasuredDiagram(measured)
-    ? lowerScene(measured.scene, measured.sf, measured.origin)
-    : [];
+function buildFigureHits(measured: MeasuredFigure): PlacedScene | undefined {
+  if (!isMeasuredDiagram(measured)) {
+    return undefined;
+  }
+  const { scene, affine } = measured.diagram;
+  return { scene: lowerScene(scene), affine };
 }

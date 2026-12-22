@@ -9,6 +9,7 @@ import { addPoint } from "./_internal/drawing/add_point.ts";
 import { addRect } from "./_internal/drawing/add_rect.ts";
 import { isGfxCanvasImage } from "./gfx_canvas_image.ts";
 import {
+  type Affine,
   type AlignH,
   type AlignV,
   type AreaStyle,
@@ -253,6 +254,21 @@ export class CanvasRenderContext implements RenderContext {
     target.globalAlpha = alpha;
     target.drawImage(layer.canvas, 0, 0);
     target.restore();
+  }
+
+  // translate and scale, never ctx.transform: @gfx/canvas, the skia canvas the
+  // Deno writers draw with, leaves its matrix as garbage on that call and
+  // aborts at the next restore.
+  withTransform(affine: Affine, fn: () => void): void {
+    const ctx = this._ctx;
+    ctx.save();
+    ctx.translate(affine.origin.x, affine.origin.y);
+    ctx.scale(affine.sf, affine.sf);
+    try {
+      fn();
+    } finally {
+      ctx.restore();
+    }
   }
 
   private openLayer(

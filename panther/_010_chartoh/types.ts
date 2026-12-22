@@ -11,9 +11,8 @@ import type {
   DimensionMembership,
   FigureInputsBase,
   JsonArray,
-  MeasuredChartBase,
+  MeasuredFigureBase,
   MemberSortConfig,
-  MergedChartOHStyle,
   ReferenceLineDataConfig,
   SecondValueAxisDataConfig,
   SecondValueAxisDataTransformed,
@@ -122,8 +121,4 @@ export function isChartOHDataTransformed(
   return (d as ChartOHDataTransformed).isTransformed === true;
 }
 
-export type MeasuredChartOH = MeasuredChartBase<
-  ChartOHInputs,
-  ChartOHDataTransformed,
-  MergedChartOHStyle
->;
+export type MeasuredChartOH = MeasuredFigureBase<ChartOHInputs>;

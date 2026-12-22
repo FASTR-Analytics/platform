@@ -13,20 +13,20 @@ import {
   withPaintedBounds,
   Z_INDEX,
 } from "../deps.ts";
-import type { MeasuredTable } from "../types.ts";
 import { tableColGroups, tableRowGroups } from "../types.ts";
 import {
   buildColGroupMembersByColIndex,
   buildRowMemberLookups,
 } from "./measure_table.ts";
+import type { MeasuredTableLayout } from "./measure_table.ts";
 
 export function generateTablePrimitives(
-  mTable: Omit<MeasuredTable, "fitReport" | "floorOverflowCauses">,
+  layout: MeasuredTableLayout,
 ): Primitive[] {
   const primitives: Primitive[] = [];
-  const s = mTable.mergedStyle;
-  const d = mTable.transformedData;
-  const m = mTable.measuredInfo;
+  const s = layout.mergedStyle;
+  const d = layout.transformedData;
+  const m = layout.measuredInfo;
   const colGroups = tableColGroups(d);
   const { rowGroupMembers } = buildRowMemberLookups(tableRowGroups(d));
   const colGroupMembers = buildColGroupMembersByColIndex(colGroups);

@@ -14,6 +14,7 @@ export {
   RectCoordsDims,
 } from "../_001_geometry/mod.ts";
 export type {
+  Affine,
   AlignH,
   AlignV,
   CoordinatesOptions,

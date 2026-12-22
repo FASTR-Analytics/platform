@@ -13,9 +13,8 @@ import type {
   MergedChartStyleBase,
   Primitive,
   RectCoordsDims,
+  Scene,
 } from "./deps.ts";
-import type { LegendInput } from "./_legend/scale_legend_types.ts";
-import type { LegendSeries } from "./_legend/types.ts";
 import type { MeasuredSurrounds } from "./_surrounds/measure_surrounds.ts";
 import type { ChartAxesConfig } from "./_axes/axis_configs.ts";
 import type { MeasuredXAxis } from "./_axes/measure_x_axis.ts";
@@ -107,6 +106,7 @@ export type SimplifiedChartConfig<
   TData,
   TStyle extends MergedChartStyleBase,
 > = {
+  customFigureStyle: CustomFigureStyle;
   mergedStyle: TStyle;
   transformedData: TData;
   dataDimensions: {
@@ -136,8 +136,6 @@ export type SimplifiedChartConfig<
   };
   axes: ChartAxesConfig;
   subChartTexts?: SubChartTextDataConfig[];
-  resolvedLegend?: LegendInput;
-  legendSeries?: LegendSeries;
   // Resolved by the caller (resolvePaneGrid at the applied fit scale and the
   // frame width), never here: the measured content width would not match
   // the fit decision's estimate.
@@ -186,19 +184,32 @@ export type MeasuredAxes =
   }
   | { kind: "none"; xAxisRcd: RectCoordsDims };
 
+// The causes of what a figure's body lays out that does not fit its place: a
+// pie's slots, a map's sub-charts and the figures a diagram embeds.
+export type BodyOverflowCause = Extract<
+  FigureOverflowCause,
+  { where: "slot" | "sub-chart" | "element" }
+>;
+
+// What measuring a figure gives. `scene` and `measuredSurrounds` are in the
+// figure's DU, the corner of `bounds` at the origin, and `renderFigure` draws
+// the scene at that corner. `floorOverflowCauses` are the causes the fit search
+// names for its floor.
 export type MeasuredFigureBase<TInputs> = Measured<TInputs> & {
-  measuredSurrounds: MeasuredSurrounds;
-  extraHeightDueToSurrounds: number;
-  customFigureStyle: CustomFigureStyle;
-  primitives: Primitive[];
+  scene: Scene;
   fitReport: FigureFitReport;
   floorOverflowCauses: Extract<FigureOverflowCause, { where: "figure" }>[];
+  bodyOverflowCauses: BodyOverflowCause[];
+  measuredSurrounds: MeasuredSurrounds;
 };
 
-export type MeasuredChartBase<TInputs, TData, TStyle> =
-  & MeasuredFigureBase<TInputs>
-  & {
-    transformedData: TData;
-    mergedStyle: TStyle;
-    paneLayouts: PaneLayout[];
-  };
+// A chart's body laid out at one scale: its primitives and the causes of what
+// it lays out that does not fit its place, with the detail its renderer and its
+// probes read.
+export type MeasuredChartLayout<TData, TStyle> = {
+  primitives: Primitive[];
+  overflowCauses: BodyOverflowCause[];
+  paneLayouts: PaneLayout[];
+  transformedData: TData;
+  mergedStyle: TStyle;
+};

@@ -4,33 +4,41 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
+  affineRect,
+  composeAffines,
   CustomFigureStyle,
-  drawCustomElements,
   estimateMinSurroundsWidth,
   findOptimalScale,
-  generateSurroundsPrimitives,
+  getBodyPlacement,
   isOverflow,
   lowerScene,
+  measureFigure,
   measureSurrounds,
   memoizeByScale,
   RectCoordsDims,
   resolveFigureAutofitOptions,
   resolveFigureFloorScale,
-  runFitSearch,
-  scaleRect,
   settleMinWidth,
 } from "../deps.ts";
 import type {
+  Affine,
   FigureInputsBase,
   MeasuredSurrounds,
   MergedDiagramStyle,
+  PlacedScene,
   Rect,
   RenderContext,
-  Scene,
   SizeConstraints,
   SurroundsMinWidth,
 } from "../deps.ts";
-import type { DiagramInputs, MeasuredDiagram } from "../types.ts";
+import type { DiagramBuilderOf } from "../builder.ts";
+import type {
+  DiagramInputsOf,
+  EmbeddedFigureMeasure,
+  MeasuredDiagramOf,
+} from "../types.ts";
+import { measureRecordedFigures } from "./recorded_scene.ts";
+import type { RecordedScene } from "./recorded_scene.ts";
 
 const PROBE_HEIGHT = 9999;
 const SCENE_ORIGIN = { x: 0, y: 0 };
@@ -38,34 +46,11 @@ const SCENE_ORIGIN = { x: 0, y: 0 };
 // The scene a figure lowers at one rung of the fit search, at scale 1 in the
 // DU of its frame, with the narrowest width its frame can take at scale 1
 // (the frame's own width where the scene is built once; the layout's floor
-// under the engine). `fitW` is the content width over the rung's scale, the
-// width the frame would have at scale 1 to fill the body rect; a producer
-// that builds once ignores it.
-export type SceneFit = { scene: Scene; minW: number };
-export type SceneSource = (fitW: number) => SceneFit;
-
-function surroundsAt(
-  rc: RenderContext,
-  bounds: RectCoordsDims,
-  inputs: FigureInputsBase,
-  fitScale: number,
-): { cs: CustomFigureStyle; ms: MeasuredSurrounds } {
-  const cs = new CustomFigureStyle(
-    inputs.style,
-    fitScale,
-    inputs.autofitSurrounds,
-  );
-  const ms = measureSurrounds(
-    rc,
-    bounds,
-    cs,
-    inputs.title,
-    inputs.subtitle,
-    inputs.footnote,
-    inputs.legend,
-  );
-  return { cs, ms };
-}
+// under the engine and under `aligned` top to bottom). `fitW` is the content
+// width over the rung's scale, the width the frame would have at scale 1 to
+// fill the body rect; a producer that builds once ignores it.
+export type SceneFit<TFigure> = RecordedScene<TFigure> & { minW: number };
+export type SceneSource<TFigure> = (fitW: number) => SceneFit<TFigure>;
 
 // The surrounds a fit search sizes by: as laid out, with their terms of the
 // figure's minimum width.
@@ -81,10 +66,22 @@ function sizingSurroundsAt(
   inputs: FigureInputsBase,
   fitScale: number,
 ): SizingSurrounds {
-  const { cs, ms } = surroundsAt(rc, bounds, inputs, fitScale);
+  const cs = new CustomFigureStyle(
+    inputs.style,
+    fitScale,
+    inputs.autofitSurrounds,
+  );
   return {
     cs,
-    ms,
+    ms: measureSurrounds(
+      rc,
+      bounds,
+      cs,
+      inputs.title,
+      inputs.subtitle,
+      inputs.footnote,
+      inputs.legend,
+    ),
     surroundsMinWidth: estimateMinSurroundsWidth(
       rc,
       cs,
@@ -100,15 +97,19 @@ function sizingSurroundsAt(
 // source makes for the content width there, and the frame that scene paints
 // in at that scale: its frame scaled, since every element is measured once,
 // in DU, and scales with it.
-type Rung = { surrounds: SizingSurrounds; fit: SceneFit; frame: Rect };
+type Rung<TFigure> = {
+  surrounds: SizingSurrounds;
+  fit: SceneFit<TFigure>;
+  frame: Rect;
+};
 
-function rungsIn(
+function rungsIn<TFigure>(
   rc: RenderContext,
   bounds: RectCoordsDims,
   inputs: FigureInputsBase,
   surrounds1: SizingSurrounds,
-  source: SceneSource,
-): (k: number) => Rung {
+  source: SceneSource<TFigure>,
+): (k: number) => Rung<TFigure> {
   return memoizeByScale((k: number) => {
     const surrounds = k === 1
       ? surrounds1
@@ -117,40 +118,25 @@ function rungsIn(
     return {
       surrounds,
       fit,
-      frame: scaleRect(fit.scene.frame, k, SCENE_ORIGIN).asObject(),
+      frame: affineRect(
+        { sf: k, origin: SCENE_ORIGIN },
+        new RectCoordsDims(fit.scene.frame),
+      ).asObject(),
     };
   });
 }
 
-// The frame the scene paints in at sf, centred in the body rect where it
-// underfills; where it overfills, below its floor, it starts at the body
-// rect's corner and overflows. The origin is where the scene's origin lands,
-// off the frame's corner by the frame's offset.
-function layoutScene(
-  rc: RenderContext,
-  bounds: RectCoordsDims,
-  inputs: DiagramInputs,
-  { fit: { scene }, frame }: Rung,
-  sf: number,
-): Omit<MeasuredDiagram, "fitReport" | "floorOverflowCauses"> {
-  const { cs, ms } = surroundsAt(rc, bounds, inputs, sf);
-  const content = ms.bodyRcd;
-  const origin = {
-    x: content.x() + Math.max(0, (content.w() - frame.w) / 2) - frame.x,
-    y: content.y() + Math.max(0, (content.h() - frame.h) / 2) - frame.y,
-  };
-  const drawn = drawCustomElements(rc, lowerScene(scene, sf, origin), sf);
+// Where the scene that paints in `frame` at sf is placed in the body rect:
+// centred where it underfills; where it overfills, below its floor, it starts
+// at the body rect's corner and overflows. The origin is where the scene's
+// origin lands, off the frame's corner by the frame's offset.
+function centredIn(bodyRcd: RectCoordsDims, frame: Rect, sf: number): Affine {
   return {
-    inputs,
-    bounds,
-    measuredSurrounds: ms,
-    extraHeightDueToSurrounds: ms.extraHeightDueToSurrounds,
-    customFigureStyle: cs,
-    primitives: [...drawn.primitives, ...generateSurroundsPrimitives(ms)],
-    customOverflowCauses: drawn.overflowCauses,
-    scene,
     sf,
-    origin,
+    origin: {
+      x: bodyRcd.x() + Math.max(0, (bodyRcd.w() - frame.w) / 2) - frame.x,
+      y: bodyRcd.y() + Math.max(0, (bodyRcd.h() - frame.h) / 2) - frame.y,
+    },
   };
 }
 
@@ -164,7 +150,7 @@ function layoutScene(
 // never binds: x − x is exact, a + (b − a) is not. Its height is the height
 // of the frame the rung paints in.
 function sizeAtScale(
-  { surrounds: { ms, surroundsMinWidth }, fit, frame }: Rung,
+  { surrounds: { ms, surroundsMinWidth }, fit, frame }: Rung<unknown>,
   bounds: RectCoordsDims,
   k: number,
 ): { minWidth: number; idealHeight: number } {
@@ -183,18 +169,20 @@ function sizeAtScale(
 // `style` is the merged diagram style at scale 1, the one every element is
 // resolved from, and `contentW` the content width at scale 1, the width a
 // scene without a declared frame is built at.
-export type SceneSourceFactory = (
+export type SceneSourceFactory<TFigure> = (
   rc: RenderContext,
   style: MergedDiagramStyle,
   contentW: number,
-) => SceneSource;
+) => SceneSource<TFigure>;
 
-export function measureDiagram(
+export function measureDiagram<TFigure>(
   rc: RenderContext,
   bounds: RectCoordsDims,
-  inputs: DiagramInputs,
-  makeSource: SceneSourceFactory,
-): MeasuredDiagram {
+  inputs: DiagramInputsOf<DiagramBuilderOf<TFigure>>,
+  scale: number,
+  makeSource: SceneSourceFactory<TFigure>,
+  measureEmbedded: EmbeddedFigureMeasure<TFigure>,
+): MeasuredDiagramOf<DiagramBuilderOf<TFigure>> {
   const surrounds1 = sizingSurroundsAt(rc, bounds, inputs, 1);
   const { cs: cs1, ms: ms1 } = surrounds1;
   const source = makeSource(
@@ -203,26 +191,56 @@ export function measureDiagram(
     ms1.bodyRcd.w(),
   );
   const rungAt = rungsIn(rc, bounds, inputs, surrounds1, source);
-  const autofitOpts = resolveFigureAutofitOptions(inputs.autofit);
+  const { minFontSize } = resolveFigureAutofitOptions(inputs.autofit);
+  // The figures the scene embeds are measured at the scale they are drawn at,
+  // `scale` times the diagram's, and at the diagram's own font floor.
+  const withFiguresAt = memoizeByScale((k: number) =>
+    measureRecordedFigures(
+      rc,
+      rungAt(k).fit,
+      scale * k,
+      minFontSize,
+      measureEmbedded,
+    )
+  );
+  const placedIn = (bodyRcd: RectCoordsDims, k: number): PlacedScene => ({
+    scene: withFiguresAt(k).scene,
+    affine: centredIn(bodyRcd, rungAt(k).frame, k),
+  });
   const getSizeAtScale = (k: number) => sizeAtScale(rungAt(k), bounds, k);
-  return runFitSearch(
-    bounds.w(),
-    bounds.h(),
-    { ...autofitOpts, baseFontSize: cs1.baseFontSize },
-    getSizeAtScale,
-    (k, width) =>
+  const measured = measureFigure(rc, bounds, inputs, scale, {
+    baseFontSize: cs1.baseFontSize,
+    sizeAtScale: getSizeAtScale,
+    sizeInWidth: (k, width) =>
       width === bounds.w()
         ? getSizeAtScale(k)
         : probeSceneSizes(rc, width, inputs, makeSource).sizeAt(k),
-    (k) => layoutScene(rc, bounds, inputs, rungAt(k), k),
-  );
+    legend: inputs.legend,
+    legendSeries: () => undefined,
+    layout: (k, bodyRcd) => {
+      const { scene, affine } = placedIn(bodyRcd, k);
+      return {
+        elements: [{ kind: "sub-scene", scene: lowerScene(scene), affine }],
+        overflowCauses: withFiguresAt(k).overflowCauses,
+      };
+    },
+  });
+  const body = getBodyPlacement(measured.measuredSurrounds);
+  const inBody = placedIn(body.bodyRcd, measured.fitReport.fitScale);
+  return {
+    ...measured,
+    diagram: {
+      scene: inBody.scene,
+      affine: composeAffines(body.affine, inBody.affine),
+    },
+  };
 }
 
 function probeSceneSizes(
   rc: RenderContext,
   width: number,
   inputs: FigureInputsBase,
-  makeSource: SceneSourceFactory,
+  makeSource: SceneSourceFactory<unknown>,
 ): {
   baseFontSize: number;
   sizeAt: (k: number) => { minWidth: number; idealHeight: number };
@@ -245,8 +263,8 @@ function probeSceneSizes(
 export function getDiagramIdealHeight(
   rc: RenderContext,
   width: number,
-  inputs: DiagramInputs,
-  makeSource: SceneSourceFactory,
+  inputs: FigureInputsBase,
+  makeSource: SceneSourceFactory<unknown>,
 ): SizeConstraints {
   const probed = probeSceneSizes(rc, width, inputs, makeSource);
   const minComfortableWidth = probed.sizeAt(1).minWidth;

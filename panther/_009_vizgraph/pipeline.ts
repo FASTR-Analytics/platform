@@ -44,7 +44,7 @@ export function createPipelineState(
   const state: PipelineState = {
     collapsed,
     options,
-    spacing: resolveSpacing(options?.spacing),
+    spacing: resolveSpacing(options?.spacing, options?.minEndSegment),
     warnings: [],
     groupIndex,
     regions: buildRegionIndex(collapsed, groupIndex),

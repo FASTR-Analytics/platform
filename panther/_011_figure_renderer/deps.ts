@@ -4,25 +4,22 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 export { RectCoordsDims } from "../_001_geometry/mod.ts";
-export {
-  figureOverflow,
-  withPaintedBounds,
-} from "../_001_render_system/mod.ts";
+export type { Affine } from "../_001_geometry/mod.ts";
+export { figureOverflow } from "../_001_render_system/mod.ts";
 export type {
   FigureOverflowCause,
   Primitive,
   RenderContext,
   Renderer,
-  ShapeRectPrimitive,
   SizeConstraints,
 } from "../_001_render_system/mod.ts";
-export type { CustomDraw } from "../_006_scene/mod.ts";
-export {
-  generateAnnotationPrimitives,
-  renderFigure,
-  resolveFigureAutofitOptions,
+export { isSubScene, walkScene } from "../_006_scene/mod.ts";
+export type { Scene, SceneElement, SubScene } from "../_006_scene/mod.ts";
+export { renderFigure, withFontFloor } from "../_007_figure_core/mod.ts";
+export type {
+  DataConfigIssue,
+  MeasuredFigureBase,
 } from "../_007_figure_core/mod.ts";
-export type { DataConfigIssue } from "../_007_figure_core/mod.ts";
 export {
   ChartOHRenderer,
   getChartOHDataConfigIssues,
@@ -35,8 +32,14 @@ export {
   isChartOVDataJson,
 } from "../_010_chartov/mod.ts";
 export type { ChartOVInputs, MeasuredChartOV } from "../_010_chartov/mod.ts";
-export { DiagramRenderer } from "../_010_diagram/mod.ts";
-export type { DiagramInputs, MeasuredDiagram } from "../_010_diagram/mod.ts";
+export {
+  defineDiagramRenderer,
+  DiagramBuilderOf,
+} from "../_010_diagram/mod.ts";
+export type {
+  DiagramInputsOf,
+  MeasuredDiagramOf,
+} from "../_010_diagram/mod.ts";
 export { getMapDataConfigIssues, MapRenderer } from "../_010_maps/mod.ts";
 export type { MapInputs, MeasuredMap } from "../_010_maps/mod.ts";
 export {

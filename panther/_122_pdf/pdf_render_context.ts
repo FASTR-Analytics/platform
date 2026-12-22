@@ -13,16 +13,20 @@ import type {
   RectStyle,
 } from "./deps.ts";
 import {
+  type Affine,
+  affineRect,
   type AlignH,
   type AlignV,
   CanvasRenderContext,
   cleanFontFamilyForJsPdf,
   Color,
+  composeAffines,
   Coordinates,
   type CoordinatesOptions,
   getAdjustedColor,
   getColor,
   getRectAlignmentCoords,
+  IDENTITY_AFFINE,
   isGfxCanvasImage,
   type MeasuredText,
   RectCoordsDims,
@@ -30,6 +34,7 @@ import {
   type RenderContext,
   type TextInfoUnkeyed,
 } from "./deps.ts";
+import { getDrawnLineSpan } from "./inject_kerning.ts";
 
 // jsPDF ships the GState constructor (fill/stroke/text opacity) at runtime,
 // but its published types don't expose it on the document.
@@ -57,6 +62,10 @@ export class PdfRenderContext implements RenderContext {
   // The ambient alpha of withOpacity: every GState opacity written below is
   // the op's own alpha times this, so nested scopes compose.
   private _alpha = 1;
+  // The open withTransform scopes composed. The content stream needs only each
+  // scope's own cm, which the PDF composes; this is for what jsPDF places or
+  // sizes outside it: a link's annotation and a raster's pixels.
+  private _affine: Affine = IDENTITY_AFFINE;
 
   constructor(
     pdf: jsPDF,
@@ -202,25 +211,48 @@ export class PdfRenderContext implements RenderContext {
       }
 
       for (const line of mText.lines) {
+        this._jsPdf.text(line.text, c.x(), y + line.y, {
+          maxWidth: 0,
+          charSpace,
+          align: alignH,
+          baseline: "alphabetic",
+          lineHeightFactor: mText.ti.lineHeight,
+        });
         if (link) {
-          // Use textWithLink for clickable text
-          this._jsPdf.textWithLink(line.text, c.x(), y + line.y, {
-            url: link,
-            align: alignH,
-          });
-        } else {
-          this._jsPdf.text(line.text, c.x(), y + line.y, {
-            maxWidth: 0,
-            charSpace,
-            align: alignH,
-            baseline: "alphabetic",
-            lineHeightFactor: mText.ti.lineHeight,
-          });
+          this.linkLine(
+            line.text,
+            c.x(),
+            y + line.y,
+            alignH,
+            charSpace ?? 0,
+            link,
+          );
         }
       }
     } catch (e) {
       throw e;
     }
+  }
+
+  // jsPDF's textWithLink, but for two things it cannot do: its rect is as wide
+  // as the line is drawn, letter spacing and kerning counted, and is mapped
+  // through the open transforms, since a link is an annotation on the page,
+  // outside the content stream, where no cm reaches it.
+  private linkLine(
+    text: string,
+    x: number,
+    baselineY: number,
+    alignH: AlignH,
+    charSpace: number,
+    url: string,
+  ): void {
+    const span = getDrawnLineSpan(this._jsPdf, text, x, alignH, charSpace);
+    const h = this._jsPdf.getLineHeight() / this._jsPdf.internal.scaleFactor;
+    const rect = affineRect(
+      this._affine,
+      new RectCoordsDims([span.x, baselineY + h * 0.2 - h, span.w, h]),
+    );
+    this._jsPdf.link(rect.x(), rect.y(), rect.w(), rect.h(), { url });
   }
 
   private rVerticalText(
@@ -642,14 +674,13 @@ export class PdfRenderContext implements RenderContext {
           } else {
             // Fallback to canvas-based approach
             const gfxImage = wrapper._gfxCanvasImage;
-            const tempCanvas = this._createCanvas(Math.ceil(dw), Math.ceil(dh));
-            const tempCtx = tempCanvas.getContext("2d");
-            if (!tempCtx) {
-              throw new Error("Failed to create temporary canvas context");
-            }
-            tempCtx.drawImage(gfxImage, 0, 0, dw, dh);
-            const dataUrl = tempCanvas.toDataURL("png");
-            this._jsPdf.addImage(dataUrl, "PNG", dx, dy, dw, dh);
+            this.addRaster(
+              (ctx, w, h) => ctx.drawImage(gfxImage, 0, 0, w, h),
+              dx,
+              dy,
+              dw,
+              dh,
+            );
           }
         } else if (
           typeof HTMLImageElement !== "undefined" &&
@@ -691,26 +722,16 @@ export class PdfRenderContext implements RenderContext {
           throw new Error("Data URL strings not supported for cropped rImage");
         }
 
-        // Create a temporary canvas to hold the cropped image
-        const tempCanvas = this._createCanvas(Math.ceil(dw), Math.ceil(dh));
-        const tempCtx = tempCanvas.getContext("2d");
-
-        if (!tempCtx) {
-          throw new Error("Failed to create temporary canvas context");
-        }
-
-        // Get the actual image to draw
-        let actualImage: CanvasImageSource = image;
-        if (isGfxCanvasImage(image)) {
-          actualImage = image._gfxCanvasImage;
-        }
-
-        // Draw the cropped portion of the source image
-        tempCtx.drawImage(actualImage, sx, sy, sw, sh, 0, 0, dw, dh);
-
-        // Convert temp canvas to data URL for jspdf
-        const dataUrl = tempCanvas.toDataURL("png");
-        this._jsPdf.addImage(dataUrl, "PNG", dx, dy, dw, dh);
+        const actualImage = isGfxCanvasImage(image)
+          ? image._gfxCanvasImage
+          : image;
+        this.addRaster(
+          (ctx, w, h) => ctx.drawImage(actualImage, sx, sy, sw, sh, 0, 0, w, h),
+          dx,
+          dy,
+          dw,
+          dh,
+        );
       } else {
         throw new Error(
           `Invalid number of arguments for rImage: ${args.length + 1}`,
@@ -719,6 +740,26 @@ export class PdfRenderContext implements RenderContext {
     } catch (e) {
       throw e;
     }
+  }
+
+  // An image drawn on a canvas of the pixels it is placed at, the open
+  // transforms' scale applied, since jsPDF draws a raster at its placed size.
+  private addRaster(
+    draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
+    dx: number,
+    dy: number,
+    dw: number,
+    dh: number,
+  ): void {
+    const w = dw * this._affine.sf;
+    const h = dh * this._affine.sf;
+    const canvas = this._createCanvas(Math.ceil(w), Math.ceil(h));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      throw new Error("Failed to create temporary canvas context");
+    }
+    draw(ctx, w, h);
+    this._jsPdf.addImage(canvas.toDataURL("png"), "PNG", dx, dy, dw, dh);
   }
 
   rPath(segments: PathSegment[], style: PathStyle): void {
@@ -804,6 +845,34 @@ export class PdfRenderContext implements RenderContext {
       fn();
     } finally {
       this._alpha = previous;
+    }
+  }
+
+  // jsPDF writes a point (x, y) of the page at (k × x, k × (H − y)), k its unit
+  // scale and H the page's height, so the cm is the affine as that mapping
+  // sees it.
+  withTransform(affine: Affine, fn: () => void): void {
+    const { sf, origin } = affine;
+    const k = this._jsPdf.internal.scaleFactor;
+    const pageHeight = this._jsPdf.internal.pageSize.getHeight();
+    const outer = this._affine;
+    this._affine = composeAffines(outer, affine);
+    this._jsPdf.saveGraphicsState();
+    this._jsPdf.setCurrentTransformationMatrix(
+      this._jsPdf.Matrix(
+        sf,
+        0,
+        0,
+        sf,
+        k * origin.x,
+        k * (pageHeight * (1 - sf) - origin.y),
+      ),
+    );
+    try {
+      fn();
+    } finally {
+      this._jsPdf.restoreGraphicsState();
+      this._affine = outer;
     }
   }
 }

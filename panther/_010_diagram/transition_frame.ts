@@ -4,10 +4,10 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
+  buildFigureScene,
   generateSurroundsPrimitives,
   lowerTransitionFrame,
-  renderFigureBackground,
-  renderFigurePrimitives,
+  renderFigure,
 } from "./deps.ts";
 import type {
   Measured,
@@ -16,18 +16,21 @@ import type {
   TransitionFrame,
   TransitionSide,
 } from "./deps.ts";
-import type { MeasuredDiagram } from "./types.ts";
+import type { MeasuredDiagramOf } from "./types.ts";
 
 export function isMeasuredDiagram<M extends Measured<{ figureType: string }>>(
   m: M,
-): m is M & MeasuredDiagram {
+): m is Extract<M, { inputs: { figureType: "diagram" } }> {
   return m.inputs.figureType === "diagram";
 }
 
-export function renderDiagramTransitionFrame(
+// Paints the frame as the target with the frame's scene for its own, in the
+// target's bounds and on the target's background from frame zero, and returns
+// it with that background among its elements.
+export function renderDiagramTransitionFrame<TBuilder>(
   rc: RenderContext,
-  from: MeasuredDiagram,
-  to: MeasuredDiagram,
+  from: MeasuredDiagramOf<TBuilder>,
+  to: MeasuredDiagramOf<TBuilder>,
   ph: PhaseProgress,
 ): TransitionFrame {
   const frame = lowerTransitionFrame(
@@ -36,16 +39,16 @@ export function renderDiagramTransitionFrame(
     transitionSide(to),
     ph,
   );
-  renderFigureBackground(rc, to.measuredSurrounds);
-  renderFigurePrimitives(rc, frame.primitives);
-  return frame;
+  const scene = buildFigureScene(to.measuredSurrounds, frame.elements);
+  renderFigure(rc, { ...to, scene });
+  return { ...frame, elements: scene.elements };
 }
 
-function transitionSide(m: MeasuredDiagram): TransitionSide {
+function transitionSide<TBuilder>(
+  m: MeasuredDiagramOf<TBuilder>,
+): TransitionSide {
   return {
-    scene: m.scene,
-    sf: m.sf,
-    origin: m.origin,
+    ...m.diagram,
     surrounds: generateSurroundsPrimitives(m.measuredSurrounds),
   };
 }

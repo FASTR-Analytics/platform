@@ -22,14 +22,15 @@ import type {
 
 export type MarkdownItToken = {
   type: string;
-  tag?: string;
-  level?: number;
-  content?: string;
+  nesting: 1 | 0 | -1;
+  content: string;
+  markup: string;
+  info: string;
   children: MarkdownItToken[] | null;
   attrs: [string, string][] | null;
   // markdown-it source-line range [startLine, endLine), 0-based. Present on
   // block tokens; used to map rendered blocks back to source lines.
-  map?: [number, number] | null;
+  map: [number, number] | null;
 };
 
 // =============================================================================
@@ -97,17 +98,12 @@ type MarkdownTextBlock =
     level: 1 | 2 | 3 | 4 | 5 | 6;
     content: MarkdownInline[];
   }
-  | {
-    type: "list-item";
-    listType: "bullet" | "numbered";
-    level: 0 | 1 | 2;
-    listIndex?: number;
-    isFirstInList: boolean;
-    isLastInList: boolean;
-    content: MarkdownInline[];
-  }
   | { type: "horizontal-rule" }
   | { type: "code-block"; code: string };
+
+type MarkdownListKind =
+  | { listType: "bullet" }
+  | { listType: "numbered"; start: number };
 
 type MarkdownSourceLine = {
   // 0-based source line where this block starts (from markdown-it token.map).
@@ -116,10 +112,11 @@ type MarkdownSourceLine = {
   line?: number;
 };
 
-export type ParsedMarkdownItem =
+export type ParsedMarkdownBlock =
   & (
     | MarkdownTextBlock
-    | { type: "blockquote"; items: ParsedMarkdownItem[] }
+    | ({ type: "list"; items: ParsedMarkdownListItem[] } & MarkdownListKind)
+    | { type: "blockquote"; blocks: ParsedMarkdownBlock[] }
     | {
       type: "image";
       src: string;
@@ -138,16 +135,51 @@ export type ParsedMarkdownItem =
   )
   & MarkdownSourceLine;
 
+export type ParsedMarkdownListItem = {
+  // Empty for an empty item.
+  blocks: ParsedMarkdownBlock[];
+} & MarkdownSourceLine;
+
 export type ParsedMarkdown = {
-  items: ParsedMarkdownItem[];
+  blocks: ParsedMarkdownBlock[];
 };
 
-export type TextMarkdownItem =
+// =============================================================================
+// Edits of markdown source
+// =============================================================================
+
+// Offsets in the source, the same two at a caret.
+export type MarkdownSelection = { anchor: number; head: number };
+
+export type MarkdownEdit = {
+  // Against the source as it was, in source order.
+  changes: { from: number; to: number; insert: string }[];
+  // In the source as it becomes.
+  selection: MarkdownSelection;
+};
+
+// What the next typed text takes in place of the style of the text it joins.
+export type MarkdownTypingStyle = { bold?: boolean; italic?: boolean };
+
+// The list, heading and quote that a line is in.
+export type MarkdownLineMarks = {
+  list?: "bullet" | "numbered";
+  // 0 where it is no heading's.
+  headingLevel: 0 | 1 | 2 | 3 | 4 | 5 | 6;
+  quote: boolean;
+};
+
+export type DrawableMarkdownBlock =
   & (
     | MarkdownTextBlock
-    | { type: "blockquote"; items: TextMarkdownItem[] }
+    | ({ type: "list"; items: DrawableMarkdownListItem[] } & MarkdownListKind)
+    | { type: "blockquote"; blocks: DrawableMarkdownBlock[] }
   )
   & MarkdownSourceLine;
+
+export type DrawableMarkdownListItem = {
+  blocks: DrawableMarkdownBlock[];
+} & MarkdownSourceLine;
 
 // =============================================================================
 // FormattedText System
@@ -214,13 +246,13 @@ export type MeasuredFormattedText = {
 };
 
 // =============================================================================
-// Measured Markdown Items
+// Measured Markdown Blocks
 // =============================================================================
 
-export type MeasuredMarkdownItem =
+export type MeasuredMarkdownBlock =
   | MeasuredMarkdownParagraph
   | MeasuredMarkdownHeading
-  | MeasuredMarkdownListItem
+  | MeasuredMarkdownList
   | MeasuredMarkdownBlockquote
   | MeasuredMarkdownHorizontalRule
   | MeasuredMarkdownCodeBlock;
@@ -240,20 +272,36 @@ export type MeasuredMarkdownHeading = {
   position: Coordinates;
 };
 
-export type MeasuredMarkdownListItem = {
-  type: "list-item";
+export type MeasuredMarkdownList = {
+  type: "list";
   listType: "bullet" | "numbered";
-  level: 0 | 1 | 2;
-  listIndex?: number;
+  // How many lists hold it within its quote.
+  level: number;
+  bounds: RectCoordsDims;
+  items: MeasuredMarkdownListItem[];
+};
+
+export type MeasuredMarkdownListItem = {
   bounds: RectCoordsDims;
   marker: {
     mText: MeasuredText;
     position: Coordinates;
   };
-  content: {
-    mFormattedText: MeasuredFormattedText;
-    position: Coordinates;
-  };
+  blocks: MeasuredMarkdownBlock[];
+  // An empty item's line, whose text would start at its position. A quote has
+  // one too.
+  emptyLine?: MeasuredMarkdownEmptyLine;
+};
+
+// What a blockquote or an item holds: its blocks or, where it is empty, a line.
+export type HeldMarkdownBlocks = Pick<
+  MeasuredMarkdownListItem,
+  "blocks" | "emptyLine"
+>;
+
+export type MeasuredMarkdownEmptyLine = {
+  mFormattedText: MeasuredFormattedText;
+  position: Coordinates;
 };
 
 export type MeasuredMarkdownBlockquote = {
@@ -267,7 +315,8 @@ export type MeasuredMarkdownBlockquote = {
     rcd: RectCoordsDims;
     color: string;
   };
-  items: MeasuredMarkdownItem[];
+  blocks: MeasuredMarkdownBlock[];
+  emptyLine?: MeasuredMarkdownEmptyLine;
 };
 
 export type MeasuredMarkdownHorizontalRule = {
@@ -304,7 +353,7 @@ export type MarkdownOverflowCause = {
 };
 
 export type MeasuredMarkdown = Measured<MarkdownRendererInput> & {
-  markdownItems: MeasuredMarkdownItem[];
+  blocks: MeasuredMarkdownBlock[];
   autofitScale?: number;
   overflow: boolean;
   overflowCauses: MarkdownOverflowCause[];

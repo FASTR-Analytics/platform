@@ -10,6 +10,7 @@ export type {
 } from "../_000_utils/mod.ts";
 export {
   ALL_LONG_TABLE_AGGREGATES,
+  EXPRESSION_VALUE_AGGREGATES,
   VALUE_COLUMN_AGGREGATES,
 } from "../_014_long_table/mod.ts";
 export type {
@@ -18,8 +19,10 @@ export type {
   ItemsResult,
   LongTableAggregate,
   LongTableColumn,
+  LongTableColumnValue,
   LongTableDimension,
   LongTableExpression,
+  LongTableExpressionValue,
   LongTableFilter,
   LongTableOrder,
   LongTableQuery,

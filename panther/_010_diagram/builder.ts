@@ -16,6 +16,7 @@ import {
   measureDiagramText,
   Padding,
   RectCoordsDims,
+  translateElement,
   unionRects,
   withPaintedBounds,
 } from "./deps.ts";
@@ -43,10 +44,15 @@ import type {
   TextInfoUnkeyed,
 } from "./deps.ts";
 import type { DiagramCustomNode, DiagramData } from "./types.ts";
-import { translateElement } from "./_internal/adapter.ts";
 import { diagramDataSource } from "./_internal/diagram.ts";
+import { customDrawSubScene } from "./_internal/element_sub_scene.ts";
+import { recordedFigure } from "./_internal/recorded_scene.ts";
 import { resolveBoxStyle } from "./_internal/resolve.ts";
-import { edgePointOf } from "./_internal/geometry.ts";
+import {
+  connectorPoints,
+  edgePointOf,
+  trimByConnectorGap,
+} from "./_internal/geometry.ts";
 
 type RectLike = Rect | RectCoordsDims;
 
@@ -122,7 +128,7 @@ export type DiagramConnectOptions = DiagramArrowOptions & {
   route?: "straight" | "elbow";
   // The elbow corridor: x for a horizontal flow, y for a vertical one.
   mid?: number;
-  gap?: number;
+  gap?: { start?: number; end?: number };
 };
 
 export type DiagramBracketOptions = ElementOptions & {
@@ -136,9 +142,11 @@ export type DiagramBracketOptions = ElementOptions & {
 
 export type DiagramCustomOptions = ElementOptions;
 
-export type DiagramDataOptions = {
+export type DiagramFigureOptions = ElementOptions;
+
+export type DiagramDataOptions<TFigure> = {
   item?: PrimitiveItem;
-  customNode?: DiagramCustomNode;
+  customNode?: DiagramCustomNode<TFigure>;
 };
 
 const DEFAULT_LABEL_T = 0.5;
@@ -152,13 +160,15 @@ const DEFAULT_LABEL_T = 0.5;
 // from the origin, at its height or else to the content's bottom; without
 // one, the frame spans the content on every side, from the lesser of 0 and
 // its left and top edges to the greater of `w` and its right edge, and its
-// bottom.
-export class DiagramBuilder {
+// bottom. `TFigure` is what `figure` takes: the inputs of the figures a diagram
+// embeds, which only the figure renderer can name.
+export class DiagramBuilderOf<TFigure> {
   readonly w: number;
   private readonly _declared: { w: number; h?: number } | undefined;
   private readonly _rc: RenderContext;
   private readonly _s: MergedDiagramStyle;
   private readonly _elements: SceneElement[] = [];
+  private readonly _figures = new Map<number, TFigure>();
   private readonly _identities = new Set<string>();
   private _extent: Rect | undefined;
 
@@ -176,6 +186,12 @@ export class DiagramBuilder {
 
   scene(): Scene {
     return { frame: this.frame(), elements: [...this._elements] };
+  }
+
+  // The inputs of each figure in the scene, by its place there, which the
+  // diagram's measure measures into its sub-scene.
+  recordedFigures(): ReadonlyMap<number, TFigure> {
+    return new Map(this._figures);
   }
 
   //////////////////////////////////////////////////////////////////////////////
@@ -421,34 +437,30 @@ export class DiagramBuilder {
     return bounds;
   }
 
-  // An arrow between two rects, from one side to another, each end standing
-  // off its edge by the connector gap; `route: "elbow"` goes orthogonally
-  // through `mid`.
+  // An arrow between two rects, from one side to another, its path running
+  // between the two edge points and trimmed at each end by the connector gap;
+  // `route: "elbow"` goes orthogonally through `mid`.
   connect(
     a: RectLike,
     b: RectLike,
     o: DiagramConnectOptions = {},
   ): RectCoordsDims {
     const from = o.from ?? "right";
-    const to = o.to ?? "left";
-    const gap = o.gap ?? this._s.connectors.gap;
-    const p0 = this.edgePoint(a, from, o.fromT);
-    const p1 = this.edgePoint(b, to, o.toT);
-    const start = offsetOutward(p0, from, gap);
-    const end = offsetOutward(p1, to, gap);
-    if ((o.route ?? "straight") === "straight") {
-      return this.arrow([start, end], o);
-    }
-    if (from === "left" || from === "right") {
-      const mx = o.mid ?? (start.x + end.x) / 2;
-      return this.arrow(
-        [start, { x: mx, y: start.y }, { x: mx, y: end.y }, end],
-        o,
-      );
-    }
-    const my = o.mid ?? (start.y + end.y) / 2;
+    const gap = this._s.connectors.gap;
+    const pts = connectorPoints(
+      toRect(a),
+      { side: from, t: o.fromT },
+      toRect(b),
+      { side: o.to ?? "left", t: o.toT },
+      (o.route ?? "straight") === "straight"
+        ? undefined
+        : (start, end) => elbowTurns(start, end, from, o.mid),
+    );
     return this.arrow(
-      [start, { x: start.x, y: my }, { x: end.x, y: my }, end],
+      trimByConnectorGap(pts, {
+        start: o.gap?.start ?? gap.start,
+        end: o.gap?.end ?? gap.end,
+      }),
       o,
     );
   }
@@ -476,28 +488,31 @@ export class DiagramBuilder {
   }
 
   //////////////////////////////////////////////////////////////////////////////
-  //    Custom elements
+  //    Custom draws and figures
   //////////////////////////////////////////////////////////////////////////////
 
+  // What the draw returns, one element at the rect: the draw is given a rect of
+  // that size whose corner is the origin.
   custom(
     r: RectLike,
     draw: CustomDraw,
     o: DiagramCustomOptions = {},
   ): RectCoordsDims {
     const rect = new RectCoordsDims(r);
-    const { item, zIndex, opacity } = elementInputs(o);
-    const resolved = item === undefined
-      ? undefined
-      : buildItem(Object.entries(item));
-    this.add({
-      kind: "custom",
-      key: "",
-      ...(resolved === undefined ? {} : { item: resolved }),
-      rect,
-      zIndex,
-      opacity,
-      draw,
-    });
+    this.add(customDrawSubScene(this._rc, rect, draw, elementInputs(o)));
+    return rect;
+  }
+
+  // Any figure, measured into the rect once the diagram's scale is known, at the
+  // scale it is drawn at, so it shrinks with the diagram around it and its floor
+  // holds there.
+  figure(
+    r: RectLike,
+    inputs: TFigure,
+    o: DiagramFigureOptions = {},
+  ): RectCoordsDims {
+    const rect = new RectCoordsDims(r);
+    this.add(recordedFigure(rect, elementInputs(o)), inputs);
     return rect;
   }
 
@@ -524,7 +539,7 @@ export class DiagramBuilder {
         image,
         rcd: fitted,
       });
-      return { primitives: [shape], overflowCauses: [] };
+      return [shape];
     };
     return this.custom(r, draw, o);
   }
@@ -533,22 +548,25 @@ export class DiagramBuilder {
   //    Diagrams
   //////////////////////////////////////////////////////////////////////////////
 
-  // A diagram's data laid out at the rect's width (a placed layout at its
-  // natural extent), each of its elements standing for its own item joined
-  // with the call's (`{ ...item, "--node": id }`), so the elements of two
-  // calls stay apart and tweenable, and its node rects returned by id so
-  // hand-drawn extras can anchor to them.
+  // A diagram's data laid out at the rect's width (a placed layout, and an
+  // aligned one left to right, at its natural extent), each of its elements
+  // standing for its own item joined with the call's (`{ ...item, "--node":
+  // id }`), so the elements of two calls stay apart and tweenable, and its
+  // node rects returned by id so hand-drawn extras can anchor to them.
   diagram(
     data: DiagramData,
     at: { x: number; y: number; w: number },
-    o: DiagramDataOptions = {},
+    o: DiagramDataOptions<TFigure> = {},
   ): Record<string, RectCoordsDims> {
     const fit = diagramDataSource(data, o.customNode)(this._rc, this._s)(at.w);
     const frame = fit.scene.frame;
     this.include({ ...frame, x: frame.x + at.x, y: frame.y + at.y });
-    for (const el of fit.scene.elements) {
-      this.add(underItem(translateElement(el, at.x, at.y), o.item));
-    }
+    fit.scene.elements.forEach((el, n) => {
+      this.add(
+        underItem(translateElement(el, at.x, at.y), o.item),
+        fit.figures.get(n),
+      );
+    });
     const rects: Record<string, RectCoordsDims> = {};
     for (const [id, r] of Object.entries(fit.geometry.nodes)) {
       rects[id] = new RectCoordsDims({ ...r, x: r.x + at.x, y: r.y + at.y });
@@ -560,7 +578,7 @@ export class DiagramBuilder {
   //    Internals
   //////////////////////////////////////////////////////////////////////////////
 
-  private add(element: SceneElement): RectCoordsDims {
+  private add(element: SceneElement, figure?: TFigure): RectCoordsDims {
     const identity = elementIdentityKey(element);
     if (identity !== undefined) {
       if (this._identities.has(identity)) {
@@ -571,6 +589,9 @@ export class DiagramBuilder {
         );
       }
       this._identities.add(identity);
+    }
+    if (figure !== undefined) {
+      this._figures.set(this._elements.length, figure);
     }
     this._elements.push(element);
     const extent = elementExtent(element);
@@ -674,17 +695,18 @@ function boxContent(o: DiagramBoxOptions): DiagramBoxContent {
   return { title: o.title, sub: o.sub, lines: o.lines, badges: o.badges };
 }
 
-function offsetOutward(p: Pt, side: DiagramSide, gap: number): Pt {
-  switch (side) {
-    case "right":
-      return { x: p.x + gap, y: p.y };
-    case "left":
-      return { x: p.x - gap, y: p.y };
-    case "bottom":
-      return { x: p.x, y: p.y + gap };
-    case "top":
-      return { x: p.x, y: p.y - gap };
+function elbowTurns(
+  start: Pt,
+  end: Pt,
+  from: DiagramSide,
+  mid: number | undefined,
+): Pt[] {
+  if (from === "left" || from === "right") {
+    const mx = mid ?? (start.x + end.x) / 2;
+    return [{ x: mx, y: start.y }, { x: mx, y: end.y }];
   }
+  const my = mid ?? (start.y + end.y) / 2;
+  return [{ x: start.x, y: my }, { x: end.x, y: my }];
 }
 
 function withColor(

@@ -9,3 +9,4 @@ export {
 } from "./_2_custom_markdown_style_options.ts";
 export * from "./_3_merged_style_return_types.ts";
 export { CustomMarkdownStyle } from "./_3_style_class.ts";
+export { getListLevelStyle } from "./list_level_style.ts";

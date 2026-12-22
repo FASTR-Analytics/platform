@@ -3,7 +3,12 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import type { ColorKeyOrString, DataDimension, PointType } from "../deps.ts";
+import type {
+  ColorKeyOrString,
+  DataDimension,
+  PointStyle,
+  PointType,
+} from "../deps.ts";
 import type { ValueAxisOfSeries } from "../_axes/axis_configs.ts";
 
 export type LegendEntry = {
@@ -16,7 +21,15 @@ export type LegendEntry = {
   lineStrokeWidthScaleFactor?: number;
 };
 
-export type LegendSwatch = Pick<LegendEntry, "pointStyle" | "lineDash">;
+// markPoint: the point the series' marks are drawn with, which its entry
+// draws at the legend's radius, so the swatch shows the mark.
+export type LegendSwatch = Pick<LegendEntry, "pointStyle" | "lineDash"> & {
+  markPoint?: Pick<PointStyle, "radius" | "strokeWidth" | "innerColorStrategy">;
+};
+
+// An entry as the legend draws it: an authored entry, or one built from a
+// series and its swatch.
+export type ResolvedLegendEntry = LegendEntry & Pick<LegendSwatch, "markPoint">;
 
 export type LegendSeries = {
   dimension: DataDimension | undefined;

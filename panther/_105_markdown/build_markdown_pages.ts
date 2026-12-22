@@ -6,7 +6,6 @@
 import {
   createItemNode,
   type CustomMarkdownStyleOptions,
-  type ImageMap,
   type LayoutNode,
   Padding,
   type PaddingOptions,
@@ -15,11 +14,11 @@ import {
 import type { ConvertedPageContent } from "./convert_to_page_content.ts";
 import {
   contentGroupToPageContentItem,
-  groupDocElementsByContentType,
+  groupMarkdownBlocksByContentType,
 } from "./convert_to_page_content.ts";
 import { type PageBreakRules, paginateMarkdown } from "./paginate_to_pages.ts";
 import { parseMarkdown } from "./parser.ts";
-import type { FigureMap } from "./types.ts";
+import type { FigureMap, ImageMap } from "./types.ts";
 
 export type MarkdownPagesConfig = {
   asSlides?: boolean;
@@ -46,7 +45,7 @@ export function buildMarkdownPageContents(
     // one without surrounding blank lines) was missed.
     return markdown.split(/^---$/m).map((slideMarkdown) => {
       const parsed = parseMarkdown(slideMarkdown);
-      const groups = groupDocElementsByContentType(parsed.items);
+      const groups = groupMarkdownBlocksByContentType(parsed.blocks);
       const items = groups
         .map((group) =>
           contentGroupToPageContentItem(
@@ -70,7 +69,7 @@ export function buildMarkdownPageContents(
     (config.headerHeight ?? 0) -
     (config.footerHeight ?? 0);
 
-  return paginateMarkdown(parsed.items, rc, {
+  return paginateMarkdown(parsed.blocks, rc, {
     contentWidth: config.pageWidth - padding.totalPx(),
     contentHeight,
     gapY: config.gapY,

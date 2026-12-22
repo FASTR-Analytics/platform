@@ -7,6 +7,7 @@ import { Coordinates, cutRcd, RectCoordsDims, unionExtents } from "../deps.ts";
 import type { PrimitivePart } from "./identity.ts";
 import {
   type DataLabel,
+  type FigureBackgroundPrimitive,
   type FigureLegendPrimitive,
   type Primitive,
   SCALE_LEGEND_GRADIENT_SLICE_OVERLAP,
@@ -34,11 +35,13 @@ export type PrimitivePartExtent = {
   extent: RectCoordsDims;
 };
 
-type WithoutBounds<P> = P extends unknown ? Omit<P, "bounds" | "hitBounds">
+type WithoutBounds<P> = P extends FigureBackgroundPrimitive
+  ? Omit<P, "hitBounds">
+  : P extends unknown ? Omit<P, "bounds" | "hitBounds">
   : never;
 
 // A primitive as its emitter builds it, before its bounds are read from what
-// it paints.
+// it paints. A figure's background is built with its bounds, which it fills.
 export type UnboundedPrimitive = WithoutBounds<Primitive>;
 
 type PartExtents = [PrimitivePart, RectCoordsDims | undefined][];
@@ -107,9 +110,9 @@ function noDataExtent(
 }
 
 // Each part a primitive paints, with its painted extent: its body (the mark,
-// shape, text or legend itself, a diagram box's rect, texts and badges'
-// pills, a connector's shaft and heads), a mark's label (a data label, a
-// line's point labels, each with its halo), a diagram connector's label with
+// shape, text, legend or background itself, a diagram box's rect, texts and
+// badges' pills, a connector's shaft and heads), a mark's label (a data label,
+// a line's point labels, each with its halo), a diagram connector's label with
 // its halo and a region's label, and an axis's line (its axis line and tick
 // lines), its tick labels and its axis label. A part that paints nothing is
 // left out.
@@ -288,6 +291,8 @@ export function getPrimitiveParts(
       return painted([["body", pathExtent(p.pathSegments, p.pathStyle)]]);
     case "scatter-point":
       return painted([["body", pointExtent(p.coords, p.style)]]);
+    case "figure-background":
+      return painted([["body", p.bounds]]);
     case "figure-legend":
       return painted([
         [

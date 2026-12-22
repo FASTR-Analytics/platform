@@ -9,13 +9,14 @@ import {
   type RenderContext,
 } from "../deps.ts";
 import type {
+  DrawableMarkdownBlock,
   MarkdownRendererInput,
   MeasuredMarkdown,
-  ParsedMarkdownItem,
-  TextMarkdownItem,
+  ParsedMarkdownBlock,
 } from "../types.ts";
+import { findUndrawableBlock } from "../find_undrawable.ts";
 import { parseMarkdown } from "../parser.ts";
-import { measureMarkdownItems } from "./measure_items.ts";
+import { measureMarkdownBlocks } from "./measure_blocks.ts";
 
 export function measureMarkdown(
   rc: RenderContext,
@@ -24,13 +25,13 @@ export function measureMarkdown(
   fitScale?: number,
   _debug = false,
 ): Omit<MeasuredMarkdown, "overflow" | "overflowCauses"> {
-  const items = parseTextMarkdown(input.markdown);
+  const blocks = parseTextMarkdown(input.markdown);
   const styleInstance = new CustomMarkdownStyle(input.style, fitScale);
   const style = styleInstance.getMergedMarkdownStyle();
-  const result = measureMarkdownItems(
+  const result = measureMarkdownBlocks(
     rc,
     bounds,
-    items,
+    blocks,
     style,
     style.alignH,
     _debug,
@@ -38,24 +39,27 @@ export function measureMarkdown(
   return {
     inputs: input,
     bounds: result.bounds,
-    markdownItems: result.items,
+    blocks: result.blocks,
   };
 }
 
-function parseTextMarkdown(markdown: string): TextMarkdownItem[] {
-  return parseMarkdown(markdown).items.map(toTextItem);
+function parseTextMarkdown(markdown: string): DrawableMarkdownBlock[] {
+  const { blocks } = parseMarkdown(markdown);
+  assertDrawable(blocks);
+  return blocks;
 }
 
-function toTextItem(item: ParsedMarkdownItem): TextMarkdownItem {
-  if (item.type === "table" || item.type === "image") {
-    const what = item.type === "table" ? "a table" : "an image";
-    const where = item.line === undefined ? "" : ` at line ${item.line + 1}`;
-    throw new Error(
-      `MarkdownRenderer draws text only, got ${what}${where}: give each table and image its own page item, as groupDocElementsByContentType splits markdown`,
-    );
-  }
-  if (item.type === "blockquote") {
-    return { ...item, items: item.items.map(toTextItem) };
-  }
-  return item;
+function assertDrawable(
+  blocks: ParsedMarkdownBlock[],
+): asserts blocks is DrawableMarkdownBlock[] {
+  const undrawable = findUndrawableBlock(blocks);
+  if (undrawable === undefined) return;
+  const { kind, line } = undrawable;
+  throw new Error(
+    `MarkdownRenderer draws text only, got ${
+      kind === "table" ? "a table" : "an image"
+    } at line ${
+      line + 1
+    }: give each table and image its own page item, as groupMarkdownBlocksByContentType splits markdown`,
+  );
 }

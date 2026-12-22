@@ -3,13 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import {
-  DEFAULT_SPACING,
-  layout,
-  measureDiagramBox,
-  RectCoordsDims,
-  TEXT_WIDTH_EPS,
-} from "../deps.ts";
+import { DEFAULT_SPACING, layout, TEXT_WIDTH_EPS } from "../deps.ts";
 import type {
   Geometry,
   GraphModel,
@@ -33,13 +27,15 @@ import {
   type ResolvedDiagramNode,
   resolveNodes,
 } from "./resolve.ts";
+import { minEndSegmentOf } from "./geometry.ts";
+import { createNodeMeasurer } from "./measure_node.ts";
 
 type LayeredLayout = Extract<DiagramLayout, { kind: "layered" }>;
 
 // The engine model, its measurer and the resolved styles for one diagram at
 // scale 1: built once per measure, laid out once per fit width.
-export type DiagramBundle = {
-  nodes: Map<string, ResolvedDiagramNode>;
+export type DiagramBundle<TFigure> = {
+  nodes: Map<string, ResolvedDiagramNode<TFigure>>;
   connectors: Map<string, ResolvedDiagramConnector>;
   layoutAt: (fitWidth: number) => DiagramGeometry;
 };
@@ -53,13 +49,18 @@ export type DiagramBundle = {
 function bandLabelWrapWidths(
   data: DiagramData,
   spacing: Spacing,
+  minEndSegment: number,
   maxTextW: number,
   measureNode: NodeMeasurer,
 ): Map<string, number> {
   const out = new Map<string, number>();
-  const layerGap = typeof spacing.layerGap === "number"
-    ? spacing.layerGap
-    : spacing.layerGap.ideal;
+  // The engine's layer gap is never less than two of its least end segments.
+  const layerGap = Math.max(
+    typeof spacing.layerGap === "number"
+      ? spacing.layerGap
+      : spacing.layerGap.ideal,
+    2 * minEndSegment,
+  );
   const widthOf = (node: DiagramNode): number =>
     node.size?.w ?? measureNode(node.id, Infinity).w;
   for (const band of data.bands ?? []) {
@@ -137,49 +138,29 @@ function groupLabelWrapWidths(
   return out;
 }
 
-export function buildDiagramBundle(
+export function buildDiagramBundle<TFigure>(
   rc: RenderContext,
   data: DiagramData,
   layoutSpec: LayeredLayout,
   s: MergedDiagramStyle,
-  customNode: DiagramCustomNode | undefined,
-): DiagramBundle {
+  customNode: DiagramCustomNode<TFigure> | undefined,
+): DiagramBundle<TFigure> {
   const nodes = resolveNodes(rc, data, s, customNode);
   const connectors = resolveConnectors(data, s);
   const maxTextW = s.maxNodeTextWidth;
-
-  const measureNode: NodeMeasurer = (nodeId, maxWidth) => {
-    const node = nodes.get(nodeId)!;
-    if (node.claimed) {
-      return customNode!.measure(rc, node.info, maxWidth, 1)!;
-    }
-    const padX = node.style.padding.totalPx();
-    const border = node.style.strokeWidth;
-    const innerW = Math.max(0, Math.min(maxWidth - padX - border, maxTextW));
-    const box = measureDiagramBox(rc, {
-      bounds: new RectCoordsDims({
-        x: 0,
-        y: 0,
-        w: innerW + padX + border,
-        h: 0,
-      }),
-      content: node.content,
-      style: node.style,
-    });
-    const textW = Math.max(
-      ...box.texts.map((t) => t.mText.dims.w()),
-      ...box.badges.map((b) => b.rcd.w()),
-    );
-    return {
-      w: textW + padX + border,
-      h: box.contentH + node.style.padding.totalPy() + border,
-    };
-  };
+  const measureNode = createNodeMeasurer(rc, nodes, customNode, maxTextW);
 
   const spacing = { ...DEFAULT_SPACING, ...layoutSpec.options?.spacing };
+  const minEndSegment = minEndSegmentOf(s);
   const inset = s.regions.labelInset;
   const groupWrap = groupLabelWrapWidths(data, maxTextW, measureNode);
-  const bandWrap = bandLabelWrapWidths(data, spacing, maxTextW, measureNode);
+  const bandWrap = bandLabelWrapWidths(
+    data,
+    spacing,
+    minEndSegment,
+    maxTextW,
+    measureNode,
+  );
 
   const modelGroups = (data.groups ?? []).map((group) => {
     const folded = group.folded === true;
@@ -192,7 +173,6 @@ export function buildDiagramBundle(
         rc,
         rep.info,
         maxTextW + rep.style.padding.totalPx() + rep.style.strokeWidth,
-        1,
       );
       label = custom ?? measureNode(group.id, Infinity);
     } else if (group.label !== undefined) {
@@ -256,6 +236,7 @@ export function buildDiagramBundle(
       const g = layout(model, {
         ...layoutSpec.options,
         spacing,
+        minEndSegment,
         fit: { width: fitWidth },
         measureNode,
       });

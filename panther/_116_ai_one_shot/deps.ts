@@ -7,6 +7,7 @@ export {
   assembleTurnSections,
   BETA_HEADERS,
   decideViewGate,
+  EMPTY_REPLY_PLACEHOLDER,
   fillEmptyReplies,
   limitToolDisplayStructured,
   renderOutgoingMessages,
@@ -17,6 +18,7 @@ export {
   resolveModelConfig,
   resolveOutputConfig,
   resolveThinkingConfig,
+  trimUnansweredServerToolUse,
 } from "../_110_ai_types/mod.ts";
 export type {
   AnthropicModelConfig,

@@ -4,10 +4,10 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
-  buildScatterLegendSeries,
   type ContentStyleMemo,
   CustomFigureStyle,
   measureChart,
+  type MeasuredChartLayout,
   type MergedScatterStyle,
   type PaneGrid,
   type RectCoordsDims,
@@ -16,7 +16,6 @@ import {
 } from "../deps.ts";
 import { getScatterDataTransformed } from "../get_scatter_data.ts";
 import {
-  type MeasuredScatter,
   type ScatterDataTransformed,
   type ScatterInputs,
   scatterReferenceLinesOn,
@@ -24,7 +23,7 @@ import {
 
 export function measureScatter(
   rc: RenderContext,
-  rcdWithSurrounds: RectCoordsDims,
+  bodyRcd: RectCoordsDims,
   inputs: ScatterInputs,
   paneGrid: PaneGrid,
   fitScale?: number,
@@ -32,15 +31,16 @@ export function measureScatter(
   // Skip content-primitive generation (probe-only); see measurePane.
   layoutOnly?: boolean,
   contentStyleMemo?: ContentStyleMemo,
-): Omit<MeasuredScatter, "fitReport" | "floorOverflowCauses"> {
-  const mergedStyle = new CustomFigureStyle(inputs.style, fitScale)
-    .getMergedScatterStyle();
+): MeasuredChartLayout<ScatterDataTransformed, MergedScatterStyle> {
+  const customFigureStyle = new CustomFigureStyle(inputs.style, fitScale);
+  const mergedStyle = customFigureStyle.getMergedScatterStyle();
   const transformedData = data ?? getScatterDataTransformed(inputs.data);
 
   const config: SimplifiedChartConfig<
     ScatterDataTransformed,
     MergedScatterStyle
   > = {
+    customFigureStyle,
     mergedStyle,
     transformedData,
     dataDimensions: {
@@ -74,20 +74,9 @@ export function measureScatter(
       },
     },
     subChartTexts: transformedData.subChartTexts,
-    legendSeries: buildScatterLegendSeries(
-      mergedStyle.content,
-      transformedData,
-    ),
     paneGrid,
     contentStyleMemo,
   };
 
-  return measureChart(
-    rc,
-    rcdWithSurrounds,
-    inputs,
-    config,
-    fitScale,
-    layoutOnly,
-  );
+  return measureChart(rc, bodyRcd, config, layoutOnly);
 }

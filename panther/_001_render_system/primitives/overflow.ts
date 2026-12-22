@@ -3,8 +3,8 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import { reachPastAxes } from "../deps.ts";
-import type { RectCoordsDims } from "../deps.ts";
+import { affineRect, IDENTITY_AFFINE, reachPastAxes } from "../deps.ts";
+import type { Affine, RectCoordsDims } from "../deps.ts";
 import type { PrimitiveItem, PrimitivePart } from "./identity.ts";
 import { getDrawnParts } from "./parts.ts";
 import type { Primitive } from "./types.ts";
@@ -44,10 +44,10 @@ export type FigureOverflowCause =
     need: number;
     available: number;
   }
-  // A cause a scene's custom element's draw returned, as an embedded figure's
-  // own, against the rect the element gave its draw. The element is named as a
-  // primitive is: by the key lowering gave it, under which its draw's
-  // primitives are keyed, and by its item where its author gave one.
+  // A cause of a figure embedded in a diagram, as its own measure names it, in
+  // its own DU against the rect it was measured in. The element is named as a
+  // primitive is: by the key lowering gave it, under which everything it holds
+  // is keyed, and by its item where its author gave one.
   | {
     where: "element";
     element: { key: string; item?: PrimitiveItem };
@@ -56,16 +56,19 @@ export type FigureOverflowCause =
 
 // Each part is measured as it is drawn: a mark's cut at its plot area, so a
 // value past a fixed bound overflows nothing, and every other part whole.
+// `affine` maps the primitives' DU into the figure's, which is theirs when it
+// is absent.
 export function figureOverflow(
   primitives: Primitive[],
   figureRcd: RectCoordsDims,
+  affine: Affine = IDENTITY_AFFINE,
 ): Extract<FigureOverflowCause, { where: "primitive" }>[] {
   return primitives.flatMap((p) => {
     const primitive = p.item === undefined
       ? { key: p.key, type: p.type }
       : { key: p.key, type: p.type, item: p.item };
     return getDrawnParts(p).flatMap(({ part, extent }) =>
-      reachPastAxes(extent, figureRcd).map((reach) => ({
+      reachPastAxes(affineRect(affine, extent), figureRcd).map((reach) => ({
         where: "primitive" as const,
         primitive,
         part,

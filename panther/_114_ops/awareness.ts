@@ -3,13 +3,15 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-// The awareness half of the notify seam (panterra vision goal 4, decision
-// 27): an assistant turn begins knowing what changed since its last turn —
-// without asking. The digest is DERIVED from the provenance log the kernel
-// already writes (no second event system, no per-site notify calls); the
-// record id is the cursor. Delivered as meaning, not logs: mechanical
-// aggregation — deterministic, model-free, testable — collapses repetitive
-// writes to counts while every non-ok outcome stays itemized.
+// The awareness half of the notify seam: an assistant turn begins knowing
+// what changed since its last turn, without asking. The digest is DERIVED
+// from the provenance log the kernel already writes (no second event
+// system, no per-site notify calls); the record id is the cursor. It holds
+// committed writes only, the writes a change event follows (the kernel's
+// after a dispatched commit, the caller's after an off-contract one), so
+// every line reaches a tracker when its write happens. Runs collapse to
+// counts by mechanical aggregation, never a model, so the digest is
+// deterministic and testable.
 //
 // Browser-safe: pure functions plus a client tracker over the notify
 // subscriber; nothing here touches a server API.
@@ -38,18 +40,19 @@ export type OpDigestOptions = {
 const DEFAULT_MAX_LINES = 12;
 const ARGS_CHARS = 100;
 
-// Records → digest lines, or null when nothing is worth saying. WRITES
-// only: awareness is about changes, and read records are machine plumbing
-// (every live-query refetch logs one). Runs of the same actor × op × scope
-// with outcome "ok" collapse to a count; anything denied/invalid/failed is
-// always its own line with the reason.
+// Reads are left out because they are machine plumbing (every live-query
+// refetch logs one). Writes that did not commit are left out for two
+// reasons: no change event follows them, so a tracker would not fetch one
+// until a later commit's event; and every line reads as a change, so a
+// proposal, a refusal or a failure would be told as one.
 export function digestOpRecords(
   records: OpProvenanceRecord[],
   opts?: OpDigestOptions,
 ): string | null {
   const maxLines = opts?.maxLines ?? DEFAULT_MAX_LINES;
   const relevant = records.filter((r) =>
-    r.kind === "write" && !(opts?.exclude?.(r) ?? false)
+    r.kind === "write" && r.outcome === "ok" &&
+    !(opts?.exclude?.(r) ?? false)
   );
   if (relevant.length === 0) {
     return null;
@@ -58,24 +61,16 @@ export function digestOpRecords(
   let i = 0;
   while (i < relevant.length) {
     const r = relevant[i];
-    if (r.outcome === "ok" || r.outcome === "proposed") {
-      let n = 1;
-      while (
-        i + n < relevant.length &&
-        sameRun(r, relevant[i + n])
-      ) {
-        n++;
-      }
-      lines.push(
-        n === 1
-          ? `${who(r)} ${r.op}${scopeOf(r)}${argsOf(r)}`
-          : `${who(r)} ${r.op} ×${n}${scopeOf(r)}`,
-      );
-      i += n;
-    } else {
-      lines.push(`${who(r)} ${r.op}${scopeOf(r)} — ${r.outcome}`);
-      i++;
+    let n = 1;
+    while (i + n < relevant.length && sameRun(r, relevant[i + n])) {
+      n++;
     }
+    lines.push(
+      n === 1
+        ? `${who(r)} ${r.op}${scopeOf(r)}${argsOf(r)}`
+        : `${who(r)} ${r.op} ×${n}${scopeOf(r)}`,
+    );
+    i += n;
   }
   if (lines.length > maxLines) {
     const dropped = lines.length - (maxLines - 1);
@@ -88,9 +83,8 @@ export function digestOpRecords(
 }
 
 function sameRun(a: OpProvenanceRecord, b: OpProvenanceRecord): boolean {
-  return b.outcome === a.outcome && b.op === a.op &&
-    b.identityKey === a.identityKey && b.surface === a.surface &&
-    b.scope === a.scope;
+  return b.op === a.op && b.identityKey === a.identityKey &&
+    b.surface === a.surface && b.scope === a.scope;
 }
 
 function who(r: OpProvenanceRecord): string {

@@ -7,15 +7,17 @@ export { Color, getColor } from "../_001_color/mod.ts";
 export type { ColorKeyOrString } from "../_001_color/mod.ts";
 export type { TextInfoUnkeyed } from "../_001_font/mod.ts";
 export {
+  affineRect,
   boundsOfPoints,
+  composeAffines,
   Coordinates,
-  Dimensions,
+  IDENTITY_AFFINE,
   insetRect,
   isOverflow,
   Padding,
   pathRenderCommands,
   pathRenderCommandsClosedRing,
-  pullBackEnd,
+  pullBack,
   reachPastAxes,
   RectCoordsDims,
   tween,
@@ -23,6 +25,7 @@ export {
   unionRects,
 } from "../_001_geometry/mod.ts";
 export type {
+  Affine,
   AlignH,
   AlignV,
   PathCommand,
@@ -89,6 +92,7 @@ export type {
   RenderContext,
   SankeyLinkPrimitive,
   SankeyNodePrimitive,
+  ShapeImagePrimitive,
   ShapePrimitive,
   SurroundsPrimitive,
   TableBorderPrimitive,

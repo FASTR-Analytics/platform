@@ -9,6 +9,7 @@ import {
   Coordinates,
   insetRect,
   paintedBounds,
+  pullBack,
   RectCoordsDims,
   unionExtents,
   Z_INDEX,
@@ -36,7 +37,6 @@ import {
   insetRectilinearRing,
   openPathSegments,
   pointAlong,
-  pullBack,
   roundedRectSegments,
 } from "./_internal/geometry.ts";
 import {
@@ -370,8 +370,9 @@ type PlacedLabel = {
 };
 
 // A bracket's label stands past its depth by the label inset, on its side,
-// wrapped at the rect's extent along the bracket. Otherwise a label `at` a
-// rect sits in it, at the inset from its left, centred on its height; a
+// wrapped at the extent along the bracket of the rect, or of the room it is
+// `at`, which a layout reserved there, and centred on it. Otherwise a label
+// `at` a rect sits in it, at the inset from its left, centred on its height; a
 // band's sits on its side, turned on the left or the right; a panel's or a
 // ring's sits inside the top-left corner at the inset.
 function regionLabel(
@@ -443,37 +444,38 @@ function bracketLabel(
   off: number,
   label: NonNullable<DiagramRegionInputs["label"]>,
 ): PlacedLabel {
+  const room = label.at ?? r;
   const mText = rc.mText(
     label.text,
     label.ti,
-    side === "left" || side === "right" ? r.h() : r.w(),
+    side === "left" || side === "right" ? room.h() : room.w(),
   );
   switch (side) {
     case "right":
       return {
         mText,
-        position: r.rightCenterCoords().getOffsetted({ right: off }),
+        position: new Coordinates([r.rightX() + off, room.centerY()]),
         alignH: "left",
         alignV: "middle",
       };
     case "left":
       return {
         mText,
-        position: r.leftCenterCoords().getOffsetted({ left: off }),
+        position: new Coordinates([r.x() - off, room.centerY()]),
         alignH: "right",
         alignV: "middle",
       };
     case "bottom":
       return {
         mText,
-        position: r.bottomCenterCoords().getOffsetted({ bottom: off }),
+        position: new Coordinates([room.centerX(), r.bottomY() + off]),
         alignH: "center",
         alignV: "top",
       };
     case "top":
       return {
         mText,
-        position: r.topCenterCoords().getOffsetted({ top: off }),
+        position: new Coordinates([room.centerX(), r.y() - off]),
         alignH: "center",
         alignV: "bottom",
       };

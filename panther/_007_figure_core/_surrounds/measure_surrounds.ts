@@ -23,12 +23,15 @@ import {
   measureNarrowestScaleLegendWidth,
   measureScaleLegend,
 } from "../_legend/measure_scale_legend.ts";
-import { isArrayOfLegendEntries, type LegendSeries } from "../_legend/types.ts";
+import {
+  isArrayOfLegendEntries,
+  type LegendSeries,
+  type ResolvedLegendEntry,
+} from "../_legend/types.ts";
 import {
   isConcreteScaleLegendConfig,
   type LegendInput,
 } from "../_legend/scale_legend_types.ts";
-import type { LegendEntry } from "../types.ts";
 
 // The surrounds' terms of a figure's minimum width: `besideBody`, the width
 // they add beside the body, their padding and a right legend with its gap;
@@ -189,6 +192,9 @@ export type MeasuredSurrounds = {
     rcd: RectCoordsDims;
     mFootnotes: MeasuredText[];
   };
+  // The rect the figure texts and the padding leave, which the body shares with
+  // the legend, and the body's own part of it.
+  bodyAndLegendRcd: RectCoordsDims;
   bodyRcd: RectCoordsDims;
   bounds: RectCoordsDims;
   extraHeightDueToSurrounds: number;
@@ -380,6 +386,7 @@ export function measureSurrounds(
         mFootnotes,
       }
       : undefined,
+    bodyAndLegendRcd,
     bodyRcd,
     bounds: rcd,
     extraHeightDueToSurrounds: rcd.h() - bodyRcd.h(),
@@ -419,7 +426,7 @@ function getLegendEntries(
   legendLabels: LegendInput,
   sLegend: MergedLegendStyle,
   legendSeries: LegendSeries | undefined,
-): LegendEntry[] | undefined {
+): ResolvedLegendEntry[] | undefined {
   if (!Array.isArray(legendLabels) || legendLabels.length === 0) {
     return undefined;
   }

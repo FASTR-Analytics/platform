@@ -11,10 +11,11 @@ import {
   type RenderContext,
 } from "../deps.ts";
 import type {
+  HeldMarkdownBlocks,
   MarkdownAutofitOptions,
   MarkdownRendererInput,
   MeasuredFormattedText,
-  MeasuredMarkdownItem,
+  MeasuredMarkdownBlock,
 } from "../types.ts";
 import { measureMarkdown } from "./measure_markdown.ts";
 
@@ -101,7 +102,7 @@ export function getMinWidthAtScale(
   scale: number,
 ): number {
   const bounds = new RectCoordsDims({ x: 0, y: 0, w: 0, h: 99999 });
-  return widestOverrun(measureMarkdown(rc, bounds, input, scale).markdownItems);
+  return widestOverrun(measureMarkdown(rc, bounds, input, scale).blocks);
 }
 
 // A line this many times the paragraph font size long, about 40 characters,
@@ -132,7 +133,7 @@ function paragraphFontSize(input: MarkdownRendererInput): number {
     .paragraph.fontSize;
 }
 
-// The width its widest line takes with no line wrapped, its item's insets
+// The width its widest line takes with no line wrapped, its block's insets
 // included.
 function getUnwrappedWidth(
   rc: RenderContext,
@@ -144,7 +145,7 @@ function getUnwrappedWidth(
     w: UNWRAPPED_WIDTH,
     h: 99999,
   });
-  return measureMarkdown(rc, bounds, input, 1).markdownItems
+  return measureMarkdown(rc, bounds, input, 1).blocks
     .flatMap(textWidths)
     .reduce(
       (width, { lineW, maxW }) =>
@@ -153,11 +154,11 @@ function getUnwrappedWidth(
     );
 }
 
-// How far the widest line reaches past the width its item gives its text: the
-// item's width less its insets (a list's indent, a blockquote's border and
+// How far the widest line reaches past the width its block gives its text: the
+// block's width less its insets (a list's indent, a blockquote's border and
 // padding, a code block's padding). 0 where every line fits.
-export function widestOverrun(items: MeasuredMarkdownItem[]): number {
-  return items
+export function widestOverrun(blocks: MeasuredMarkdownBlock[]): number {
+  return blocks
     .flatMap(textWidths)
     .reduce(
       (overrun, { lineW, maxW }) =>
@@ -195,7 +196,7 @@ export function getAutofitSizeConstraints(
   scales: number[],
 ): AutofitSizeConstraints {
   // The height at the scale the width alone forces, the one measure applies
-  // where the height does not bind: a long word shrinks the whole block.
+  // where the height does not bind: a long word shrinks the whole markdown.
   const widthScale = largestFittingScale(
     scales,
     (scale) => !isOverflow(getMinWidthAtScale(rc, input, scale), width),
@@ -211,7 +212,7 @@ export function getAutofitSizeConstraints(
   return { minH, idealH, maxH, minW: getMinWidthAtScale(rc, input, floor) };
 }
 
-// The top is tried first, since most blocks fit at it. The floor is the
+// The top is tried first, since most markdown fits at it. The floor is the
 // answer when no larger scale fits, so the search never tries it.
 function largestFittingScale(
   scales: number[],
@@ -233,27 +234,37 @@ function largestFittingScale(
   return best;
 }
 
-function textWidths(
-  item: MeasuredMarkdownItem,
-): { lineW: number; maxW: number }[] {
-  const formatted = (t: MeasuredFormattedText) => ({
-    lineW: t.dims.w(),
-    maxW: t.maxWidth,
-  });
-  switch (item.type) {
+type TextWidth = { lineW: number; maxW: number };
+
+function textWidths(block: MeasuredMarkdownBlock): TextWidth[] {
+  switch (block.type) {
     case "paragraph":
     case "heading":
-      return [formatted(item.mFormattedText)];
-    case "list-item":
-      return [formatted(item.content.mFormattedText)];
+      return [formattedTextWidth(block)];
+    case "list":
+      return block.items.flatMap(heldTextWidths);
     case "blockquote":
-      return item.items.flatMap(textWidths);
+      return heldTextWidths(block);
     case "code-block": {
-      const inset = item.contentPosition.x() - item.bounds.x();
-      const maxW = item.bounds.w() - 2 * inset;
-      return item.lines.map((l) => ({ lineW: l.mText.dims.w(), maxW }));
+      const inset = block.contentPosition.x() - block.bounds.x();
+      const maxW = block.bounds.w() - 2 * inset;
+      return block.lines.map((l) => ({ lineW: l.mText.dims.w(), maxW }));
     }
     case "horizontal-rule":
       return [];
   }
+}
+
+function heldTextWidths(
+  { blocks, emptyLine }: HeldMarkdownBlocks,
+): TextWidth[] {
+  return emptyLine
+    ? [formattedTextWidth(emptyLine)]
+    : blocks.flatMap(textWidths);
+}
+
+function formattedTextWidth(
+  { mFormattedText }: { mFormattedText: MeasuredFormattedText },
+): TextWidth {
+  return { lineW: mFormattedText.dims.w(), maxW: mFormattedText.maxWidth };
 }

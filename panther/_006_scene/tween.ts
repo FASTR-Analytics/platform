@@ -13,6 +13,7 @@ import {
   tween,
 } from "./deps.ts";
 import type {
+  Affine,
   ColorKeyOrString,
   DiagramBadgeStyle,
   DiagramBoxPrimitive,
@@ -23,16 +24,15 @@ import type {
   PathSpec,
   PhaseProgress,
   Primitive,
-  Pt,
   Rect,
   RenderContext,
+  ShapeImagePrimitive,
   SurroundsPrimitive,
   TextInfoUnkeyed,
 } from "./deps.ts";
-import { elementIdentityKey, isCustomElement } from "./types.ts";
-import type { CustomElement, Scene, SceneElement } from "./types.ts";
-import { lowerScene } from "./lower.ts";
-import { drawCustomElements } from "./custom_elements.ts";
+import { elementIdentityKey, isSubScene } from "./types.ts";
+import type { PlacedScene, Scene, SceneElement, SubScene } from "./types.ts";
+import { elementExtent, lowerScene } from "./lower.ts";
 import {
   measureDiagramBox,
   measureDiagramConnector,
@@ -56,16 +56,17 @@ function complete(ph: PhaseProgress): boolean {
 // moves, what it is measured from interpolating (its rect, its lengths, its
 // colours by channel, its text colours among them) and the element measured
 // again from that; a paired connector's path interpolates through
-// _001_geometry's tween; a paired custom element moves and is redrawn, the
-// source's draw for the first half of the move and the target's after. A pair
-// that cannot morph (a box whose content differs, a text whose text or
-// rotation differs, a region whose shape, label text or ring counts differ)
-// is two elements, one departing and one arriving, as an unpaired one is. An
-// element with no item is never paired by identity: it is held, its colours
-// and its opacity interpolating, with the first unheld element with no item
-// of the other scene that is equal to it (sameDrawing), and otherwise departs
-// or arrives; a custom element with no item, whose draw cannot be compared,
-// is never held. The frame's corner and size interpolate on the move.
+// _001_geometry's tween; a paired sub-scene moves, its placed frame and its hit
+// rect interpolating, and shows the source's scene for the first half of the
+// move and the target's after, scaled to fit that frame. A pair that cannot
+// morph (of a type with no morph, a box whose content differs, a text whose
+// text or rotation differs, a region whose shape, label text or ring counts
+// differ) is two elements, one departing and one arriving, as an unpaired one
+// is. An element with no item is never paired by identity: it is held, its
+// colours and its opacity interpolating, with the first unheld element with no
+// item of the other scene that draws the same (drawingKeys), a sub-scene's
+// scene included, and otherwise departs or arrives. The frame's corner and size
+// interpolate on the move.
 export function tweenScene(
   rc: RenderContext,
   a: Scene,
@@ -119,6 +120,7 @@ function pairElements(
   a: SceneElement[],
   b: SceneElement[],
 ): Map<number, number> {
+  const drawingKeyOf = drawingKeys();
   const byIdentity = new Map<string, number>();
   const unheld = new Map<string, number[]>();
   b.forEach((eb, j) => {
@@ -127,10 +129,8 @@ function pairElements(
       byIdentity.set(identity, j);
       return;
     }
-    const drawing = sameDrawingKey(eb);
-    if (drawing !== undefined) {
-      unheld.set(drawing, [...(unheld.get(drawing) ?? []), j]);
-    }
+    const drawing = drawingKeyOf(eb);
+    unheld.set(drawing, [...(unheld.get(drawing) ?? []), j]);
   });
   const partnerOf = new Map<number, number>();
   a.forEach((ea, i) => {
@@ -142,8 +142,7 @@ function pairElements(
       }
       return;
     }
-    const drawing = sameDrawingKey(ea);
-    const j = drawing === undefined ? undefined : unheld.get(drawing)?.shift();
+    const j = unheld.get(drawingKeyOf(ea))?.shift();
     if (j !== undefined) {
       partnerOf.set(i, j);
     }
@@ -151,9 +150,10 @@ function pairElements(
   return partnerOf;
 }
 
-// Colours, opacities and the key are what may differ between two elements
-// with no item that draw the same thing: they are equal in type, geometry and
-// text when they are equal with those set aside.
+// Colours, opacities and the key are what may differ between two primitives
+// with no item that draw the same thing, since a morph mixes the first two:
+// they are equal in type, geometry and text when they are equal with those set
+// aside.
 const SET_ASIDE = new Set([
   "key",
   "opacity",
@@ -163,22 +163,55 @@ const SET_ASIDE = new Set([
   "color",
 ]);
 
-// The element with its colours, opacities and key set aside, numbers to a
-// thousandth of a unit, so two elements that draw the same thing share it. A
-// custom element has none, since its draw cannot be compared.
-function sameDrawingKey(el: SceneElement): string | undefined {
-  if (isCustomElement(el)) {
-    return undefined;
+type DrawnImage = ShapeImagePrimitive["image"];
+
+// What gives an element with no item the key that every other that draws the
+// same thing shares. Nothing inside a sub-scene is morphed: a held one shows
+// the source's scene and then the target's, so its own opacity alone may
+// differ, and a colour or an opacity inside it is compared, where setting it
+// aside would switch it at the move's midpoint.
+function drawingKeys(): (el: SceneElement) => string {
+  const imageIds = new Map<DrawnImage, number>();
+  const imageIdOf = (image: DrawnImage): number => {
+    const id = imageIds.get(image) ?? imageIds.size;
+    imageIds.set(image, id);
+    return id;
+  };
+  return (el) =>
+    isSubScene(el)
+      ? JSON.stringify(
+        { ...drawingOf(el, imageIdOf), opacity: undefined },
+        toThousandth,
+      )
+      : JSON.stringify(
+        el,
+        (key, value) =>
+          SET_ASIDE.has(key) ? undefined : toThousandth(key, value),
+      );
+}
+
+// The element without its key, nor any key inside it, since a key draws
+// nothing. An image is its id: JSON writes an image element as an empty object,
+// so any two would be equal.
+function drawingOf(
+  el: SceneElement,
+  imageIdOf: (image: DrawnImage) => number,
+): object {
+  if (isSubScene(el)) {
+    const { frame, elements } = el.scene;
+    return {
+      ...el,
+      key: undefined,
+      scene: { frame, elements: elements.map((e) => drawingOf(e, imageIdOf)) },
+    };
   }
-  return JSON.stringify(
-    el,
-    (key, value) =>
-      SET_ASIDE.has(key)
-        ? undefined
-        : typeof value === "number"
-        ? Math.round(value * 1000) / 1000
-        : value,
-  );
+  return el.type === "shape-image"
+    ? { ...el, key: undefined, image: imageIdOf(el.image) }
+    : { ...el, key: undefined };
+}
+
+function toThousandth(_key: string, value: unknown): unknown {
+  return typeof value === "number" ? Math.round(value * 1000) / 1000 : value;
 }
 
 // `t` is the move's progress.
@@ -188,10 +221,8 @@ function morph(
   b: SceneElement,
   t: number,
 ): SceneElement | undefined {
-  if (isCustomElement(a) || isCustomElement(b)) {
-    return isCustomElement(a) && isCustomElement(b)
-      ? morphCustom(a, b, t)
-      : undefined;
+  if (isSubScene(a) || isSubScene(b)) {
+    return isSubScene(a) && isSubScene(b) ? morphSubScene(a, b, t) : undefined;
   }
   if (a.type === "diagram-box" && b.type === "diagram-box") {
     return morphBox(rc, a, b, t);
@@ -338,17 +369,58 @@ function morphText(
   });
 }
 
-function morphCustom(
-  a: CustomElement,
-  b: CustomElement,
-  t: number,
-): CustomElement {
-  return {
+function morphSubScene(a: SubScene, b: SubScene, t: number): SubScene {
+  const moved = {
     ...b,
-    rect: lerpRcd(a.rect, b.rect, t),
-    draw: t < 0.5 ? a.draw : b.draw,
+    scene: shownSide(a, b, t).scene,
+    affine: affineBetween(a, b, t),
     opacity: lerpOpacity(a.opacity, b.opacity, t),
   };
+  return a.item === undefined || moved.item === undefined
+    ? moved
+    : { ...moved, hitBounds: lerpRcd(a.hitBounds, moved.hitBounds, t) };
+}
+
+function shownSide(a: SubScene, b: SubScene, t: number): SubScene {
+  return t < 0.5 ? a : b;
+}
+
+// What places the shown side's scene: whole in the frame between the two
+// sides' placed frames, as large as it fits and centred, so a pair whose sizes
+// differ grows or shrinks through the move and its frame never jumps. The scale
+// is taken from the shown side's own placed frame, so it is exactly 1 for a pair
+// of one size. An interpolation can end a rounding off the target, so each end
+// is its own side's affine.
+function affineBetween(a: SubScene, b: SubScene, t: number): Affine {
+  if (t <= 0) {
+    return a.affine;
+  }
+  if (t >= 1) {
+    return b.affine;
+  }
+  const frame = lerpRect(elementExtent(a), elementExtent(b), t);
+  const shown = shownSide(a, b, t);
+  const own = elementExtent(shown);
+  const scale = scaleToFit(own, frame);
+  const sf = shown.affine.sf * scale;
+  const corner = shown.scene.frame;
+  return {
+    sf,
+    origin: {
+      x: frame.x + (frame.w - own.w * scale) / 2 - corner.x * sf,
+      y: frame.y + (frame.h - own.h * scale) / 2 - corner.y * sf,
+    },
+  };
+}
+
+// The largest scale at which `own` fits in `frame`. An axis along which it has
+// no extent fits at any, and one with none along either is not scaled.
+function scaleToFit(own: Rect, frame: Rect): number {
+  const scale = Math.min(
+    own.w > 0 ? frame.w / own.w : Infinity,
+    own.h > 0 ? frame.h / own.h : Infinity,
+  );
+  return scale === Infinity ? 1 : scale;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -545,30 +617,21 @@ function sameJson(a: unknown, b: unknown): boolean {
 //    Frames
 ////////////////////////////////////////////////////////////////////////////////
 
-// A figure's scene at the shrink factor and the origin it was lowered at, and
-// its surrounds' primitives, which the caller passes because a figure's
-// surrounds are measured above this module.
-export type TransitionSide = {
-  scene: Scene;
-  sf: number;
-  origin: Pt;
-  surrounds: SurroundsPrimitive[];
-};
+// A diagram's scene and the affine that places it in its figure's DU, and its
+// surrounds' primitives, which the caller passes because a figure's surrounds
+// are measured above this module.
+export type TransitionSide = PlacedScene & { surrounds: SurroundsPrimitive[] };
 
-export type TransitionFrame = {
-  scene: Scene;
-  sf: number;
-  origin: Pt;
-  // The tween's lowered elements, then the two sides' surrounds paired by
-  // part.
-  primitives: Primitive[];
-};
+// The tweened scene and the affine interpolated on the move, and the elements
+// the frame paints, in the figure's DU: the tweened scene, lowered, as one
+// sub-scene at that affine, then the two sides' surrounds paired by part.
+export type TransitionFrame = PlacedScene & { elements: SceneElement[] };
 
 // One frame of the transition from `from` to `to` at the given phase
-// progress: the tweened scene, lowered at the shrink factor and the origin
-// the two sides interpolate to on the move (so the first frame is the source
-// picture exactly and the last the target's), each element in the style it
-// was resolved in; then the surrounds, which follow the same phases.
+// progress: the tweened scene at the affine the two sides interpolate to on
+// the move (so the first frame is the source picture exactly and the last the
+// target's), each element in the style it was resolved in; then the surrounds,
+// which follow the same phases.
 export function lowerTransitionFrame(
   rc: RenderContext,
   from: TransitionSide,
@@ -576,21 +639,27 @@ export function lowerTransitionFrame(
   ph: PhaseProgress,
 ): TransitionFrame {
   const scene = tweenScene(rc, from.scene, to.scene, ph);
-  const sf = lerp(from.sf, to.sf, ph.move);
-  const origin = {
-    x: lerp(from.origin.x, to.origin.x, ph.move),
-    y: lerp(from.origin.y, to.origin.y, ph.move),
-  };
+  const affine = lerpAffine(from.affine, to.affine, ph.move);
   return {
     scene,
-    sf,
-    origin,
-    primitives: [
-      ...drawCustomElements(rc, lowerScene(scene, sf, origin), sf).primitives,
+    affine,
+    elements: [
+      { kind: "sub-scene", scene: lowerScene(scene), affine },
       ...surroundsFrame(from.surrounds, to.surrounds, ph),
     ],
   };
 }
+
+function lerpAffine(a: Affine, b: Affine, t: number): Affine {
+  return {
+    sf: lerp(a.sf, b.sf, t),
+    origin: {
+      x: lerp(a.origin.x, b.origin.x, t),
+      y: lerp(a.origin.y, b.origin.y, t),
+    },
+  };
+}
+
 function surroundsFrame(
   a: SurroundsPrimitive[],
   b: SurroundsPrimitive[],
@@ -635,8 +704,7 @@ function sameSurround(a: SurroundsPrimitive, b: SurroundsPrimitive): boolean {
   const atOrigin = (p: SurroundsPrimitive) =>
     JSON.stringify(
       translatePrimitive(p, -p.bounds.x(), -p.bounds.y()),
-      (_key, value) =>
-        typeof value === "number" ? Math.round(value * 1000) / 1000 : value,
+      toThousandth,
     );
   return atOrigin(a) === atOrigin(b);
 }

@@ -3,7 +3,7 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import { FONT_KERNING } from "./deps.ts";
+import { type AlignH, FONT_KERNING, getAlignedX } from "./deps.ts";
 import type { jsPDF } from "jspdf";
 
 /**
@@ -87,30 +87,15 @@ export function patchJsPdfForKerning(pdf: jsPDF): void {
     // deno-lint-ignore no-explicit-any -- jsPDF text() options passthrough
     options?: any,
   ) {
+    if (
+      typeof text !== "string" || getLineKerningPt(pdf, text) === undefined
+    ) {
+      return originalText(text, x, y, options);
+    }
+
     const font = pdfAny.internal.getFont();
-    const kerningData = font?.metadata?._kerningData;
-
-    if (!kerningData || typeof text !== "string" || text.length < 2) {
-      return originalText(text, x, y, options);
-    }
-
-    // Check if any kerning pairs actually exist in this text
-    let hasKerning = false;
-    for (let i = 0; i < text.length - 1; i++) {
-      const leftCode = text[i].charCodeAt(0);
-      const rightCode = text[i + 1].charCodeAt(0);
-      if (kerningData.pairs[rightCode]?.[leftCode]) {
-        hasKerning = true;
-        break;
-      }
-    }
-
-    if (!hasKerning) {
-      return originalText(text, x, y, options);
-    }
-
+    const kerningData = font.metadata._kerningData;
     const fontSize = pdfAny.getFontSize();
-    const scale = fontSize / kerningData.unitsPerEm;
     const scaleFactor = pdfAny.internal.scaleFactor;
 
     // Letter-spacing: per-call option first (that's how PdfRenderContext
@@ -118,26 +103,13 @@ export function patchJsPdfForKerning(pdf: jsPDF): void {
     const charSpace: number = options?.charSpace ??
       pdfAny.getCharSpace?.() ?? 0;
 
-    // Calculate total width with kerning + letter-spacing for alignment
-    let totalWidth = 0;
-    for (let i = 0; i < text.length; i++) {
-      totalWidth += pdfAny.getTextWidth(text[i]);
-      if (i < text.length - 1) {
-        const leftCode = text[i].charCodeAt(0);
-        const rightCode = text[i + 1].charCodeAt(0);
-        const kernValue = kerningData.pairs[rightCode]?.[leftCode] ?? 0;
-        totalWidth += kernValue * scale + charSpace;
-      }
-    }
-
-    // Adjust position for alignment
-    const align = options?.align ?? "left";
-    let startX = x;
-    if (align === "center") {
-      startX = x - totalWidth / 2;
-    } else if (align === "right") {
-      startX = x - totalWidth;
-    }
+    const startX = getDrawnLineSpan(
+      pdf,
+      text,
+      x,
+      options?.align ?? "left",
+      charSpace,
+    ).x;
 
     // Check if this is a TTF font with Identity-H encoding (needs hex glyph IDs)
     const isIdentityH = font.encoding === "Identity-H";
@@ -246,6 +218,50 @@ export function patchJsPdfForKerning(pdf: jsPDF): void {
   };
 }
 
+// Where text() starts a line given at x and how wide it draws it, in document
+// units. The two are apart because neither writer aligns a line by the width it
+// draws: jsPDF counts charSpace, and the patch the kerning, in points.
+export function getDrawnLineSpan(
+  pdf: jsPDF,
+  text: string,
+  x: number,
+  alignH: AlignH,
+  charSpace: number,
+): { x: number; w: number } {
+  const scaleFactor = pdf.internal.scaleFactor;
+  const kerningPt = getLineKerningPt(pdf, text);
+  const unspacedW = pdf.getTextWidth(text);
+  const spacingW = charSpace * Math.max(text.length - 1, 0);
+  const alignedW = kerningPt === undefined
+    ? pdf.getStringUnitWidth(text, { charSpace, doKerning: false }) *
+      pdf.getFontSize() / scaleFactor
+    : unspacedW + kerningPt + spacingW;
+  return {
+    x: getAlignedX(x, -alignedW, alignH),
+    w: unspacedW + (kerningPt ?? 0) / scaleFactor + spacingW,
+  };
+}
+
+// The sum of a line's kerning, or nothing where the patch leaves the line to
+// jsPDF, which draws it unkerned.
+function getLineKerningPt(pdf: jsPDF, text: string): number | undefined {
+  // deno-lint-ignore no-explicit-any -- jsPDF private internals (no public types)
+  const pdfAny = pdf as any;
+  const kerningData = pdfAny.internal.getFont()?.metadata?._kerningData;
+  if (!pdfAny.__kerningPatched || !kerningData) {
+    return undefined;
+  }
+  const values = Array.from(
+    { length: Math.max(text.length - 1, 0) },
+    (_, i): number =>
+      kerningData.pairs[text.charCodeAt(i + 1)]?.[text.charCodeAt(i)] ?? 0,
+  );
+  return values.some((value) => value !== 0)
+    ? values.reduce((sum, value) => sum + value, 0) * pdf.getFontSize() /
+      kerningData.unitsPerEm
+    : undefined;
+}
+
 function hexToPdfColor(hex: string): string {
   // Convert hex color (#rrggbb) to PDF color format (r g b rg)
   if (!hex || hex === "#000000") return "0 g";
@@ -267,8 +283,9 @@ function pdfEscapeChar(char: string): string {
 }
 
 function hpf(n: number): string {
-  // High precision float formatting (matches jsPDF internal)
-  return n.toFixed(4).replace(/\.?0+$/, "");
+  // jsPDF's own hpf: a coarser number would put this block's text off the
+  // place jsPDF gives the rest of the page.
+  return n.toFixed(16).replace(/0+$/, "");
 }
 
 /**

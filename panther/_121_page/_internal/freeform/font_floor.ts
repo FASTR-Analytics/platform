@@ -7,29 +7,18 @@ import {
   FigureRenderer,
   type LayoutNode,
   MarkdownRenderer,
+  withFontFloor,
 } from "../../deps.ts";
 import type { PageContentItem } from "../../types.ts";
 
-// An item with the page's floor as its autofit floor. An item whose autofit
-// names its own floor, or is off, keeps it, and is returned as it is.
-export function withFontFloor(
+// An image and a spacer have no text to hold to a floor.
+export function withContentItemFontFloor(
   item: PageContentItem,
   minFontSize: number,
 ): PageContentItem {
-  if (!MarkdownRenderer.isType(item) && !FigureRenderer.isType(item)) {
-    return item;
-  }
-  const { autofit } = item;
-  if (
-    autofit === false ||
-    typeof autofit === "object" && autofit.minFontSize !== undefined
-  ) {
-    return item;
-  }
-  return {
-    ...item,
-    autofit: { ...(typeof autofit === "object" ? autofit : {}), minFontSize },
-  };
+  return MarkdownRenderer.isType(item) || FigureRenderer.isType(item)
+    ? withFontFloor(item, minFontSize)
+    : item;
 }
 
 export function withPageFontFloor(
@@ -37,7 +26,7 @@ export function withPageFontFloor(
   minFontSize: number,
 ): LayoutNode<PageContentItem> {
   return node.type === "item"
-    ? { ...node, data: withFontFloor(node.data, minFontSize) }
+    ? { ...node, data: withContentItemFontFloor(node.data, minFontSize) }
     : {
       ...node,
       children: node.children.map((child) =>

@@ -15,18 +15,18 @@ import {
   measureDiagramConnector,
   measureDiagramRegion,
   measureDiagramText,
-  placeElement,
   RectCoordsDims,
   rectHolding,
   Z_INDEX,
 } from "../deps.ts";
 import type {
   DiagramSide,
+  MergedDiagramChromeOverrides,
+  MergedDiagramRegionChrome,
   MergedDiagramStyle,
   PrimitiveItem,
   Rect,
   RenderContext,
-  Scene,
   SceneElement,
 } from "../deps.ts";
 import type {
@@ -39,60 +39,90 @@ import type {
   ResolvedDiagramNode,
   ResolvedDiagramText,
 } from "./resolve.ts";
+import { customDrawSubScene } from "./element_sub_scene.ts";
+import { trimByConnectorGap } from "./geometry.ts";
+import { groupTree } from "./groups.ts";
+import { recordedFigure } from "./recorded_scene.ts";
+import type { RecordedScene } from "./recorded_scene.ts";
 
-export type AdapterInputs = {
+export type AdapterInputs<TFigure> = {
   rc: RenderContext;
   data: DiagramData;
   geometry: DiagramGeometry;
-  nodes: Map<string, ResolvedDiagramNode>;
+  nodes: Map<string, ResolvedDiagramNode<TFigure>>;
   connectors: Map<string, ResolvedDiagramConnector>;
   texts: Map<string, ResolvedDiagramText>;
   style: MergedDiagramStyle;
-  customNode: DiagramCustomNode | undefined;
+  customNode: DiagramCustomNode<TFigure> | undefined;
   // Where a placed band's label sits and which side a bracket stands on by
   // default; the engine's bands carry a header rect instead.
   bandSide: DiagramSide;
   bracketSide: DiagramSide;
+  // The side of the first layer a text at a column's head is on.
+  headSide: DiagramSide;
 };
 
 // Turns a layout's geometry and the diagram's data into a scene: bands and
-// groups as regions, nodes as boxes (or custom elements when claimed),
-// connectors as connectors, texts as texts, each standing for its id under
-// its reserved dimension (`{ "--node": id }`, a folded group's box as the
-// group's `{ "--group": id }`), each measured in the style resolved for it.
-// Regions are emitted first so the stable z sort keeps bands under groups.
+// groups as regions, nodes as boxes (or as recorded figures or custom draws
+// when claimed), connectors as connectors (each layout ends a path on its
+// nodes' edges, and the connector gap is trimmed off here, once for every
+// layout), texts as texts, each standing for its id under its reserved
+// dimension
+// (`{ "--node": id }`, a folded group's box as the group's
+// `{ "--group": id }`), each measured in the style resolved for it.
+// Regions are emitted first, bands under groups and each group over the groups
+// it lies in.
 // The frame is the layout's, its corner at the origin, grown to hold what the
 // elements paint past it: a connector's half stroke along its edge, a
-// bracket's label.
-export function diagramScene(input: AdapterInputs): Scene {
+// connector's label, and under the engine a bracket's, which it has none of,
+// or a group's label wider than its region.
+export function diagramScene<TFigure>(
+  input: AdapterInputs<TFigure>,
+): RecordedScene<TFigure> {
   const { rc, data, geometry, style: s } = input;
   const elements: SceneElement[] = [];
+  const figures = new Map<number, TFigure>();
   const header = (r: Rect | undefined) =>
     r === undefined ? undefined : new RectCoordsDims(r);
 
-  for (const band of data.bands ?? []) {
+  const labelTextOf = ({ textColor }: MergedDiagramChromeOverrides) =>
+    getAdjustedText(
+      s.text.regionLabel,
+      textColor === undefined ? undefined : { color: textColor },
+    );
+  const chromeOf = (
+    chrome: MergedDiagramRegionChrome,
+    o: MergedDiagramChromeOverrides,
+  ) => ({
+    fillColor: o.fillColor ?? chrome.fillColor,
+    strokeColor: o.strokeColor ?? chrome.strokeColor,
+    strokeWidth: o.strokeWidth ?? chrome.strokeWidth,
+    rectRadius: o.rectRadius ?? chrome.rectRadius,
+    dashed: false,
+    labelInset: s.regions.labelInset,
+  });
+
+  (data.bands ?? []).forEach((band, index) => {
     const g = geometry.bands[band.id];
     if (g === undefined) {
-      continue;
+      return;
     }
+    const o = s.bandInfo({ id: band.id, index, label: band.label });
     elements.push(measureDiagramRegion(rc, {
       item: { [DIAGRAM_BAND_DIMENSION]: band.id },
       zIndex: Z_INDEX.DIAGRAM_REGION,
+      opacity: o.opacity,
       rect: new RectCoordsDims(g.rect),
       shape: "band",
       side: input.bandSide,
       label: band.label === undefined
         ? undefined
-        : { text: band.label, ti: s.text.regionLabel, at: header(g.header) },
-      style: {
-        ...s.regions.band,
-        dashed: false,
-        labelInset: s.regions.labelInset,
-      },
+        : { text: band.label, ti: labelTextOf(o), at: header(g.header) },
+      style: chromeOf(s.regions.band, o),
     }));
-  }
+  });
 
-  for (const group of data.groups ?? []) {
+  for (const { group } of groupTree(data).outsideIn) {
     const g = geometry.groups[group.id];
     if (g === undefined) {
       continue;
@@ -104,7 +134,6 @@ export function diagramScene(input: AdapterInputs): Scene {
           (group.shape === undefined && g.outline !== undefined)
       ? "ring"
       : "panel";
-    const chrome = shape === "ring" ? s.regions.ring : s.regions.panel;
     elements.push(measureDiagramRegion(rc, {
       item: { [DIAGRAM_GROUP_DIMENSION]: group.id },
       zIndex: Z_INDEX.DIAGRAM_REGION + 1,
@@ -115,11 +144,11 @@ export function diagramScene(input: AdapterInputs): Scene {
       outline: shape === "ring" ? g.outline : undefined,
       label: group.label === undefined ? undefined : {
         text: group.label,
-        ti: getAdjustedText(
-          s.text.regionLabel,
-          o.textColor === undefined ? undefined : { color: o.textColor },
-        ),
-        at: header(g.header),
+        ti: labelTextOf(o),
+        // The engine's header row lies above a bracket's members, not at it.
+        at: shape === "bracket" && g.outline !== undefined
+          ? undefined
+          : header(g.header),
       },
       style: shape === "bracket"
         ? {
@@ -131,14 +160,7 @@ export function diagramScene(input: AdapterInputs): Scene {
           depth: s.regions.bracket.depth,
           labelInset: s.regions.labelInset,
         }
-        : {
-          fillColor: o.fillColor ?? chrome.fillColor,
-          strokeColor: o.strokeColor ?? chrome.strokeColor,
-          strokeWidth: o.strokeWidth ?? chrome.strokeWidth,
-          rectRadius: o.rectRadius ?? chrome.rectRadius,
-          dashed: false,
-          labelInset: s.regions.labelInset,
-        },
+        : chromeOf(shape === "ring" ? s.regions.ring : s.regions.panel, o),
     }));
   }
 
@@ -150,7 +172,10 @@ export function diagramScene(input: AdapterInputs): Scene {
     elements.push(measureDiagramConnector(rc, {
       item: { [DIAGRAM_CONNECTOR_DIMENSION]: id },
       opacity: c.opacity,
-      path,
+      path: {
+        points: trimByConnectorGap(path.points, s.connectors.gap),
+        corners: path.corners,
+      },
       heads: c.heads,
       style: {
         strokeColor: c.strokeColor,
@@ -176,16 +201,22 @@ export function diagramScene(input: AdapterInputs): Scene {
     const item: PrimitiveItem = node.info.isGroup === "folded"
       ? { [DIAGRAM_GROUP_DIMENSION]: id }
       : { [DIAGRAM_NODE_DIMENSION]: id };
-    const custom = input.customNode;
-    if (node.claimed && custom !== undefined) {
-      elements.push({
-        kind: "custom",
-        key: "",
+    if (node.figure !== undefined) {
+      figures.set(elements.length, node.figure);
+      elements.push(recordedFigure(new RectCoordsDims(rect), {
         item,
         opacity: node.opacity,
-        rect: new RectCoordsDims(rect),
-        draw: (rc, r, sf) => custom.draw(rc, node.info, r, sf),
-      });
+      }));
+      continue;
+    }
+    const custom = input.customNode;
+    if (node.claimed && custom !== undefined) {
+      elements.push(customDrawSubScene(
+        rc,
+        new RectCoordsDims(rect),
+        (rc, r) => custom.draw(rc, node.info, r),
+        { item, opacity: node.opacity },
+      ));
       continue;
     }
     elements.push(measureDiagramBox(rc, {
@@ -203,7 +234,7 @@ export function diagramScene(input: AdapterInputs): Scene {
     if (rect === undefined || resolved === undefined) {
       continue;
     }
-    const side: DiagramSide = "node" in t.at ? t.at.side : "top";
+    const side: DiagramSide = "node" in t.at ? t.at.side : input.headSide;
     elements.push(measureDiagramText(rc, {
       item: { [DIAGRAM_TEXT_DIMENSION]: t.id },
       opacity: resolved.opacity,
@@ -216,20 +247,13 @@ export function diagramScene(input: AdapterInputs): Scene {
   }
 
   return {
-    frame: rectHolding(
-      { x: 0, y: 0, ...geometry.frame },
-      elements.map(elementExtent),
-    ),
-    elements,
+    scene: {
+      frame: rectHolding(
+        { x: 0, y: 0, ...geometry.frame },
+        elements.map(elementExtent),
+      ),
+      elements,
+    },
+    figures,
   };
-}
-
-// The element moved by (dx, dy), its measured fields with it: the builder
-// places the scene of a diagram's data at a rect inside its own.
-export function translateElement(
-  el: SceneElement,
-  dx: number,
-  dy: number,
-): SceneElement {
-  return placeElement(el, 1, { x: dx, y: dy });
 }

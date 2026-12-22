@@ -7,54 +7,56 @@ import {
   type AlignH,
   Coordinates,
   Dimensions,
+  getListLevelStyle,
   type MeasuredText,
+  type MergedListLevel,
   type MergedMarkdownStyle,
   RectCoordsDims,
   type RenderContext,
   type TextInfoUnkeyed,
 } from "../deps.ts";
 import type {
+  DrawableMarkdownBlock,
+  DrawableMarkdownListItem,
   FormattedRun,
   FormattedText,
+  HeldMarkdownBlocks,
   InlineCodeStyle,
   MarkdownInline,
+  MeasuredFormattedText,
+  MeasuredMarkdownBlock,
   MeasuredMarkdownBlockquote,
   MeasuredMarkdownCodeBlock,
+  MeasuredMarkdownEmptyLine,
   MeasuredMarkdownHeading,
   MeasuredMarkdownHorizontalRule,
-  MeasuredMarkdownItem,
+  MeasuredMarkdownList,
   MeasuredMarkdownListItem,
   MeasuredMarkdownParagraph,
-  TextMarkdownItem,
 } from "../types.ts";
-import { getQuotedBlockMargins } from "../blockquote_margins.ts";
-import { measureFormattedText } from "./formatted_text.ts";
+import { firstLineBaseline, measureFormattedText } from "./formatted_text.ts";
 
-export type MeasuredMarkdownItemsResult = {
+export type MeasuredMarkdownBlocksResult = {
   bounds: RectCoordsDims;
-  items: MeasuredMarkdownItem[];
+  blocks: MeasuredMarkdownBlock[];
 };
 
-export function measureMarkdownItems(
+export function measureMarkdownBlocks(
   rc: RenderContext,
   bounds: RectCoordsDims,
-  textItems: TextMarkdownItem[],
+  blocks: DrawableMarkdownBlock[],
   style: MergedMarkdownStyle,
   alignH: AlignH,
   _debug = false,
-): MeasuredMarkdownItemsResult {
+): MeasuredMarkdownBlocksResult {
   const result = measureBlockRun(
     rc,
     bounds.x(),
     bounds.y(),
     bounds.w(),
-    textItems,
+    blocks,
     style,
-    {
-      alignH,
-      paragraphText: style.text.paragraph,
-      margins: (item) => getItemMargins(item, style),
-    },
+    { alignH, paragraphText: style.text.paragraph },
     _debug,
   );
   return {
@@ -64,71 +66,83 @@ export function measureMarkdownItems(
       w: bounds.w(),
       h: result.height,
     }),
-    items: result.items,
+    blocks: result.blocks,
   };
 }
 
-// How a run of blocks is laid out: the whole text, or a blockquote's inside.
+// How a run of blocks is laid out: the whole text, a blockquote's inside or a
+// list item's.
 type BlockRun = {
   alignH: AlignH;
   paragraphText: TextInfoUnkeyed;
-  margins: (item: TextMarkdownItem) => ItemMargins;
+  // The space between its blocks. Without it, their own margins, collapsed.
+  gap?: number;
+  // The place of a list in an item's run. A list in any other run is an
+  // outermost one, at the run's own edge.
+  nestedList?: ListPlace;
 };
+
+// The outermost list's edge and width, which every level's indents are measured
+// from, and how many lists hold the one placed.
+type ListPlace = { x: number; w: number; level: number };
 
 function measureBlockRun(
   rc: RenderContext,
   x: number,
   y: number,
   maxWidth: number,
-  textItems: TextMarkdownItem[],
+  blocks: DrawableMarkdownBlock[],
   style: MergedMarkdownStyle,
   run: BlockRun,
   _debug = false,
-): { items: MeasuredMarkdownItem[]; height: number } {
-  const items: MeasuredMarkdownItem[] = [];
+): { blocks: MeasuredMarkdownBlock[]; height: number } {
+  const measuredBlocks: MeasuredMarkdownBlock[] = [];
   let currentY = y;
   let prevMarginBottom = 0;
 
   if (_debug) {
     console.log(
-      `    MD: bounds.w=${maxWidth.toFixed(1)}, items=${textItems.length}`,
+      `    MD: bounds.w=${maxWidth.toFixed(1)}, blocks=${blocks.length}`,
     );
   }
 
-  for (let i = 0; i < textItems.length; i++) {
-    const parsedItem = textItems[i];
-    const margins = run.margins(parsedItem);
+  for (let i = 0; i < blocks.length; i++) {
+    const block = blocks[i];
+    const margins = getBlockMargins(block, style);
     const isFirst = i === 0;
 
-    const gap = isFirst ? 0 : Math.max(prevMarginBottom, margins.top);
+    const gap = isFirst
+      ? 0
+      : run.gap ?? Math.max(prevMarginBottom, margins.top);
     currentY += gap;
 
-    const item = measureItem(
+    const measured = measureBlock(
       rc,
-      parsedItem,
+      block,
       x,
       currentY,
       maxWidth,
       style,
       run,
+      isFirst,
     );
-    items.push(item);
+    measuredBlocks.push(measured);
 
     if (_debug) {
       let extra = "";
-      if (item.type === "paragraph" || item.type === "heading") {
-        const mft = item.mFormattedText;
+      if (measured.type === "paragraph" || measured.type === "heading") {
+        const mft = measured.mFormattedText;
         extra =
           `, lines=${mft.lines.length}, fontSize=${mft.baseStyle.fontSize}, lineH=${mft.baseStyle.lineHeight}`;
       }
       console.log(
-        `    MD item[${i}]: type=${parsedItem.type}, gap=${gap.toFixed(1)}, h=${
-          item.bounds.h().toFixed(1)
+        `    MD block[${i}]: type=${block.type}, gap=${gap.toFixed(1)}, h=${
+          measured.bounds.h().toFixed(1)
         }${extra}`,
       );
     }
 
-    currentY += item.bounds.h();
+    currentY += measured.bounds.h();
     prevMarginBottom = margins.bottom;
   }
 
@@ -138,30 +152,51 @@ function measureBlockRun(
     console.log(`    MD total: ${height.toFixed(1)}`);
   }
 
-  return { items, height };
+  return { blocks: measuredBlocks, height };
 }
 
-type ItemMargins = { top: number; bottom: number };
-
-function getItemMargins(
-  item: TextMarkdownItem,
+// What a blockquote or a list item holds: its blocks or, where it is empty, a
+// line of the text its paragraphs take.
+function measureHeldBlocks(
+  rc: RenderContext,
+  x: number,
+  y: number,
+  maxWidth: number,
+  blocks: DrawableMarkdownBlock[],
   style: MergedMarkdownStyle,
-): ItemMargins {
-  switch (item.type) {
+  run: BlockRun,
+): HeldMarkdownBlocks & { height: number } {
+  if (blocks.length > 0) {
+    return measureBlockRun(rc, x, y, maxWidth, blocks, style, run);
+  }
+  const mFormattedText = measureInlines(
+    rc,
+    [],
+    maxWidth,
+    style,
+    run.paragraphText,
+    run.alignH,
+  );
+  return {
+    blocks: [],
+    emptyLine: { mFormattedText, position: new Coordinates({ x, y }) },
+    height: mFormattedText.dims.h(),
+  };
+}
+
+function getBlockMargins(
+  block: DrawableMarkdownBlock,
+  style: MergedMarkdownStyle,
+): { top: number; bottom: number } {
+  switch (block.type) {
     case "paragraph":
       return style.margins.paragraph;
     case "heading": {
-      const key = `h${item.level}` as "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
+      const key = `h${block.level}` as "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
       return style.margins[key];
     }
-    case "list-item": {
-      const listMargins = style.margins.list;
-
-      return {
-        top: item.isFirstInList ? listMargins.top : listMargins.gap,
-        bottom: item.isLastInList ? listMargins.bottom : listMargins.gap,
-      };
-    }
+    case "list":
+      return style.margins.list;
     case "blockquote":
       return style.margins.blockquote;
     case "horizontal-rule":
@@ -171,20 +206,21 @@ function getItemMargins(
   }
 }
 
-function measureItem(
+function measureBlock(
   rc: RenderContext,
-  item: TextMarkdownItem,
+  block: DrawableMarkdownBlock,
   x: number,
   y: number,
   maxWidth: number,
   style: MergedMarkdownStyle,
   run: BlockRun,
-): MeasuredMarkdownItem {
-  switch (item.type) {
+  isFirst: boolean,
+): MeasuredMarkdownBlock {
+  switch (block.type) {
     case "paragraph":
       return measureParagraph(
         rc,
-        item,
+        block,
         x,
         y,
         maxWidth,
@@ -193,21 +229,31 @@ function measureItem(
         run.alignH,
       );
     case "heading":
-      return measureHeading(rc, item, x, y, maxWidth, style, run.alignH);
-    case "list-item":
-      return measureListItem(rc, item, x, y, maxWidth, style, run.alignH);
+      return measureHeading(rc, block, x, y, maxWidth, style, run.alignH);
+    case "list":
+      return measureList(rc, block, x, y, maxWidth, style, run);
     case "blockquote":
-      return measureBlockquote(rc, item, x, y, maxWidth, style);
+      return measureBlockquote(rc, block, x, y, maxWidth, style);
     case "horizontal-rule":
-      return measureHorizontalRule(x, y, maxWidth, style);
+      return measureHorizontalRule(
+        x,
+        y,
+        maxWidth,
+        style,
+        // A rule has no line for a marker to stand beside, so one that starts an
+        // item is given a line of the list's text.
+        isFirst && run.nestedList
+          ? style.text.list.fontSize * style.text.list.lineHeight
+          : 0,
+      );
     case "code-block":
-      return measureCodeBlock(rc, item, x, y, maxWidth, style);
+      return measureCodeBlock(rc, block, x, y, maxWidth, style);
   }
 }
 
 function measureParagraph(
   rc: RenderContext,
-  item: { type: "paragraph"; content: MarkdownInline[] },
+  block: { type: "paragraph"; content: MarkdownInline[] },
   x: number,
   y: number,
   maxWidth: number,
@@ -215,14 +261,13 @@ function measureParagraph(
   textInfo: TextInfoUnkeyed,
   alignH: AlignH,
 ): MeasuredMarkdownParagraph {
-  const formattedText = inlinesToFormattedText(item.content, textInfo, style);
-  const mFormattedText = measureFormattedText(
+  const mFormattedText = measureInlines(
     rc,
-    formattedText,
+    block.content,
     maxWidth,
+    style,
+    textInfo,
     alignH,
-    style.link.color,
-    style.link.underline,
   );
 
   const contentHeight = mFormattedText.dims.h();
@@ -237,7 +282,7 @@ function measureParagraph(
 
 function measureHeading(
   rc: RenderContext,
-  item: {
+  block: {
     type: "heading";
     level: 1 | 2 | 3 | 4 | 5 | 6;
     content: MarkdownInline[];
@@ -248,95 +293,189 @@ function measureHeading(
   style: MergedMarkdownStyle,
   alignH: AlignH,
 ): MeasuredMarkdownHeading {
-  const levelKey = `h${item.level}` as "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
+  const levelKey = `h${block.level}` as "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
   const textInfo = style.text[levelKey];
-  const formattedText = inlinesToFormattedText(item.content, textInfo, style);
-  const mFormattedText = measureFormattedText(
+  const mFormattedText = measureInlines(
     rc,
-    formattedText,
+    block.content,
     maxWidth,
+    style,
+    textInfo,
     alignH,
-    style.link.color,
-    style.link.underline,
   );
 
   const contentHeight = mFormattedText.dims.h();
 
   return {
     type: "heading",
-    level: item.level,
+    level: block.level,
     bounds: new RectCoordsDims({ x, y, w: maxWidth, h: contentHeight }),
     mFormattedText,
     position: new Coordinates({ x, y }),
   };
 }
 
-function measureListItem(
+function measureInlines(
   rc: RenderContext,
-  item: {
-    type: "list-item";
-    listType: "bullet" | "numbered";
-    level: 0 | 1 | 2;
-    listIndex?: number;
-    content: MarkdownInline[];
-  },
-  x: number,
-  y: number,
+  inlines: MarkdownInline[],
   maxWidth: number,
   style: MergedMarkdownStyle,
+  textInfo: TextInfoUnkeyed,
   alignH: AlignH,
-): MeasuredMarkdownListItem {
-  const listConfig = item.listType === "bullet"
-    ? style.bulletList
-    : style.numberedList;
-  const textInfo = style.text.list;
-
-  const levelConfig = item.level === 0
-    ? listConfig.level0
-    : item.level === 1
-    ? listConfig.level1
-    : listConfig.level2;
-
-  const markerText = item.listType === "numbered"
-    ? `${item.listIndex ?? 1}${levelConfig.marker}`
-    : levelConfig.marker;
-
-  const mMarkerText = rc.mText(markerText, textInfo, 99999);
-
-  const contentX = x + levelConfig.textIndent;
-  const contentWidth = maxWidth - levelConfig.textIndent;
-  const formattedText = inlinesToFormattedText(item.content, textInfo, style);
-  const mFormattedText = measureFormattedText(
+): MeasuredFormattedText {
+  return measureFormattedText(
     rc,
-    formattedText,
-    contentWidth,
+    inlinesToFormattedText(inlines, textInfo, style),
+    maxWidth,
     alignH,
     style.link.color,
     style.link.underline,
   );
+}
 
-  const contentHeight = mFormattedText.dims.h();
+function measureList(
+  rc: RenderContext,
+  list: DrawableMarkdownBlock & { type: "list" },
+  x: number,
+  y: number,
+  maxWidth: number,
+  style: MergedMarkdownStyle,
+  run: BlockRun,
+): MeasuredMarkdownList {
+  const place = run.nestedList ?? { x, w: maxWidth, level: 0 };
+  const levelStyle = getListLevelStyle(
+    list.listType === "bullet" ? style.bulletList : style.numberedList,
+    place.level,
+  );
+  const items: MeasuredMarkdownListItem[] = [];
+  let currentY = y;
+
+  list.items.forEach((item, i) => {
+    currentY += i === 0 ? 0 : style.margins.list.gap;
+    const measured = measureListItem(
+      rc,
+      item,
+      list.listType === "numbered"
+        ? `${list.start + i}${levelStyle.marker}`
+        : levelStyle.marker,
+      levelStyle,
+      x,
+      currentY,
+      maxWidth,
+      place,
+      style,
+      run.alignH,
+    );
+    items.push(measured);
+    currentY += measured.bounds.h();
+  });
 
   return {
-    type: "list-item",
-    listType: item.listType,
-    level: item.level,
-    listIndex: item.listIndex,
-    bounds: new RectCoordsDims({ x, y, w: maxWidth, h: contentHeight }),
+    type: "list",
+    listType: list.listType,
+    level: place.level,
+    bounds: new RectCoordsDims({ x, y, w: maxWidth, h: currentY - y }),
+    items,
+  };
+}
+
+function measureListItem(
+  rc: RenderContext,
+  item: DrawableMarkdownListItem,
+  markerText: string,
+  levelStyle: MergedListLevel,
+  x: number,
+  y: number,
+  maxWidth: number,
+  place: ListPlace,
+  style: MergedMarkdownStyle,
+  alignH: AlignH,
+): MeasuredMarkdownListItem {
+  const { height, ...held } = measureHeldBlocks(
+    rc,
+    place.x + levelStyle.textIndent,
+    y,
+    place.w - levelStyle.textIndent,
+    item.blocks,
+    style,
+    {
+      alignH,
+      paragraphText: style.text.list,
+      gap: style.margins.list.gap,
+      nestedList: { ...place, level: place.level + 1 },
+    },
+  );
+  const mMarkerText = rc.mText(markerText, style.text.list, 99999);
+  const firstBaseline = item.blocks.at(0)?.type === "horizontal-rule"
+    ? undefined
+    : getFirstBaseline(held);
+  const markerY = firstBaseline === undefined
+    ? y
+    : firstBaseline - firstLineBaseline(mMarkerText);
+
+  return {
+    bounds: new RectCoordsDims({ x, y, w: maxWidth, h: height }),
     marker: {
       mText: mMarkerText,
-      position: new Coordinates({ x: x + levelConfig.markerIndent, y }),
+      position: new Coordinates({
+        x: place.x + levelStyle.markerIndent,
+        y: markerY,
+      }),
     },
-    content: {
-      mFormattedText,
-      position: new Coordinates({ x: contentX, y }),
-    },
+    ...held,
   };
+}
+
+// The baseline of the first line a blockquote or an item draws, undefined where
+// it draws none, only rules and empty code blocks.
+function getFirstBaseline(
+  { blocks, emptyLine }: HeldMarkdownBlocks,
+): number | undefined {
+  if (emptyLine) {
+    return textBaseline(emptyLine);
+  }
+  for (const block of blocks) {
+    const baseline = getBlockFirstBaseline(block);
+    if (baseline !== undefined) {
+      return baseline;
+    }
+  }
+  return undefined;
+}
+
+function getBlockFirstBaseline(
+  block: MeasuredMarkdownBlock,
+): number | undefined {
+  switch (block.type) {
+    case "paragraph":
+    case "heading":
+      return textBaseline(block);
+    case "list": {
+      const { mText, position } = block.items[0].marker;
+      return position.y() + firstLineBaseline(mText);
+    }
+    case "blockquote":
+      return getFirstBaseline(block);
+    case "code-block": {
+      const line = block.lines.at(0);
+      return line &&
+        block.contentPosition.y() + line.y + firstLineBaseline(line.mText);
+    }
+    case "horizontal-rule":
+      return undefined;
+  }
+}
+
+function textBaseline(
+  { mFormattedText, position }: MeasuredMarkdownEmptyLine,
+): number {
+  const [{ y, maxBaseline }] = mFormattedText.lines;
+  return position.y() + y + maxBaseline;
 }
 
 function measureBlockquote(
   rc: RenderContext,
-  item: { type: "blockquote"; items: TextMarkdownItem[] },
+  block: { type: "blockquote"; blocks: DrawableMarkdownBlock[] },
   x: number,
   y: number,
   maxWidth: number,
@@ -344,23 +483,22 @@ function measureBlockquote(
 ): MeasuredMarkdownBlockquote {
   const bqStyle = style.blockquote;
 
-  const content = measureBlockRun(
+  const { height, ...held } = measureHeldBlocks(
     rc,
     x + bqStyle.leftBorderWidth + bqStyle.paddingLeft,
     y + bqStyle.paddingTop,
     maxWidth - bqStyle.leftBorderWidth - bqStyle.paddingLeft -
       bqStyle.paddingRight,
-    item.items,
+    block.blocks,
     style,
     {
       alignH: bqStyle.alignH,
       paragraphText: style.text.blockquote,
-      margins: (quoted) => getQuotedBlockMargins(quoted, style),
+      gap: bqStyle.paragraphGap,
     },
   );
 
-  const totalHeight = bqStyle.paddingTop + content.height +
-    bqStyle.paddingBottom;
+  const totalHeight = bqStyle.paddingTop + height + bqStyle.paddingBottom;
   const borderX = x + bqStyle.leftBorderWidth / 2;
 
   return {
@@ -387,7 +525,7 @@ function measureBlockquote(
         color: bqStyle.backgroundColor,
       }
       : undefined,
-    items: content.items,
+    ...held,
   };
 }
 
@@ -396,14 +534,15 @@ function measureHorizontalRule(
   y: number,
   maxWidth: number,
   style: MergedMarkdownStyle,
+  minHeight: number,
 ): MeasuredMarkdownHorizontalRule {
   const hrStyle = style.horizontalRule;
-  const contentHeight = hrStyle.strokeWidth;
-  const lineY = y + hrStyle.strokeWidth / 2;
+  const height = Math.max(minHeight, hrStyle.strokeWidth);
+  const lineY = y + height / 2;
 
   return {
     type: "horizontal-rule",
-    bounds: new RectCoordsDims({ x, y, w: maxWidth, h: contentHeight }),
+    bounds: new RectCoordsDims({ x, y, w: maxWidth, h: height }),
     line: {
       start: new Coordinates({ x, y: lineY }),
       end: new Coordinates({ x: x + maxWidth, y: lineY }),
@@ -419,7 +558,7 @@ function measureHorizontalRule(
 
 function measureCodeBlock(
   rc: RenderContext,
-  item: { type: "code-block"; code: string },
+  block: { type: "code-block"; code: string },
   x: number,
   y: number,
   maxWidth: number,
@@ -430,7 +569,7 @@ function measureCodeBlock(
   const paddingH = codeStyle.paddingHorizontal;
   const paddingV = codeStyle.paddingVertical;
 
-  const codeLines = item.code.split("\n");
+  const codeLines = block.code.split("\n");
   if (codeLines.length > 0 && codeLines[codeLines.length - 1] === "") {
     codeLines.pop();
   }

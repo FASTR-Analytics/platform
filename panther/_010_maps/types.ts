@@ -6,11 +6,9 @@
 import type {
   DataDimension,
   FigureInputsBase,
-  FigureOverflowCause,
   JsonArray,
-  MeasuredChartBase,
+  MeasuredFigureBase,
   MemberSortConfig,
-  MergedMapStyle,
   UnpivotConfig,
   ValueRange,
 } from "./deps.ts";
@@ -66,10 +64,6 @@ export type MapDataTransformed = {
   valueRange: ValueRange;
 };
 
-// `subChartOverflowCauses` name each sub-chart whose map does not fit it, in
+// Its `bodyOverflowCauses` name each sub-chart whose map does not fit it, in
 // the order the sub-charts are emitted.
-export type MeasuredMap =
-  & MeasuredChartBase<MapInputs, MapDataTransformed, MergedMapStyle>
-  & {
-    subChartOverflowCauses: (FigureOverflowCause & { where: "sub-chart" })[];
-  };
+export type MeasuredMap = MeasuredFigureBase<MapInputs>;

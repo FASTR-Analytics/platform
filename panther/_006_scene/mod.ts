@@ -20,18 +20,16 @@ export type {
   MembersAlongAxis,
   PlaceOverflowCauses,
 } from "./fit.ts";
-export {
-  renderFigurePrimitives,
-  renderPrimitive,
-} from "./render_primitives.ts";
-export { elementIdentityKey, isCustomElement } from "./types.ts";
+export { renderPrimitive, renderScene } from "./render_primitives.ts";
+export { elementIdentityKey, isSubScene } from "./types.ts";
 export type {
   CustomDraw,
-  CustomDrawing,
-  CustomElement,
+  PlacedScene,
   Scene,
   SceneElement,
+  SubScene,
 } from "./types.ts";
+export { prefixKeys, walkScene } from "./sub_scenes.ts";
 export {
   boxHeightAt,
   measureDiagramBox,
@@ -47,14 +45,13 @@ export type {
 } from "./measure_elements.ts";
 export {
   elementExtent,
+  elementKey,
   lowerScene,
-  placeElement,
   rectHolding,
+  translateElement,
 } from "./lower.ts";
-export { drawCustomElements } from "./custom_elements.ts";
 export { findElementAt } from "./element_hits.ts";
 export type { ElementHit } from "./element_hits.ts";
 export { lowerTransitionFrame, tweenScene } from "./tween.ts";
 export type { TransitionFrame, TransitionSide } from "./tween.ts";
 export { TEXT_WIDTH_EPS } from "./_internal/box_layout.ts";
-export { scaleRect } from "./_internal/geometry.ts";

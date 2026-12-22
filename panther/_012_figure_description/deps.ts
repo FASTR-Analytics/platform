@@ -41,6 +41,7 @@ export type {
   MergedContentStyle,
   TickLabelFormatterOption,
 } from "../_003_figure_style/mod.ts";
+export { isSubScene, walkScene } from "../_006_scene/mod.ts";
 export {
   getSubChartMembers,
   getValueAxisOfSeries,
@@ -69,11 +70,8 @@ export type {
   ChartOVDataTransformed,
   ChartOVInputs,
 } from "../_010_chartov/mod.ts";
-export type {
-  DiagramData,
-  DiagramGroup,
-  DiagramInputs,
-} from "../_010_diagram/mod.ts";
+export { nodeColumns } from "../_010_diagram/mod.ts";
+export type { DiagramData, DiagramGroup } from "../_010_diagram/mod.ts";
 export {
   buildMapAreaInfo,
   getFeatureMatchKey,
@@ -116,6 +114,7 @@ export type {
   TimeseriesInputs,
 } from "../_010_timeseries/mod.ts";
 export type {
+  DiagramInputs,
   FigureInputs,
   FigureType,
   MeasuredFigure,

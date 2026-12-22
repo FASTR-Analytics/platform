@@ -3,8 +3,6 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
-import { measureSurrounds } from "./_surrounds/measure_surrounds.ts";
-import { generateSurroundsPrimitives } from "./_surrounds/generate_surrounds_primitives.ts";
 import {
   CustomFigureStyle,
   figureBackgroundOf,
@@ -13,10 +11,9 @@ import {
   RectCoordsDims,
   type RenderContext,
 } from "./deps.ts";
-import { resolveDefaultLegend } from "./_legend/utils.ts";
 import { chartTiersOrLanesOf, measurePane } from "./measure_pane.ts";
 import type {
-  MeasuredChartBase,
+  MeasuredChartLayout,
   SimplifiedChartConfig,
 } from "./measure_types.ts";
 import {
@@ -54,52 +51,17 @@ export function resolveChartStyleAndData<
   };
 }
 
-export function measureChart<
-  TInputs extends FigureInputsBase,
-  TData,
-  TStyle extends MergedChartStyleBase,
->(
+// The panes laid out in `bodyRcd`, the rect the figure's surrounds leave.
+export function measureChart<TData, TStyle extends MergedChartStyleBase>(
   rc: RenderContext,
-  rcdWithSurrounds: RectCoordsDims,
-  inputs: TInputs,
+  bodyRcd: RectCoordsDims,
   config: SimplifiedChartConfig<TData, TStyle>,
-  fitScale?: number,
   // Skip content-primitive generation; see measurePane. Probe-only.
   layoutOnly?: boolean,
-): Omit<
-  MeasuredChartBase<TInputs, TData, TStyle>,
-  "fitReport" | "floorOverflowCauses"
-> {
-  const { title, subtitle, footnote } = inputs;
-
-  const customFigureStyle = new CustomFigureStyle(
-    inputs.style,
-    fitScale,
-    inputs.autofitSurrounds,
-  );
-
-  const mergedStyle = config.mergedStyle;
-  const transformedData = config.transformedData;
-  const dataDimensions = config.dataDimensions;
-
-  const legend = config.resolvedLegend ??
-    resolveDefaultLegend(inputs.legend, dataDimensions.series);
-
-  const measuredSurrounds = measureSurrounds(
-    rc,
-    rcdWithSurrounds,
-    customFigureStyle,
-    title,
-    subtitle,
-    footnote,
-    legend,
-    config.legendSeries ?? { dimension: dataDimensions.series },
-  );
-  const extraHeightDueToSurrounds = measuredSurrounds.extraHeightDueToSurrounds;
-
-  const bodyRcd = measuredSurrounds.bodyRcd;
+): MeasuredChartLayout<TData, TStyle> {
+  const { mergedStyle, transformedData } = config;
   const figureBackground = figureBackgroundOf(
-    measuredSurrounds.s,
+    config.customFigureStyle.getMergedSurroundsStyle(),
     mergedStyle.grid,
   );
 
@@ -149,24 +111,14 @@ export function measureChart<
     )
   );
 
-  const primitives = [
-    ...measuredPanes.flatMap((m) => m.primitives),
-    ...generateSurroundsPrimitives(measuredSurrounds),
-  ];
-  const paneLayouts = measuredPanes.map(({ layout }) => ({
-    ...layout,
-    proportionalPanesDirection: paneGridLayout.proportionalPanesDirection,
-  }));
-
   return {
-    inputs,
-    bounds: rcdWithSurrounds,
-    measuredSurrounds,
-    extraHeightDueToSurrounds,
+    primitives: measuredPanes.flatMap((m) => m.primitives),
+    overflowCauses: [],
+    paneLayouts: measuredPanes.map(({ layout }) => ({
+      ...layout,
+      proportionalPanesDirection: paneGridLayout.proportionalPanesDirection,
+    })),
     transformedData,
-    customFigureStyle,
     mergedStyle,
-    primitives,
-    paneLayouts,
   };
 }

@@ -25,6 +25,7 @@ import {
 import type { ExpressionNode } from "./_expression/parse.ts";
 import {
   ALL_LONG_TABLE_AGGREGATES,
+  EXPRESSION_VALUE_AGGREGATES,
   LongTableValidationError,
   SAMPLE_N_PREFIX,
   VALUE_COLUMN_AGGREGATES,
@@ -32,6 +33,8 @@ import {
 import type {
   DerivedDimension,
   LongTableColumnType,
+  LongTableColumnValue,
+  LongTableExpressionValue,
   LongTableFilter,
   LongTableQuery,
   LongTableRange,
@@ -63,8 +66,14 @@ export function isBareIdentifier(name: string): boolean {
   return BARE_IDENTIFIER.test(name);
 }
 
+export function isExpressionValue(
+  value: LongTableValue,
+): value is LongTableExpressionValue {
+  return typeof value === "object" && value !== null && "expr" in value;
+}
+
 export function getValueOutputName(value: LongTableValue): string {
-  return value.as ?? value.column;
+  return isExpressionValue(value) ? value.as : value.as ?? value.column;
 }
 
 // A value whose output name is a groupBy entry (names compare by fold) is an
@@ -158,9 +167,10 @@ export function validateLongTableQuery(
         );
       }
       // MIN and MAX of a text column are text, the one output an expression
-      // cannot do arithmetic on.
+      // cannot do arithmetic on; an expression value is always a number.
       if (
         (value.func === "MIN" || value.func === "MAX") &&
+        !isExpressionValue(value) &&
         getColumnType(schema, value.column) === "text"
       ) {
         fail(
@@ -254,15 +264,17 @@ function validateOrderBy(query: LongTableQuery): void {
   }
 }
 
-// A parse error says where in the text; this says which expression.
+// A parse error says where in the text; this says which expression, or
+// which value when the text is an expression value's.
 function parseNamed(
   expression: { name: string; expr: string },
+  what: "Expression" | "Value" = "Expression",
 ): ExpressionNode {
   try {
     return parseExpression(expression.expr);
   } catch (cause) {
     if (cause instanceof LongTableValidationError) {
-      fail(`Expression "${expression.name}": ${cause.message}`);
+      fail(`${what} "${expression.name}": ${cause.message}`);
     }
     throw cause;
   }
@@ -287,6 +299,80 @@ function isAggregate(func: string): boolean {
 }
 
 function validateValue(schema: LongTableSchema, value: LongTableValue): void {
+  // The twin refuses a value of both shapes; a caller that skips it is told
+  // the same, rather than having its column dropped in silence.
+  if (isExpressionValue(value) && "column" in value) {
+    fail(
+      `Value "${value.as}" has both column and expr; a value is one or the other`,
+    );
+  }
+  if (isExpressionValue(value)) {
+    validateExpressionValue(schema, value);
+  } else {
+    validateColumnValue(schema, value);
+  }
+}
+
+// Every identifier of an expression value is a numeric column, and under SUM
+// and AVG a member of `schema.values`, the rule a column value has (a measure
+// is summed; a numeric code is not); under COUNT, COUNT_DISTINCT, MIN and MAX
+// any numeric column serves. identity is refused: an identity value is
+// grouped by, and a grouped row expression would be a computed dimension.
+function validateExpressionValue(
+  schema: LongTableSchema,
+  value: LongTableExpressionValue,
+): void {
+  requireString(value.expr, "An expression value's expr");
+  if (value.as === undefined || value.as === "") {
+    fail(`Expression value "${value.expr}" needs an output name (as)`);
+  }
+  requireString(value.as, "An expression value's as");
+  // The type excludes identity; the gate still meets it from an unparsed query.
+  const func: string = value.func;
+  if (func === "identity") {
+    fail(
+      `Expression value "${value.as}" cannot be identity; an identity value is grouped by, and a row expression cannot be`,
+    );
+  }
+  if (!isAggregate(value.func)) {
+    fail(
+      `Value "${value.as}" has func ${
+        JSON.stringify(value.func)
+      }; it must be one of ${EXPRESSION_VALUE_AGGREGATES.join(", ")}`,
+    );
+  }
+  const node = parseNamed({ name: value.as, expr: value.expr }, "Value");
+  const needsListed = (VALUE_COLUMN_AGGREGATES as readonly string[]).includes(
+    value.func,
+  );
+  for (const name of getExpressionIdentifiers(node)) {
+    const type = getColumnType(schema, name);
+    if (type === undefined) {
+      fail(
+        `Value "${value.as}" uses "${name}", which is not a column${
+          caseHint(name, schema.columns.map((c) => c.name))
+        }`,
+      );
+    }
+    if (type === "text") {
+      fail(
+        `Value "${value.as}" uses "${name}", which is a text column; an expression needs numbers`,
+      );
+    }
+    if (needsListed && !schema.values.includes(name)) {
+      fail(
+        `${value.func} of "${value.as}" uses "${name}", which is not listed in schema.values${
+          listedValues(schema)
+        }`,
+      );
+    }
+  }
+}
+
+function validateColumnValue(
+  schema: LongTableSchema,
+  value: LongTableColumnValue,
+): void {
   requireString(value.column, "A value's column");
   if (!isAggregate(value.func)) {
     fail(
@@ -332,11 +418,9 @@ function validateValue(schema: LongTableSchema, value: LongTableValue): void {
 // of a dimension has no such reading. A set dimension cannot be grouped by.
 function valueColumnRemedy(
   schema: LongTableSchema,
-  value: LongTableValue,
+  value: LongTableColumnValue,
 ): string {
-  const listed = schema.values.length === 0
-    ? ", and this schema lists none"
-    : ` (${schema.values.join(", ")})`;
+  const listed = listedValues(schema);
   const resolved = value.func === "identity"
     ? resolveDimension(schema, value.column)
     : undefined;
@@ -348,6 +432,13 @@ function valueColumnRemedy(
   return groupable === undefined
     ? listed
     : `${listed}; "${value.column}" is ${groupable}, so put it in groupBy`;
+}
+
+// The columns the schema lists as values, as a refusal names them.
+function listedValues(schema: LongTableSchema): string {
+  return schema.values.length === 0
+    ? ", and this schema lists none"
+    : ` (${schema.values.join(", ")})`;
 }
 
 function validateFilter(
@@ -633,10 +724,19 @@ function rangeOf(range: LongTableRange): LongTableRange {
   return out;
 }
 
+// An expression value keeps its `expr` as given, as `expressions[].expr` is.
+function valueOf(value: LongTableValue): LongTableValue {
+  return isExpressionValue(value)
+    ? { expr: value.expr, func: value.func, as: value.as }
+    : { column: value.column, func: value.func, as: getValueOutputName(value) };
+}
+
 export function normalizeLongTableQuery(query: LongTableQuery): LongTableQuery {
   const values = query.values
-    .map((v) => ({ column: v.column, func: v.func, as: getValueOutputName(v) }))
-    .sort((a, b) => compareByString(a.as, b.as));
+    .map(valueOf)
+    .sort((a, b) =>
+      compareByString(getValueOutputName(a), getValueOutputName(b))
+    );
   const filters = query.filters
     .map((f, i) => ({ f: { dim: f.dim, values: dedupeValues(f.values) }, i }))
     .sort((a, b) => compareByString(a.f.dim, b.f.dim) || a.i - b.i)

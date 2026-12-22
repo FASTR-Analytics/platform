@@ -21,7 +21,7 @@ import {
   measureChartWithAutofit,
   paneCategoryAxisExtent,
   type PaneLayout,
-  RectCoordsDims,
+  type RectCoordsDims,
   type RenderContext,
   type ResolveFloorExtent,
   type ResolveTargetExtent,
@@ -45,18 +45,20 @@ function measure(
   rc: RenderContext,
   bounds: RectCoordsDims,
   inputs: ChartOHInputs,
+  scale: number,
 ): MeasuredChartOH {
   const data = resolveChartOHStyleAndData(inputs).transformedData;
   return measureChartWithAutofit(
     rc,
     bounds,
     inputs,
-    (scale) => getChartOHComponentSizes(rc, inputs, data, scale),
-    (rc2, b, inp, paneGrid, fitScale, contentStyleMemo) =>
+    scale,
+    (fitScale) => getChartOHComponentSizes(rc, inputs, data, fitScale),
+    (bodyRcd, paneGrid, fitScale, contentStyleMemo) =>
       measureChartOH(
-        rc2,
-        b,
-        inp,
+        rc,
+        bodyRcd,
+        inputs,
         paneGrid,
         fitScale,
         data,
@@ -294,10 +296,10 @@ function buildOHProbeSizing(
 ): ChartProbeSizing {
   const floorSlotExtent = buildOHResolveFloorSlotExtent(rc, data);
   return {
-    probeMeasure: (width, probeH, paneGrid, scale, contentStyleMemo) =>
+    probeMeasure: (bodyRcd, paneGrid, scale, contentStyleMemo) =>
       measureChartOH(
         rc,
-        new RectCoordsDims([0, 0, width, probeH]),
+        bodyRcd,
         inputs,
         paneGrid,
         scale,

@@ -6,12 +6,12 @@
 import { Coordinates, type LineStyle, type RenderContext } from "../deps.ts";
 import type {
   MeasuredMarkdown,
+  MeasuredMarkdownBlock,
   MeasuredMarkdownBlockquote,
   MeasuredMarkdownCodeBlock,
   MeasuredMarkdownHeading,
   MeasuredMarkdownHorizontalRule,
-  MeasuredMarkdownItem,
-  MeasuredMarkdownListItem,
+  MeasuredMarkdownList,
   MeasuredMarkdownParagraph,
 } from "../types.ts";
 import { renderFormattedText } from "./formatted_text.ts";
@@ -20,110 +20,114 @@ export function renderMarkdown(
   rc: RenderContext,
   measured: MeasuredMarkdown,
 ): void {
-  for (const item of measured.markdownItems) {
-    renderItem(rc, item);
+  for (const block of measured.blocks) {
+    renderBlock(rc, block);
   }
 }
 
-function blockquoteBorderStyle(item: MeasuredMarkdownBlockquote): LineStyle {
+function blockquoteBorderStyle(block: MeasuredMarkdownBlockquote): LineStyle {
   return {
-    strokeWidth: item.border.style.strokeWidth,
-    strokeColor: item.border.style.strokeColor,
+    strokeWidth: block.border.style.strokeWidth,
+    strokeColor: block.border.style.strokeColor,
     lineDash: "solid",
     show: true,
   };
 }
 
 function codeLinePosition(
-  item: MeasuredMarkdownCodeBlock,
+  block: MeasuredMarkdownCodeBlock,
   line: MeasuredMarkdownCodeBlock["lines"][number],
 ): Coordinates {
   return new Coordinates([
-    item.contentPosition.x(),
-    item.contentPosition.y() + line.y,
+    block.contentPosition.x(),
+    block.contentPosition.y() + line.y,
   ]);
 }
 
-function renderItem(rc: RenderContext, item: MeasuredMarkdownItem): void {
-  switch (item.type) {
+function renderBlock(rc: RenderContext, block: MeasuredMarkdownBlock): void {
+  switch (block.type) {
     case "paragraph":
-      renderParagraph(rc, item);
+      renderParagraph(rc, block);
       break;
     case "heading":
-      renderHeading(rc, item);
+      renderHeading(rc, block);
       break;
-    case "list-item":
-      renderListItem(rc, item);
+    case "list":
+      renderList(rc, block);
       break;
     case "blockquote":
-      renderBlockquote(rc, item);
+      renderBlockquote(rc, block);
       break;
     case "horizontal-rule":
-      renderHorizontalRule(rc, item);
+      renderHorizontalRule(rc, block);
       break;
     case "code-block":
-      renderCodeBlock(rc, item);
+      renderCodeBlock(rc, block);
       break;
   }
 }
 
 function renderParagraph(
   rc: RenderContext,
-  item: MeasuredMarkdownParagraph,
+  block: MeasuredMarkdownParagraph,
 ): void {
-  renderFormattedText(rc, item.mFormattedText, item.position);
+  renderFormattedText(rc, block.mFormattedText, block.position);
 }
 
-function renderHeading(rc: RenderContext, item: MeasuredMarkdownHeading): void {
-  renderFormattedText(rc, item.mFormattedText, item.position);
-}
-
-function renderListItem(
+function renderHeading(
   rc: RenderContext,
-  item: MeasuredMarkdownListItem,
+  block: MeasuredMarkdownHeading,
 ): void {
-  rc.rText(item.marker.mText, item.marker.position, "left", "top");
-  renderFormattedText(rc, item.content.mFormattedText, item.content.position);
+  renderFormattedText(rc, block.mFormattedText, block.position);
+}
+
+function renderList(rc: RenderContext, list: MeasuredMarkdownList): void {
+  for (const { marker, blocks } of list.items) {
+    rc.rText(marker.mText, marker.position, "left", "top");
+    for (const block of blocks) {
+      renderBlock(rc, block);
+    }
+  }
 }
 
 function renderBlockquote(
   rc: RenderContext,
-  item: MeasuredMarkdownBlockquote,
+  block: MeasuredMarkdownBlockquote,
 ): void {
-  if (item.background) {
-    rc.rRect(item.background.rcd, {
-      fillColor: item.background.color,
+  if (block.background) {
+    rc.rRect(block.background.rcd, {
+      fillColor: block.background.color,
       show: true,
     });
   }
 
   rc.rLine(
-    [item.border.line.start, item.border.line.end],
-    blockquoteBorderStyle(item),
+    [block.border.line.start, block.border.line.end],
+    blockquoteBorderStyle(block),
   );
 
-  for (const quoted of item.items) {
-    renderItem(rc, quoted);
+  for (const quoted of block.blocks) {
+    renderBlock(rc, quoted);
   }
 }
 
 function renderHorizontalRule(
   rc: RenderContext,
-  item: MeasuredMarkdownHorizontalRule,
+  block: MeasuredMarkdownHorizontalRule,
 ): void {
-  rc.rLine([item.line.start, item.line.end], item.style);
+  rc.rLine([block.line.start, block.line.end], block.style);
 }
 
 function renderCodeBlock(
   rc: RenderContext,
-  item: MeasuredMarkdownCodeBlock,
+  block: MeasuredMarkdownCodeBlock,
 ): void {
-  rc.rRect(item.background.rcd, {
-    fillColor: item.background.color,
+  rc.rRect(block.background.rcd, {
+    fillColor: block.background.color,
     show: true,
   });
 
-  for (const line of item.lines) {
-    rc.rText(line.mText, codeLinePosition(item, line), "left", "top");
+  for (const line of block.lines) {
+    rc.rText(line.mText, codeLinePosition(block, line), "left", "top");
   }
 }

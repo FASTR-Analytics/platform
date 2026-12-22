@@ -7,19 +7,21 @@ import {
   type RectCoordsDims,
   type RenderContext,
   type Renderer,
-  renderFigurePrimitives,
+  renderScene,
   type SizeConstraints,
 } from "./deps.ts";
-import { renderFigureBackground } from "./_surrounds/render_figure_background.ts";
 import type { MeasuredFigureBase } from "./measure_types.ts";
 import type { FigureInputsBase } from "./types.ts";
 
+// The figure scene drawn at the corner of the bounds it was measured in.
 export function renderFigure(
   rc: RenderContext,
-  measured: MeasuredFigureBase<unknown>,
+  { bounds, scene }: MeasuredFigureBase<unknown>,
 ): void {
-  renderFigureBackground(rc, measured.measuredSurrounds);
-  renderFigurePrimitives(rc, measured.primitives);
+  rc.withTransform(
+    { sf: 1, origin: { x: bounds.x(), y: bounds.y() } },
+    () => renderScene(rc, scene),
+  );
 }
 
 export function defineFigureRenderer<
@@ -31,6 +33,7 @@ export function defineFigureRenderer<
     rc: RenderContext,
     bounds: RectCoordsDims,
     inputs: TInputs,
+    scale: number,
   ) => TMeasured;
   getIdealHeight: (
     rc: RenderContext,
@@ -42,10 +45,11 @@ export function defineFigureRenderer<
     isType: (inputs: unknown): inputs is TInputs =>
       typeof inputs === "object" && inputs !== null &&
       "figureType" in inputs && inputs.figureType === def.figureType,
-    measure: def.measure,
+    measure: (rc, bounds, inputs, scale) =>
+      def.measure(rc, bounds, inputs, scale ?? 1),
     render: renderFigure,
     measureAndRender: (rc, bounds, inputs) =>
-      renderFigure(rc, def.measure(rc, bounds, inputs)),
+      renderFigure(rc, def.measure(rc, bounds, inputs, 1)),
     getIdealHeight: def.getIdealHeight,
   };
 }

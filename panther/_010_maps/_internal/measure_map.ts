@@ -14,15 +14,14 @@ import {
   getSubChartMembers,
   hostOverflowAxes,
   insideLabelBoxDims,
-  isAutoScaleLegendConfig,
   measureChart,
+  type MeasuredChartLayout,
   type MergedMapStyle,
   type OutsideLabelPlacement,
   type PaneGrid,
   type Primitive,
   type RectCoordsDims,
   type RenderContext,
-  resolveAutoScaleLegend,
   resolveFlooredContentScale,
   resolveLabelPlacement,
   type SimplifiedChartConfig,
@@ -31,7 +30,7 @@ import {
   type SubChartMembers,
   subChartPlotArea,
 } from "../deps.ts";
-import type { MapDataTransformed, MapInputs, MeasuredMap } from "../types.ts";
+import type { MapDataTransformed, MapInputs } from "../types.ts";
 import {
   generateMapAreaPrimitives,
   resolveShownMapAreas,
@@ -57,14 +56,14 @@ import type { GeoJSONFeature } from "./geojson_types.ts";
 
 export function measureMap(
   rc: RenderContext,
-  bounds: RectCoordsDims,
+  bodyRcd: RectCoordsDims,
   inputs: MapInputs,
   transformedData: MapDataTransformed,
   paneGrid: PaneGrid,
   fitScale?: number,
   // Lay out the panes and stop: the probes read the geometry alone.
   layoutOnly?: boolean,
-): Omit<MeasuredMap, "fitReport" | "floorOverflowCauses"> {
+): MeasuredChartLayout<MapDataTransformed, MergedMapStyle> {
   const customFigureStyle = new CustomFigureStyle(
     inputs.style,
     fitScale,
@@ -75,6 +74,7 @@ export function measureMap(
     MapDataTransformed,
     MergedMapStyle
   > = {
+    customFigureStyle,
     mergedStyle,
     transformedData,
     dataDimensions: {
@@ -83,25 +83,13 @@ export function measureMap(
       lane: transformedData.lane,
     },
     axes: { kind: "none" },
-    resolvedLegend: isAutoScaleLegendConfig(inputs.legend)
-      ? resolveAutoScaleLegend(
-        inputs.legend,
-        customFigureStyle.getValuesColorFunc(),
-        transformedData.valueRange,
-      )
-      : undefined,
     paneGrid,
   };
 
-  const chartMeasured = measureChart(
-    rc,
-    bounds,
-    inputs,
-    config,
-    fitScale,
-    layoutOnly,
-  );
-  if (layoutOnly) return { ...chartMeasured, subChartOverflowCauses: [] };
+  const chart = measureChart(rc, bodyRcd, config, layoutOnly);
+  if (layoutOnly) {
+    return chart;
+  }
 
   const projectionFn = getProjectionFn(mergedStyle.map.projection);
 
@@ -109,7 +97,7 @@ export function measureMap(
   // first, then emit every sub-chart at the minimum, so small multiples stay
   // comparable.
   const solved: SolvedMapSubChart[] = [];
-  for (const prim of chartMeasured.primitives) {
+  for (const prim of chart.primitives) {
     if (prim.type !== "chart-grid") continue;
     solved.push(
       solveMapSubChart(
@@ -130,7 +118,7 @@ export function measureMap(
     : 0;
 
   const figureBackground = figureBackgroundOf(
-    chartMeasured.measuredSurrounds.s,
+    customFigureStyle.getMergedSurroundsStyle(),
     mergedStyle.grid,
   );
   const emitted = solved.map((c) =>
@@ -145,12 +133,12 @@ export function measureMap(
   );
 
   return {
-    ...chartMeasured,
+    ...chart,
     primitives: [
-      ...chartMeasured.primitives,
+      ...chart.primitives,
       ...emitted.flatMap((e) => e.primitives),
     ],
-    subChartOverflowCauses: emitted.flatMap((e) => e.overflowCauses),
+    overflowCauses: emitted.flatMap((e) => e.overflowCauses),
   };
 }
 

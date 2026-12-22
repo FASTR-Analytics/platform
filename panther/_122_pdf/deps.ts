@@ -7,11 +7,16 @@ export { Color, getAdjustedColor, getColor } from "../_001_color/mod.ts";
 export { cleanFontFamilyForJsPdf, FONT_KERNING } from "../_001_font/mod.ts";
 export type { TextInfoUnkeyed } from "../_001_font/mod.ts";
 export {
+  affineRect,
+  composeAffines,
   Coordinates,
+  getAlignedX,
   getRectAlignmentCoords,
+  IDENTITY_AFFINE,
   RectCoordsDims,
 } from "../_001_geometry/mod.ts";
 export type {
+  Affine,
   AlignH,
   AlignV,
   CoordinatesOptions,

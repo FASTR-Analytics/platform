@@ -4,10 +4,10 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import {
-  buildCategoryAndValueLegendSeries,
   buildSecondValueAxisConfig,
   type ContentStyleMemo,
   measureChart,
+  type MeasuredChartLayout,
   type MergedChartOVStyle,
   type PaneGrid,
   type RectCoordsDims,
@@ -16,15 +16,11 @@ import {
   type SimplifiedChartConfig,
 } from "../deps.ts";
 import { resolveChartOVStyleAndData } from "./get_size_info.ts";
-import type {
-  ChartOVDataTransformed,
-  ChartOVInputs,
-  MeasuredChartOV,
-} from "../types.ts";
+import type { ChartOVDataTransformed, ChartOVInputs } from "../types.ts";
 
 export function measureChartOV(
   rc: RenderContext,
-  rcdWithSurrounds: RectCoordsDims,
+  bodyRcd: RectCoordsDims,
   inputs: ChartOVInputs,
   paneGrid: PaneGrid,
   fitScale: number | undefined,
@@ -32,8 +28,8 @@ export function measureChartOV(
   // Skip content-primitive generation (probe-only); see measurePane.
   layoutOnly?: boolean,
   contentStyleMemo?: ContentStyleMemo,
-): Omit<MeasuredChartOV, "fitReport" | "floorOverflowCauses"> {
-  const { mergedStyle } = resolveChartOVStyleAndData(
+): MeasuredChartLayout<ChartOVDataTransformed, MergedChartOVStyle> {
+  const { customFigureStyle, mergedStyle } = resolveChartOVStyleAndData(
     inputs,
     fitScale,
     transformedData,
@@ -43,6 +39,7 @@ export function measureChartOV(
     ChartOVDataTransformed,
     MergedChartOVStyle
   > = {
+    customFigureStyle,
     mergedStyle,
     transformedData,
     dataDimensions: {
@@ -84,20 +81,9 @@ export function measureChartOV(
       ),
     },
     subChartTexts: transformedData.subChartTexts,
-    legendSeries: buildCategoryAndValueLegendSeries(
-      mergedStyle.content,
-      transformedData,
-    ),
     paneGrid,
     contentStyleMemo,
   };
 
-  return measureChart(
-    rc,
-    rcdWithSurrounds,
-    inputs,
-    config,
-    fitScale,
-    layoutOnly,
-  );
+  return measureChart(rc, bodyRcd, config, layoutOnly);
 }

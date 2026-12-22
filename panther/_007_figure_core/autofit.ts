@@ -39,10 +39,30 @@ export function resolveFigureAutofitOptions(
   };
 }
 
-// The scale a figure's minimum height is measured at. A figure that opted out
-// of shrink-to-fit draws at scale 1, so its minimum is its legibility floor at
-// scale 1, never its natural height: the comfort between the two is space it
-// can give up without overlapping.
+// Inputs with the font floor of what holds them, a page or a diagram, as their
+// autofit's. Inputs whose autofit names its own floor, or is off, keep it, and
+// are returned as they are.
+export function withFontFloor<
+  TInputs extends { autofit?: boolean | FigureAutofitOptions },
+>(inputs: TInputs, minFontSize: number): TInputs {
+  const { autofit } = inputs;
+  if (
+    autofit === false ||
+    typeof autofit === "object" && autofit.minFontSize !== undefined
+  ) {
+    return inputs;
+  }
+  return {
+    ...inputs,
+    autofit: { ...(typeof autofit === "object" ? autofit : {}), minFontSize },
+  };
+}
+
+// The scale a figure's minimum height is measured at. No cumulative scale
+// enters it: a figure inside a scaled scene is given its rect, never asked for
+// its height. A figure that opted out of shrink-to-fit draws at scale 1, so its
+// minimum is its legibility floor at scale 1, never its natural height: the
+// comfort between the two is space it can give up without overlapping.
 export function resolveFigureFloorScale(
   autofit: boolean | FigureAutofitOptions | undefined,
   baseFontSize: number,

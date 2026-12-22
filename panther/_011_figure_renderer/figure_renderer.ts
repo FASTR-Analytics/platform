@@ -8,15 +8,15 @@ import {
   ChartOHRenderer,
   type ChartOVInputs,
   ChartOVRenderer,
-  type DiagramInputs,
-  DiagramRenderer,
+  defineDiagramRenderer,
+  type DiagramBuilderOf,
+  type DiagramInputsOf,
   type FigureOverflowCause,
-  generateAnnotationPrimitives,
   type MapInputs,
   MapRenderer,
   type MeasuredChartOH,
   type MeasuredChartOV,
-  type MeasuredDiagram,
+  type MeasuredDiagramOf,
   type MeasuredMap,
   type MeasuredPie,
   type MeasuredScatter,
@@ -35,15 +35,19 @@ import {
   TableRenderer,
   type TimeseriesInputs,
   TimeseriesRenderer,
+  withFontFloor,
 } from "./deps.ts";
-import {
-  type FigureCauseSources,
-  figureOverflowCauses,
-} from "./_internal/overflow_causes.ts";
+import { figureOverflowCauses } from "./_internal/overflow_causes.ts";
 
 // ================================================================================
 // TYPES
 // ================================================================================
+
+// A diagram embeds any figure, another diagram among them, so what its builder
+// takes, its inputs and its measure are named here, above every renderer.
+export type DiagramBuilder = DiagramBuilderOf<FigureInputs>;
+export type DiagramInputs = DiagramInputsOf<DiagramBuilder>;
+export type MeasuredDiagram = MeasuredDiagramOf<DiagramBuilder>;
 
 export type FigureInputs =
   | TableInputs
@@ -67,8 +71,8 @@ type MeasuredByRenderer =
 
 // A figure overflows where it needs more room than its rect gives, as a
 // layout and a page do, and names each cause: its floor where that does not
-// fit, a pie's or a map's where one does not fit its slot or sub-chart, a
-// diagram's custom elements', and a part of a primitive drawn past its rect.
+// fit, a pie's or a map's where one does not fit its slot or sub-chart, those of
+// the figures a diagram embeds, and a part of a primitive drawn past its rect.
 export type MeasuredFigure = MeasuredByRenderer & {
   overflow: boolean;
   overflowCauses: FigureOverflowCause[];
@@ -79,6 +83,9 @@ export type FigureType = FigureInputs["figureType"];
 // ================================================================================
 // RENDERER
 // ================================================================================
+
+export const DiagramRenderer: Renderer<DiagramInputs, MeasuredDiagram> =
+  defineDiagramRenderer<FigureInputs>(measureEmbeddedFigure);
 
 export const FigureRenderer: Renderer<FigureInputs, MeasuredFigure> = {
   isType(inputs: unknown): inputs is FigureInputs {
@@ -112,8 +119,20 @@ export const FigureRenderer: Renderer<FigureInputs, MeasuredFigure> = {
     rc: RenderContext,
     bounds: RectCoordsDims,
     inputs: FigureInputs,
+    scale?: number,
   ): MeasuredFigure {
-    return measureFigure(rc, bounds, inputs);
+    const measured = getFigureRenderer(inputs).measure(
+      rc,
+      bounds,
+      inputs,
+      scale,
+    );
+    const overflowCauses = figureOverflowCauses(measured);
+    return {
+      ...measured,
+      overflow: overflowCauses.length > 0,
+      overflowCauses,
+    };
   },
 
   render: renderFigure,
@@ -123,7 +142,7 @@ export const FigureRenderer: Renderer<FigureInputs, MeasuredFigure> = {
     bounds: RectCoordsDims,
     inputs: FigureInputs,
   ): void {
-    renderFigure(rc, measureFigure(rc, bounds, inputs));
+    getFigureRenderer(inputs).measureAndRender(rc, bounds, inputs);
   },
 
   getIdealHeight(
@@ -136,55 +155,19 @@ export const FigureRenderer: Renderer<FigureInputs, MeasuredFigure> = {
   },
 };
 
-function measureFigure(
+function measureEmbeddedFigure(
   rc: RenderContext,
   bounds: RectCoordsDims,
   inputs: FigureInputs,
+  scale: number,
+  minFontSize: number,
 ): MeasuredFigure {
-  const renderer = getFigureRenderer(inputs);
-  const measured = renderer.measure(rc, bounds, inputs);
-  const annotations = inputs.annotations?.length
-    ? generateAnnotationPrimitives(
-      rc,
-      inputs.annotations,
-      measured.primitives,
-      measured.customFigureStyle.sf,
-    )
-    : [];
-  const overflowCauses = figureOverflowCauses({
-    floor: measured.floorOverflowCauses,
-    places: placeOverflowCauses(measured),
-    elements: customElementCauses(measured),
-    primitives: measured.primitives,
-    annotations,
-    bounds: measured.bounds,
-  });
-  return {
-    ...measured,
-    primitives: [...measured.primitives, ...annotations],
-    overflow: overflowCauses.length > 0,
-    overflowCauses,
-  };
-}
-
-function placeOverflowCauses(
-  measured: MeasuredByRenderer,
-): FigureCauseSources["places"] {
-  if ("slotOverflowCauses" in measured) {
-    return measured.slotOverflowCauses;
-  }
-  if ("subChartOverflowCauses" in measured) {
-    return measured.subChartOverflowCauses;
-  }
-  return [];
-}
-
-function customElementCauses(
-  measured: MeasuredByRenderer,
-): FigureCauseSources["elements"] {
-  return "customOverflowCauses" in measured
-    ? measured.customOverflowCauses
-    : [];
+  return FigureRenderer.measure(
+    rc,
+    bounds,
+    withFontFloor(inputs, minFontSize),
+    scale,
+  );
 }
 
 // ================================================================================

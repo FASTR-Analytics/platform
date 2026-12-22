@@ -47,7 +47,8 @@ export type Arrowhead = {
 };
 
 export const Z_INDEX = {
-  BACKGROUND: 0,
+  // Beneath everything else a figure draws.
+  BACKGROUND: Number.MIN_SAFE_INTEGER,
   GRID: 100,
   AXIS: 200,
   CONTENT_AREA: 300,
@@ -104,8 +105,8 @@ export type BasePrimitive = {
   zIndex?: number;
   // A group alpha: the primitive composites over what is beneath it at this
   // alpha (RenderContext.withOpacity). Consecutive primitives sharing a
-  // `group` and an `opacity` composite as one layer, so the shapes of one
-  // custom draw do not tint one another.
+  // `group` and an `opacity` composite as one layer, so shapes a custom draw
+  // fades together do not tint one another.
   opacity?: number;
   group?: string;
   annotationGroup?: string;
@@ -589,6 +590,16 @@ export type ScatterPointPrimitive =
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 
+// It fills its bounds, the figure's.
+export type FigureBackgroundPrimitive =
+  & BasePrimitive
+  & Decoration
+  & {
+    type: "figure-background";
+    meta: Record<PropertyKey, never>;
+    fillColor: string;
+  };
+
 export type FigureTextPrimitive =
   & BasePrimitive
   & Hittable<"label">
@@ -981,7 +992,9 @@ export type DiagramConnectorPrimitive =
 // `outline` carries a ring's closed rectilinear paths. A label `at` a rect is
 // set in it, wrapped at its width less the label inset on each side, at the
 // inset from its left and centred on its height: a layout that reserved a
-// header row for the label at that width places it there.
+// header row for the label at that width places it there. A bracket's label
+// stands past the bracket, wrapped at the length along it of the room it is
+// `at`, and centred on that length.
 export type DiagramRegionPrimitive =
   & BasePrimitive
   & DiagramIdentity<"body">
@@ -1119,6 +1132,7 @@ export type Primitive =
   | ChartGridPrimitive
   | ChartHeaderPrimitive
   // Figure primitives (shared by every figure)
+  | FigureBackgroundPrimitive
   | FigureTextPrimitive
   | FigureLegendPrimitive
   | FigureScaleLegendGradientPrimitive

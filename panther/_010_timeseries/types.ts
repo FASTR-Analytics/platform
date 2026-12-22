@@ -11,9 +11,8 @@ import type {
   FigureInputsBase,
   FiscalYearRule,
   JsonArray,
-  MeasuredChartBase,
+  MeasuredFigureBase,
   MemberSortConfig,
-  MergedTimeseriesStyle,
   PeriodType,
   ReferenceLineDataConfig,
   SecondValueAxisDataConfig,
@@ -116,8 +115,4 @@ export function isTimeseriesDataTransformed(
   return (d as TimeseriesDataTransformed).isTransformed === true;
 }
 
-export type MeasuredTimeseries = MeasuredChartBase<
-  TimeseriesInputs,
-  TimeseriesDataTransformed,
-  MergedTimeseriesStyle
->;
+export type MeasuredTimeseries = MeasuredFigureBase<TimeseriesInputs>;

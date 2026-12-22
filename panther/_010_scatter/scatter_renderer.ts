@@ -10,7 +10,7 @@ import {
   defineFigureRenderer,
   getChartSizeConstraintsByMeasure,
   measureChartWithAutofit,
-  RectCoordsDims,
+  type RectCoordsDims,
   type RenderContext,
   resolveValueAxisSubChartHeight,
   type SizeConstraints,
@@ -32,18 +32,20 @@ function measure(
   rc: RenderContext,
   bounds: RectCoordsDims,
   inputs: ScatterInputs,
+  scale: number,
 ): MeasuredScatter {
   const data = getScatterDataTransformed(inputs.data);
   return measureChartWithAutofit(
     rc,
     bounds,
     inputs,
-    (scale) => getScatterComponentSizes(rc, inputs, data, scale),
-    (rc2, b, inp, paneGrid, fitScale, contentStyleMemo) =>
+    scale,
+    (fitScale) => getScatterComponentSizes(rc, inputs, data, fitScale),
+    (bodyRcd, paneGrid, fitScale, contentStyleMemo) =>
       measureScatter(
-        rc2,
-        b,
-        inp,
+        rc,
+        bodyRcd,
+        inputs,
         paneGrid,
         fitScale,
         data,
@@ -77,10 +79,10 @@ function buildScatterProbeSizing(
   data: ScatterDataTransformed,
 ): ChartProbeSizing {
   return {
-    probeMeasure: (width, probeH, paneGrid, scale, contentStyleMemo) =>
+    probeMeasure: (bodyRcd, paneGrid, scale, contentStyleMemo) =>
       measureScatter(
         rc,
-        new RectCoordsDims([0, 0, width, probeH]),
+        bodyRcd,
         inputs,
         paneGrid,
         scale,

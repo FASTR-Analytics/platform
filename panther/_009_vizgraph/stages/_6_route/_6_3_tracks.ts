@@ -48,7 +48,8 @@ export function maxThicknessPerGutter(
 // One gutter's full width: interior gutters carry layerGap as the base
 // margin (half each side of the track bundle), plus bandGap where the gutter
 // is a span boundary (a band or span group starts or ends there); the
-// outermost two are zero-width unless tracks live there. Track pitch widens
+// outermost two are zero-width unless tracks live there, and then keep the
+// pad outerPad gives between the tracks and the nodes. Track pitch widens
 // by the gutter's max edge thickness so thick edges on adjacent tracks keep
 // trackGap clear.
 export function gutterReserve(
@@ -61,7 +62,27 @@ export function gutterReserve(
 ): number {
   const basePad = gutterBasePad(g, layerCount, spacing, bandBoundaries);
   return basePad * 2 +
+    outerPad(g, layerCount, trackCounts, gutterThickness, spacing) +
     trackCounts[g] * (spacing.trackGap + gutterThickness[g]);
+}
+
+// What an outermost gutter keeps between its tracks and the nodes: half the
+// pitch of the track beside them is part of the end segment there, and this
+// is the rest. An interior gutter's base pad holds it.
+export function outerPad(
+  g: number,
+  layerCount: number,
+  trackCounts: number[],
+  gutterThickness: number[],
+  spacing: ResolvedSpacing,
+): number {
+  if ((g !== 0 && g !== layerCount) || trackCounts[g] === 0) {
+    return 0;
+  }
+  return Math.max(
+    0,
+    spacing.minEndSegment - (spacing.trackGap + gutterThickness[g]) / 2,
+  );
 }
 
 // Half the gutter's base margin — what sits on each side of its track

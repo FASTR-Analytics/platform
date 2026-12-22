@@ -66,12 +66,7 @@ export type {
   ChartOVInputs,
   ChartOVJsonDataConfig,
 } from "../_010_chartov/mod.ts";
-export { DiagramBuilder } from "../_010_diagram/mod.ts";
-export type {
-  DiagramCustomNode,
-  DiagramData,
-  DiagramInputs,
-} from "../_010_diagram/mod.ts";
+export type { DiagramCustomNode, DiagramData } from "../_010_diagram/mod.ts";
 export type { MapData, MapInputs } from "../_010_maps/mod.ts";
 export type {
   PieData,
@@ -108,5 +103,9 @@ export type {
   TimeseriesInputs,
   TimeseriesJsonDataConfig,
 } from "../_010_timeseries/mod.ts";
-export type { FigureInputs } from "../_011_figure_renderer/mod.ts";
+export type {
+  DiagramBuilder,
+  DiagramInputs,
+  FigureInputs,
+} from "../_011_figure_renderer/mod.ts";
 export { z } from "zod";

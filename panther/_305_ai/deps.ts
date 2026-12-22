@@ -28,6 +28,7 @@ export {
   getSupportedEffortLevels,
   getUserFacingAIErrorMessage,
   hashRequestPrefix,
+  hasUnansweredServerToolUse,
   keepsCallsRunAhead,
   legacyStripEphemeralMarkers,
   limitToolDisplayStructured,

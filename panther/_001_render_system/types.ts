@@ -6,19 +6,25 @@
 import type { RectCoordsDims } from "./deps.ts";
 import type { RenderContext } from "./render_context.ts";
 
-// Post-measure fit report, on every measured figure. A figure that opted out
-// of shrink-to-fit (autofit: false) is fitted at scale 1 alone, so its
-// fitScale and floorScale are 1.
+// The width and height a measured scene needs at the scale it chose, in the DU
+// of its bounds.
+export type Demand = {
+  minW: number;
+  minH: number;
+};
+
+// Post-measure fit report, on every measured figure: its demand, its minimum
+// comfortable width and its legibility floor's height at fitScale. A figure
+// that opted out of shrink-to-fit (autofit: false) is fitted at scale 1 alone,
+// so its fitScale and floorScale are 1.
 //
 // Derivations (don't store — compute from report + measured.bounds):
 //   widthTightness  = minW / bounds.w()
 //   heightTightness = minH / bounds.h()
 //   sparsenessH     = bounds.h() / naturalH
-export type FigureFitReport = {
-  fitScale: number; // applied shrink factor (=== customFigureStyle.sf)
+export type FigureFitReport = Demand & {
+  fitScale: number; // applied shrink factor
   floorScale: number; // lowest legibility-allowed scale
-  minW: number; // min comfortable width at fitScale
-  minH: number; // legibility-floor height at fitScale
   naturalH: number; // ideal (natural) height at scale 1, at bounds.w()
 };
 
@@ -49,10 +55,14 @@ export type SizeConstraints = {
 export type Renderer<TInputs, TMeasured extends Measured<TInputs>> = {
   isType(inputs: unknown): inputs is TInputs;
 
+  // `scale` is the cumulative scale the measured scene will be drawn at, 1 when
+  // absent. A figure's font floor is read against it, and nothing is laid out
+  // by it.
   measure(
     rc: RenderContext,
     bounds: RectCoordsDims,
     inputs: TInputs,
+    scale?: number,
   ): TMeasured;
 
   render(rc: RenderContext, measured: TMeasured): void;

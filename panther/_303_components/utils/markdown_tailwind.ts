@@ -21,11 +21,17 @@ import type { JSX } from "solid-js";
 // the child's font size; :nth-child(n) outranks the element rules that would
 // give a child a margin. A list is padded by its level's text indent less its
 // parent list's (--md-list-x, handed down as --md-parent-x), as the model
-// measures every level's indent from the outermost list's edge. markdown-it
-// writes a loose list's item text in a <p>, where the model draws every item's
-// text alike, so li>p, which outranks the p rules, takes the list's text style
-// and no margin.
-const MARKDOWN_BASE_STYLES = `
+// measures every level's indent from the outermost list's edge; each level below
+// the third (--md-deeper of them) steps in as the third does from the
+// second. An item's blocks stand its list's gap apart by their top margins,
+// where --md-item-gap, registered in _fixed.css, is a length, so no block reads
+// it in its own font size; :first-child and :nth-child(n+2) outrank the element
+// rules as :nth-child(n) does in a quote. An item's text is in a <p>, so li>p,
+// which outranks the p rules, takes the list's text style. An empty block is
+// given a line by a zero-width space, and so is a rule that starts an item,
+// for the marker to stand beside. String.raw keeps that space's escape as
+// Tailwind reads it in this source.
+const MARKDOWN_BASE_STYLES = String.raw`
   [--md-base:1em]
   px-[var(--md-pad-x,1rem)]
   [&>*]:max-w-[var(--md-content-width,100%)]
@@ -74,33 +80,32 @@ const MARKDOWN_BASE_STYLES = `
   [&_ul]:list-disc [&_ul]:text-[length:var(--md-list-size)] [&_ul]:text-[color:var(--md-list-color)]
   [&_ul]:leading-[var(--md-list-lh)]
   [&_ul]:mt-[var(--md-list-mt)] [&_ul]:mb-[var(--md-list-mb)]
-  [&_li>ul]:mt-[var(--md-bullet-gap)] [&_li>ul]:mb-0
-  [&_ul_li]:mt-[var(--md-bullet-gap)]
-  [&_ul>li:first-child]:mt-0
-  [&_ul>li>*+p]:mt-[var(--md-bullet-gap)]
+  [&_ul>li]:[--md-item-gap:var(--md-bullet-gap)]
 
   [&_ol]:[font-family:var(--md-list-family)] [&_ol]:[font-weight:var(--md-list-weight)]
   [&_ol]:[font-style:var(--md-list-style)]
   [&_ol]:list-decimal [&_ol]:text-[length:var(--md-list-size)] [&_ol]:text-[color:var(--md-list-color)]
   [&_ol]:leading-[var(--md-list-lh)]
   [&_ol]:mt-[var(--md-list-mt)] [&_ol]:mb-[var(--md-list-mb)]
-  [&_li>ol]:mt-[var(--md-numbered-gap)] [&_li>ol]:mb-0
-  [&_ol_li]:mt-[var(--md-numbered-gap)]
-  [&_ol>li:first-child]:mt-0
-  [&_ol>li>*+p]:mt-[var(--md-numbered-gap)]
+  [&_ol>li]:[--md-item-gap:var(--md-numbered-gap)]
+
+  [&_li:nth-child(n+2)]:mt-[var(--md-item-gap)]
+  [&_li>:first-child]:my-0
+  [&_li>:nth-child(n+2)]:mt-[var(--md-item-gap)] [&_li>:nth-child(n+2)]:mb-0
 
   [&_li>p]:[font-family:var(--md-list-family)] [&_li>p]:[font-weight:var(--md-list-weight)]
   [&_li>p]:[font-style:var(--md-list-style)]
   [&_li>p]:text-[color:var(--md-list-color)] [&_li>p]:leading-[var(--md-list-lh)]
-  [&_li>p]:my-0
 
+  [&_:is(ul,ol)]:[--md-deeper:0]
+  [&_li>*>li>*>li>:is(ul,ol)]:[--md-deeper:calc(var(--md-parent-deeper)+1)]
   [&_ul]:[--md-list-x:var(--md-bullet-indent)]
   [&_li>ul]:[--md-list-x:var(--md-bullet-indent-1)]
-  [&_li>*>li>ul]:[--md-list-x:var(--md-bullet-indent-2)]
+  [&_li>*>li>ul]:[--md-list-x:calc(var(--md-bullet-indent-2)+var(--md-deeper)*(var(--md-bullet-indent-2)-var(--md-bullet-indent-1)))]
   [&_ol]:[--md-list-x:var(--md-numbered-indent)]
   [&_li>ol]:[--md-list-x:var(--md-numbered-indent-1)]
-  [&_li>*>li>ol]:[--md-list-x:var(--md-numbered-indent-2)]
-  [&_li]:[--md-parent-x:var(--md-list-x)]
+  [&_li>*>li>ol]:[--md-list-x:calc(var(--md-numbered-indent-2)+var(--md-deeper)*(var(--md-numbered-indent-2)-var(--md-numbered-indent-1)))]
+  [&_li]:[--md-parent-x:var(--md-list-x)] [&_li]:[--md-parent-deeper:var(--md-deeper)]
   [&_ul]:pl-[var(--md-list-x)] [&_ol]:pl-[var(--md-list-x)]
   [&_li>ul]:pl-[calc(var(--md-list-x)-var(--md-parent-x))]
   [&_li>ol]:pl-[calc(var(--md-list-x)-var(--md-parent-x))]
@@ -157,6 +162,13 @@ const MARKDOWN_BASE_STYLES = `
 
   [&_hr]:mt-[var(--md-hr-mt)] [&_hr]:mb-[var(--md-hr-mb)]
   [&_hr]:border-t [&_hr]:border-[color:var(--md-hr-color)]
+  [&_li>hr:first-child]:h-auto [&_li>hr:first-child]:border-0
+  [&_li>hr:first-child]:bg-[linear-gradient(var(--md-hr-color),var(--md-hr-color))]
+  [&_li>hr:first-child]:bg-[length:100%_1px]
+  [&_li>hr:first-child]:bg-center [&_li>hr:first-child]:bg-no-repeat
+
+  [&_:is(h1,h2,h3,h4,h5,h6,p,li,blockquote,li>hr:first-child):empty]:before:block
+  [&_:is(h1,h2,h3,h4,h5,h6,p,li,blockquote,li>hr:first-child):empty]:before:content-['\200b']
 
   [&_strong]:font-700 [&_em]:italic
 

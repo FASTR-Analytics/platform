@@ -9,9 +9,8 @@ import type {
   DataDimension,
   FigureInputsBase,
   JsonArray,
-  MeasuredChartBase,
+  MeasuredFigureBase,
   MemberSortConfig,
-  MergedScatterStyle,
   ReferenceLine,
   SubChartTextDataConfig,
   UnpivotConfig,
@@ -85,11 +84,7 @@ export type ScatterDataTransformed = {
   subChartTexts?: SubChartTextDataConfig[];
 };
 
-export type MeasuredScatter = MeasuredChartBase<
-  ScatterInputs,
-  ScatterDataTransformed,
-  MergedScatterStyle
->;
+export type MeasuredScatter = MeasuredFigureBase<ScatterInputs>;
 
 export function isScatterDataTransformed(
   d: ScatterData,

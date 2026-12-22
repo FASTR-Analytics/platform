@@ -13,6 +13,7 @@ import type {
   ColorAdjustmentStrategy,
   ColorKeyOrString,
   DiagramBadgeInfo,
+  DiagramBandInfo,
   DiagramEdgeInfo,
   DiagramNodeInfo,
   DiagramTextInfo,
@@ -463,6 +464,11 @@ export type MergedDiagramRegionChrome = {
   rectRadius: number;
 };
 
+// What a node's or a band's callback sets over its chrome.
+export type MergedDiagramChromeOverrides =
+  & Partial<MergedDiagramRegionChrome>
+  & { textColor?: string; opacity?: number };
+
 export type MergedDiagramStyle = {
   text: {
     boxTitle: TextInfoUnkeyed;
@@ -495,7 +501,7 @@ export type MergedDiagramStyle = {
     strokeWidth: number;
     lineDash: "solid" | "dashed";
     headSize: number;
-    gap: number;
+    gap: { start: number; end: number };
     cornerRadius: number;
     labelFillColor: string;
     labelPadding: Padding;
@@ -514,14 +520,8 @@ export type MergedDiagramStyle = {
   };
   maxNodeTextWidth: number;
   groupPad: number;
-  nodeInfo: (info: DiagramNodeInfo) => {
-    fillColor?: string;
-    strokeColor?: string;
-    strokeWidth?: number;
-    rectRadius?: number;
-    textColor?: string;
-    opacity?: number;
-  };
+  nodeInfo: (info: DiagramNodeInfo) => MergedDiagramChromeOverrides;
+  bandInfo: (info: DiagramBandInfo) => MergedDiagramChromeOverrides;
   badgeInfo: (info: DiagramBadgeInfo) => {
     fillColor?: string;
     strokeColor?: string;

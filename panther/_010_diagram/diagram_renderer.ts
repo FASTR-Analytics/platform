@@ -4,41 +4,48 @@
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
 import { defineFigureRenderer } from "./deps.ts";
+import type { Renderer } from "./deps.ts";
 import type {
-  RectCoordsDims,
-  RenderContext,
-  Scene,
-  SizeConstraints,
-} from "./deps.ts";
-import type { DiagramInputs, MeasuredDiagram } from "./types.ts";
-import { DiagramBuilder } from "./builder.ts";
+  DiagramInputsOf,
+  EmbeddedFigureMeasure,
+  MeasuredDiagramOf,
+} from "./types.ts";
+import { DiagramBuilderOf } from "./builder.ts";
 import { diagramDataSource } from "./_internal/diagram.ts";
 import { getDiagramIdealHeight, measureDiagram } from "./_internal/measure.ts";
-import type { SceneSourceFactory } from "./_internal/measure.ts";
+import type { SceneFit, SceneSourceFactory } from "./_internal/measure.ts";
 
-export const DiagramRenderer = defineFigureRenderer({
-  figureType: "diagram",
-  measure,
-  getIdealHeight,
-});
-
-function measure(
-  rc: RenderContext,
-  bounds: RectCoordsDims,
-  inputs: DiagramInputs,
-): MeasuredDiagram {
-  return measureDiagram(rc, bounds, inputs, sceneSourceOf(inputs));
+// The renderer of a diagram that embeds any figure `measureEmbedded` measures.
+// The figure renderer, which measures every figure and so sits above this
+// module, defines panther's.
+export function defineDiagramRenderer<TFigure>(
+  measureEmbedded: EmbeddedFigureMeasure<TFigure>,
+): Renderer<
+  DiagramInputsOf<DiagramBuilderOf<TFigure>>,
+  MeasuredDiagramOf<DiagramBuilderOf<TFigure>>
+> {
+  return defineFigureRenderer<
+    DiagramInputsOf<DiagramBuilderOf<TFigure>>,
+    MeasuredDiagramOf<DiagramBuilderOf<TFigure>>
+  >({
+    figureType: "diagram",
+    measure: (rc, bounds, inputs, scale) =>
+      measureDiagram(
+        rc,
+        bounds,
+        inputs,
+        scale,
+        sceneSourceOf(inputs),
+        measureEmbedded,
+      ),
+    getIdealHeight: (rc, width, inputs) =>
+      getDiagramIdealHeight(rc, width, inputs, sceneSourceOf(inputs)),
+  });
 }
 
-function getIdealHeight(
-  rc: RenderContext,
-  width: number,
-  inputs: DiagramInputs,
-): SizeConstraints {
-  return getDiagramIdealHeight(rc, width, inputs, sceneSourceOf(inputs));
-}
-
-function sceneSourceOf(inputs: DiagramInputs): SceneSourceFactory {
+function sceneSourceOf<TFigure>(
+  inputs: DiagramInputsOf<DiagramBuilderOf<TFigure>>,
+): SceneSourceFactory<TFigure> {
   return inputs.build !== undefined
     ? builderSource(inputs)
     : diagramDataSource(inputs.data, inputs.customNode);
@@ -47,17 +54,29 @@ function sceneSourceOf(inputs: DiagramInputs): SceneSourceFactory {
 // A built diagram's scene is built once, at scale 1, in the declared frame or
 // at the content width at scale 1, and its frame is its narrowest width;
 // shrinking never rebuilds it.
-function builderSource(
-  inputs: Extract<DiagramInputs, { build: unknown }>,
-): SceneSourceFactory {
+function builderSource<TFigure>(
+  inputs: Extract<
+    DiagramInputsOf<DiagramBuilderOf<TFigure>>,
+    { build: unknown }
+  >,
+): SceneSourceFactory<TFigure> {
   return (rc, style, contentW) => {
-    let built: { scene: Scene; minW: number } | undefined;
+    let built: SceneFit<TFigure> | undefined;
     return () => {
       if (built === undefined) {
-        const builder = new DiagramBuilder(rc, style, contentW, inputs.frame);
+        const builder = new DiagramBuilderOf<TFigure>(
+          rc,
+          style,
+          contentW,
+          inputs.frame,
+        );
         inputs.build(builder);
         const scene = builder.scene();
-        built = { scene, minW: scene.frame.w };
+        built = {
+          scene,
+          figures: builder.recordedFigures(),
+          minW: scene.frame.w,
+        };
       }
       return built;
     };

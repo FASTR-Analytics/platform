@@ -3,15 +3,20 @@
 // ⚠️  EXTERNAL LIBRARY - Auto-synced from timroberton-panther
 // ⚠️  DO NOT EDIT - Changes will be overwritten on next sync
 
+import {
+  createSourcePositions,
+  isLineBreak,
+  recordSourcePositions,
+  type SourcePositions,
+} from "./_internal/source_positions.ts";
 import { type AlignH, MarkdownIt } from "./deps.ts";
 import type {
   MarkdownInline,
   MarkdownItToken,
   ParsedMarkdown,
-  ParsedMarkdownItem,
+  ParsedMarkdownBlock,
+  ParsedMarkdownListItem,
 } from "./types.ts";
-
-type ParsedListItem = Extract<ParsedMarkdownItem, { type: "list-item" }>;
 
 export function createMarkdownIt(
   options?: { html?: boolean; images?: boolean },
@@ -32,179 +37,175 @@ export function createMarkdownIt(
   // images:false leaves the link rule on, so `![alt](url)` renders as a link
   // to the url instead of an element the browser would fetch.
   if (options?.images === false) md.disable("image");
-  // A paragraph holding one image and nothing else is an image block, as
-  // parseMarkdown reads it, so it renders without its <p> and the image takes
-  // its own margins rather than a paragraph's.
-  md.core.ruler.push("image_block", (state: { tokens: BlockToken[] }) => {
+  // Every paragraph renders in a <p>, a tight list item's too, so that a style
+  // rule can tell the item's blocks apart, but for an image block, whose image
+  // takes its own margins rather than a paragraph's.
+  md.core.ruler.push("paragraph_tags", (state: { tokens: BlockToken[] }) => {
     state.tokens.forEach((token, i) => {
-      const children = state.tokens[i + 1]?.children;
-      if (
-        token.type === "paragraph_open" && children?.length === 1 &&
-        children[0].type === "image"
-      ) {
-        token.hidden = true;
-        state.tokens[i + 2].hidden = true;
-      }
+      if (token.type !== "paragraph_open") return;
+      const hidden = imageBlockToken(state.tokens[i + 1]) !== undefined;
+      token.hidden = hidden;
+      state.tokens[i + 2].hidden = hidden;
     });
   });
   return md;
 }
 
-export function parseMarkdown(markdownContent: string): ParsedMarkdown {
-  // html:true is safe here: this token stream feeds the IR (canvas/PDF/Word),
-  // which only consumes the explicitly handled tokens (e.g. <br>) and drops
-  // the rest — nothing is ever passed through to an HTML sink.
-  const md = createMarkdownIt({ html: true });
+// html:true is safe here: this token stream feeds the IR (canvas/PDF/Word),
+// which only consumes the explicitly handled tokens (e.g. <br>) and drops
+// the rest — nothing is ever passed through to an HTML sink. One instance
+// serves every parse, because making one takes longer than parsing a line,
+// and the page splitter parses each text it measures.
+const BLOCK_PARSER = createMarkdownIt({ html: true });
+recordSourcePositions(BLOCK_PARSER);
 
-  const tokens = md.parse(markdownContent, {});
-  return { items: parseBlocks(tokens, 0, tokens.length, 0) };
+export function parseMarkdown(markdownContent: string): ParsedMarkdown {
+  const tokens = BLOCK_PARSER.parse(markdownContent, {});
+  return { blocks: parseBlocks(tokens, 0).blocks };
 }
 
 type BlockToken = ReturnType<MarkdownIt["parse"]>[number];
 
-// The blocks of tokens[start, end), whose own tokens sit at nesting `level`:
-// the whole text at 0, and a blockquote's inside one level below the quote.
+export type MarkdownWithSource = ParsedMarkdown & {
+  tokens: MarkdownItToken[];
+  // The index in `tokens` of the first token of each block and each item.
+  tokenIndices: TokenIndices;
+  positions: SourcePositions;
+};
+
+type TokenIndices = Map<ParsedMarkdownBlock | ParsedMarkdownListItem, number>;
+
+// What `parseMarkdown` gives, from the same parse, with the source of each text
+// and marker.
+export function parseMarkdownWithSource(
+  markdownContent: string,
+): MarkdownWithSource {
+  const positions = createSourcePositions();
+  const tokens = BLOCK_PARSER.parse(markdownContent, { positions });
+  const tokenIndices: TokenIndices = new Map();
+  const { blocks } = parseBlocks(tokens, 0, tokenIndices);
+  return { blocks, tokens, tokenIndices, positions };
+}
+
+// The blocks from tokens[start] to the close of what holds them: the whole
+// text, a list item or a blockquote. `end` is the close's index.
 function parseBlocks(
   tokens: BlockToken[],
   start: number,
-  end: number,
-  level: number,
-): ParsedMarkdownItem[] {
-  const items: ParsedMarkdownItem[] = [];
+  tokenIndices?: TokenIndices,
+): { blocks: ParsedMarkdownBlock[]; end: number } {
+  const blocks: ParsedMarkdownBlock[] = [];
+  let i = start;
+  const addBlock = (block: ParsedMarkdownBlock) => {
+    blocks.push(block);
+    tokenIndices?.set(block, i);
+  };
 
-  const openLists: { numbered: boolean; nItems: number }[] = [];
-  let lastListItem: ParsedListItem | undefined;
-
-  for (let i = start; i < end; i++) {
+  while (i < tokens.length && tokens[i].nesting !== -1) {
     const token = tokens[i];
     // 0-based start line of this block (markdown-it provides it on block tokens).
     const line = token.map?.[0];
 
-    if (token.type === "hr") {
-      items.push({ type: "horizontal-rule", line });
-    } else if (token.type === "fence" || token.type === "code_block") {
-      items.push({ type: "code-block", code: token.content ?? "", line });
-    } else if (token.type === "blockquote_open") {
-      const close = blockquoteCloseIndex(tokens, i, end);
-      items.push({
-        type: "blockquote",
-        items: parseBlocks(tokens, i + 1, close, token.level + 1),
-        line,
-      });
-      i = close;
-    } else if (token.type === "heading_open") {
-      const level = parseInt(token.tag.substring(1)) as 1 | 2 | 3 | 4 | 5 | 6;
-      const contentToken = tokens[i + 1];
-
-      if (contentToken && contentToken.type === "inline") {
-        items.push({
+    switch (token.type) {
+      case "hr":
+        addBlock({ type: "horizontal-rule", line });
+        i++;
+        break;
+      case "fence":
+      case "code_block":
+        addBlock({ type: "code-block", code: token.content, line });
+        i++;
+        break;
+      case "heading_open":
+        addBlock({
           type: "heading",
-          level,
-          content: parseInlineTokens(contentToken.children || []),
+          level: parseInt(token.tag.substring(1)) as 1 | 2 | 3 | 4 | 5 | 6,
+          content: parseInlineTokens(tokens[i + 1].children ?? []),
           line,
         });
+        i += 3;
+        break;
+      case "paragraph_open": {
+        const inline = tokens[i + 1];
+        const image = imageBlockToken(inline);
+        addBlock(
+          image
+            ? {
+              type: "image",
+              src: image.attrGet("src") ?? "",
+              alt: image.content,
+              line,
+            }
+            : {
+              type: "paragraph",
+              content: parseInlineTokens(inline.children ?? []),
+              line,
+            },
+        );
+        i += 3;
+        break;
       }
-      i += 2;
-    } else if (token.type === "table_open") {
-      const tableResult = parseTable(tokens, i);
-      items.push({ ...tableResult.item, line });
-      i = tableResult.endIndex;
-    } else if (token.type === "paragraph_open" && token.level === level) {
-      const contentToken = tokens[i + 1];
-
-      if (contentToken && contentToken.type === "inline") {
-        // Check if this paragraph contains only a single image
-        const children = contentToken.children || [];
-        if (children.length === 1 && children[0].type === "image") {
-          const imageToken = children[0];
-          const src = imageToken.attrs?.find((a: [string, string]) =>
-            a[0] === "src"
-          )?.[1] || "";
-          const alt = imageToken.content || "";
-          items.push({
-            type: "image",
-            src,
-            alt,
-            line,
-          });
-        } else {
-          items.push({
-            type: "paragraph",
-            content: parseInlineTokens(children),
-            line,
-          });
-        }
+      case "table_open": {
+        const table = parseTable(tokens, i);
+        addBlock({ ...table.block, line });
+        i = table.endIndex + 1;
+        break;
       }
-      i += 2;
-    } else if (
-      token.type === "bullet_list_open" || token.type === "ordered_list_open"
-    ) {
-      openLists.push({
-        numbered: token.type === "ordered_list_open",
-        nItems: 0,
-      });
-    } else if (
-      token.type === "bullet_list_close" || token.type === "ordered_list_close"
-    ) {
-      openLists.pop();
-      if (openLists.length === 0 && lastListItem) {
-        lastListItem.isLastInList = true;
-        lastListItem = undefined;
+      case "blockquote_open": {
+        const quoted = parseBlocks(tokens, i + 1, tokenIndices);
+        addBlock({ type: "blockquote", blocks: quoted.blocks, line });
+        i = quoted.end + 1;
+        break;
       }
-    } else if (token.type === "list_item_open") {
-      const list = openLists[openLists.length - 1];
-      const listLevel = Math.floor((token.level - level - 1) / 2) as 0 | 1 | 2;
-
-      let j = i + 1;
-      while (j < end && tokens[j].type !== "list_item_close") {
-        if (tokens[j].type === "inline") {
-          const item: ParsedListItem = {
-            type: "list-item",
-            listType: list.numbered ? "numbered" : "bullet",
-            level: listLevel,
-            isFirstInList: lastListItem === undefined,
-            isLastInList: false,
-            content: parseInlineTokens(tokens[j].children || []),
-            line,
-          };
-
-          if (list.numbered) {
-            list.nItems++;
-            item.listIndex = list.nItems;
-          }
-
-          items.push(item);
-          lastListItem = item;
-          break;
-        }
-        j++;
+      case "bullet_list_open": {
+        const { items, end } = parseListItems(tokens, i + 1, tokenIndices);
+        addBlock({ type: "list", listType: "bullet", items, line });
+        i = end + 1;
+        break;
       }
+      case "ordered_list_open": {
+        const { items, end } = parseListItems(tokens, i + 1, tokenIndices);
+        addBlock({
+          type: "list",
+          listType: "numbered",
+          start: Number(token.attrGet("start") ?? 1),
+          items,
+          line,
+        });
+        i = end + 1;
+        break;
+      }
+      default:
+        i++;
     }
   }
 
-  return items;
+  return { blocks, end: i };
 }
 
-function blockquoteCloseIndex(
+function parseListItems(
   tokens: BlockToken[],
-  openIndex: number,
-  end: number,
-): number {
-  const openLevel = tokens[openIndex].level;
-  for (let j = openIndex + 1; j < end; j++) {
-    if (
-      tokens[j].type === "blockquote_close" && tokens[j].level === openLevel
-    ) {
-      return j;
-    }
+  start: number,
+  tokenIndices?: TokenIndices,
+): { items: ParsedMarkdownListItem[]; end: number } {
+  const items: ParsedMarkdownListItem[] = [];
+  let i = start;
+  while (tokens[i].type === "list_item_open") {
+    const { blocks, end } = parseBlocks(tokens, i + 1, tokenIndices);
+    const item = { blocks, line: tokens[i].map?.[0] };
+    items.push(item);
+    tokenIndices?.set(item, i);
+    i = end + 1;
   }
-  return end;
+  return { items, end: i };
 }
 
-function isLineBreak(token: MarkdownItToken): boolean {
-  return token.type === "softbreak" || token.type === "hardbreak" ||
-    (token.type === "html_inline" &&
-      /^<br\s*\/?>$/i.test(token.content ?? ""));
+// The image of a paragraph that holds it and nothing else.
+function imageBlockToken(inline: BlockToken): BlockToken | undefined {
+  const children = inline.children ?? [];
+  return children.length === 1 && children[0].type === "image"
+    ? children[0]
+    : undefined;
 }
 
 function parseInlineTokens(tokens: MarkdownItToken[]): MarkdownInline[] {
@@ -377,7 +378,7 @@ function parseNestedInline(
 function parseTable(
   tokens: MarkdownItToken[],
   startIndex: number,
-): { item: ParsedMarkdownItem; endIndex: number } {
+): { block: ParsedMarkdownBlock; endIndex: number } {
   const header: MarkdownInline[][][] = [];
   const rows: MarkdownInline[][][] = [];
   const align: (AlignH | undefined)[] = [];
@@ -418,7 +419,7 @@ function parseTable(
   }
 
   return {
-    item: {
+    block: {
       type: "table",
       header: header.length > 0 ? header : undefined,
       rows: rows.length > 0 ? rows : undefined,

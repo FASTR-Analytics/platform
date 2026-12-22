@@ -10,6 +10,8 @@ import {
   type Measured,
 } from "./deps.ts";
 
+// `baseFontSize` is the base font as it is drawn at the ladder's scale 1: the
+// style's, times the cumulative scale the figure will be drawn at.
 export type FitSearchConfig = {
   minScale: number;
   maxScale: number;
@@ -17,9 +19,10 @@ export type FitSearchConfig = {
   baseFontSize: number;
 };
 
+// The causes a measure gives of what its body lays out, among which the search
+// reads those of a place: a slot or a sub-chart.
 export type PlaceOverflowCauses = {
-  slotOverflowCauses?: (FigureOverflowCause & { where: "slot" })[];
-  subChartOverflowCauses?: (FigureOverflowCause & { where: "sub-chart" })[];
+  bodyOverflowCauses: FigureOverflowCause[];
 };
 
 // A figure's members laid end to end along one axis, as its size along that
@@ -348,8 +351,9 @@ function isSameLength(a: number, b: number): boolean {
 }
 
 function namesPlaceOverflowCause(measured: PlaceOverflowCauses): boolean {
-  return (measured.slotOverflowCauses?.length ?? 0) > 0 ||
-    (measured.subChartOverflowCauses?.length ?? 0) > 0;
+  return measured.bodyOverflowCauses.some((cause) =>
+    cause.where === "slot" || cause.where === "sub-chart"
+  );
 }
 
 // The most of its members a figure holds along an axis in `available`,

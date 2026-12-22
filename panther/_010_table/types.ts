@@ -10,14 +10,12 @@ import type {
   MeasuredText,
   MembersAlongAxis,
   MemberSortConfig,
-  MergedTableStyle,
   RectCoordsDims,
   TableCellInfo,
   TableCellStyle,
   TableHeaderSampleN,
   TableHeaderStyle,
   UnpivotConfig,
-  ValueRange,
 } from "./deps.ts";
 
 export type TableInputs = FigureInputsBase & {
@@ -231,10 +229,14 @@ export type TableColStrip = { x: number; w: number };
 export type TableMeasuredInfo = {
   bodyRcd: RectCoordsDims;
   finalContentH: number;
-  minComfortableWidth: number;
+  // Its minimum width, the surrounds' left out, in two terms: its columns' with
+  // the grid lines between them, and that of the row headers and the borders
+  // beside them.
+  minColsWidth: number;
+  besideColsWidth: number;
   // Its columns at their minimum widths along its width, where they set
-  // minComfortableWidth, and its rows at their heights along its height,
-  // beside its row groups' header rows.
+  // minColsWidth, and its rows at their heights along its height, beside its
+  // row groups' header rows, the surrounds left out of both.
   membersAlong: Partial<Record<"height" | "width", MembersAlongAxis>>;
   hasRowGroupHeaders: boolean;
   colGroupHeaderInfos: ColGroupHeaderInfo[];
@@ -252,12 +254,4 @@ export type TableMeasuredInfo = {
   colGroupStrips: TableColStrip[];
 };
 
-export type MeasuredTable = MeasuredFigureBase<TableInputs> & {
-  measuredInfo: TableMeasuredInfo;
-  // transformedData is RESOLVED: header labels have been through the header
-  // textFormatters (resolveTableHeaders), so it reproduces exactly what
-  // renders.
-  transformedData: TableDataTransformed;
-  mergedStyle: MergedTableStyle;
-  columnMinMax: Map<number, ValueRange>;
-};
+export type MeasuredTable = MeasuredFigureBase<TableInputs>;

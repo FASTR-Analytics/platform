@@ -35,25 +35,23 @@ export function measureFormattedText(
   linkColor: string,
   linkUnderline: boolean,
 ): MeasuredFormattedText {
-  if (text.runs.length === 0) {
-    return {
-      lines: [],
-      dims: new Dimensions({ w: 0, h: 0 }),
-      baseStyle: text.baseStyle,
-      linkUnderline,
-      maxWidth,
-      alignH,
-    };
-  }
-
+  // A space is as wide in every style variant of a face, so it is measured once.
+  const spaceMText = rc.mText(" ", text.baseStyle, 99999);
   const measuredChunks = measureChunks(
     rc,
     text.runs,
     text.baseStyle,
+    spaceMText,
     linkColor,
     text.codeStyle,
   );
-  const lines = wrapIntoLines(rc, measuredChunks, maxWidth, linkUnderline);
+  const lines = wrapIntoLines(
+    rc,
+    measuredChunks,
+    maxWidth,
+    linkUnderline,
+    firstLineBaseline(spaceMText),
+  );
   const lineHeight = formattedLineHeight(text.baseStyle);
   assignYPositions(lines, lineHeight);
 
@@ -102,6 +100,11 @@ export function renderFormattedText(
       rc.rLine(underline.coords, underline.style);
     }
   }
+}
+
+// How far below a text's top its first line's baseline is.
+export function firstLineBaseline(mText: MeasuredText): number {
+  return mText.lines.at(0)?.y ?? 0;
 }
 
 // =============================================================================
@@ -228,8 +231,7 @@ function placeRuns(
   for (const line of mText.lines) {
     const box = formattedLineBox(mText, line, position);
     for (const run of line.runs) {
-      const runBaseline = run.mText.lines[0]?.y ?? 0;
-      const runY = box.y() + line.maxBaseline - runBaseline;
+      const runY = box.y() + line.maxBaseline - firstLineBaseline(run.mText);
       const textX = box.x() + run.x + (run.background?.paddingLeft ?? 0);
       placed.push({ run, textX, runY });
     }
@@ -285,11 +287,10 @@ function measureChunks(
   rc: RenderContext,
   runs: FormattedRun[],
   baseStyle: TextInfoUnkeyed,
+  spaceMText: MeasuredText,
   linkColor: string,
   codeStyle: InlineCodeStyle | undefined,
 ): MeasuredChunk[] {
-  // Cache space measurement - space width is consistent across style variants
-  const spaceMText = rc.mText(" ", baseStyle, 99999);
   const code = codeStyle && {
     style: codeStyle,
     spaceMText: rc.mText(" ", codeStyle.textInfo, 99999),
@@ -515,19 +516,21 @@ function splitAtLastBreak(
 // **bold**tail) move to the next line together, and a glued run wider than
 // the line overflows like any single long word. A chunk that continues the
 // line's last chunk's word in its run joins it, and the line's width counts
-// the joined text.
+// the joined text. A text with no run has one line, and a line with no run has
+// its style's baseline.
 function wrapIntoLines(
   rc: RenderContext,
   chunks: MeasuredChunk[],
   maxWidth: number,
   linkUnderline: boolean,
+  styleBaseline: number,
 ): MeasuredFormattedLine[] {
   const lines: MeasuredFormattedLine[] = [];
   let current: MeasuredChunk[] = [];
   let lineWidth = 0;
 
   const flush = () => {
-    lines.push(finalizeLine(current, linkUnderline));
+    lines.push(finalizeLine(current, linkUnderline, styleBaseline));
     current = [];
     lineWidth = 0;
   };
@@ -570,12 +573,8 @@ function wrapIntoLines(
     }
   }
 
-  if (current.length > 0) {
+  if (current.length > 0 || lines.length === 0) {
     flush();
-  }
-
-  if (lines.length === 0) {
-    lines.push({ runs: [], y: 0, totalWidth: 0, maxBaseline: 0 });
   }
 
   return lines;
@@ -584,6 +583,7 @@ function wrapIntoLines(
 function finalizeLine(
   chunks: MeasuredChunk[],
   linkUnderline: boolean,
+  styleBaseline: number,
 ): MeasuredFormattedLine {
   const runs: MeasuredFormattedRun[] = [];
   let x = 0;
@@ -610,10 +610,10 @@ function finalizeLine(
     trimmedWidth -= chunks[i].width;
   }
 
-  const maxBaseline = runs.reduce((max, run) => {
-    const baseline = run.mText.lines[0]?.y ?? 0;
-    return Math.max(max, baseline);
-  }, 0);
+  const maxBaseline = runs.length === 0 ? styleBaseline : runs.reduce(
+    (max, run) => Math.max(max, firstLineBaseline(run.mText)),
+    0,
+  );
 
   return { runs, y: 0, totalWidth: trimmedWidth, maxBaseline };
 }

@@ -23,16 +23,18 @@ import type {
 
 // A node's identity and chrome, resolved from the data and the style
 // callbacks before layout so that a stroke width the callback returns is in
-// the measured size, and whether the custom node claims it (decided once:
-// a claim is width-independent by contract). A folded group is a node here,
-// keyed by the group's id.
-export type ResolvedDiagramNode = {
+// the measured size, and whether the custom node claims it, and with which
+// figure where it claims it with one (decided once: a claim is
+// width-independent by contract). A folded group is a node here, keyed by the
+// group's id.
+export type ResolvedDiagramNode<TFigure> = {
   id: string;
   info: DiagramNodeInfo;
   content: DiagramBoxContent;
   style: DiagramBoxStyle;
   opacity?: number;
   claimed: boolean;
+  figure?: TFigure;
 };
 
 export type ResolvedDiagramConnector = {
@@ -97,19 +99,19 @@ export function resolveBoxStyle(
   };
 }
 
-export function resolveNodes(
+export function resolveNodes<TFigure>(
   rc: RenderContext,
   data: DiagramData,
   s: MergedDiagramStyle,
-  customNode: DiagramCustomNode | undefined,
-): Map<string, ResolvedDiagramNode> {
-  const out = new Map<string, ResolvedDiagramNode>();
+  customNode: DiagramCustomNode<TFigure> | undefined,
+): Map<string, ResolvedDiagramNode<TFigure>> {
+  const out = new Map<string, ResolvedDiagramNode<TFigure>>();
   const padding = new Padding(s.boxes.padding);
   const resolve = (
     id: string,
     info: DiagramNodeInfo,
     content: DiagramBoxContent,
-  ): ResolvedDiagramNode => {
+  ): ResolvedDiagramNode<TFigure> => {
     const o = s.nodeInfo(info);
     const textColor = o.textColor;
     const badges = content.badges?.map((badge, index): DiagramBadgeStyle => {
@@ -131,8 +133,7 @@ export function resolveNodes(
       info,
       content,
       opacity: o.opacity,
-      claimed: customNode !== undefined &&
-        customNode.measure(rc, info, Infinity, 1) !== undefined,
+      ...resolveClaim(rc, info, customNode),
       style: resolveBoxStyle(s, {
         fillColor: o.fillColor,
         strokeColor: o.strokeColor,
@@ -168,6 +169,26 @@ export function resolveNodes(
     }
   }
   return out;
+}
+
+function resolveClaim<TFigure>(
+  rc: RenderContext,
+  info: DiagramNodeInfo,
+  customNode: DiagramCustomNode<TFigure> | undefined,
+): { claimed: boolean; figure?: TFigure } {
+  if (customNode === undefined) {
+    return { claimed: false };
+  }
+  const claimed = customNode.measure(rc, info, Infinity) !== undefined;
+  const figure = customNode.figure?.(info);
+  if (figure !== undefined && !claimed) {
+    throw new Error(
+      `customNode.figure claims the node ${
+        JSON.stringify(info.id)
+      }, and customNode.measure gives it no box`,
+    );
+  }
+  return { claimed, figure };
 }
 
 // Ids must be unique or a keyed output drops connectors: a collision

@@ -51,6 +51,8 @@ import {
   SCALE_LEGEND_GRADIENT_SLICE_OVERLAP,
   SCALE_LEGEND_TICK_STROKE_WIDTH,
 } from "./deps.ts";
+import { isSubScene } from "./types.ts";
+import type { Scene, SceneElement, SubScene } from "./types.ts";
 
 ////////////////////////////////////////////////////////////////////////////////
 //                                                                            //
@@ -59,19 +61,52 @@ import {
 ////////////////////////////////////////////////////////////////////////////////
 
 // Sorted by zIndex alone (a stable sort, so an element's primitives, emitted
-// together at one z, stay together). A run of consecutive primitives sharing
-// a group and an opacity below 1 paints inside one withOpacity scope, so the
-// run composites as one layer where the context can (DOC_SCENE.md "Opacity").
-// Within such a run, and among consecutive opaque primitives alike, each run
-// of consecutive marks with equal plot areas paints inside one withClip of
-// it, always; every other primitive is drawn whole.
-export function renderFigurePrimitives(
+// together at one z, stay together), a sub-scene painted whole at its own z.
+export function renderScene(rc: RenderContext, scene: Scene): void {
+  let primitives: Primitive[] = [];
+  for (const el of sortedByZ(scene.elements)) {
+    if (isSubScene(el)) {
+      paintPrimitives(rc, primitives);
+      primitives = [];
+      paintSubScene(rc, el);
+    } else {
+      primitives.push(el);
+    }
+  }
+  paintPrimitives(rc, primitives);
+}
+
+// A primitive as a figure draws it: at its opacity, a mark clipped to its plot
+// area.
+export function renderPrimitive(
   rc: RenderContext,
-  primitives: Primitive[],
+  primitive: Primitive,
 ): void {
-  const sorted = primitives.slice().sort((a, b) => {
-    return (a.zIndex ?? 0) - (b.zIndex ?? 0);
-  });
+  paintPrimitives(rc, [primitive]);
+}
+
+function sortedByZ(elements: SceneElement[]): SceneElement[] {
+  return elements.toSorted((a, b) => (a.zIndex ?? 0) - (b.zIndex ?? 0));
+}
+
+// One opacity group, under the transform that places it.
+function paintSubScene(rc: RenderContext, sub: SubScene): void {
+  const { scene, affine, opacity = 1 } = sub;
+  const paint = () => rc.withTransform(affine, () => renderScene(rc, scene));
+  if (opacity >= 1) {
+    paint();
+  } else {
+    rc.withOpacity(opacity, paint);
+  }
+}
+
+// Primitives in paint order with no sub-scene between them. A run of
+// consecutive primitives sharing a group and an opacity below 1 paints inside
+// one withOpacity scope, so the run composites as one layer where the context
+// can (DOC_SCENE.md "Opacity"). Within such a run, and among consecutive opaque
+// primitives alike, each run of consecutive marks with equal plot areas paints
+// inside one withClip of it, always; every other primitive is drawn whole.
+function paintPrimitives(rc: RenderContext, sorted: Primitive[]): void {
   let i = 0;
   while (i < sorted.length) {
     const alpha = sorted[i].opacity ?? 1;
@@ -84,15 +119,6 @@ export function renderFigurePrimitives(
     }
     i = end;
   }
-}
-
-// A primitive as a figure draws it: at its opacity, a mark clipped to its plot
-// area.
-export function renderPrimitive(
-  rc: RenderContext,
-  primitive: Primitive,
-): void {
-  renderFigurePrimitives(rc, [primitive]);
 }
 
 function opacityRunEnd(sorted: Primitive[], start: number): number {
@@ -282,6 +308,10 @@ function paintPrimitive(rc: RenderContext, primitive: Primitive): void {
 
     case "chart-axis":
       renderAxisPrimitive(rc, primitive);
+      break;
+
+    case "figure-background":
+      rc.rRect(primitive.bounds, { fillColor: primitive.fillColor });
       break;
 
     case "figure-legend":

@@ -21,7 +21,7 @@ export type { PrimitiveItem } from "../_001_render_system/mod.ts";
 export { CanvasRenderContext } from "../_002_canvas/mod.ts";
 export { CustomFigureStyle } from "../_003_figure_style/mod.ts";
 export { findElementAt, lowerScene } from "../_006_scene/mod.ts";
-export type { SceneElement } from "../_006_scene/mod.ts";
+export type { PlacedScene } from "../_006_scene/mod.ts";
 export {
   getDividerSnaps,
   getNearestDividerSnap,

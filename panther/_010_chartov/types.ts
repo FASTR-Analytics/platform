@@ -11,9 +11,8 @@ import type {
   DimensionMembership,
   FigureInputsBase,
   JsonArray,
-  MeasuredChartBase,
+  MeasuredFigureBase,
   MemberSortConfig,
-  MergedChartOVStyle,
   ReferenceLineDataConfig,
   SecondValueAxisDataConfig,
   SecondValueAxisDataTransformed,
@@ -142,8 +141,4 @@ export function isChartOVDataTransformed(
 ///////////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////
 
-export type MeasuredChartOV = MeasuredChartBase<
-  ChartOVInputs,
-  ChartOVDataTransformed,
-  MergedChartOVStyle
->;
+export type MeasuredChartOV = MeasuredFigureBase<ChartOVInputs>;

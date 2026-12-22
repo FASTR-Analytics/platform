@@ -76,11 +76,33 @@ export const VALUE_COLUMN_AGGREGATES = [
   "identity",
 ] as const satisfies readonly LongTableAggregate[];
 
-export type LongTableValue = {
+// The aggregates an expression value takes: every one but identity, which is
+// grouped by, and a grouped row expression would be a computed dimension.
+export const EXPRESSION_VALUE_AGGREGATES = [
+  "SUM",
+  "AVG",
+  "COUNT",
+  "COUNT_DISTINCT",
+  "MIN",
+  "MAX",
+] as const satisfies readonly Exclude<LongTableAggregate, "identity">[];
+
+// A column value aggregates a column. An expression value aggregates a
+// row-level expression over numeric columns, computed on each row before the
+// aggregate sees it, so `as` is required: there is no column to default from.
+export type LongTableColumnValue = {
   column: string;
   func: LongTableAggregate;
   as?: string;
 };
+
+export type LongTableExpressionValue = {
+  expr: string;
+  func: Exclude<LongTableAggregate, "identity">;
+  as: string;
+};
+
+export type LongTableValue = LongTableColumnValue | LongTableExpressionValue;
 
 export type LongTableFilter = { dim: string; values: (string | number)[] };
 

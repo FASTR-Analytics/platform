@@ -33,6 +33,19 @@ export type DiagramNodeInfoFunc = (
   info: DiagramNodeInfo,
 ) => DiagramNodeStyleOptions;
 
+// Per-band style callback: `index` is the band's place in the data's bands.
+export type DiagramBandInfo = {
+  id: string;
+  index: number;
+  label?: string;
+};
+
+export type DiagramBandStyleOptions = DiagramNodeStyleOptions;
+
+export type DiagramBandInfoFunc = (
+  info: DiagramBandInfo,
+) => DiagramBandStyleOptions;
+
 // Per-badge style callback: a badge's `kind` is the usual key.
 export type DiagramBadgeInfo = {
   nodeId: string;

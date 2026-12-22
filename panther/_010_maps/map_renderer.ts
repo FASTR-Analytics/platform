@@ -20,7 +20,7 @@ import {
   type LegendInput,
   measureChartWithAutofit,
   paneAxisSides,
-  RectCoordsDims,
+  type RectCoordsDims,
   type RenderContext,
   resolveAutoScaleLegend,
   type SizeConstraints,
@@ -130,15 +130,17 @@ function measure(
   rc: RenderContext,
   bounds: RectCoordsDims,
   inputs: MapInputs,
+  scale: number,
 ): MeasuredMap {
   const data = getMapDataTransformed(inputs.data);
   return measureChartWithAutofit(
     rc,
     bounds,
     inputs,
-    (scale) => getMapComponentSizes(rc, inputs, data, scale),
-    (rc2, b, inp, paneGrid, fitScale) =>
-      measureMap(rc2, b, inp, data, paneGrid, fitScale),
+    scale,
+    (fitScale) => getMapComponentSizes(rc, inputs, data, fitScale),
+    (bodyRcd, paneGrid, fitScale) =>
+      measureMap(rc, bodyRcd, inputs, data, paneGrid, fitScale),
     buildMapProbeSizing(rc, inputs, data),
   );
 }
@@ -222,16 +224,8 @@ function buildMapProbeSizing(
   data: MapDataTransformed,
 ): ChartProbeSizing {
   return {
-    probeMeasure: (width, probeH, paneGrid, scale) =>
-      measureMap(
-        rc,
-        new RectCoordsDims([0, 0, width, probeH]),
-        inputs,
-        data,
-        paneGrid,
-        scale,
-        true,
-      ).paneLayouts,
+    probeMeasure: (bodyRcd, paneGrid, scale) =>
+      measureMap(rc, bodyRcd, inputs, data, paneGrid, scale, true).paneLayouts,
     resolveTarget: (info, probeLayouts) => {
       const mergedStyle = info.customFigureStyle.getMergedMapStyle();
       const subChartWidth = Math.min(
