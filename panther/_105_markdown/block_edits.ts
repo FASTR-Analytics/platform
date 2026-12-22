@@ -1226,14 +1226,15 @@ function readDrawn(markdown: MarkdownLines): DrawnEdit {
   const toPlace = (end: "anchor" | "head") => {
     const line = lines.findIndex((line) => line[end] !== undefined);
     const place = places.get(line);
+    if (place === undefined) {
+      return undefined;
+    }
     const { chars, spaces } = lines[line][end]!;
-    return place && {
-      ...toDrawnPlace(
-        place.text,
-        texts[place.text].chars.slice(0, place.before + chars),
-      ),
-      spaces,
-    };
+    const drawn = toDrawnPlace(
+      place.text,
+      texts[place.text].chars.slice(0, place.before + chars),
+    );
+    return { ...drawn, spaces: drawn.spaces + spaces };
   };
   const [anchor, head] = [toPlace("anchor"), toPlace("head")];
   return {

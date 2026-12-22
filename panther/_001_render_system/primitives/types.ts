@@ -47,8 +47,7 @@ export type Arrowhead = {
 };
 
 export const Z_INDEX = {
-  // Beneath everything else a figure draws.
-  BACKGROUND: Number.MIN_SAFE_INTEGER,
+  BACKGROUND: 0,
   GRID: 100,
   AXIS: 200,
   CONTENT_AREA: 300,
