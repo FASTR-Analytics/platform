@@ -21,6 +21,7 @@
 //     (truncated tierLimits/laneLimits → overflow); includes chartOHData
 // 11. Convert text block style.textSize number → semantic key
 // 12. Normalize figureInputs string[] headers → HeaderItem[] ({ id, label })
+// 13. Write each empty list item of a text block as CommonMark reads one
 //
 // SKIP GATE: figureBlockSchema validates figureInputs against panther's
 // zFigureInputs (lib/types figureInputsSchema), so the plain safeParse gate sees
@@ -47,6 +48,7 @@ import {
   walkSlideLayoutNodes,
   warnIfFigureInputsStale,
 } from "./_figure_block.ts";
+import { transformSlideText } from "./_slide_text.ts";
 import {
   type MigrationStats,
   rawJsonNeedsForcedTransform,
@@ -74,6 +76,7 @@ type LayoutNode = {
   type: string;
   data?: {
     type: string;
+    markdown?: string;
     figureInputs?: Record<string, unknown>;
     source?: {
       type: string;
@@ -126,6 +129,26 @@ function slideHoldsUnnamedIndicatorMetadata(
       block?.type === "figure" &&
       block.bundle !== undefined &&
       bundleHoldsUnnamedIndicatorMetadata(block.bundle)
+    ) {
+      holds = true;
+    }
+  });
+  return holds;
+}
+
+// Runs only until every instance has booted with it: a text typed since holds
+// what its author saw drawn, and must not be read as the ones before it.
+function slideHoldsTextToTransform(
+  slide: { type: string; layout?: unknown },
+): boolean {
+  if (slide.type !== "content") return false;
+  let holds = false;
+  walkSlideLayoutNodes(slide.layout as SlideLayoutNodeLike, (node) => {
+    const { type, data } = node as LayoutNode;
+    if (
+      type === "item" && data?.type === "text" &&
+      data.markdown !== undefined &&
+      transformSlideText(data.markdown) !== data.markdown
     ) {
       holds = true;
     }
@@ -188,6 +211,10 @@ function transformOneLayoutNode(
       if (style && typeof style.textSize === "number") {
         style.textSize = relToTextSizeKey(style.textSize);
       }
+      // Block 13: Write each empty list item as CommonMark reads one
+      if (node.data.markdown !== undefined) {
+        node.data.markdown = transformSlideText(node.data.markdown);
+      }
     }
   }
 }
@@ -225,7 +252,8 @@ export async function migrateSlideConfigs(
 
     // Already valid? Skip: unless legacy keys (which safeParse silently
     // strips) still need the embedded-config rename, or a figure holds
-    // catalog entries it does not name. figureInputs drift is
+    // catalog entries it does not name, or a text holds an empty item that
+    // CommonMark reads as something else. figureInputs drift is
     // covered by this same safeParse: figureBlockSchema validates figureInputs
     // against panther's zFigureInputs (lib/types figureInputsSchema).
     const current = slideConfigSchema.safeParse(config);
@@ -233,7 +261,8 @@ export async function migrateSlideConfigs(
       current.success &&
       !rawJsonNeedsForcedTransform(row.config) &&
       !rawJsonNeedsFigureBlockTransform(row.config) &&
-      !slideHoldsUnnamedIndicatorMetadata(current.data)
+      !slideHoldsUnnamedIndicatorMetadata(current.data) &&
+      !slideHoldsTextToTransform(current.data)
     ) {
       continue;
     }

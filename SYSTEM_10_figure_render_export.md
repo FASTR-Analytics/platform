@@ -315,7 +315,7 @@ The email exits are the only non-download paths: `ShareSlideDeck` → `exportSli
   e.message : ""`); the report exporter uses `String(e)`.
 - Slide `textSize` is dead at render: the `TEXT_SIZE_REL` multiplier is commented out in `convertBlockToPageContentItem` while the editor still writes the key, the schema validates it, and `lib/consts.ts:171-175` claims the renderer maps it. Wire it back or delete the knob.
 - `config.showPageNumbers` is unwired: `PageInputs.pageNumber` is never set anywhere (the `slideIndex` param is unread; the style block computes a page-number color for text that never renders). `headerSize` is likewise a dead stored knob.
-- Stale contract comments in the S2 migration transforms (`slide_config.ts:26,86,205`; `reports.ts:65,85`) describe a `figureInputsSchema`/`zFigureInputs` gate the transforms do not run.
+- Stale contract comments in the S2 migration transforms (`slide_config.ts:27,91,258`; `reports.ts:65,85`) describe a `figureInputsSchema`/`zFigureInputs` gate the transforms do not run.
 - The image cache never invalidates (version = URL): replacing a logo/image asset at the same server path serves the stale image until site data is cleared.
 - `client/index.html` preloads three nonexistent `/fonts/Inter-*.woff2` files (404 on every load); `font-map.json` exists as byte-identical copies at `client/src/` and `client/public/fonts/`, and its `woff2`/`boldVariants` sections have zero consumers.
 - `loadLogos` logic is duplicated (`convert_slide_to_page_inputs.ts` vs `style_preview.tsx`).

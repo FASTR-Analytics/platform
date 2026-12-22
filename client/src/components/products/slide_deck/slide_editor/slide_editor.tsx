@@ -22,7 +22,6 @@ import {
   materializeSlide,
   PAGE_HEIGHT_DU,
   PAGE_WIDTH_DU,
-  type SlideTableOrImage,
   t3,
 } from "lib";
 import type { FigureBundle } from "lib";
@@ -30,6 +29,7 @@ import type {
   DividerDragUpdate,
   LayoutItemSwapUpdate,
   LayoutNode,
+  MarkdownTableOrImage,
   MeasuredLayoutNode,
   MeasuredPage,
 } from "panther";
@@ -125,7 +125,7 @@ const INLINE_TITLE_FIELDS: Record<
 
 // Shown in place of the canvas when a text block holds what panther cannot
 // draw, since panther's own error names its functions, not the block.
-function describeUndrawableText(found: SlideTableOrImage): string {
+function describeUndrawableText(found: MarkdownTableOrImage): string {
   const line = found.line + 1;
   return found.kind === "table"
     ? t3({

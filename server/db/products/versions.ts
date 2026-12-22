@@ -31,6 +31,7 @@ import {
   transformFigureBlock,
   walkSlideLayoutNodes,
 } from "../migrations/data_transforms/_figure_block.ts";
+import { transformSlideText } from "../migrations/data_transforms/_slide_text.ts";
 import { tryCatchDatabaseAsync } from "../utils.ts";
 import {
   type DBReportVersion,
@@ -67,8 +68,9 @@ function utf8Bytes(s: string): number {
 // and a later schema change must not be able to fail the version write.
 // Validation happens on the way OUT: restore and copy parse with the current
 // schemas. The parse alone cannot cover a renamed key (Zod strip mode drops
-// unknown keys), so every path that reads a snapshot out runs the shared
-// figure-block transforms first.
+// unknown keys), nor a slide text CommonMark reads as something else than what
+// was drawn, so every path that reads a snapshot out runs the shared
+// figure-block transforms, and a slide's its text transform, first.
 
 function upgradeSnapshotFigures(
   figures: Record<string, FigureBlock>,
@@ -101,9 +103,14 @@ function upgradeSnapshotSlideConfig<T>(config: T): T {
   const c = config as { type?: unknown; layout?: unknown } | null;
   if (c && typeof c === "object" && c.type === "content" && c.layout) {
     walkSlideLayoutNodes(c.layout as SlideLayoutNodeLike, (node) => {
-      const data = node.data as { type?: unknown } | undefined;
-      if (data && data.type === "figure") {
+      const data = node.data as
+        | { type?: unknown; markdown?: unknown }
+        | undefined;
+      if (data?.type === "figure") {
         transformFigureBlock(data as FigureBlockMut);
+      }
+      if (data?.type === "text" && typeof data.markdown === "string") {
+        data.markdown = transformSlideText(data.markdown);
       }
     });
   }

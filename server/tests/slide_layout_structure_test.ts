@@ -6,9 +6,17 @@
 //
 //   deno test -A --no-check server/tests/slide_layout_structure_test.ts
 
-import { assert, assertEquals } from "@std/assert";
-import { MarkdownRenderer, RectCoordsDims } from "@timroberton/panther";
-import { type ContentBlock, type ContentSlide, slideRenderMarkdown } from "lib";
+import { assert, assertEquals, assertThrows } from "@std/assert";
+import {
+  AIToolFailure,
+  MarkdownRenderer,
+  RectCoordsDims,
+} from "@timroberton/panther";
+import {
+  type ContentBlock,
+  type ContentSlide,
+  validateTextOnlyMarkdown,
+} from "lib";
 import {
   describeSlideBlocks,
   describeUndrawableTextBlock,
@@ -69,8 +77,8 @@ Deno.test("a layout that is not rows of cells still lists its blocks and says ho
   ]);
 });
 
-// A text block holding a table, or an image alone in a paragraph of the text
-// or of a quote, cannot be laid out by MarkdownRenderer, so its slide's page
+// A text block holding a table, or an image alone in a paragraph of the text,
+// a quote or a list item, cannot be laid out by MarkdownRenderer, so its page
 // cannot be measured: the model is told which block holds what, at which
 // line, and how to show it instead. Any other image is dropped, so that page
 // measures as the canvas shows it.
@@ -88,14 +96,14 @@ Deno.test("a text block panther cannot draw is named by id, with its table or im
     ["> a | b\n> --- | ---", "table", 1],
     ["> quote\n>\n> ![a](b.png)", "image", 3],
     ["> - x\n> > a | b\n> > --- | ---", "table", 2],
+    ["- ![a](b.png)", "image", 1],
+    ["> - ![a](b.png)", "image", 1],
   ];
   const drawn = [
     "see ![a](b.png) here",
-    "- ![a](b.png)",
     "# ![a](b.png)",
     "[![a](b.png)](http://u)",
     "![a](b.png)\n![c](d.png)",
-    "> - ![a](b.png)",
     "Region A | Region B | Region C",
     "`a | b`\n\n```\na | b\n--- | ---\n```",
   ];
@@ -130,7 +138,7 @@ Deno.test("a text block panther cannot draw is named by id, with its table or im
       MarkdownRenderer.measure(
         formulaRenderContext(),
         new RectCoordsDims({ x: 0, y: 0, w: 800, h: 600 }),
-        { markdown: slideRenderMarkdown(markdown) },
+        { markdown },
       );
       return true;
     } catch (e) {
@@ -147,5 +155,26 @@ Deno.test("a text block panther cannot draw is named by id, with its table or im
       draws(markdown),
       markdown,
     );
+  }
+});
+
+// A block the model writes is refused over an image that slide text would drop
+// without a word, too.
+Deno.test("a text block the model writes is refused over a table or any image, at its line", () => {
+  for (
+    const [markdown, kind, line] of [
+      ["intro\n\na | b\n--- | ---", "table", 3],
+      ["- x\n- ![a](b.png)", "image", 2],
+      ["one\nsee ![a](b.png) here", "image", 2],
+    ]
+  ) {
+    assertThrows(
+      () => validateTextOnlyMarkdown(String(markdown)),
+      AIToolFailure,
+      `This text block holds a markdown ${kind} at line ${line}, which slide text cannot draw. To show `,
+    );
+  }
+  for (const markdown of ["a | b | c", "`![a](b)`", "- a\n- "]) {
+    validateTextOnlyMarkdown(markdown);
   }
 });

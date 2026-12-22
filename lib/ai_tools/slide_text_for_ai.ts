@@ -1,8 +1,8 @@
-import { AIToolFailure } from "@timroberton/panther";
 import {
-  findSlideTableOrImage,
-  type SlideTableOrImage,
-} from "../slide_text_offsets.ts";
+  AIToolFailure,
+  findMarkdownTableOrImage,
+  type MarkdownTableOrImage,
+} from "@timroberton/panther";
 
 // What the model is told of slide text holding a table or an image: by the
 // write that refuses its own text, and by every measure of a slide whose text
@@ -10,7 +10,7 @@ import {
 // No closing full stop, so a caller can go on with the sentence.
 export function describeSlideTableOrImageForAI(
   subject: string,
-  found: SlideTableOrImage,
+  found: MarkdownTableOrImage,
 ): string {
   const held = `${subject} holds a markdown ${found.kind} at line ${
     found.line + 1
@@ -22,7 +22,7 @@ export function describeSlideTableOrImageForAI(
 
 // Every text block the model writes: slide text draws text only.
 export function validateTextOnlyMarkdown(markdown: string): void {
-  const found = findSlideTableOrImage(markdown);
+  const found = findMarkdownTableOrImage(markdown);
   if (found === undefined) return;
   throw new AIToolFailure(
     `${describeSlideTableOrImageForAI("This text block", found)}.`,

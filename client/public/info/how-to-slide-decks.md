@@ -44,7 +44,8 @@ Charts are copied as they are; any from a different results package or scope sho
 
 **Bold, italic, headings, lists and quotes** (in a text block on a content slide)
 1. Double-click the text block so you are typing in it.
-2. Use the toolbar: **B** for bold, *I* for italic, the text style dropdown for **Normal text** (fr: Texte normal; pt: Texto normal) or **Heading 1/2/3** (fr: Titre 1/2/3; pt: Título 1/2/3), and the buttons **Bulleted list** (fr: Liste à puces; pt: Lista com marcas), **Numbered list** (fr: Liste numérotée; pt: Lista numerada) and **Quote** (fr: Citation; pt: Citação). Ctrl+B and Ctrl+I work too, and Tab / Shift+Tab indent a list item.
+2. Use the toolbar: **B** for bold, *I* for italic, the text style dropdown for **Normal text** (fr: Texte normal; pt: Texto normal) or **Heading 1/2/3** (fr: Titre 1/2/3; pt: Título 1/2/3), and the buttons **Bulleted list** (fr: Liste à puces; pt: Lista com marcas), **Numbered list** (fr: Liste numérotée; pt: Lista numerada) and **Quote** (fr: Citation; pt: Citação). Ctrl+B and Ctrl+I work too, and Tab / Shift+Tab move every selected list item in or out a level.
+3. Or type at the start of a line: `-` makes a bulleted list, `1.` a numbered list, `#` a heading and `>` a quote, once you type a space after it.
 There is no underline, highlight or text colour on slides, and body text has no size control: it fits itself to its box.
 
 **Change a cover or section title's size, bold or italic**: click the title on the slide, then use **−** / **+** (Decrease / Increase text size), **B** and *I* in the toolbar. The **Reset to default** (fr: Réinitialiser; pt: Repor predefinição) button clears them. A content slide's header, sub header, date and footer cannot be styled this way: they follow the deck's theme ("Styled by the deck theme").

@@ -8,13 +8,12 @@
 // editor's working slide (onText), which re-renders the canvas; the caret then
 // follows the new geometry.
 //
-// Markdown body blocks are pure WYSIWYG: syntax is never shown. Typed text is
-// escaped, deletions and bold/italic go through lib/slide_text_offsets.ts so
-// formatting survives, and the caret only ever rests on rendered positions.
+// Markdown body blocks are pure WYSIWYG: syntax is never shown. Every edit of
+// one is panther's, of the block's markdown source, so formatting survives it,
+// and the caret only ever rests on rendered positions.
 // Title fields are plain text, drawn by panther's plain text measurer.
 
 import {
-  analyzeSlideMarkdown,
   caretAt,
   type CaretBox,
   type DuRect,
@@ -24,30 +23,36 @@ import {
   offsetAt,
   PAGE_WIDTH_DU,
   selectionRects,
-  slideBackspace,
-  slideDeleteForward,
-  slideDeleteRange,
-  type SlideEditResult,
-  slideEnterListItem,
-  slideIndentList,
-  slideInsertText,
-  type SlideLineEdit,
-  slideLineMarks,
-  slideRangeHasStyle,
-  slideSetHeadingLevel,
-  type SlideTextSelection,
-  slideToggleList,
-  slideToggleQuote,
-  slideToggleStyle,
-  slideWordAt,
-  SRC_BREAK,
-  SRC_VISIBLE,
   stepOffset,
   t3,
   type TextGeometry,
   verticalOffset,
 } from "lib";
-import type { MeasuredPage } from "panther";
+import type {
+  MarkdownEdit,
+  MarkdownLineMarks,
+  MarkdownSelection,
+  MarkdownSourceMap,
+  MarkdownTypingStyle,
+  MeasuredPage,
+} from "panther";
+import {
+  deleteMarkdownBackward,
+  deleteMarkdownForward,
+  deleteMarkdownSelection,
+  indentMarkdownList,
+  insertMarkdownLineBreak,
+  insertMarkdownText,
+  mapMarkdownSource,
+  markdownLineMarks,
+  markdownSelectedText,
+  markdownSelectionHasStyle,
+  markdownWordAt,
+  setMarkdownHeadingLevel,
+  toggleMarkdownList,
+  toggleMarkdownQuote,
+  toggleMarkdownStyle,
+} from "panther";
 import { defaultKeymap } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
 import { EditorSelection, EditorState, Prec } from "@codemirror/state";
@@ -96,23 +101,21 @@ type Props = {
   onApi?: (api: InlineTextApi | undefined) => void;
 };
 
+/** Bold/italic at the caret (or over the whole selection), and the list,
+ *  heading level and quote of the caret's line. */
+export type InlineTextMarks =
+  & { bold: boolean; italic: boolean }
+  & MarkdownLineMarks;
+
 /** What the slide toolbar drives while text is being edited on the canvas. */
 export type InlineTextApi = {
   isMarkdown: boolean;
-  toggleStyle: (prop: "bold" | "italic") => void;
-  toggleList: (ordered: boolean) => void;
+  toggleStyle: (style: "bold" | "italic") => void;
+  toggleList: (listType: "bullet" | "numbered") => void;
   /** The caret's lines become a heading of this level (0: normal text). */
-  setHeadingLevel: (level: number) => void;
+  setHeadingLevel: (level: MarkdownLineMarks["headingLevel"]) => void;
   toggleQuote: () => void;
-  /** Bold/italic at the caret (or over the whole selection), and the list,
-   *  heading level and quote of the caret's line. */
-  marks: () => {
-    bold: boolean;
-    italic: boolean;
-    list?: "bullet" | "numbered";
-    headingLevel: number;
-    quote: boolean;
-  };
+  marks: () => InlineTextMarks;
   focus: () => void;
 };
 
@@ -148,9 +151,7 @@ export function InlineTextEditor(p: Props) {
   // The typing state: what Bold/Italic toggled with nothing selected, which
   // the next typed text takes instead of the style it would inherit (bold
   // off at the end of a bold word). Cleared when the caret moves on its own.
-  const [pending, setPending] = createSignal<
-    { bold?: boolean; italic?: boolean }
-  >({});
+  const [pending, setPending] = createSignal<MarkdownTypingStyle>({});
   // Up/down keep the column they started from.
   let goalX: number | undefined;
 
@@ -181,44 +182,25 @@ export function InlineTextEditor(p: Props) {
     }
   });
 
-  function analysis() {
+  function sourceMap(): MarkdownSourceMap {
     const g = liveGeom();
-    return g?.analysis && g.source === docText()
-      ? g.analysis
-      : analyzeSlideMarkdown(docText());
+    return g?.sourceMap && g.source === docText()
+      ? g.sourceMap
+      : mapMarkdownSource(docText());
   }
 
-  const marks = createMemo(() => {
-    const s = sel();
-    const text = docText();
+  const marks = createMemo((): InlineTextMarks => {
     if (!isMarkdown) {
       return { bold: false, italic: false, headingLevel: 0, quote: false };
     }
-    const an = analysis();
-    const from = Math.min(s.anchor, s.head);
-    const to = Math.max(s.anchor, s.head);
-    let bold: boolean;
-    let italic: boolean;
-    if (from !== to) {
-      bold = slideRangeHasStyle(an, from, to, "bold");
-      italic = slideRangeHasStyle(an, from, to, "italic");
-    } else {
-      // The char the caret follows: what typing here continues.
-      let i = from - 1;
-      while (i >= 0 && an.kind[i] !== SRC_VISIBLE && text[i] !== "\n") i--;
-      const st = i >= 0 && an.kind[i] === SRC_VISIBLE
-        ? an.srcStyle[i]
-        : undefined;
-      const pd = pending();
-      bold = pd.bold ?? !!st?.bold;
-      italic = pd.italic ?? !!st?.italic;
-    }
-    const lineStart = text.lastIndexOf("\n", s.head - 1) + 1;
-    const line = text.slice(
-      lineStart,
-      text.indexOf("\n", s.head) < 0 ? text.length : text.indexOf("\n", s.head),
-    );
-    return { bold, italic, ...slideLineMarks(line) };
+    const s = sel();
+    const map = sourceMap();
+    const typing = s.anchor === s.head ? pending() : {};
+    return {
+      bold: typing.bold ?? markdownSelectionHasStyle(map, s, "bold"),
+      italic: typing.italic ?? markdownSelectionHasStyle(map, s, "italic"),
+      ...markdownLineMarks(map, s.head),
+    };
   });
 
   // ── Screen mapping ─────────────────────────────────────────────────────────
@@ -242,15 +224,27 @@ export function InlineTextEditor(p: Props) {
 
   // ── Editor ────────────────────────────────────────────────────────────────
 
-  function dispatchEdit(r: SlideEditResult | undefined): boolean {
-    if (!view || !r) return false;
+  function dispatchEdit(edit: MarkdownEdit | undefined, userEvent = "input") {
+    if (!view || !edit) return;
     view.dispatch({
-      changes: r.changes,
-      selection: EditorSelection.single(r.anchor, r.head),
-      userEvent: "input",
+      changes: edit.changes,
+      selection: edit.selection,
+      userEvent,
       scrollIntoView: false,
     });
     goalX = undefined;
+  }
+
+  // False in a title, whose keys CodeMirror handles.
+  function editMarkdown(
+    edit: (
+      map: MarkdownSourceMap,
+      selection: MarkdownSelection,
+    ) => MarkdownEdit | undefined,
+    userEvent?: string,
+  ): boolean {
+    if (!view || !isMarkdown) return false;
+    dispatchEdit(edit(sourceMap(), view.state.selection.main), userEvent);
     return true;
   }
 
@@ -267,49 +261,36 @@ export function InlineTextEditor(p: Props) {
     });
   }
 
-  // Visible chars in source order, for word-wise moves and copy.
-  function visibleChars(): { src: number; ch: string }[] {
-    const g = liveGeom();
+  // The drawn chars in source order, for word-wise moves: a text ends in a
+  // break.
+  function drawnChars(): { char: string; from: number }[] {
     if (isMarkdown) {
-      const an = analysis();
-      const out: { src: number; ch: string }[] = [];
-      for (let i = 0; i < an.kind.length; i++) {
-        if (an.kind[i] === SRC_VISIBLE) {
-          out.push({ src: i, ch: an.srcChar[i] ?? an.src[i] });
-        } else if (an.kind[i] === SRC_BREAK && an.src[i] === "\n") {
-          out.push({ src: i, ch: "\n" });
-        }
-      }
-      return out;
+      return sourceMap().texts.flatMap(({ chars, to }) => [
+        ...chars,
+        { char: "\n", from: to },
+      ]);
     }
     const text = docText();
-    return (g?.boxes ?? [])
-      .map((b) => ({ src: b.from, ch: text[b.from] ?? " " }))
-      .sort((a, b) => a.src - b.src);
+    return (liveGeom()?.boxes ?? [])
+      .map((b) => ({ char: text[b.from] ?? " ", from: b.from }))
+      .sort((a, b) => a.from - b.from);
   }
 
   function wordStep(head: number, dir: -1 | 1): number {
-    const chars = visibleChars();
-    const ws = (c: string) => /\s/.test(c);
+    const chars = drawnChars();
+    const ws = (i: number) => /\s/.test(chars[i].char);
     if (dir < 0) {
       let i = chars.length - 1;
-      while (i >= 0 && chars[i].src >= head) i--;
-      while (i >= 0 && ws(chars[i].ch)) i--;
-      while (i > 0 && !ws(chars[i - 1].ch)) i--;
-      return i >= 0 ? chars[i].src : 0;
+      while (i >= 0 && chars[i].from >= head) i--;
+      while (i >= 0 && ws(i)) i--;
+      while (i > 0 && !ws(i - 1)) i--;
+      return i >= 0 ? chars[i].from : 0;
     }
     let i = 0;
-    while (i < chars.length && chars[i].src < head) i++;
-    while (i < chars.length && !ws(chars[i].ch)) i++;
-    while (i < chars.length && ws(chars[i].ch)) i++;
-    return i < chars.length ? chars[i].src : (view?.state.doc.length ?? head);
-  }
-
-  function renderedText(from: number, to: number): string {
-    return visibleChars()
-      .filter((c) => c.src >= from && c.src < to)
-      .map((c) => c.ch)
-      .join("");
+    while (i < chars.length && chars[i].from < head) i++;
+    while (i < chars.length && !ws(i)) i++;
+    while (i < chars.length && ws(i)) i++;
+    return i < chars.length ? chars[i].from : (view?.state.doc.length ?? head);
   }
 
   function move(
@@ -341,121 +322,46 @@ export function InlineTextEditor(p: Props) {
     }, extend);
   }
 
-  function deleteSelectionIfAny(): boolean {
-    const s = view?.state.selection.main;
-    if (!view || !s || s.empty) return false;
-    if (isMarkdown) {
-      dispatchEdit(slideDeleteRange(analysis(), s.from, s.to));
-    } else {
-      view.dispatch({
-        changes: { from: s.from, to: s.to, insert: "" },
-        userEvent: "delete",
-      });
-    }
-    return true;
-  }
-
-  // Insert typed/pasted text at the caret. Markdown goes through
-  // slideInsertText: escaped, styled like the text it joins, and placed where
-  // it renders that way (never inside delimiters it would break).
-  function insertText(text: string, userEvent: string, want = pending()) {
-    if (!view) return;
-    const at = view.state.selection.main.head;
-    if (!isMarkdown) {
-      view.dispatch({
-        changes: { from: at, insert: text },
-        selection: EditorSelection.cursor(at + text.length),
-        userEvent,
-        scrollIntoView: false,
-      });
-      return;
-    }
-    const r = slideInsertText(
-      analysis(),
-      at,
-      text,
-      want.bold === undefined && want.italic === undefined ? undefined : want,
+  // Typed or pasted text in place of the selection.
+  function insertText(text: string, userEvent: string) {
+    const inserted = editMarkdown(
+      (map, selection) => insertMarkdownText(map, selection, text, pending()),
+      userEvent,
     );
+    if (inserted || !view) return;
     view.dispatch({
-      changes: r.changes,
-      selection: EditorSelection.single(r.anchor, r.head),
+      ...view.state.replaceSelection(text),
       userEvent,
       scrollIntoView: false,
     });
-    goalX = undefined;
   }
 
   // Like a word processor: a selection is restyled; a caret inside a word
   // or at its start restyles that word; a caret at a word's END (what was
   // just typed) or on nothing sets what typing does next.
-  function toggle(prop: "bold" | "italic"): boolean {
+  function toggleStyle(style: "bold" | "italic"): boolean {
     if (!view || !isMarkdown) return true;
-    const an = analysis();
-    const s = view.state.selection.main;
-    if (s.empty) {
-      const word = slideWordAt(an, s.head);
-      if (word === undefined || s.head >= word.to) {
-        setPending({ ...pending(), [prop]: !marks()[prop] });
-        return true;
-      }
-      // The caret stays a caret, where it was: a selection here would make
-      // the next keystroke type over the word.
-      dispatchEdit(slideToggleStyle(an, word.from, word.to, prop, s.head));
+    const selection = view.state.selection.main;
+    const edit = toggleMarkdownStyle(sourceMap(), selection, style);
+    if (selection.empty && !edit) {
+      setPending({ ...pending(), [style]: !marks()[style] });
       return true;
     }
     setPending({});
-    dispatchEdit(slideToggleStyle(an, s.from, s.to, prop));
+    dispatchEdit(edit);
     return true;
-  }
-
-  // False when the command does not apply at the caret.
-  function lineEdit(
-    command: (
-      text: string,
-      sel: SlideTextSelection,
-    ) => SlideLineEdit | undefined,
-  ): boolean {
-    if (!view || !isMarkdown) return true;
-    const r = command(view.state.doc.toString(), view.state.selection.main);
-    if (!r) return false;
-    if (r.changes.length) {
-      view.dispatch({
-        changes: r.changes,
-        selection: r.caret === undefined
-          ? undefined
-          : EditorSelection.cursor(r.caret),
-        userEvent: "input",
-        scrollIntoView: false,
-      });
-    }
-    return true;
-  }
-
-  function toggleList(ordered: boolean): boolean {
-    return lineEdit((t, s) => slideToggleList(t, s, ordered));
-  }
-
-  function setHeadingLevel(level: number): boolean {
-    return lineEdit((t, s) => slideSetHeadingLevel(t, s, level));
-  }
-
-  function toggleQuote(): boolean {
-    return lineEdit(slideToggleQuote);
   }
 
   function enter(): boolean {
-    if (!view) return true;
-    if (!isMarkdown) {
-      p.onExit();
-      return true;
-    }
-    deleteSelectionIfAny();
-    if (!lineEdit(slideEnterListItem)) insertText("\n", "input");
+    if (!editMarkdown(insertMarkdownLineBreak)) p.onExit();
     return true;
   }
 
-  function indentList(out: boolean): boolean {
-    return lineEdit((t, s) => slideIndentList(t, s, out));
+  function indentList(direction: "in" | "out"): boolean {
+    editMarkdown((map, selection) =>
+      indentMarkdownList(map, selection, direction)
+    );
+    return true;
   }
 
   const keys = [
@@ -499,52 +405,31 @@ export function InlineTextEditor(p: Props) {
       run: () => move((_g, h) => wordStep(h, 1), false),
       shift: () => move((_g, h) => wordStep(h, 1), true),
     },
-    {
-      key: "Backspace",
-      run: () => {
-        if (!isMarkdown) return false;
-        if (deleteSelectionIfAny()) return true;
-        const r = slideBackspace(analysis(), view!.state.selection.main.head);
-        return r ? dispatchEdit(r) : false;
-      },
-    },
-    {
-      key: "Delete",
-      run: () => {
-        if (!isMarkdown) return false;
-        if (deleteSelectionIfAny()) return true;
-        const r = slideDeleteForward(
-          analysis(),
-          view!.state.selection.main.head,
-        );
-        return r ? dispatchEdit(r) : false;
-      },
-    },
+    { key: "Backspace", run: () => editMarkdown(deleteMarkdownBackward) },
+    { key: "Delete", run: () => editMarkdown(deleteMarkdownForward) },
     {
       key: "Mod-Backspace",
-      run: () => {
-        if (!isMarkdown) return false;
-        if (deleteSelectionIfAny()) return true;
-        const head = view!.state.selection.main.head;
-        return dispatchEdit(
-          slideDeleteRange(analysis(), wordStep(head, -1), head),
-        );
-      },
+      run: () =>
+        editMarkdown((map, selection) => {
+          const { anchor, head } = selection;
+          return deleteMarkdownSelection(
+            map,
+            anchor === head ? { anchor: wordStep(head, -1), head } : selection,
+          );
+        }),
     },
     { key: "Enter", run: enter },
     {
       key: "Shift-Enter",
       run: () => {
-        if (!view) return true;
-        deleteSelectionIfAny();
         insertText("\n", "input");
         return true;
       },
     },
-    { key: "Tab", run: () => indentList(false) },
-    { key: "Shift-Tab", run: () => indentList(true) },
-    { key: "Mod-b", run: () => toggle("bold") },
-    { key: "Mod-i", run: () => toggle("italic") },
+    { key: "Tab", run: () => indentList("in") },
+    { key: "Shift-Tab", run: () => indentList("out") },
+    { key: "Mod-b", run: () => toggleStyle("bold") },
+    { key: "Mod-i", run: () => toggleStyle("italic") },
     {
       key: "Mod-a",
       run: () => {
@@ -604,21 +489,15 @@ export function InlineTextEditor(p: Props) {
               return true;
             }
             if (!isMarkdown) return false;
-            // The typing state, before any caret repair below clears it.
-            const want = pending();
-            // Typing over a selection keeps the formatting around it.
-            if (from !== to) {
-              const r = slideDeleteRange(analysis(), from, to);
-              v.dispatch({
-                changes: r.changes,
-                selection: EditorSelection.cursor(r.anchor),
-                userEvent: "delete",
-                scrollIntoView: false,
-              });
-            } else if (v.state.selection.main.head !== from) {
-              v.dispatch({ selection: EditorSelection.cursor(from) });
-            }
-            insertText(text, "input.type", want);
+            dispatchEdit(
+              insertMarkdownText(
+                sourceMap(),
+                { anchor: from, head: to },
+                text,
+                pending(),
+              ),
+              "input.type",
+            );
             return true;
           }),
           EditorView.domEventHandlers({
@@ -628,7 +507,6 @@ export function InlineTextEditor(p: Props) {
               const text = e.clipboardData?.getData("text/plain");
               if (!view || text == null) return false;
               e.preventDefault();
-              deleteSelectionIfAny();
               insertText(text, "input.paste");
               return true;
             },
@@ -674,20 +552,24 @@ export function InlineTextEditor(p: Props) {
 
     p.onApi?.({
       isMarkdown,
-      toggleStyle: (prop) => {
-        toggle(prop);
+      toggleStyle: (style) => {
+        toggleStyle(style);
         view?.focus();
       },
-      toggleList: (ordered) => {
-        toggleList(ordered);
+      toggleList: (listType) => {
+        editMarkdown((map, selection) =>
+          toggleMarkdownList(map, selection, listType)
+        );
         view?.focus();
       },
       setHeadingLevel: (level) => {
-        setHeadingLevel(level);
+        editMarkdown((map, selection) =>
+          setMarkdownHeadingLevel(map, selection, level)
+        );
         view?.focus();
       },
       toggleQuote: () => {
-        toggleQuote();
+        editMarkdown(toggleMarkdownQuote);
         view?.focus();
       },
       marks,
@@ -727,10 +609,10 @@ export function InlineTextEditor(p: Props) {
     e.clipboardData.setData(
       "text/plain",
       isMarkdown
-        ? renderedText(s.from, s.to)
+        ? markdownSelectedText(sourceMap(), s)
         : view.state.sliceDoc(s.from, s.to),
     );
-    if (cut) deleteSelectionIfAny();
+    if (cut) insertText("", "input");
     return true;
   }
 
@@ -747,11 +629,16 @@ export function InlineTextEditor(p: Props) {
   // ── Pointer ───────────────────────────────────────────────────────────────
 
   let dragAnchor: number | undefined;
-  let dragRange: { from: number; to: number } | undefined;
+  let dragRange: MarkdownSelection | undefined;
 
-  function rangeForClick(g: TextGeometry, at: number, detail: number) {
+  function rangeForClick(
+    g: TextGeometry,
+    at: number,
+    detail: number,
+  ): MarkdownSelection {
+    const caret = { anchor: at, head: at };
     if (detail === 2 && isMarkdown) {
-      return slideWordAt(analysis(), at) ?? { from: at, to: at };
+      return markdownWordAt(sourceMap(), at) ?? caret;
     }
     if (detail === 2) {
       const text = docText();
@@ -759,23 +646,18 @@ export function InlineTextEditor(p: Props) {
       let b = at;
       while (a > 0 && !/\s/.test(text[a - 1])) a--;
       while (b < text.length && !/\s/.test(text[b])) b++;
-      return { from: a, to: b };
+      return { anchor: a, head: b };
     }
     if (detail >= 3) {
       // The whole paragraph / list item / title under the pointer.
-      if (isMarkdown) {
-        const an = analysis();
-        for (const u of an.units) {
-          const srcs = u.toSrc.filter((s) => s >= 0);
-          if (!srcs.length) continue;
-          const lo = Math.min(...srcs);
-          const hi = Math.max(...srcs) + 1;
-          if (at >= lo && at <= hi) return { from: lo, to: hi };
-        }
-      }
-      return { from: 0, to: g.source.length };
+      const text = isMarkdown
+        ? sourceMap().texts.find(({ from, to }) => at >= from && at <= to)
+        : undefined;
+      return text
+        ? { anchor: text.from, head: text.to }
+        : { anchor: 0, head: g.source.length };
     }
-    return { from: at, to: at };
+    return caret;
   }
 
   function onPointerDown(e: PointerEvent) {
@@ -794,9 +676,9 @@ export function InlineTextEditor(p: Props) {
       dragRange = undefined;
     } else {
       const r = rangeForClick(g, at, e.detail);
-      setSelection(r.from, r.to);
-      dragAnchor = r.from;
-      dragRange = r.from !== r.to ? r : undefined;
+      setSelection(r.anchor, r.head);
+      dragAnchor = r.anchor;
+      dragRange = r.anchor !== r.head ? r : undefined;
     }
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   }
@@ -809,8 +691,8 @@ export function InlineTextEditor(p: Props) {
     const at = offsetAt(g, du.x, du.y);
     if (dragRange) {
       // Word/paragraph drag: extend by whole units.
-      if (at < dragRange.from) setSelection(dragRange.to, at);
-      else setSelection(dragRange.from, Math.max(at, dragRange.to));
+      if (at < dragRange.anchor) setSelection(dragRange.head, at);
+      else setSelection(dragRange.anchor, Math.max(at, dragRange.head));
       return;
     }
     setSelection(dragAnchor, at);

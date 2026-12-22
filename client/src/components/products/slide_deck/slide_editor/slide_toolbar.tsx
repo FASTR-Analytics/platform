@@ -873,7 +873,7 @@ export function SlideToolbar(p: Props) {
         >
           {(close) => (
             <div class="ui-spy-sm flex flex-col">
-              <For each={[0, 1, 2, 3]}>
+              <For each={[0, 1, 2, 3] as const}>
                 {(level) => (
                   <PopoverRow
                     active={(typing()?.marks().headingLevel ?? 0) === level}
@@ -969,7 +969,7 @@ export function SlideToolbar(p: Props) {
           })}
           disabled={!typing()}
           active={() => typing()?.marks().list === "bullet"}
-          onClick={() => typing()?.toggleList(false)}
+          onClick={() => typing()?.toggleList("bullet")}
         >
           <span>•</span>
         </ToolButton>
@@ -981,7 +981,7 @@ export function SlideToolbar(p: Props) {
           })}
           disabled={!typing()}
           active={() => typing()?.marks().list === "numbered"}
-          onClick={() => typing()?.toggleList(true)}
+          onClick={() => typing()?.toggleList("numbered")}
         >
           <span class="text-xs">1.</span>
         </ToolButton>

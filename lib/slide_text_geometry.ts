@@ -5,28 +5,26 @@
 // public MarkdownRenderer.measure on the same (contentRcd, data) is
 // deterministic, so it returns exactly the lines and runs on screen; the run
 // placement below mirrors panther's placeRuns (formatted_text.ts). The source
-// offsets come from slide_text_offsets.ts.
+// each drawn char comes from is panther's mapMarkdownSource of the same text.
 //
 // Everything here is in page DU (the same space as the measured page and the
 // hit regions); the overlay converts to screen pixels. The canvas a block is
 // measured on is the caller's, so this is DOM-free and pinned by
 // server/tests/slide_text_quote_test.ts.
 
-import { MarkdownRenderer } from "@timroberton/panther";
+import { mapMarkdownSource, MarkdownRenderer } from "@timroberton/panther";
 import type {
   MarkdownRendererInput,
+  MarkdownSourceMap,
+  MarkdownTextUnit,
+  MeasuredFormattedLine,
   MeasuredFormattedText,
-  MeasuredMarkdownItem,
+  MeasuredMarkdownBlock,
+  MeasuredMarkdownEmptyLine,
+  MeasuredText,
   RectCoordsDims,
   RenderContext,
 } from "@timroberton/panther";
-import {
-  analyzeSlideMarkdown,
-  assignRunsToUnit,
-  slideSourceFromRender,
-  type SlideTextAnalysis,
-  type SlideTextUnit,
-} from "./slide_text_offsets.ts";
 
 export type DuRect = { x: number; y: number; w: number; h: number };
 
@@ -62,7 +60,8 @@ export type TextGeometry = {
    *  the working slide, not from `source`). */
   inSync: boolean;
   editable: boolean;
-  analysis?: SlideTextAnalysis;
+  /** Of a text block's `source`. */
+  sourceMap?: MarkdownSourceMap;
   /** The block's (or title's) rectangle: outline + pointer capture. */
   bounds: DuRect;
   lines: VisualLine[];
@@ -84,39 +83,43 @@ export type CaretBox = { x: number; top: number; bottom: number };
 
 // ── Markdown blocks ─────────────────────────────────────────────────────────
 
-// A unit's path is its item's index in the measured items, then in each
-// enclosing quote's items, where panther measured and placed its blocks.
-function measuredItemAt(
-  items: MeasuredMarkdownItem[],
-  [index, ...inQuote]: number[],
-): MeasuredMarkdownItem | undefined {
-  const item = items[index];
-  if (!inQuote.length) return item;
-  return item?.type === "blockquote"
-    ? measuredItemAt(item.items, inQuote)
-    : undefined;
-}
+// Where panther measured and placed a text: a paragraph, a heading, or the line
+// of an empty item or quote.
+type PlacedText = Pick<
+  MeasuredMarkdownEmptyLine,
+  "mFormattedText" | "position"
+>;
 
-function formattedTextOf(
-  item: MeasuredMarkdownItem,
-): { mft: MeasuredFormattedText; x: number; y: number } | undefined {
-  switch (item.type) {
+// The text at a path of a source map: a block's index, then an item's or a
+// quoted block's, down to the text.
+function placedTextAt(
+  blocks: MeasuredMarkdownBlock[],
+  [index, ...inBlock]: number[],
+): PlacedText {
+  const block = blocks[index];
+  switch (block.type) {
     case "paragraph":
     case "heading":
-      return {
-        mft: item.mFormattedText,
-        x: item.position.x(),
-        y: item.position.y(),
-      };
-    case "list-item":
-      return {
-        mft: item.content.mFormattedText,
-        x: item.content.position.x(),
-        y: item.content.position.y(),
-      };
+      return block;
+    case "blockquote":
+      return heldTextAt(block, inBlock);
+    case "list": {
+      const [item, ...inItem] = inBlock;
+      return heldTextAt(block.items[item], inItem);
+    }
     default:
-      return undefined;
+      throw new Error(`A ${block.type} holds no text`);
   }
+}
+
+function heldTextAt(
+  { blocks, emptyLine }: {
+    blocks: MeasuredMarkdownBlock[];
+    emptyLine?: MeasuredMarkdownEmptyLine;
+  },
+  path: number[],
+): PlacedText {
+  return emptyLine ?? placedTextAt(blocks, path);
 }
 
 function lineLeft(
@@ -131,122 +134,137 @@ function lineLeft(
     : x + (mft.maxWidth - totalWidth) / 2;
 }
 
-function breakLength(src: string, at: number): number {
-  if (src[at] === "<") {
-    const m = /^<br\s*\/?>/i.exec(src.slice(at));
-    if (m) return m[0].length;
-  }
-  return 1;
+function lineHeight({ baseStyle }: MeasuredFormattedText): number {
+  return baseStyle.fontSize * baseStyle.lineHeight;
+}
+
+// `space` is a space in the text's own style: a line with no run is as high.
+function toVisualLine(
+  { mFormattedText, position }: PlacedText,
+  line: MeasuredFormattedLine,
+  space: MeasuredText,
+): VisualLine {
+  const drawn = line.runs.length ? line.runs.map((r) => r.mText) : [space];
+  const descent = Math.max(
+    ...drawn.map((mText) => mText.dims.h() - (mText.lines[0]?.y ?? 0)),
+  );
+  const top = position.y() + line.y;
+  return {
+    top,
+    bottom: top + lineHeight(mFormattedText),
+    caretTop: top,
+    caretBottom: top + line.maxBaseline + descent,
+    spaceW: space.dims.w(),
+  };
+}
+
+function measureSpace(rc: RenderContext, text: PlacedText): MeasuredText {
+  return rc.mText(" ", text.mFormattedText.baseStyle, 99999);
+}
+
+export type RunSpan = {
+  /** [start, end) in the unit's chars. */
+  start: number;
+  end: number;
+  /** panther draws any whitespace run as ONE space. */
+  isSpace: boolean;
+};
+
+/** The chars of a unit each measured run draws, by the run's drawn text, line
+ *  by line. Mirrors panther's measureFormattedText: words are drawn as they
+ *  are, a whitespace run as a single " ", and a break, or whitespace dropped
+ *  at a wrap point or a line start, has no run at all. */
+export function assignRunsToUnit(
+  chars: string[],
+  lines: string[][],
+): RunSpan[][] {
+  const isSpaceAt = (i: number) => chars[i] !== "\n" && /\s/.test(chars[i]);
+  let at = 0;
+  return lines.map((runs) =>
+    runs.map((run): RunSpan => {
+      const isSpace = run.trim() === "";
+      while (
+        at < chars.length && (chars[at] === "\n" || !isSpace && isSpaceAt(at))
+      ) at++;
+      const start = at;
+      if (isSpace) {
+        while (at < chars.length && isSpaceAt(at)) at++;
+      } else {
+        at += [...run].length;
+      }
+      return { start, end: at, isSpace };
+    })
+  );
 }
 
 function addUnit(
   g: TextGeometry,
   rc: RenderContext,
-  unit: SlideTextUnit,
-  mft: MeasuredFormattedText,
-  x: number,
-  y: number,
+  { chars, to: unitEnd }: MarkdownTextUnit,
+  text: PlacedText,
 ): void {
-  const lineHeight = mft.baseStyle.fontSize * mft.baseStyle.lineHeight;
-  const spaceW = rc.mText(" ", mft.baseStyle, 99999).dims.w();
+  const { mFormattedText } = text;
+  const space = measureSpace(rc, text);
   const spans = assignRunsToUnit(
-    unit.text,
-    mft.lines.map((l) => l.runs.map((r) => r.mText.lines[0]?.text ?? "")),
+    chars.map(({ char }) => char),
+    mFormattedText.lines.map((l) =>
+      l.runs.map((r) => r.mText.lines[0]?.text ?? "")
+    ),
   );
-  let prevEnd = 0;
-  mft.lines.forEach((line, li) => {
-    const lx = lineLeft(mft, x, line.totalWidth);
-    const top = y + line.y;
-    const baseline = top + line.maxBaseline;
-    let desc = 0;
-    for (const r of line.runs) {
-      const asc = r.mText.lines[0]?.y ?? 0;
-      desc = Math.max(desc, r.mText.dims.h() - asc);
-    }
-    const asc = line.runs.length
-      ? line.maxBaseline
-      : mft.baseStyle.fontSize * 0.95;
-    if (!line.runs.length) desc = mft.baseStyle.fontSize * 0.3;
-    const lineIdx = g.lines.length;
-    g.lines.push({
-      top,
-      bottom: top + lineHeight,
-      caretTop: (line.runs.length ? baseline : top + asc) - asc,
-      caretBottom: (line.runs.length ? baseline : top + asc) + desc,
-      spaceW,
-    });
+  let drawnEnd = 0;
+  mFormattedText.lines.forEach((measuredLine, li) => {
+    const left = lineLeft(
+      mFormattedText,
+      text.position.x(),
+      measuredLine.totalWidth,
+    );
+    const line = g.lines.length;
+    g.lines.push(toVisualLine(text, measuredLine, space));
 
-    if (unit.emptyAt !== undefined) {
-      // An empty list item: its one (zero-width) placeholder run is where
-      // typed text starts, just after the bullet.
-      const run = line.runs[0];
-      g.stops.push({ src: unit.emptyAt, x: lx + (run?.x ?? 0), line: lineIdx });
+    if (!measuredLine.runs.length) {
+      // An empty text's line, or one made by a break: the caret sits after
+      // that break.
+      const start = 1 +
+        chars.findIndex(({ char }, i) => i >= drawnEnd && char === "\n");
+      g.stops.push({ src: chars[start]?.from ?? unitEnd, x: left, line });
+      drawnEnd = start;
       return;
     }
 
-    if (!line.runs.length) {
-      // A line made by a break: the caret sits after that break.
-      const k = unit.text.indexOf("\n", prevEnd);
-      if (k >= 0) {
-        const idx = k + 1;
-        const src = idx < unit.text.length
-          ? unit.toSrc[idx]
-          : unit.toSrc[k] >= 0
-          ? unit.toSrc[k] + breakLength(g.source, unit.toSrc[k])
-          : -1;
-        if (src >= 0) g.stops.push({ src, x: lx, line: lineIdx });
-        prevEnd = idx;
+    measuredLine.runs.forEach((run, ri) => {
+      const { start, end, isSpace } = spans[li][ri];
+      drawnEnd = end;
+      // The space of a run whose whitespace the run before it drew.
+      if (start === end) return;
+      const textX = left + run.x + (run.background?.paddingLeft ?? 0);
+      const addBox = (from: number, to: number, x0: number, x1: number) =>
+        g.boxes.push({ from, to, x0: textX + x0, x1: textX + x1, line });
+      const addStop = (src: number, x: number) =>
+        g.stops.push({ src, x: textX + x, line });
+      const width = run.mText.dims.w();
+      if (isSpace) {
+        const { from } = chars[start];
+        const { to } = chars[end - 1];
+        addStop(from, 0);
+        addStop(to, width);
+        addBox(from, to, 0, width);
+        return;
       }
-      return;
-    }
-
-    line.runs.forEach((run, ri) => {
-      const span = spans[li]?.[ri];
-      if (!span) return;
-      const textX = lx + run.x + (run.background?.paddingLeft ?? 0);
-      if (span.isSpace) {
-        if (span.end <= span.start) return;
-        const a = unit.toSrc[span.start];
-        const b = unit.toSrc[span.end - 1];
-        if (a < 0 || b < 0) return;
-        const w = run.mText.dims.w();
-        g.stops.push({ src: a, x: textX, line: lineIdx });
-        g.stops.push({ src: b + 1, x: textX + w, line: lineIdx });
-        g.boxes.push({
-          from: a,
-          to: b + 1,
-          x0: textX,
-          x1: textX + w,
-          line: lineIdx,
-        });
-      } else {
-        const text = run.mText.lines[0]?.text ?? "";
-        const ti = run.mText.ti;
-        const xs: number[] = [];
-        for (let k = 0; k <= text.length; k++) {
-          xs.push(
-            k === 0
-              ? 0
-              : k === text.length
-              ? run.mText.dims.w()
-              : rc.mText(text.slice(0, k), ti, 99999).dims.w(),
-          );
-        }
-        for (let k = 0; k < text.length; k++) {
-          const s = unit.toSrc[span.start + k];
-          if (s < 0) continue;
-          g.stops.push({ src: s, x: textX + xs[k], line: lineIdx });
-          g.stops.push({ src: s + 1, x: textX + xs[k + 1], line: lineIdx });
-          g.boxes.push({
-            from: s,
-            to: s + 1,
-            x0: textX + xs[k],
-            x1: textX + xs[k + 1],
-            line: lineIdx,
-          });
-        }
+      let drawn = "";
+      let x0 = 0;
+      for (let i = start; i < end; i++) {
+        const { char, from, to } = chars[i];
+        drawn += char;
+        const x1 = i === end - 1
+          ? width
+          : rc.mText(drawn, run.mText.ti, 99999).dims.w();
+        // Chars drawn from one piece of source (an entity, a decoded url) have
+        // a place for the caret before the first and after the last alone.
+        if (chars[i - 1]?.from !== from) addStop(from, x0);
+        if (chars[i + 1]?.to !== to) addStop(to, x1);
+        addBox(from, to, x0, x1);
+        x0 = x1;
       }
-      prevEnd = span.end;
     });
   });
 }
@@ -264,74 +282,48 @@ export function finalizeTextGeometry(g: TextGeometry): TextGeometry {
 }
 
 /** Geometry of a slide text block drawn by MarkdownRenderer into `bounds`,
- *  measured on `rc`. `input.markdown` is slideRenderMarkdown's output. */
+ *  measured on `rc`. */
 export function buildSlideTextGeometry(
   rc: RenderContext,
   bounds: RectCoordsDims,
   input: MarkdownRendererInput,
 ): TextGeometry {
   const measured = MarkdownRenderer.measure(rc, bounds, input);
-  // input.markdown is slideRenderMarkdown's output; offsets are the source's.
-  const source = slideSourceFromRender(input.markdown);
-  const analysis = analyzeSlideMarkdown(source);
+  const sourceMap = mapMarkdownSource(input.markdown);
 
   // A one-letter block in the same style gives the metrics of an empty line.
-  const probe = MarkdownRenderer.measure(rc, bounds, {
-    ...input,
-    markdown: "X",
-  });
-  const pItem = probe.markdownItems[0];
-  const pft = pItem ? formattedTextOf(pItem) : undefined;
-  let emptyLine: TextGeometry["emptyLine"];
-  if (pft && pft.mft.lines[0]) {
-    const l = pft.mft.lines[0];
-    const top = pft.y + l.y;
-    const run = l.runs[0];
-    const asc = run?.mText.lines[0]?.y ?? pft.mft.baseStyle.fontSize * 0.95;
-    const desc = run
-      ? run.mText.dims.h() - asc
-      : pft.mft.baseStyle.fontSize * 0.3;
-    const baseline = top + l.maxBaseline;
-    emptyLine = {
-      x: lineLeft(pft.mft, pft.x, 0),
-      top,
-      caretTop: baseline - asc,
-      caretBottom: baseline + desc,
-      height: pft.mft.baseStyle.fontSize * pft.mft.baseStyle.lineHeight,
-      spaceW: rc.mText(" ", pft.mft.baseStyle, 99999).dims.w(),
-    };
-  } else {
-    emptyLine = {
-      x: bounds.x(),
-      top: bounds.y(),
-      caretTop: bounds.y(),
-      caretBottom: bounds.y() + 30,
-      height: 36,
-      spaceW: 8,
-    };
-  }
+  const probe = placedTextAt(
+    MarkdownRenderer.measure(rc, bounds, { ...input, markdown: "X" }).blocks,
+    [0],
+  );
+  const { top, caretTop, caretBottom, spaceW } = toVisualLine(
+    probe,
+    probe.mFormattedText.lines[0],
+    measureSpace(rc, probe),
+  );
 
   const g: TextGeometry = {
     kind: "markdown",
-    source,
+    source: input.markdown,
     inSync: true,
-    editable: analysis.editable,
-    analysis,
+    editable: sourceMap.editable,
+    sourceMap,
     bounds: { x: bounds.x(), y: bounds.y(), w: bounds.w(), h: bounds.h() },
     lines: [],
     stops: [],
     boxes: [],
-    emptyLine,
+    emptyLine: {
+      x: lineLeft(probe.mFormattedText, probe.position.x(), 0),
+      top,
+      caretTop,
+      caretBottom,
+      height: lineHeight(probe.mFormattedText),
+      spaceW,
+    },
   };
-  if (!analysis.editable) return g;
-  for (const unit of analysis.units) {
-    const item = measuredItemAt(measured.markdownItems, unit.path);
-    const ft = item?.type === unit.itemType ? formattedTextOf(item) : undefined;
-    if (!ft) {
-      g.editable = false;
-      return g;
-    }
-    addUnit(g, rc, unit, ft.mft, ft.x, ft.y);
+  if (!sourceMap.editable) return g;
+  for (const unit of sourceMap.texts) {
+    addUnit(g, rc, unit, placedTextAt(measured.blocks, unit.path));
   }
   return finalizeTextGeometry(g);
 }

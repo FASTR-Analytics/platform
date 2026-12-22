@@ -22,7 +22,6 @@ import {
   getTextColorForBackground,
   resolveLogoSizing,
   SECTION_TEXT_STYLES,
-  slideRenderMarkdown,
   TEXT_BACKGROUND_KEYS,
   TEXT_SIZE_REL,
 } from "lib";
@@ -545,7 +544,7 @@ async function convertBlockToPageContentItem(
     // TEXT_SIZE_REL[block.style?.textSize ?? DEFAULT_TEXT_SIZE_KEY];
     const fontFamily = deckStyle.fontFamily;
     return {
-      markdown: slideRenderMarkdown(block.markdown),
+      markdown: block.markdown,
       style: {
         text: {
           base: {

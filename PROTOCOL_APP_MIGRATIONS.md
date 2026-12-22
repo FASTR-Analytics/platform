@@ -78,7 +78,8 @@ server/db/migrations/
     ├── reports.ts
     ├── hfa_indicator_reviews.ts
     ├── po_config.ts       # figure-config transform library, no table of its own
-    └── _figure_block.ts   # shared: re-validates stored FigureBlock snapshots
+    ├── _figure_block.ts   # shared: re-validates stored FigureBlock snapshots
+    └── _slide_text.ts     # shared: rewrites a stored slide text's empty list items
 ```
 
 ### How It Works
