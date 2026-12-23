@@ -1,3 +1,11 @@
+[TBD] [user] [changed] - Slide text editing now happens directly on the canvas through an improved built-in editor
+[TBD] [user] [improved] - Collaborator cursors and selections in slide text are now shown more reliably
+[TBD] [user] [fixed] - Text edits no longer lost when a collaborator or the system updates the slide simultaneously
+[TBD] [user] [fixed] - Right-click context menu now works directly on slide blocks without needing to select first
+[TBD] [admin] [changed] - Slide text editing now happens directly on the canvas via the page holder
+[TBD] [admin] [changed] - Collaborator selections and carets on slides are now drawn by the canvas itself
+[TBD] [admin] [fixed] - Text edits from collaborators or undo no longer risk overwriting concurrent changes
+[TBD] [admin] [fixed] - Slide text stays in sync when a collaboration room re-seeds or reconnects
 [TBD] [user] [fixed] - Fixed slide text formatting issues with empty list items
 [TBD] [admin] [fixed] - Slide text with empty list items now displays correctly after upgrade
 [TBD] [admin] [internal] - Slide text editing engine migrated to updated rendering library
